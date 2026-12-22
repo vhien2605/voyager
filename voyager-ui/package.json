@@ -11,7 +11,11 @@
     "format": "prettier --write src",
     "format:check": "prettier --check src",
     "test": "vitest run --coverage",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "e2e:stack": "node scripts/stack.mjs e2e",
+    "stack:up": "node scripts/stack.mjs up",
+    "stack:down": "node scripts/stack.mjs down",
+    "stack:status": "node scripts/stack.mjs status"
   },
   "dependencies": {
     "axios": "^1.22.0",

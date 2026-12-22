@@ -57,5 +57,24 @@ Keycloak chỉ import realm khi tạo container mới. Sau khi sửa realm: `doc
 ./mvnw verify                         # trong từng service; cần Docker
 cd voyager-ui && npm test             # unit test
 npx playwright install chromium       # một lần
-npm run e2e                           # cần hạ tầng và ba service đang chạy
 ```
+
+### End-to-end (Playwright)
+
+Script `voyager-ui/scripts/stack.mjs` tự bật hạ tầng Docker và ba service, chờ sẵn sàng rồi chạy
+Playwright (Vite do Playwright tự bật). Cần Docker đang chạy và `infra/.env`. Nếu `JAVA_HOME`
+của máy không phải JDK 25, thêm `JAVA_HOME_25=<thư mục JDK 25>` vào `infra/.env`.
+
+```bash
+cd voyager-ui
+npm run e2e:stack                     # bật → chạy toàn bộ e2e → tắt (dùng trước khi push)
+npm run e2e:stack -- -g "TC-003"      # tham số sau -- chuyển thẳng cho Playwright
+
+npm run stack:up                      # hằng ngày: bật một lần, để chạy nền
+npm run e2e -- -g "TC-001"            # chạy test bao nhiêu lần tuỳ ý
+npx playwright test --ui              # giao diện Playwright để chạy và xem từng bước
+npm run stack:status
+npm run stack:down                    # tắt service, dừng container (giữ dữ liệu)
+```
+
+Log của từng service nằm ở `voyager-ui/.stack/logs/`.

@@ -1,0 +1,245 @@
+#!/usr/bin/env node
+/**
+ * Dựng toàn bộ stack development cho e2e: hạ tầng Docker (infra/compose.yaml) và ba service
+ * Spring (eureka-server, api-gateway, user-service). Vite do Playwright tự bật (playwright.config.ts).
+ *
+ *   node scripts/stack.mjs up            bật và chờ sẵn sàng, để chạy nền
+ *   node scripts/stack.mjs down          tắt ba service và dừng container (giữ dữ liệu)
+ *   node scripts/stack.mjs status        xem thành phần nào đang chạy
+ *   node scripts/stack.mjs e2e [args]    up → playwright test [args] → down (luôn tắt, kể cả khi test fail)
+ *
+ * Cấu hình đọc từ infra/.env (không commit): USER_DB_PASSWORD, KEYCLOAK_ADMIN_PASSWORD và tuỳ chọn
+ * JAVA_HOME_25 (thư mục JDK 25; nếu bỏ trống thì dùng JAVA_HOME của máy).
+ */
+import { spawn, spawnSync } from 'node:child_process'
+import { existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const UI_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+const ROOT = resolve(UI_DIR, '..')
+const INFRA = join(ROOT, 'infra')
+const STATE_DIR = join(UI_DIR, '.stack')
+const PIDS_FILE = join(STATE_DIR, 'pids.json')
+const IS_WIN = process.platform === 'win32'
+
+/** Thứ tự khởi động có ý nghĩa: registry trước, rồi các service đăng ký vào nó. */
+const SERVICES = [
+  { name: 'eureka-server', ready: 'http://localhost:8761/eureka/apps' },
+  { name: 'user-service', ready: 'http://localhost:8761/eureka/apps/USER-SERVICE' },
+  // 401 nghĩa là gateway đã định tuyến tới user-service và kiểm JWT; 503 là chưa thấy service.
+  { name: 'api-gateway', ready: 'http://localhost:8080/api/users/me', expect: [401] },
+]
+const KEYCLOAK_READY = 'http://localhost:8180/realms/voyager'
+
+const log = (msg) => console.log(`[stack] ${msg}`)
+class StackError extends Error {}
+const fail = (msg) => {
+  throw new StackError(msg)
+}
+
+function readEnvFile(path) {
+  if (!existsSync(path)) {
+    fail(`thiếu ${path}. Chạy: cp infra/.env.example infra/.env rồi đặt mật khẩu.`)
+  }
+  const env = {}
+  for (const line of readFileSync(path, 'utf8').split(/\r?\n/)) {
+    const m = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$/)
+    if (m) env[m[1]] = m[2].replace(/^(['"])(.*)\1$/, '$2')
+  }
+  for (const key of ['USER_DB_PASSWORD', 'KEYCLOAK_ADMIN_PASSWORD']) {
+    if (!env[key]) fail(`${key} trong infra/.env đang trống.`)
+  }
+  return env
+}
+
+function javaHome(env) {
+  const home = env.JAVA_HOME_25 || process.env.JAVA_HOME_25 || process.env.JAVA_HOME
+  if (!home) fail('không tìm thấy JDK: đặt JAVA_HOME_25 trong infra/.env hoặc JAVA_HOME của máy.')
+  const java = join(home, 'bin', IS_WIN ? 'java.exe' : 'java')
+  const out = spawnSync(java, ['-version'], { encoding: 'utf8' })
+  const major = Number((out.stderr || '').match(/version "(\d+)/)?.[1])
+  if (!(major >= 25)) {
+    fail(`JDK tại ${home} là bản ${major || '?'}, cần 25. Đặt JAVA_HOME_25 trong infra/.env.`)
+  }
+  return home
+}
+
+function run(cmd, args, opts = {}) {
+  const res = spawnSync(cmd, args, { stdio: 'inherit', shell: IS_WIN, ...opts })
+  if (res.status !== 0) fail(`lệnh thất bại (${res.status}): ${cmd} ${args.join(' ')}`)
+}
+
+function compose(args) {
+  run('docker', [
+    'compose',
+    '-f',
+    join(INFRA, 'compose.yaml'),
+    '--env-file',
+    join(INFRA, '.env'),
+    ...args,
+  ])
+}
+
+async function probe(url, expect) {
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(2000) })
+    return expect ? expect.includes(res.status) : res.ok
+  } catch {
+    return false
+  }
+}
+
+async function waitFor(label, url, { expect, timeoutMs = 240_000, alive } = {}) {
+  const start = Date.now()
+  while (Date.now() - start < timeoutMs) {
+    if (await probe(url, expect)) {
+      log(`${label} sẵn sàng (${Math.round((Date.now() - start) / 1000)}s)`)
+      return
+    }
+    if (alive && !alive())
+      fail(`${label} đã dừng trước khi sẵn sàng. Xem ${join(STATE_DIR, 'logs')}.`)
+    await new Promise((r) => setTimeout(r, 2000))
+  }
+  fail(`${label} chưa sẵn sàng sau ${timeoutMs / 1000}s (${url}). Xem ${join(STATE_DIR, 'logs')}.`)
+}
+
+const readPids = () => (existsSync(PIDS_FILE) ? JSON.parse(readFileSync(PIDS_FILE, 'utf8')) : {})
+
+function isAlive(pid) {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch {
+    return false
+  }
+}
+
+function killTree(pid) {
+  if (!isAlive(pid)) return
+  if (IS_WIN) spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore' })
+  else {
+    try {
+      process.kill(-pid, 'SIGTERM') // cả process group: mvnw và JVM con
+    } catch {
+      /* đã dừng */
+    }
+  }
+}
+
+/** Bật stack; nếu hỏng giữa chừng thì tắt phần đã bật (log vẫn giữ trong .stack/logs). */
+let launched = false // true khi lệnh này đã thực sự bật container hoặc service
+
+async function up() {
+  try {
+    await start()
+  } catch (error) {
+    if (error instanceof StackError && launched) {
+      console.error(`[stack] LỖI: ${error.message}`)
+      error.reported = true
+      log('dọn phần đã bật…')
+      down()
+    }
+    throw error
+  }
+}
+
+async function start() {
+  const env = readEnvFile(join(INFRA, '.env'))
+  const home = javaHome(env)
+  const pids = readPids()
+  if (Object.values(pids).some(isAlive)) {
+    log('stack đã đang chạy (xem `status`). Dùng `down` trước nếu muốn khởi động lại.')
+    return
+  }
+
+  log('bật hạ tầng Docker (postgres-user, redis, keycloak)…')
+  launched = true
+  compose(['up', '-d'])
+  await waitFor('keycloak', KEYCLOAK_READY)
+
+  mkdirSync(join(STATE_DIR, 'logs'), { recursive: true })
+  const childEnv = {
+    ...process.env,
+    JAVA_HOME: home,
+    PATH: `${join(home, 'bin')}${IS_WIN ? ';' : ':'}${process.env.PATH}`,
+    USER_DB_PASSWORD: env.USER_DB_PASSWORD,
+  }
+  const started = {}
+  for (const svc of SERVICES) {
+    const out = openSync(join(STATE_DIR, 'logs', `${svc.name}.log`), 'w')
+    const cwd = join(ROOT, svc.name)
+    // Đường dẫn tuyệt đối: cmd có thể bị cấm tìm lệnh trong thư mục hiện tại
+    // (NoDefaultCurrentDirectoryInExePath).
+    const mvnw = IS_WIN ? `"${join(cwd, 'mvnw.cmd')}"` : join(cwd, 'mvnw')
+    const child = spawn(mvnw, ['-q', '-ntp', 'spring-boot:run'], {
+      cwd,
+      env: childEnv,
+      stdio: ['ignore', out, out],
+      detached: true,
+      shell: IS_WIN,
+      windowsHide: true,
+    })
+    child.unref()
+    started[svc.name] = child.pid
+    writeFileSync(PIDS_FILE, JSON.stringify(started, null, 2))
+    log(`khởi động ${svc.name} (pid ${child.pid}, log .stack/logs/${svc.name}.log)…`)
+    await waitFor(svc.name, svc.ready, { expect: svc.expect, alive: () => isAlive(child.pid) })
+  }
+  log('stack sẵn sàng. Chạy test: npm run e2e  ·  tắt: npm run stack:down')
+}
+
+function down() {
+  const pids = readPids()
+  for (const [name, pid] of Object.entries(pids).reverse()) {
+    if (isAlive(pid)) log(`tắt ${name} (pid ${pid})`)
+    killTree(pid)
+  }
+  rmSync(PIDS_FILE, { force: true })
+  if (existsSync(join(INFRA, '.env'))) {
+    log('dừng container (dữ liệu được giữ lại)…')
+    compose(['stop'])
+  }
+  log('đã tắt.')
+}
+
+async function status() {
+  const pids = readPids()
+  const rows = [
+    ['keycloak', KEYCLOAK_READY, undefined, null],
+    ...SERVICES.map((s) => [s.name, s.ready, s.expect, pids[s.name]]),
+  ]
+  for (const [name, url, expect, pid] of rows) {
+    const ok = await probe(url, expect)
+    log(`${ok ? 'ĐANG CHẠY' : 'không chạy'}  ${name}${pid ? ` (pid ${pid})` : ''}`)
+  }
+}
+
+async function e2e(args) {
+  const pre = readPids()
+  const owned = !Object.values(pre).some(isAlive) // chỉ tắt những gì lệnh này tự bật
+  await up()
+  let res
+  try {
+    res = spawnSync('npx', ['playwright', 'test', ...args], {
+      cwd: UI_DIR,
+      stdio: 'inherit',
+      shell: IS_WIN,
+    })
+  } finally {
+    if (owned) down()
+    else log('stack có sẵn từ trước nên được giữ nguyên.')
+  }
+  process.exit(res.status ?? 1)
+}
+
+const [command, ...rest] = process.argv.slice(2)
+const commands = { up, down, status, e2e: () => e2e(rest) }
+try {
+  if (!commands[command]) fail('dùng: stack.mjs up | down | status | e2e [tham số playwright]')
+  await commands[command]()
+} catch (error) {
+  if (!(error instanceof StackError)) throw error
+  if (!error.reported) console.error(`[stack] LỖI: ${error.message}`)
+  process.exit(1)
+}
