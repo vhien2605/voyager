@@ -11,7 +11,9 @@ import org.junit.jupiter.api.Test;
 import vt.voyager.user_service.application.dto.GetMyProfileCommand;
 import vt.voyager.user_service.domain.aggregate.Profile;
 import vt.voyager.user_service.domain.exception.EmailAlreadyUsedException;
+import vt.voyager.user_service.domain.repository.PreferenceRepository;
 import vt.voyager.user_service.domain.repository.ProfileRepository;
+import vt.voyager.user_service.domain.value.TravelPreference;
 import vt.voyager.user_service.domain.value.UserId;
 
 class ProfileQueryUseCaseTest {
@@ -33,7 +35,7 @@ class ProfileQueryUseCaseTest {
           }
         }
       };
-  private final ProfileQueryUseCase useCase = new ProfileQueryUseCase(repository);
+  private final ProfileQueryUseCase useCase = new ProfileQueryUseCase(repository, noPreferences());
 
   @Test
   void anEmailOwnedByAnotherUserIsRefused() {
@@ -56,5 +58,17 @@ class ProfileQueryUseCaseTest {
     assertThat(store).hasSize(1);
     assertThat(second).isEqualTo(first);
     assertThat(first.consents()).containsEntry("budget", true).hasSize(4);
+  }
+
+  private static PreferenceRepository noPreferences() {
+    return new PreferenceRepository() {
+      @Override
+      public Optional<TravelPreference> findById(UserId userId) {
+        return Optional.empty();
+      }
+
+      @Override
+      public void save(UserId userId, TravelPreference preference) {}
+    };
   }
 }

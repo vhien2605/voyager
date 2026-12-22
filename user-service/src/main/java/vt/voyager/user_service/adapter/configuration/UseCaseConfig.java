@@ -16,6 +16,7 @@ import vt.voyager.user_service.application.usecase.SessionUseCase;
 import vt.voyager.user_service.domain.port.IdentityProviderPort;
 import vt.voyager.user_service.domain.port.TokenRevocationPort;
 import vt.voyager.user_service.domain.repository.ActivityRepository;
+import vt.voyager.user_service.domain.repository.PreferenceRepository;
 import vt.voyager.user_service.domain.repository.ProfileRepository;
 
 @Configuration
@@ -23,14 +24,18 @@ import vt.voyager.user_service.domain.repository.ProfileRepository;
 @EnableConfigurationProperties(KeycloakProperties.class)
 public class UseCaseConfig {
   @Bean
-  ProfileQueryPort profileQueryPort(ProfileRepository profiles) {
-    return new ProfileQueryUseCase(profiles);
+  ProfileQueryPort profileQueryPort(
+      ProfileRepository profiles, PreferenceRepository preferences) {
+    return new ProfileQueryUseCase(profiles, preferences);
   }
 
   @Bean
   ProfileCommandPort profileCommandPort(
-      ProfileRepository profiles, ActivityRepository activities, Clock clock) {
-    return new ProfileCommandUseCase(profiles, activities, clock);
+      ProfileRepository profiles,
+      PreferenceRepository preferences,
+      ActivityRepository activities,
+      Clock clock) {
+    return new ProfileCommandUseCase(profiles, preferences, activities, clock);
   }
 
   @Bean

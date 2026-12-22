@@ -10,7 +10,9 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import vt.voyager.user_service.adapter.inbound.facade.ProfileFacade;
+import vt.voyager.user_service.adapter.inbound.restful.dto.request.PreferenceRequest;
 import vt.voyager.user_service.adapter.inbound.restful.dto.request.UpdateProfileRequest;
+import vt.voyager.user_service.adapter.inbound.restful.dto.response.PreferenceResponse;
 import vt.voyager.user_service.adapter.inbound.restful.dto.response.ProfileResponse;
 
 @RestController
@@ -31,5 +33,11 @@ public class ProfileController {
   public ProfileResponse update(
       @AuthenticationPrincipal Jwt jwt, @RequestBody UpdateProfileRequest request) {
     return facade.updateMyProfile(UUID.fromString(jwt.getSubject()), request);
+  }
+
+  @PutMapping("/preferences")
+  public PreferenceResponse putPreferences(
+      @AuthenticationPrincipal Jwt jwt, @RequestBody PreferenceRequest request) {
+    return facade.putMyPreferences(UUID.fromString(jwt.getSubject()), request);
   }
 }

@@ -16,6 +16,14 @@ export interface UserProfile {
   location: string | null
   phone: string | null
   birthDate: string | null
+  preferences: Preferences
+}
+
+export interface Preferences {
+  styles: string[]
+  interests: string[]
+  budgetMinor: number | null
+  budgetCurrency: string | null
 }
 
 export type ProfileUpdate = Pick<

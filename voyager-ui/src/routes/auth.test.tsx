@@ -36,6 +36,7 @@ const profile = {
   location: null,
   phone: null,
   birthDate: null,
+  preferences: { styles: [], interests: [], budgetMinor: null, budgetCurrency: null },
 }
 
 function open(path: string) {

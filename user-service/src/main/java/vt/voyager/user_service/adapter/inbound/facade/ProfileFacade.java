@@ -4,10 +4,14 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
+import vt.voyager.user_service.adapter.inbound.restful.dto.request.PreferenceRequest;
 import vt.voyager.user_service.adapter.inbound.restful.dto.request.UpdateProfileRequest;
+import vt.voyager.user_service.adapter.inbound.restful.dto.response.PreferenceResponse;
 import vt.voyager.user_service.adapter.inbound.restful.dto.response.ProfileResponse;
+import vt.voyager.user_service.application.dto.PreferenceResult;
 import vt.voyager.user_service.application.dto.GetMyProfileCommand;
 import vt.voyager.user_service.application.dto.ProfileResult;
+import vt.voyager.user_service.application.dto.PutMyPreferencesCommand;
 import vt.voyager.user_service.application.dto.UpdateMyProfileCommand;
 import vt.voyager.user_service.application.port.inbound.ProfileCommandPort;
 import vt.voyager.user_service.application.port.inbound.ProfileQueryPort;
@@ -39,6 +43,18 @@ public class ProfileFacade {
                 request.currency())));
   }
 
+  @Transactional
+  public PreferenceResponse putMyPreferences(UUID userId, PreferenceRequest request) {
+    return toResponse(
+        commands.putMyPreferences(
+            new PutMyPreferencesCommand(
+                userId,
+                request.styles(),
+                request.interests(),
+                request.budgetMinor(),
+                request.budgetCurrency())));
+  }
+
   private static ProfileResponse toResponse(ProfileResult result) {
     return new ProfileResponse(
         result.userId(),
@@ -50,6 +66,12 @@ public class ProfileFacade {
         result.bio(),
         result.location(),
         result.phone(),
-        result.birthDate());
+        result.birthDate(),
+        toResponse(result.preferences()));
+  }
+
+  private static PreferenceResponse toResponse(PreferenceResult result) {
+    return new PreferenceResponse(
+        result.styles(), result.interests(), result.budgetMinor(), result.budgetCurrency());
   }
 }

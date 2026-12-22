@@ -6,6 +6,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import vt.voyager.user_service.domain.aggregate.Profile;
+import vt.voyager.user_service.domain.value.TravelPreference;
 
 public record ProfileResult(
     UUID userId,
@@ -17,9 +18,10 @@ public record ProfileResult(
     String bio,
     String location,
     String phone,
-    LocalDate birthDate) {
+    LocalDate birthDate,
+    PreferenceResult preferences) {
 
-  public static ProfileResult from(Profile profile) {
+  public static ProfileResult from(Profile profile, TravelPreference preference) {
     Map<String, Boolean> consents =
         profile.consents().entrySet().stream()
             .collect(
@@ -35,6 +37,7 @@ public record ProfileResult(
         profile.bio(),
         profile.location(),
         profile.phone(),
-        profile.birthDate());
+        profile.birthDate(),
+        PreferenceResult.from(preference));
   }
 }

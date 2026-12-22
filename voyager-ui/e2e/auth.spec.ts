@@ -286,3 +286,20 @@ test('TC-009 sửa hồ sơ, tải lại vẫn còn', async ({ page }) => {
   await expect(page.getByLabel('Giới thiệu')).toHaveValue('Thích biển và cà phê')
   await expect(page.getByLabel('Đơn vị tiền tệ')).toHaveValue('USD')
 })
+
+test('TC-010 lưu sở thích và ngân sách, tải lại vẫn còn', async ({ page }) => {
+  await fillRegistration(page, newEmail())
+  await page.getByRole('link', { name: 'An Nguyen' }).click()
+  await page.getByRole('link', { name: 'Sở thích và ngân sách' }).click()
+  await page.getByLabel('Thiên nhiên').check()
+  await page.getByLabel('Cà phê').check()
+  await page.getByLabel('Ngân sách mỗi chuyến').fill('20000000')
+  await page.getByRole('button', { name: 'Lưu sở thích' }).click()
+  await expect(page.getByRole('status')).toHaveText('Đã lưu sở thích.')
+
+  await page.reload()
+
+  await expect(page.getByLabel('Thiên nhiên')).toBeChecked()
+  await expect(page.getByLabel('Cà phê')).toBeChecked()
+  await expect(page.getByLabel('Ngân sách mỗi chuyến')).toHaveValue('20000000')
+})

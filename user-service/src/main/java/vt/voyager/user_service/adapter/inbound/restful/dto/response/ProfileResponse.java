@@ -14,4 +14,5 @@ public record ProfileResponse(
     String bio,
     String location,
     String phone,
-    LocalDate birthDate) {}
+    LocalDate birthDate,
+    PreferenceResponse preferences) {}
