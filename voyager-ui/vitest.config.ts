@@ -1,0 +1,23 @@
+import { fileURLToPath, URL } from 'node:url'
+import { defineConfig } from 'vitest/config'
+
+export default defineConfig({
+  resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
+  test: {
+    environment: 'jsdom',
+    include: ['src/**/*.test.{ts,tsx}'],
+    coverage: {
+      provider: 'v8',
+      // Mã mới của TASK-002; khung sẵn có được đo khi sửa tới.
+      include: [
+        'src/services/**',
+        'src/contexts/**',
+        'src/routes/RequireAuth.tsx',
+        'src/pages/Profile/**',
+        'src/pages/AuthCallback/**',
+        'src/components/layout/**',
+      ],
+      thresholds: { lines: 90 },
+    },
+  },
+})

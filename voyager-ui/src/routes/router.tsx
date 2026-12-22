@@ -1,6 +1,9 @@
 import { createBrowserRouter } from 'react-router'
 import { MainLayout } from '@/components/layout/MainLayout'
 import { PATHS } from '@/constants/paths'
+import { AuthCallbackPage } from '@/pages/AuthCallback/AuthCallbackPage'
+import { ProfilePage } from '@/pages/Profile/ProfilePage'
+import { RequireAuth } from '@/routes/RequireAuth'
 import { HomePage } from '@/pages/HomePage/HomePage'
 import { NotFoundPage } from '@/pages/NotFoundPage/NotFoundPage'
 
@@ -9,6 +12,8 @@ export const router = createBrowserRouter([
     element: <MainLayout />,
     children: [
       { path: PATHS.home, element: <HomePage /> },
+      { path: PATHS.authCallback, element: <AuthCallbackPage /> },
+      { element: <RequireAuth />, children: [{ path: PATHS.profile, element: <ProfilePage /> }] },
       { path: '*', element: <NotFoundPage /> },
     ],
   },

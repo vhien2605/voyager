@@ -1,0 +1,79 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+const manager = {
+  getUser: vi.fn(),
+  signinRedirect: vi.fn(),
+  signinRedirectCallback: vi.fn(),
+  signoutRedirect: vi.fn(),
+  removeUser: vi.fn(),
+}
+vi.mock('oidc-client-ts', () => ({
+  UserManager: vi.fn(function () {
+    return manager
+  }),
+  WebStorageStateStore: vi.fn(function () {}),
+}))
+const post = vi.fn()
+vi.mock('@/services/http', () => ({ http: { post } }))
+
+const { authService } = await import('@/services/authService')
+
+describe('authService', () => {
+  beforeEach(() => vi.resetAllMocks())
+  afterEach(() => vi.clearAllMocks())
+
+  it('revokes the session at the API before ending the Keycloak session', async () => {
+    const order: string[] = []
+    post.mockImplementation(async () => void order.push('api'))
+    manager.signoutRedirect.mockImplementation(async () => void order.push('keycloak'))
+
+    await authService.logout()
+
+    expect(post).toHaveBeenCalledWith('/users/me/logout')
+    expect(order).toEqual(['api', 'keycloak'])
+  })
+
+  it('keeps the user signed in when the session could not be revoked', async () => {
+    post.mockRejectedValue({ status: 503, message: 'x' })
+
+    await expect(authService.logout()).rejects.toMatchObject({ status: 503 })
+    expect(manager.signoutRedirect).not.toHaveBeenCalled()
+  })
+
+  it('still ends the Keycloak session when the token is already rejected', async () => {
+    post.mockRejectedValue({ status: 401, message: 'x' })
+
+    await authService.logout()
+
+    expect(manager.signoutRedirect).toHaveBeenCalled()
+  })
+
+  it('sends registration straight to the sign-up form and returns to the asked page', async () => {
+    await authService.register()
+    await authService.login('/profile')
+
+    expect(manager.signinRedirect).toHaveBeenNthCalledWith(1, { prompt: 'create' })
+    expect(manager.signinRedirect).toHaveBeenNthCalledWith(2, { state: '/profile' })
+  })
+
+  it('completes the redirect once even when called twice', async () => {
+    manager.signinRedirectCallback.mockResolvedValue({ state: '/profile' })
+
+    const [first, second] = await Promise.all([
+      authService.completeLogin(),
+      authService.completeLogin(),
+    ])
+
+    expect(first).toBe('/profile')
+    expect(second).toBe('/profile')
+    expect(manager.signinRedirectCallback).toHaveBeenCalledTimes(1)
+  })
+
+  it('only offers a user whose token is still valid', async () => {
+    manager.getUser.mockResolvedValueOnce({ expired: true })
+    expect(await authService.currentUser()).toBeNull()
+
+    manager.getUser.mockResolvedValueOnce({ expired: false, access_token: 't' })
+    expect(await authService.accessToken()).toBe('t')
+  })
+})

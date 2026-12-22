@@ -1,13 +1,61 @@
+import { useState } from 'react'
 import { Link, Outlet } from 'react-router'
+import { Button } from '@/components/common/Button'
 import { PATHS } from '@/constants/paths'
+import { useAuth } from '@/hooks/useAuth'
+import { authService } from '@/services/authService'
 
 export function MainLayout() {
+  const { user, loading } = useAuth()
+  const [logoutFailed, setLogoutFailed] = useState(false)
+
+  const logout = () => {
+    setLogoutFailed(false)
+    authService.logout().catch(() => setLogoutFailed(true))
+  }
+
   return (
-    <div className="layout">
-      <header className="layout__header">
-        <Link to={PATHS.home}>Voyager</Link>
+    <div className="min-h-screen">
+      <header className="sticky top-0 z-40 border-b border-line bg-white/95 backdrop-blur">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-6">
+          <Link to={PATHS.home} className="flex items-center gap-2">
+            <span className="material-symbols-outlined flex h-9 w-9 items-center justify-center rounded-xl bg-primary text-white">
+              explore
+            </span>
+            <span className="font-display text-xl font-extrabold">Voyager</span>
+          </Link>
+          {!loading && (
+            <nav className="flex items-center gap-2">
+              {user ? (
+                <>
+                  <Link
+                    to={PATHS.profile}
+                    className="px-3 font-display text-sm font-semibold text-ink-2 hover:text-primary"
+                  >
+                    {user.profile.name ?? 'Hồ sơ'}
+                  </Link>
+                  <Button variant="ghost" onClick={logout}>
+                    Đăng xuất
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <Button variant="ghost" onClick={() => void authService.register()}>
+                    Đăng ký
+                  </Button>
+                  <Button onClick={() => void authService.login()}>Đăng nhập</Button>
+                </>
+              )}
+            </nav>
+          )}
+        </div>
       </header>
-      <main className="layout__content">
+      <main className="mx-auto max-w-6xl p-6">
+        {logoutFailed && (
+          <p role="alert" className="mb-4 rounded-lg bg-danger-c p-3 text-sm text-danger">
+            Chưa đăng xuất được. Vui lòng thử lại sau ít phút.
+          </p>
+        )}
         <Outlet />
       </main>
     </div>

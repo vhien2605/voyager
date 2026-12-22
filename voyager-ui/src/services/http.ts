@@ -1,11 +1,18 @@
 import axios from 'axios'
 import { env } from '@/config/env'
+import { tokenStore } from '@/services/tokenStore'
 import type { ApiError } from '@/types/api'
 
-/** HTTP client dùng chung. Gắn token Keycloak tại request interceptor khi tích hợp đăng nhập. */
+/** HTTP client dùng chung, tự gắn access token Keycloak. */
 export const http = axios.create({
   baseURL: env.apiBaseUrl,
   timeout: 15_000,
+})
+
+http.interceptors.request.use(async (config) => {
+  const token = await tokenStore.get()
+  if (token) config.headers.Authorization = `Bearer ${token}`
+  return config
 })
 
 http.interceptors.response.use(
