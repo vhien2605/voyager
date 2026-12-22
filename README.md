@@ -57,6 +57,10 @@ Keycloak chỉ import realm khi tạo container mới. Sau khi sửa realm: `cd 
 - **Google (tuỳ chọn):** tạo OAuth client loại Web application, redirect URI `http://localhost:8180/realms/voyager/broker/google/endpoint`, rồi đặt `GOOGLE_CLIENT_ID` và `GOOGLE_CLIENT_SECRET` trong `infra/.env`. Bỏ trống thì không có nút.
 - **Thư:** development không gửi thư thật. Xem thư đặt lại mật khẩu ở http://localhost:8025.
 
+### Giao diện đăng nhập (theme Keycloak)
+
+Sửa `voyager-ui/src/styles/keycloak.css` (Tailwind), rồi trong `voyager-ui/` chạy `npm run theme` để sinh lại CSS của theme và commit cả hai. `npm run theme:check` báo nếu file sinh ra đã cũ. Token màu, bo góc, bóng dùng chung ở `src/styles/tokens.css`.
+
 ### Tài khoản mẫu
 
 Chỉ có ở development. Mật khẩu là `SEED_PASSWORD` trong `infra/.env`.

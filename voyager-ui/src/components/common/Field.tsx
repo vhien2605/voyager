@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 
 export const inputClass =
-  'mt-1 w-full rounded-lg border border-line bg-white px-3 py-2 text-sm text-ink focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary'
+  'mt-1.5 w-full rounded-2xl border border-line bg-white px-4 py-2.5 text-sm font-normal text-ink transition outline-none focus:border-primary focus:shadow-focus'
 
 export function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
