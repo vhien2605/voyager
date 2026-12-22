@@ -1,6 +1,7 @@
 package vt.voyager.user_service.adapter.outbound.persistence.repository;
 
 import java.util.Optional;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 import vt.voyager.user_service.adapter.outbound.persistence.jpa.entity.JpaProfile;
 import vt.voyager.user_service.adapter.outbound.persistence.jpa.repository.SpringDataProfileRepository;
@@ -10,12 +11,9 @@ import vt.voyager.user_service.domain.repository.ProfileRepository;
 import vt.voyager.user_service.domain.value.UserId;
 
 @Repository
+@RequiredArgsConstructor
 public class ProfileRepositoryImpl implements ProfileRepository {
   private final SpringDataProfileRepository jpa;
-
-  public ProfileRepositoryImpl(SpringDataProfileRepository jpa) {
-    this.jpa = jpa;
-  }
 
   @Override
   public Optional<Profile> findById(UserId userId) {

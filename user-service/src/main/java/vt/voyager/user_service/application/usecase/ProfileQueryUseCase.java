@@ -3,6 +3,7 @@ package vt.voyager.user_service.application.usecase;
 import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
 import vt.voyager.user_service.application.dto.GetMyProfileCommand;
 import vt.voyager.user_service.application.dto.ProfileResult;
 import vt.voyager.user_service.application.port.inbound.ProfileQueryPort;
@@ -11,12 +12,9 @@ import vt.voyager.user_service.domain.exception.EmailAlreadyUsedException;
 import vt.voyager.user_service.domain.repository.ProfileRepository;
 import vt.voyager.user_service.domain.value.UserId;
 
+@RequiredArgsConstructor
 public class ProfileQueryUseCase implements ProfileQueryPort {
   private final ProfileRepository profiles;
-
-  public ProfileQueryUseCase(ProfileRepository profiles) {
-    this.profiles = profiles;
-  }
 
   @Override
   public ProfileResult getMyProfile(GetMyProfileCommand command) {

@@ -1,6 +1,7 @@
 package vt.voyager.user_service.adapter.inbound.restful.controller;
 
 import java.util.UUID;
+import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -11,12 +12,9 @@ import vt.voyager.user_service.adapter.inbound.restful.dto.response.ProfileRespo
 
 @RestController
 @RequestMapping("/api/users/me")
+@RequiredArgsConstructor
 public class ProfileController {
   private final ProfileFacade facade;
-
-  public ProfileController(ProfileFacade facade) {
-    this.facade = facade;
-  }
 
   @GetMapping
   public ProfileResponse me(@AuthenticationPrincipal Jwt jwt) {

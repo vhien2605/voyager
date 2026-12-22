@@ -32,7 +32,9 @@ class ArchitectureTest {
           .resideInAnyPackage(
               "java..",
               "vt.voyager.user_service.domain..",
-              "vt.voyager.user_service.application..");
+              "vt.voyager.user_service.application..",
+              // Lombok chỉ để lại marker lombok.Generated trong bytecode.
+              "lombok");
 
   @ArchTest
   static final ArchRule inbound_reaches_application_only_through_facade =

@@ -1,6 +1,8 @@
 package vt.voyager.api_gateway;
 
 import java.time.Instant;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessException;
@@ -16,14 +18,11 @@ import org.springframework.web.server.WebFilterChain;
 import reactor.core.publisher.Mono;
 
 /** Chặn phiên và User đã bị thu hồi (ADR-009). user-service kiểm lại cùng các khoá này. */
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class TokenRevocationFilter implements WebFilter {
   private static final Logger LOG = LoggerFactory.getLogger(TokenRevocationFilter.class);
 
   private final ReactiveStringRedisTemplate redis;
-
-  TokenRevocationFilter(ReactiveStringRedisTemplate redis) {
-    this.redis = redis;
-  }
 
   @Override
   public Mono<Void> filter(ServerWebExchange exchange, WebFilterChain chain) {
