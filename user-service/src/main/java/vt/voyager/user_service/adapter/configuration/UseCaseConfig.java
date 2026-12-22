@@ -5,10 +5,12 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.annotation.EnableScheduling;
+import vt.voyager.user_service.application.port.inbound.AiProfileQueryPort;
 import vt.voyager.user_service.application.port.inbound.CredentialChangePort;
 import vt.voyager.user_service.application.port.inbound.ProfileCommandPort;
 import vt.voyager.user_service.application.port.inbound.ProfileQueryPort;
 import vt.voyager.user_service.application.port.inbound.SessionPort;
+import vt.voyager.user_service.application.usecase.AiProfileQueryUseCase;
 import vt.voyager.user_service.application.usecase.CredentialChangeUseCase;
 import vt.voyager.user_service.application.usecase.ProfileCommandUseCase;
 import vt.voyager.user_service.application.usecase.ProfileQueryUseCase;
@@ -36,6 +38,14 @@ public class UseCaseConfig {
       ActivityRepository activities,
       Clock clock) {
     return new ProfileCommandUseCase(profiles, preferences, activities, clock);
+  }
+
+  @Bean
+  AiProfileQueryPort aiProfileQueryPort(
+      ProfileRepository profiles,
+      PreferenceRepository preferences,
+      ActivityRepository activities) {
+    return new AiProfileQueryUseCase(profiles, preferences, activities);
   }
 
   @Bean

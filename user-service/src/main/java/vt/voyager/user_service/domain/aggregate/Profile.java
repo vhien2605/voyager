@@ -2,6 +2,7 @@ package vt.voyager.user_service.domain.aggregate;
 
 import java.time.LocalDate;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
@@ -42,6 +43,27 @@ public record Profile(
             .collect(Collectors.toMap(Function.identity(), group -> true));
     return new Profile(
         userId, email, displayName, "vi", "VND", allGranted, null, null, null, null);
+  }
+
+  public Profile withConsent(DataGroup group, boolean enabled) {
+    var changed = new HashMap<>(consents);
+    changed.put(group, enabled);
+    return new Profile(
+        userId,
+        email,
+        displayName,
+        language,
+        currency,
+        changed,
+        bio,
+        location,
+        phone,
+        birthDate);
+  }
+
+  /** Không có dòng nào thì coi như chưa cấp. */
+  public boolean grants(DataGroup group) {
+    return consents.getOrDefault(group, false);
   }
 
   public Profile withDetails(ProfileDetails details) {

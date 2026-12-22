@@ -1,15 +1,18 @@
 package vt.voyager.user_service.adapter.inbound.restful.controller;
 
+import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import vt.voyager.user_service.adapter.inbound.facade.ProfileFacade;
+import vt.voyager.user_service.adapter.inbound.restful.dto.request.ConsentRequest;
 import vt.voyager.user_service.adapter.inbound.restful.dto.request.PreferenceRequest;
 import vt.voyager.user_service.adapter.inbound.restful.dto.request.UpdateProfileRequest;
 import vt.voyager.user_service.adapter.inbound.restful.dto.response.PreferenceResponse;
@@ -33,6 +36,15 @@ public class ProfileController {
   public ProfileResponse update(
       @AuthenticationPrincipal Jwt jwt, @RequestBody UpdateProfileRequest request) {
     return facade.updateMyProfile(UUID.fromString(jwt.getSubject()), request);
+  }
+
+  @PutMapping("/consents/{dataGroup}")
+  public Map<String, Boolean> putConsent(
+      @AuthenticationPrincipal Jwt jwt,
+      @PathVariable String dataGroup,
+      @RequestBody ConsentRequest request) {
+    return facade.putMyConsent(
+        UUID.fromString(jwt.getSubject()), dataGroup, request.enabled());
   }
 
   @PutMapping("/preferences")

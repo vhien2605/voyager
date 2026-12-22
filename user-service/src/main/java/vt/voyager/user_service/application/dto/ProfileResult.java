@@ -22,22 +22,24 @@ public record ProfileResult(
     PreferenceResult preferences) {
 
   public static ProfileResult from(Profile profile, TravelPreference preference) {
-    Map<String, Boolean> consents =
-        profile.consents().entrySet().stream()
-            .collect(
-                Collectors.toMap(
-                    e -> e.getKey().name().toLowerCase(Locale.ROOT), Map.Entry::getValue));
     return new ProfileResult(
         profile.userId().value(),
         profile.email(),
         profile.displayName(),
         profile.language(),
         profile.currency(),
-        consents,
+        consentsOf(profile),
         profile.bio(),
         profile.location(),
         profile.phone(),
         profile.birthDate(),
         PreferenceResult.from(preference));
+  }
+
+  /** Khoá là tên nhóm viết thường, như trong đường dẫn API. */
+  public static Map<String, Boolean> consentsOf(Profile profile) {
+    return profile.consents().entrySet().stream()
+        .collect(
+            Collectors.toMap(e -> e.getKey().name().toLowerCase(Locale.ROOT), Map.Entry::getValue));
   }
 }

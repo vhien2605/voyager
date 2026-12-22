@@ -106,6 +106,15 @@ abstract class ApiTestSupport {
         claims(user, user + "@example.test", List.of("USER"), 300).claim("sid", sessionId).build());
   }
 
+  /** Token client credentials: không có role User, chỉ có scope. */
+  static String serviceToken(String scope) {
+    return sign(
+        KEY,
+        claims(UUID.randomUUID(), "ai@example.test", List.of(), 300)
+            .claim("scope", scope)
+            .build());
+  }
+
   private static JWTClaimsSet.Builder claims(
       UUID user, String email, List<String> roles, int ttlSeconds) {
     Instant now = Instant.now();

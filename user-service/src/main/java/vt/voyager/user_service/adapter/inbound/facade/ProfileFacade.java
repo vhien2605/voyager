@@ -1,5 +1,6 @@
 package vt.voyager.user_service.adapter.inbound.facade;
 
+import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -8,9 +9,10 @@ import vt.voyager.user_service.adapter.inbound.restful.dto.request.PreferenceReq
 import vt.voyager.user_service.adapter.inbound.restful.dto.request.UpdateProfileRequest;
 import vt.voyager.user_service.adapter.inbound.restful.dto.response.PreferenceResponse;
 import vt.voyager.user_service.adapter.inbound.restful.dto.response.ProfileResponse;
-import vt.voyager.user_service.application.dto.PreferenceResult;
 import vt.voyager.user_service.application.dto.GetMyProfileCommand;
+import vt.voyager.user_service.application.dto.PreferenceResult;
 import vt.voyager.user_service.application.dto.ProfileResult;
+import vt.voyager.user_service.application.dto.PutMyConsentCommand;
 import vt.voyager.user_service.application.dto.PutMyPreferencesCommand;
 import vt.voyager.user_service.application.dto.UpdateMyProfileCommand;
 import vt.voyager.user_service.application.port.inbound.ProfileCommandPort;
@@ -53,6 +55,11 @@ public class ProfileFacade {
                 request.interests(),
                 request.budgetMinor(),
                 request.budgetCurrency())));
+  }
+
+  @Transactional
+  public Map<String, Boolean> putMyConsent(UUID userId, String dataGroup, Boolean enabled) {
+    return commands.putMyConsent(new PutMyConsentCommand(userId, dataGroup, enabled));
   }
 
   private static ProfileResponse toResponse(ProfileResult result) {

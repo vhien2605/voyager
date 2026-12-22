@@ -326,3 +326,46 @@ test('đăng ký không phải cuộn và không xê dịch khi đổi ngôn ng�
 
   expect(await layout()).toEqual(vietnamese)
 })
+
+/** Token của bên gọi AI (client credentials). */
+async function aiToken(request: APIRequestContext) {
+  const response = await request.post(
+    'http://localhost:8180/realms/voyager/protocol/openid-connect/token',
+    {
+      form: {
+        grant_type: 'client_credentials',
+        client_id: 'ai-test',
+        client_secret: process.env.KEYCLOAK_AI_TEST_CLIENT_SECRET!,
+      },
+    },
+  )
+  return (await response.json()).access_token as string
+}
+
+test('TC-011 AI chỉ đọc được nhóm đang bật', async ({ page, request }) => {
+  const email = newEmail()
+  await fillRegistration(page, email)
+  await page.getByRole('link', { name: 'An Nguyen' }).click()
+  await expect(page.getByText(email)).toBeVisible()
+  const user = await storedTokens(page)
+  const userId = JSON.parse(Buffer.from(user.access_token.split('.')[1], 'base64url').toString())
+    .sub as string
+  const read = async (token: string) =>
+    request.get(`/api/ai/users/${userId}/profile`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+  const token = await aiToken(request)
+
+  const granted = await (await read(token)).json()
+  expect(Object.keys(granted).sort()).toEqual(
+    ['activity', 'budget', 'interests', 'profile', 'userId'].sort(),
+  )
+  expect(JSON.stringify(granted)).not.toContain(email)
+  expect((await read(user.access_token)).status()).toBe(403)
+
+  await page.getByRole('link', { name: 'Quyền dữ liệu cho AI' }).click()
+  await page.getByRole('checkbox', { name: /Ngân sách/ }).click()
+  await expect(page.getByRole('checkbox', { name: /Ngân sách/ })).not.toBeChecked()
+
+  await expect.poll(async () => (await (await read(token)).json()).budget).toBeUndefined()
+})

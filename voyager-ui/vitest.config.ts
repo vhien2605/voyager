@@ -15,6 +15,7 @@ export default defineConfig({
         'src/routes/RequireAuth.tsx',
         'src/pages/Profile/**',
         'src/pages/Preferences/**',
+        'src/pages/AiConsent/**',
         'src/pages/AuthCallback/**',
         'src/components/layout/**',
       ],

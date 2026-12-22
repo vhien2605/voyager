@@ -37,7 +37,7 @@ infra/          PostgreSQL, Redis, Keycloak (realm và theme) cho development
 Cần JDK 25, Node 22, Docker.
 
 ```bash
-cd infra && cp .env.example .env    # điền bốn mật khẩu/secret tuỳ chọn, mỗi cái ít nhất 8 ký tự
+cd infra && cp .env.example .env    # điền năm mật khẩu/secret tuỳ chọn, mỗi cái ít nhất 8 ký tự
 docker compose up -d && cd ..
 ```
 
@@ -60,6 +60,10 @@ Keycloak chỉ import realm khi tạo container mới. Sau khi sửa realm: `cd 
 ### Giao diện đăng nhập (theme Keycloak)
 
 Sửa `voyager-ui/src/styles/keycloak.css` (Tailwind), rồi trong `voyager-ui/` chạy `npm run theme` để sinh lại CSS của theme và commit cả hai. `npm run theme:check` báo nếu file sinh ra đã cũ. Token màu, bo góc, bóng dùng chung ở `src/styles/tokens.css`.
+
+### Bên gọi AI (thử API hồ sơ)
+
+Client `ai-test` (client credentials, secret `KEYCLOAK_AI_TEST_CLIENT_SECRET`) gọi `GET /api/ai/users/{userId}/profile`. Scope `profile.ai.read` do container `keycloak-init` tạo sau khi Keycloak sẵn sàng.
 
 ### Tài khoản mẫu
 

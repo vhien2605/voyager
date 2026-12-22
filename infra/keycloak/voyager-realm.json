@@ -92,6 +92,14 @@
       "standardFlowEnabled": false,
       "directAccessGrantsEnabled": false,
       "secret": "${KEYCLOAK_ADMIN_CLIENT_SECRET}"
+    },
+    {
+      "clientId": "ai-test",
+      "publicClient": false,
+      "serviceAccountsEnabled": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "secret": "${KEYCLOAK_AI_TEST_CLIENT_SECRET}"
     }
   ],
   "loginTheme": "voyager",

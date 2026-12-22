@@ -63,5 +63,6 @@ public class JpaProfile {
     location = profile.location();
     phone = profile.phone();
     birthDate = profile.birthDate();
+    consents.putAll(profile.consents());
   }
 }

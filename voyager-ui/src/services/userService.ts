@@ -7,4 +7,6 @@ export const userService = {
     (await http.put<UserProfile>('/users/me', changes)).data,
   putPreferences: async (preferences: Preferences) =>
     (await http.put<Preferences>('/users/me/preferences', preferences)).data,
+  putConsent: async (group: string, enabled: boolean) =>
+    (await http.put<Record<string, boolean>>(`/users/me/consents/${group}`, { enabled })).data,
 }
