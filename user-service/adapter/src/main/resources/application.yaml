@@ -4,7 +4,7 @@ spring:
   datasource:
     url: ${USER_DB_URL:jdbc:postgresql://localhost:5433/voyager_user}
     username: ${USER_DB_USER:voyager}
-    password: ${USER_DB_PASSWORD:voyager-dev}
+    password: ${USER_DB_PASSWORD:}
   jpa:
     open-in-view: false
     hibernate:
