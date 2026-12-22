@@ -57,7 +57,7 @@ export function ProfileForm({
 
   return (
     <form onSubmit={save} className="mt-4 space-y-3">
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),1fr))] gap-3">
         <Field label={LABELS.displayName}>
           <input
             className={inputClass}
@@ -85,7 +85,7 @@ export function ProfileForm({
           rows={2}
         />
       </Field>
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,11rem),1fr))] gap-3">
         <Field label={LABELS.phone}>
           <input
             className={inputClass}

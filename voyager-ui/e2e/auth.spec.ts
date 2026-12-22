@@ -303,3 +303,26 @@ test('TC-010 lưu sở thích và ngân sách, tải lại vẫn còn', async ({
   await expect(page.getByLabel('Cà phê')).toBeChecked()
   await expect(page.getByLabel('Ngân sách mỗi chuyến')).toHaveValue('20000000')
 })
+
+test('đăng ký không phải cuộn và không xê dịch khi đổi ngôn ngữ', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 650 })
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Đăng ký' }).click()
+  const layout = async () => {
+    await page.locator('#kc-page-title').waitFor()
+    await page.evaluate(() => document.fonts.ready)
+    return {
+      card: (await page.locator('.pf-v5-c-login__main').boundingBox())?.y,
+      picker: await page.locator('select').boundingBox(),
+      overflow: await page.evaluate(() => document.documentElement.scrollHeight - innerHeight),
+    }
+  }
+  const vietnamese = await layout()
+  expect(vietnamese.overflow).toBeLessThanOrEqual(0)
+
+  const english = await page.locator('select option', { hasText: 'English' }).getAttribute('value')
+  await page.goto(new URL(english!, page.url()).href)
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+
+  expect(await layout()).toEqual(vietnamese)
+})

@@ -20,3 +20,9 @@
   --shadow-raised: 0 12px 24px -12px rgb(0 72 112 / 0.65);
   --shadow-focus: 0 0 0 3px rgb(0 97 148 / 0.22);
 }
+
+/* Mọi kích thước Tailwind tính theo rem, nên cỡ gốc co giãn thì cả giao diện
+   co giãn theo cửa sổ, không cần ngưỡng cho từng màn hình. */
+html {
+  font-size: clamp(14px, 0.4vw + 1.1vh, 22px);
+}
