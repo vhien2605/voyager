@@ -372,6 +372,32 @@ html[lang='en'] .pf-v5-c-login__header::after {
 .pf-v5-c-login__main-header-utilities .pf-v5-c-form-control__utilities, .subtitle, .pf-v5-c-alert__icon {
   display: none;
 }
+@media (min-width: 861px) {
+  .pf-v5-c-login__main:has(#kc-register-form) {
+    max-width: 560px;
+  }
+  #kc-register-form {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-content: flex-start;
+    column-gap: calc(var(--spacing) * 3);
+  }
+  #kc-register-form > :not(.pf-v5-c-form__group), #kc-register-form > .pf-v5-c-form__group:has(#email), #kc-register-form > .pf-v5-c-form__group:last-child {
+    grid-column: span 2 / span 2;
+  }
+}
+@media (max-height: 760px) {
+  .pf-v5-c-login__main {
+    margin-block: calc(var(--spacing) * 4);
+    padding: calc(var(--spacing) * 6);
+  }
+  .pf-v5-c-login__main-header {
+    margin-bottom: calc(var(--spacing) * 4);
+  }
+  .pf-v5-c-form {
+    gap: calc(var(--spacing) * 3);
+  }
+}
 .pf-v5-c-form {
   display: flex;
   flex-direction: column;

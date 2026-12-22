@@ -57,33 +57,35 @@ export function ProfileForm({
 
   return (
     <form onSubmit={save} className="mt-4 space-y-3">
-      <Field label={LABELS.displayName}>
-        <input
-          className={inputClass}
-          value={form.displayName}
-          onChange={set('displayName')}
-          maxLength={100}
-          required
-        />
-      </Field>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label={LABELS.displayName}>
+          <input
+            className={inputClass}
+            value={form.displayName}
+            onChange={set('displayName')}
+            maxLength={100}
+            required
+          />
+        </Field>
+        <Field label={LABELS.location}>
+          <input
+            className={inputClass}
+            value={form.location ?? ''}
+            onChange={set('location')}
+            maxLength={200}
+          />
+        </Field>
+      </div>
       <Field label={LABELS.bio}>
         <textarea
           className={inputClass}
           value={form.bio ?? ''}
           onChange={set('bio')}
           maxLength={500}
-          rows={3}
+          rows={2}
         />
       </Field>
-      <Field label={LABELS.location}>
-        <input
-          className={inputClass}
-          value={form.location ?? ''}
-          onChange={set('location')}
-          maxLength={200}
-        />
-      </Field>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Field label={LABELS.phone}>
           <input
             className={inputClass}

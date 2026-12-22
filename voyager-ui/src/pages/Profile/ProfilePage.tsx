@@ -30,25 +30,27 @@ export function ProfilePage() {
   if (!profile) return <p className="text-ink-2">Đang tải hồ sơ…</p>
 
   return (
-    <section className="mx-auto max-w-xl rounded-3xl bg-white p-8 shadow-card">
-      <h1 className="font-display text-3xl font-extrabold tracking-tight">{profile.displayName}</h1>
-      <p className="text-sm text-ink-2">{profile.email}</p>
-      <nav className="mt-4 flex flex-wrap gap-2">
-        <Link
-          to={PATHS.preferences}
-          className="rounded-full border border-line bg-white px-4 py-2 text-sm font-semibold shadow-soft hover:bg-pc"
-        >
-          Sở thích và ngân sách
-        </Link>
-      </nav>
+    <section className="mx-auto max-w-3xl rounded-3xl bg-white p-6 shadow-card">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="font-display text-2xl font-extrabold tracking-tight">
+            {profile.displayName}
+          </h1>
+          <p className="text-sm text-ink-2">{profile.email}</p>
+        </div>
+        <nav className="flex flex-wrap gap-2">
+          <Link
+            to={PATHS.preferences}
+            className="rounded-full border border-line bg-white px-4 py-2 text-sm font-semibold shadow-soft hover:bg-pc"
+          >
+            Sở thích và ngân sách
+          </Link>
+          <Button variant="outline" onClick={() => void authService.changePassword()}>
+            Đổi mật khẩu
+          </Button>
+        </nav>
+      </div>
       <ProfileForm profile={profile} onSaved={setProfile} />
-      <Button
-        variant="outline"
-        className="mt-4 ml-2"
-        onClick={() => void authService.changePassword()}
-      >
-        Đổi mật khẩu
-      </Button>
     </section>
   )
 }

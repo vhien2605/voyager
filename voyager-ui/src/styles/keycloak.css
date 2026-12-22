@@ -67,6 +67,38 @@ html[lang='en'] .pf-v5-c-login__header::after {
   @apply hidden;
 }
 
+/* Đăng ký: hai cột để không phải cuộn */
+@media (min-width: 861px) {
+  .pf-v5-c-login__main:has(#kc-register-form) {
+    @apply max-w-[560px];
+  }
+
+  #kc-register-form {
+    @apply grid grid-cols-2 content-start gap-x-3;
+  }
+
+  #kc-register-form > :not(.pf-v5-c-form__group),
+  #kc-register-form > .pf-v5-c-form__group:has(#email),
+  #kc-register-form > .pf-v5-c-form__group:last-child {
+    @apply col-span-2;
+  }
+}
+
+/* Cửa sổ thấp: thu khoảng cách */
+@media (max-height: 760px) {
+  .pf-v5-c-login__main {
+    @apply my-4 p-6;
+  }
+
+  .pf-v5-c-login__main-header {
+    @apply mb-4;
+  }
+
+  .pf-v5-c-form {
+    @apply gap-3;
+  }
+}
+
 /* Trường nhập */
 .pf-v5-c-form {
   @apply flex flex-col gap-4;
