@@ -26,8 +26,15 @@ html.login-pf {
   border-radius: 8px;
 }
 
+/* Theme gốc tô chữ trắng cho nền tối; nền Voyager sáng nên phải đè lại. */
 #kc-header-wrapper {
-  color: #181c20;
+  color: #181c20 !important;
   font-family: 'Plus Jakarta Sans', sans-serif;
+  font-weight: 800;
   text-transform: none;
+}
+
+/* Thẻ đã có viền trên màu chính, bỏ viền thứ hai của phần đầu thẻ. */
+.pf-v5-c-login__main-header {
+  border-top: 0;
 }

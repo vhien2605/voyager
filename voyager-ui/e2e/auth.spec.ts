@@ -48,6 +48,7 @@ test('TC-001 đăng ký, xem hồ sơ, đăng xuất và đăng nhập lại', a
   await signOut(page)
 
   await page.getByRole('button', { name: 'Đăng nhập' }).click()
+  await expect(page.locator('#username')).toBeVisible()
   await page.screenshot({ path: 'test-results/dang-nhap.png' })
   await signIn(page, email, PASSWORD)
   await expect(page.getByRole('link', { name: 'An Nguyen' })).toBeVisible()

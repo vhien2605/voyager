@@ -19,8 +19,9 @@ export function MainLayout() {
       <header className="sticky top-0 z-40 border-b border-line bg-white/95 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-6">
           <Link to={PATHS.home} className="flex items-center gap-2">
-            <span className="material-symbols-outlined flex h-9 w-9 items-center justify-center rounded-xl bg-primary text-white">
-              explore
+            {/* CSS của Material Symbols đè display, nên khung canh giữa nằm ở span ngoài. */}
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary text-white">
+              <span className="material-symbols-outlined">explore</span>
             </span>
             <span className="font-display text-xl font-extrabold">Voyager</span>
           </Link>
