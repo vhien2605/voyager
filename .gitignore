@@ -1,0 +1,22 @@
+# SDLC kit và trạng thái cục bộ
+.sdlc-kit/
+.sdlc/
+.claude/
+.opencode/
+
+# Tài liệu dự án, chỉ giữ cục bộ
+tài liệu/
+docs/
+CONSTRAINTS.md
+GLOSSARY.md
+
+# Build, IDE, OS
+target/
+HELP.md
+*.class
+*.log
+.idea/
+*.iml
+.vscode/
+.DS_Store
+.env
