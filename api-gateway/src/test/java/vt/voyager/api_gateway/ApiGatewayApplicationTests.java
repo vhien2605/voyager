@@ -21,18 +21,21 @@ import java.security.interfaces.RSAPublicKey;
 import java.time.Instant;
 import java.util.Date;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
+import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import org.springframework.security.oauth2.jwt.NimbusReactiveJwtDecoder;
 import org.springframework.security.oauth2.jwt.ReactiveJwtDecoder;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.containers.GenericContainer;
 
 /** TC-008 ở gateway: chỉ request có JWT hợp lệ mới tới được user-service. */
 @SpringBootTest(
@@ -60,12 +63,29 @@ class ApiGatewayApplicationTests {
         () -> "http://localhost:" + DOWNSTREAM.getAddress().getPort());
   }
 
-  @AfterAll
-  static void stop() {
-    DOWNSTREAM.stop(0);
+  @ServiceConnection(name = "redis")
+  static final GenericContainer<?> REDIS =
+      new GenericContainer<>("redis:7.4.11-alpine").withExposedPorts(6379);
+
+  static {
+    REDIS.start();
   }
 
   @LocalServerPort int port;
+  @Autowired ReactiveStringRedisTemplate redis;
+
+  @Test
+  void rejectsARevokedSessionAndAUsersOlderTokens() throws Exception {
+    String sid = UUID.randomUUID().toString();
+    String user = UUID.randomUUID().toString();
+    String revokedSession = token(UUID.randomUUID().toString(), sid);
+    String revokedUser = token(user, UUID.randomUUID().toString());
+    redis.opsForValue().set("revoked:sid:" + sid, "1").block();
+    redis.opsForValue().set("revoked:user:" + user, Instant.now().toString()).block();
+
+    assertThat(get("/api/users/me", revokedSession).statusCode()).isEqualTo(401);
+    assertThat(get("/api/users/me", revokedUser).statusCode()).isEqualTo(401);
+  }
 
   @Test
   void forwardsAnAuthenticatedRequestWithItsTokenToUserService() throws Exception {
@@ -106,17 +126,30 @@ class ApiGatewayApplicationTests {
   }
 
   private HttpResponse<String> get(String path, String token) throws Exception {
-    var request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path));
+    return send(port, "GET", path, token);
+  }
+
+  static HttpResponse<String> send(int port, String method, String path, String token)
+      throws Exception {
+    var request =
+        HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
+            .method(method, HttpRequest.BodyPublishers.noBody());
     if (token != null) {
       request.header("Authorization", "Bearer " + token);
     }
     return HttpClient.newHttpClient().send(request.build(), HttpResponse.BodyHandlers.ofString());
   }
 
-  private static String token() throws JOSEException {
+  static String token() throws JOSEException {
+    return token(UUID.randomUUID().toString(), UUID.randomUUID().toString());
+  }
+
+  private static String token(String subject, String sessionId) throws JOSEException {
     var claims =
         new JWTClaimsSet.Builder()
-            .subject(UUID.randomUUID().toString())
+            .subject(subject)
+            .claim("sid", sessionId)
+            .issueTime(Date.from(Instant.now().minusSeconds(60)))
             .expirationTime(Date.from(Instant.now().plusSeconds(300)))
             .build();
     var jwt = new SignedJWT(new JWSHeader(JWSAlgorithm.RS256), claims);
