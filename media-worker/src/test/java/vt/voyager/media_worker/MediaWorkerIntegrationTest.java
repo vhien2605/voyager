@@ -22,6 +22,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.amqp.core.Message;
+import org.springframework.amqp.rabbit.listener.RabbitListenerEndpointRegistry;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -138,6 +139,23 @@ class MediaWorkerIntegrationTest {
 
     assertThat(rabbit.receive("user.media-result.q", 2000)).isNull();
     assertThat(publicObjects()).isEqualTo(before + 2);
+  }
+
+  @Autowired RabbitListenerEndpointRegistry listeners;
+
+  @Test
+  void processesARequestSentWhileTheWorkerWasStopped() throws IOException {
+    String key = upload(fixture("rotated.jpg"), "image/jpeg");
+    listeners.stop();
+    try {
+      request(UUID.randomUUID(), UUID.randomUUID(), 1, key, "image/jpeg");
+      assertThat(rabbit.receive("user.media-result.q", 2000)).isNull();
+    } finally {
+      listeners.start();
+    }
+
+    assertThat(result()).contains("\"type\":\"media.ready\"");
+    assertThat(rabbit.receive("user.media-result.q", 2000)).isNull();
   }
 
   @Test
