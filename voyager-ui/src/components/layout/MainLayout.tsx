@@ -3,10 +3,12 @@ import { Link, Outlet } from 'react-router'
 import { Button } from '@/components/common/Button'
 import { PATHS } from '@/constants/paths'
 import { useAuth } from '@/hooks/useAuth'
+import { useRoleLevel } from '@/hooks/useRoleLevel'
 import { authService } from '@/services/authService'
 
 export function MainLayout() {
   const { user, loading } = useAuth()
+  const level = useRoleLevel()
   const [logoutFailed, setLogoutFailed] = useState(false)
 
   const logout = () => {
@@ -29,6 +31,14 @@ export function MainLayout() {
             <nav className="flex items-center gap-2">
               {user ? (
                 <>
+                  {(level === 'ADMIN' || level === 'SUPER_ADMIN') && (
+                    <Link
+                      to={PATHS.adminUsers}
+                      className="rounded-full px-4 py-2 font-display text-sm font-semibold text-primary hover:bg-pc"
+                    >
+                      Quản trị
+                    </Link>
+                  )}
                   <Link
                     to={PATHS.profile}
                     className="rounded-full bg-white px-4 py-2 font-display text-sm font-semibold text-ink shadow-soft hover:bg-pc"

@@ -2,7 +2,7 @@
 
 Nền tảng du lịch AI-native: khám phá địa điểm, lập và quản lý chuyến đi, đặt phòng khách sạn, quản lý ngân sách, cộng tác nhóm và cộng đồng du lịch. AI là lớp hỗ trợ; sản phẩm vẫn dùng được khi không có AI, và các hành động nhạy cảm luôn cần người dùng phê duyệt.
 
-> **Trạng thái:** giai đoạn đầu. Đã chạy được đăng ký, đăng nhập, đăng xuất và xem hồ sơ của mình. Kiến trúc bên dưới là thiết kế đề xuất và còn thay đổi.
+> **Trạng thái:** giai đoạn đầu. `user-service` đã có đăng ký và đăng nhập (email, Google), hồ sơ, ảnh đại diện, sở thích và ngân sách, lịch sử hoạt động, quyền dữ liệu cho AI và quản trị tài khoản theo cấp bậc. Kiến trúc bên dưới là thiết kế đề xuất và còn thay đổi.
 
 ## Kiến trúc dự kiến
 
@@ -70,6 +70,12 @@ Client `ai-test` (client credentials, secret `KEYCLOAK_AI_TEST_CLIENT_SECRET`) g
 ### Ảnh đại diện
 
 Trình duyệt tải file thẳng lên RustFS (cổng 9000) bằng link ký sẵn; media-worker xử lý rồi user-service cập nhật hồ sơ. File trong bucket `voyager-uploads` là riêng tư và tự xoá sau một ngày; `voyager-media` chỉ cho đọc từng file. Xem hàng đợi ở http://localhost:15672 (user `voyager`, mật khẩu `RABBITMQ_PASSWORD`); message lỗi nằm trong `media.q.dlq` và `user.media-result.q.dlq`.
+
+### Quản trị
+
+Đăng nhập bằng `admin@voyager.test` hoặc `superadmin@voyager.test` rồi mở "Quản trị": tìm tài khoản, khoá/mở khoá, cấp/thu hồi `MODERATOR` và `ADMIN` theo cấp bậc. Mọi thao tác, kể cả bị từ chối, được ghi vào bảng `audit_entries`. Tài khoản chưa từng đăng nhập vào app không hiện trong danh sách.
+
+Service account `user-service-admin` cần `view-events`, `view-users`, `manage-users` (đã khai trong file realm; sau khi kéo code về hãy tạo lại container Keycloak).
 
 ### Tài khoản mẫu
 

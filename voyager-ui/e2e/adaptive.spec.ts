@@ -71,3 +71,15 @@ test('mọi màn hình thích ứng theo cửa sổ', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Lịch sử hoạt động' })).toBeVisible()
   await expectAdaptive(page, 'lịch sử')
 })
+
+test('màn quản trị thích ứng theo cửa sổ', async ({ page }) => {
+  test.skip(!process.env.SEED_PASSWORD, 'đặt SEED_PASSWORD như trong infra/.env')
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Đăng nhập' }).click()
+  await page.locator('#username').fill('superadmin@voyager.test')
+  await page.locator('#password').fill(process.env.SEED_PASSWORD!)
+  await page.locator('[type=submit]').click()
+  await page.getByRole('link', { name: 'Quản trị', exact: true }).click()
+  await expect(page.getByRole('listitem').first()).toBeVisible()
+  await expectAdaptive(page, 'quản trị')
+})

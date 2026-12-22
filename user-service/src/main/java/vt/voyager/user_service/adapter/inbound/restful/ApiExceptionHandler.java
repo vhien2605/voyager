@@ -5,10 +5,13 @@ import org.springframework.http.ProblemDetail;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import vt.voyager.user_service.domain.exception.AdminAccessRequiredException;
 import vt.voyager.user_service.domain.exception.EmailAlreadyUsedException;
+import vt.voyager.user_service.domain.exception.IdentityProviderUnavailableException;
 import vt.voyager.user_service.domain.exception.InvalidFieldException;
 import vt.voyager.user_service.domain.exception.ProfileNotFoundException;
 import vt.voyager.user_service.domain.exception.RevocationUnavailableException;
+import vt.voyager.user_service.domain.exception.RoleHierarchyViolationException;
 import vt.voyager.user_service.domain.exception.StorageUnavailableException;
 import vt.voyager.user_service.domain.exception.TicketNotFoundException;
 import vt.voyager.user_service.domain.exception.UploadMissingException;
@@ -61,6 +64,21 @@ public class ApiExceptionHandler {
 
   @ExceptionHandler(StorageUnavailableException.class)
   ProblemDetail storageUnavailable(StorageUnavailableException e) {
+    return problem(HttpStatus.SERVICE_UNAVAILABLE, "DEPENDENCY_UNAVAILABLE", e.getMessage());
+  }
+
+  @ExceptionHandler(RoleHierarchyViolationException.class)
+  ProblemDetail hierarchy(RoleHierarchyViolationException e) {
+    return problem(HttpStatus.FORBIDDEN, "ROLE_HIERARCHY_VIOLATION", e.getMessage());
+  }
+
+  @ExceptionHandler(AdminAccessRequiredException.class)
+  ProblemDetail adminRequired(AdminAccessRequiredException e) {
+    return problem(HttpStatus.FORBIDDEN, "FORBIDDEN", e.getMessage());
+  }
+
+  @ExceptionHandler(IdentityProviderUnavailableException.class)
+  ProblemDetail identityProviderUnavailable(IdentityProviderUnavailableException e) {
     return problem(HttpStatus.SERVICE_UNAVAILABLE, "DEPENDENCY_UNAVAILABLE", e.getMessage());
   }
 

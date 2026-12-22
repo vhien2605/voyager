@@ -192,7 +192,9 @@
       "serviceAccountClientId": "user-service-admin",
       "clientRoles": {
         "realm-management": [
-          "view-events"
+          "view-events",
+          "view-users",
+          "manage-users"
         ]
       }
     }

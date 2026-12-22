@@ -9,9 +9,7 @@ import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.ParameterizedTypeReference;
-import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
-import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.web.client.RestClient;
 import vt.voyager.user_service.adapter.configuration.KeycloakProperties;
 import vt.voyager.user_service.domain.port.IdentityProviderPort;
@@ -24,13 +22,12 @@ import vt.voyager.user_service.domain.value.UserId;
 @RequiredArgsConstructor
 public class KeycloakEventsAdapter implements IdentityProviderPort {
 
-  private record Token(String access_token) {}
-
   private record Event(long time, String type, String userId, Map<String, String> details) {}
 
   private static final int PAGE = 500;
 
   private final KeycloakProperties keycloak;
+  private final KeycloakTokens tokens;
   private final RestClient http = RestClient.create();
 
   @Override
@@ -81,7 +78,7 @@ public class KeycloakEventsAdapter implements IdentityProviderPort {
     if (keycloak.clientSecret() == null || keycloak.clientSecret().isBlank()) {
       return List.of();
     }
-    String token = accessToken();
+    String token = tokens.accessToken();
     List<Event> all = new ArrayList<>();
     List<Event> batch;
     do {
@@ -109,20 +106,5 @@ public class KeycloakEventsAdapter implements IdentityProviderPort {
         && (!"UPDATE_CREDENTIAL".equals(event.type())
             || (event.details() != null
                 && "password".equals(event.details().get("credential_type"))));
-  }
-
-  private String accessToken() {
-    var form = new LinkedMultiValueMap<String, String>();
-    form.add("grant_type", "client_credentials");
-    form.add("client_id", keycloak.clientId());
-    form.add("client_secret", keycloak.clientSecret());
-    return http.post()
-        .uri(
-            keycloak.baseUrl() + "/realms/{realm}/protocol/openid-connect/token", keycloak.realm())
-        .contentType(MediaType.APPLICATION_FORM_URLENCODED)
-        .body(form)
-        .retrieve()
-        .body(Token.class)
-        .access_token();
   }
 }

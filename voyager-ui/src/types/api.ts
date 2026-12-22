@@ -27,6 +27,23 @@ export interface Avatar {
   error: string | null
 }
 
+export type RoleLevel = 'USER' | 'MODERATOR' | 'ADMIN' | 'SUPER_ADMIN'
+
+export interface Account {
+  userId: string
+  email: string
+  displayName: string
+  roleLevel: RoleLevel
+  locked: boolean
+}
+
+export interface AccountList {
+  items: Account[]
+  page: number
+  size: number
+  total: number
+}
+
 export interface ActivityList {
   items: { type: string; occurredAt: string }[]
   page: number

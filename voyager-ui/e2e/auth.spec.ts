@@ -424,3 +424,63 @@ test('TC-017 lịch sử gồm đăng nhập từ Keycloak và thay đổi hồ 
   }).toPass({ timeout: 120_000, intervals: [5_000] })
   await page.screenshot({ path: 'test-results/lich-su.png' })
 })
+
+async function signInAs(browser: Browser, email: string, password: string) {
+  const page = await (await browser.newContext()).newPage()
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Đăng nhập' }).click()
+  await signIn(page, email, password)
+  await expect(page.getByRole('button', { name: 'Đăng xuất' })).toBeVisible()
+  return page
+}
+
+/** Trang đang chờ đăng nhập lại: phiên cũ đã bị chặn. */
+async function expectSignedOut(page: Page) {
+  await page.reload()
+  await expect(page.locator('#username')).toBeVisible({ timeout: 15_000 })
+}
+
+test('TC-019 admin cấp quyền, khoá và mở khoá trên Keycloak thật', async ({ browser }) => {
+  test.skip(!process.env.SEED_PASSWORD, 'đặt SEED_PASSWORD như trong infra/.env')
+  const email = newEmail()
+  const target = await (await browser.newContext()).newPage()
+  await fillRegistration(target, email)
+  await target.getByRole('link', { name: 'An Nguyen' }).click()
+  await expect(target.getByText(email)).toBeVisible()
+
+  const admin = await signInAs(browser, 'superadmin@voyager.test', process.env.SEED_PASSWORD!)
+  await admin.getByRole('link', { name: 'Quản trị', exact: true }).click()
+  await admin.getByRole('searchbox').fill(email)
+  await admin.getByRole('button', { name: 'Tìm' }).click()
+  const row = admin.getByRole('listitem')
+  await expect(row).toHaveCount(1)
+  await expect(row).toContainText(email)
+
+  await row.getByRole('button', { name: 'Cấp Moderator' }).click()
+  await expect(row.getByRole('button', { name: 'Thu hồi Moderator' })).toBeVisible()
+  await row.getByRole('button', { name: 'Thu hồi Moderator' }).click()
+  await expect(row.getByRole('button', { name: 'Cấp Moderator' })).toBeVisible()
+
+  await row.getByRole('button', { name: 'Khoá' }).click()
+  await expect(row).toContainText('Đã khoá')
+  await admin.screenshot({ path: 'test-results/quan-tri.png' })
+  await expectSignedOut(target)
+  await signIn(target, email, PASSWORD)
+  await expect(target.locator('#username')).toBeVisible()
+
+  await row.getByRole('button', { name: 'Mở khoá' }).click()
+  await expect(row).not.toContainText('Đã khoá')
+  await target.locator('#password').fill(PASSWORD)
+  await submit(target)
+  await expect(target.getByRole('button', { name: 'Đăng xuất' })).toBeVisible()
+})
+
+test('TC-018 người không phải admin không có mục quản trị và bị API từ chối', async ({ page }) => {
+  await fillRegistration(page, newEmail())
+  await expect(page.getByRole('button', { name: 'Đăng xuất' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Quản trị', exact: true })).toHaveCount(0)
+
+  await page.goto('/admin/users')
+
+  await expect(page.getByRole('alert')).toContainText('không đủ quyền')
+})
