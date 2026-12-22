@@ -9,7 +9,9 @@ import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import vt.voyager.user_service.application.dto.GetMyProfileCommand;
+import vt.voyager.user_service.domain.aggregate.Avatar;
 import vt.voyager.user_service.domain.aggregate.Profile;
+import vt.voyager.user_service.domain.repository.AvatarRepository;
 import vt.voyager.user_service.domain.exception.EmailAlreadyUsedException;
 import vt.voyager.user_service.domain.repository.PreferenceRepository;
 import vt.voyager.user_service.domain.repository.ProfileRepository;
@@ -35,7 +37,7 @@ class ProfileQueryUseCaseTest {
           }
         }
       };
-  private final ProfileQueryUseCase useCase = new ProfileQueryUseCase(repository, noPreferences());
+  private final ProfileQueryUseCase useCase = new ProfileQueryUseCase(repository, noPreferences(), noAvatars());
 
   @Test
   void anEmailOwnedByAnotherUserIsRefused() {
@@ -69,6 +71,18 @@ class ProfileQueryUseCaseTest {
 
       @Override
       public void save(UserId userId, TravelPreference preference) {}
+    };
+  }
+
+  private static AvatarRepository noAvatars() {
+    return new AvatarRepository() {
+      @Override
+      public Optional<Avatar> findById(UserId userId) {
+        return Optional.empty();
+      }
+
+      @Override
+      public void save(Avatar avatar) {}
     };
   }
 }

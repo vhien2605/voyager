@@ -5,6 +5,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import vt.voyager.user_service.domain.aggregate.Avatar;
 import vt.voyager.user_service.domain.aggregate.Profile;
 import vt.voyager.user_service.domain.value.TravelPreference;
 
@@ -19,9 +20,11 @@ public record ProfileResult(
     String location,
     String phone,
     LocalDate birthDate,
-    PreferenceResult preferences) {
+    PreferenceResult preferences,
+    AvatarResult avatar) {
 
-  public static ProfileResult from(Profile profile, TravelPreference preference) {
+  public static ProfileResult from(
+      Profile profile, TravelPreference preference, Avatar avatar) {
     return new ProfileResult(
         profile.userId().value(),
         profile.email(),
@@ -33,7 +36,8 @@ public record ProfileResult(
         profile.location(),
         profile.phone(),
         profile.birthDate(),
-        PreferenceResult.from(preference));
+        PreferenceResult.from(preference),
+        AvatarResult.from(avatar));
   }
 
   /** Khoá là tên nhóm viết thường, như trong đường dẫn API. */

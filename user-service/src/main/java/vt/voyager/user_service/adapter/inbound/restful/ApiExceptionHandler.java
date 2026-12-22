@@ -9,6 +9,9 @@ import vt.voyager.user_service.domain.exception.EmailAlreadyUsedException;
 import vt.voyager.user_service.domain.exception.InvalidFieldException;
 import vt.voyager.user_service.domain.exception.ProfileNotFoundException;
 import vt.voyager.user_service.domain.exception.RevocationUnavailableException;
+import vt.voyager.user_service.domain.exception.StorageUnavailableException;
+import vt.voyager.user_service.domain.exception.TicketNotFoundException;
+import vt.voyager.user_service.domain.exception.UploadMissingException;
 
 @RestControllerAdvice
 public class ApiExceptionHandler {
@@ -43,6 +46,27 @@ public class ApiExceptionHandler {
   ProblemDetail profileNotFound(ProfileNotFoundException e) {
     var problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, e.getMessage());
     problem.setProperty("code", "NOT_FOUND");
+    return problem;
+  }
+
+  @ExceptionHandler(TicketNotFoundException.class)
+  ProblemDetail ticketNotFound(TicketNotFoundException e) {
+    return problem(HttpStatus.NOT_FOUND, "NOT_FOUND", e.getMessage());
+  }
+
+  @ExceptionHandler(UploadMissingException.class)
+  ProblemDetail uploadMissing(UploadMissingException e) {
+    return problem(HttpStatus.CONFLICT, "UPLOAD_MISSING", e.getMessage());
+  }
+
+  @ExceptionHandler(StorageUnavailableException.class)
+  ProblemDetail storageUnavailable(StorageUnavailableException e) {
+    return problem(HttpStatus.SERVICE_UNAVAILABLE, "DEPENDENCY_UNAVAILABLE", e.getMessage());
+  }
+
+  private static ProblemDetail problem(HttpStatus status, String code, String detail) {
+    var problem = ProblemDetail.forStatusAndDetail(status, detail);
+    problem.setProperty("code", code);
     return problem;
   }
 

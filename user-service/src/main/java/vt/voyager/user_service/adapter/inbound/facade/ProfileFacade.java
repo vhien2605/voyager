@@ -7,6 +7,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import vt.voyager.user_service.adapter.inbound.restful.dto.request.PreferenceRequest;
 import vt.voyager.user_service.adapter.inbound.restful.dto.request.UpdateProfileRequest;
+import vt.voyager.user_service.adapter.inbound.restful.dto.response.AvatarResponse;
 import vt.voyager.user_service.adapter.inbound.restful.dto.response.PreferenceResponse;
 import vt.voyager.user_service.adapter.inbound.restful.dto.response.ProfileResponse;
 import vt.voyager.user_service.application.dto.GetMyProfileCommand;
@@ -74,7 +75,12 @@ public class ProfileFacade {
         result.location(),
         result.phone(),
         result.birthDate(),
-        toResponse(result.preferences()));
+        toResponse(result.preferences()),
+        new AvatarResponse(
+            result.avatar().status(),
+            result.avatar().url512(),
+            result.avatar().url128(),
+            result.avatar().error()));
   }
 
   private static PreferenceResponse toResponse(PreferenceResult result) {

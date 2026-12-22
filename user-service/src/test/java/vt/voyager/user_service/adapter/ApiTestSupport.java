@@ -34,7 +34,12 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 /** HTTP thật, PostgreSQL thật; JWT do test ký. */
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-    properties = "eureka.client.enabled=false")
+    properties = {
+      "eureka.client.enabled=false",
+      // Chỉ test messaging mới cần RabbitMQ.
+      "spring.rabbitmq.listener.simple.auto-startup=false",
+      "voyager.outbox.poll-interval=1h"
+    })
 @Import(ApiTestSupport.TestKeys.class)
 abstract class ApiTestSupport {
 

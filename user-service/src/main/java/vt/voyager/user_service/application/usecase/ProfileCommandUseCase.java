@@ -12,10 +12,12 @@ import vt.voyager.user_service.application.dto.PutMyConsentCommand;
 import vt.voyager.user_service.application.dto.PutMyPreferencesCommand;
 import vt.voyager.user_service.application.dto.UpdateMyProfileCommand;
 import vt.voyager.user_service.application.port.inbound.ProfileCommandPort;
+import vt.voyager.user_service.domain.aggregate.Avatar;
 import vt.voyager.user_service.domain.aggregate.Profile;
 import vt.voyager.user_service.domain.exception.InvalidFieldException;
 import vt.voyager.user_service.domain.exception.ProfileNotFoundException;
 import vt.voyager.user_service.domain.repository.ActivityRepository;
+import vt.voyager.user_service.domain.repository.AvatarRepository;
 import vt.voyager.user_service.domain.repository.PreferenceRepository;
 import vt.voyager.user_service.domain.repository.ProfileRepository;
 import vt.voyager.user_service.domain.value.ActivityType;
@@ -28,6 +30,7 @@ import vt.voyager.user_service.domain.value.UserId;
 public class ProfileCommandUseCase implements ProfileCommandPort {
   private final ProfileRepository profiles;
   private final PreferenceRepository preferences;
+  private final AvatarRepository avatars;
   private final ActivityRepository activities;
   private final Clock clock;
 
@@ -52,7 +55,9 @@ public class ProfileCommandUseCase implements ProfileCommandPort {
     profiles.update(updated);
     activities.append(userId, ActivityType.PROFILE_UPDATED, clock.instant());
     return ProfileResult.from(
-        updated, preferences.findById(userId).orElseGet(TravelPreference::empty));
+        updated,
+        preferences.findById(userId).orElseGet(TravelPreference::empty),
+        avatars.findById(userId).orElseGet(() -> Avatar.none(userId)));
   }
 
   @Override

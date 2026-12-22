@@ -1,4 +1,10 @@
 spring:
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:voyager}
+    password: ${RABBITMQ_PASSWORD:}
+    publisher-confirm-type: simple
   application:
     name: user-service
   datasource:
@@ -37,3 +43,10 @@ voyager:
     client-id: user-service-admin
     client-secret: ${KEYCLOAK_ADMIN_CLIENT_SECRET:}
     poll-interval: 30s
+  storage:
+    endpoint: ${STORAGE_ENDPOINT:http://localhost:9000}
+    access-key: ${STORAGE_ACCESS_KEY:voyager}
+    secret-key: ${STORAGE_SECRET_KEY:}
+    upload-bucket: voyager-uploads
+  outbox:
+    poll-interval: 1s
