@@ -369,3 +369,33 @@ test('TC-011 AI chỉ đọc được nhóm đang bật', async ({ page, request
 
   await expect.poll(async () => (await (await read(token)).json()).budget).toBeUndefined()
 })
+
+test('TC-013 đổi ảnh đại diện qua RustFS và media-worker', async ({ page }) => {
+  await fillRegistration(page, newEmail())
+  await page.getByRole('link', { name: 'An Nguyen' }).click()
+  const input = page.getByLabel('Đổi ảnh đại diện')
+  const picture = page.getByRole('img', { name: 'Ảnh đại diện' })
+  const fixtures = '../media-worker/src/test/resources/images/'
+
+  await input.setInputFiles(fixtures + 'rotated.webp')
+  await expect(picture).toBeVisible({ timeout: 30_000 })
+  const first = (await picture.getAttribute('src'))!
+  // Ảnh công khai tải được và đúng là ảnh 128 px.
+  await expect.poll(() => picture.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(128)
+
+  await input.setInputFiles({
+    name: 'gia.jpg',
+    mimeType: 'image/jpeg',
+    buffer: Buffer.from('%PDF-1.7 khong phai anh'),
+  })
+  await expect(page.getByRole('alert')).toContainText('không dùng được', { timeout: 30_000 })
+  await expect(picture).toHaveAttribute('src', first)
+
+  await input.setInputFiles(fixtures + 'rotated.png')
+  await expect.poll(() => picture.getAttribute('src'), { timeout: 30_000 }).not.toBe(first)
+  // Ảnh cũ bị xoá khỏi kho.
+  await expect.poll(async () => (await page.request.get(first)).status()).toBe(404)
+  await page.reload()
+  await expect(picture).toBeVisible()
+  await page.screenshot({ path: 'test-results/ho-so-anh.png' })
+})

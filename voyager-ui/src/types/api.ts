@@ -17,6 +17,14 @@ export interface UserProfile {
   phone: string | null
   birthDate: string | null
   preferences: Preferences
+  avatar: Avatar
+}
+
+export interface Avatar {
+  status: 'NONE' | 'PROCESSING' | 'READY' | 'FAILED'
+  url512: string | null
+  url128: string | null
+  error: string | null
 }
 
 export interface Preferences {

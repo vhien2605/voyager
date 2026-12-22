@@ -19,6 +19,7 @@ const profile = {
   location: null,
   phone: null,
   birthDate: null,
+  avatar: { status: 'NONE' as const, url512: null, url128: null, error: null },
   preferences: { styles: [], interests: [], budgetMinor: null, budgetCurrency: null },
 }
 

@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import { Button } from '@/components/common/Button'
 import { PATHS } from '@/constants/paths'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
+import { AvatarPicker } from '@/pages/Profile/AvatarPicker'
 import { ProfileForm } from '@/pages/Profile/ProfileForm'
 import { authService } from '@/services/authService'
 import { userService } from '@/services/userService'
@@ -32,12 +33,12 @@ export function ProfilePage() {
   return (
     <section className="mx-auto max-w-4xl rounded-3xl bg-white p-6 shadow-card">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
+        <AvatarPicker profile={profile} onChange={setProfile}>
           <h1 className="font-display text-2xl font-extrabold tracking-tight">
             {profile.displayName}
           </h1>
           <p className="text-sm text-ink-2">{profile.email}</p>
-        </div>
+        </AvatarPicker>
         <nav className="flex flex-wrap gap-2">
           <Link
             to={PATHS.preferences}

@@ -37,6 +37,7 @@ const profile = {
   phone: null,
   birthDate: null,
   preferences: { styles: [], interests: [], budgetMinor: null, budgetCurrency: null },
+  avatar: { status: 'NONE' as const, url512: null, url128: null, error: null },
 }
 
 function open(path: string) {
