@@ -1,27 +1,28 @@
 package vt.voyager.user_service.adapter.configuration;
 
 import jakarta.servlet.DispatcherType;
-import jakarta.servlet.http.HttpServletResponse;
-import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.http.MediaType;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
+import vt.voyager.user_service.adapter.inbound.facade.SessionFacade;
+import vt.voyager.user_service.adapter.inbound.restful.ProblemWriter;
+import vt.voyager.user_service.adapter.inbound.restful.filter.TokenRevocationFilter;
 
 @Configuration
 public class SecurityConfig {
 
   @Bean
-  SecurityFilterChain apiSecurity(HttpSecurity http) throws Exception {
+  SecurityFilterChain apiSecurity(HttpSecurity http, SessionFacade sessions) throws Exception {
     var converter = new JwtAuthenticationConverter();
     converter.setJwtGrantedAuthoritiesConverter(SecurityConfig::realmRoles);
     return http.csrf(csrf -> csrf.disable())
@@ -37,25 +38,19 @@ public class SecurityConfig {
         .exceptionHandling(
             e ->
                 e.authenticationEntryPoint(problem(401, "UNAUTHENTICATED"))
-                    .accessDeniedHandler((req, res, ex) -> write(res, 403, "FORBIDDEN")))
+                    .accessDeniedHandler(
+                    (req, res, ex) -> ProblemWriter.write(res, 403, "FORBIDDEN")))
         .oauth2ResourceServer(
             rs ->
                 rs.jwt(jwt -> jwt.jwtAuthenticationConverter(converter))
                     .authenticationEntryPoint(problem(401, "UNAUTHENTICATED")))
+        .addFilterAfter(
+            new TokenRevocationFilter(sessions), BearerTokenAuthenticationFilter.class)
         .build();
   }
 
   private static AuthenticationEntryPoint problem(int status, String code) {
-    return (request, response, exception) -> write(response, status, code);
-  }
-
-  private static void write(HttpServletResponse response, int status, String code)
-      throws IOException {
-    response.setStatus(status);
-    response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
-    response
-        .getWriter()
-        .write("{\"status\":" + status + ",\"code\":\"" + code + "\"}");
+    return (request, response, exception) -> ProblemWriter.write(response, status, code);
   }
 
   private static List<GrantedAuthority> realmRoles(Jwt jwt) {

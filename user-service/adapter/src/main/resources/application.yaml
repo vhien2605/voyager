@@ -5,6 +5,12 @@ spring:
     url: ${USER_DB_URL:jdbc:postgresql://localhost:5433/voyager_user}
     username: ${USER_DB_USER:voyager}
     password: ${USER_DB_PASSWORD:}
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      timeout: 1s
+      connect-timeout: 1s
   jpa:
     open-in-view: false
     hibernate:

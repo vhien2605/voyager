@@ -1,0 +1,126 @@
+package vt.voyager.user_service.adapter;
+
+import com.nimbusds.jose.JOSEException;
+import com.nimbusds.jose.JWSAlgorithm;
+import com.nimbusds.jose.JWSHeader;
+import com.nimbusds.jose.crypto.RSASSASigner;
+import com.nimbusds.jose.jwk.RSAKey;
+import com.nimbusds.jose.jwk.gen.RSAKeyGenerator;
+import com.nimbusds.jwt.JWTClaimsSet;
+import com.nimbusds.jwt.SignedJWT;
+import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.security.interfaces.RSAPublicKey;
+import java.time.Instant;
+import java.util.Date;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.JwtValidators;
+import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+
+/** HTTP thật, PostgreSQL thật; JWT do test ký. */
+@SpringBootTest(
+    webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+    properties = "eureka.client.enabled=false")
+@Import(ApiTestSupport.TestKeys.class)
+abstract class ApiTestSupport {
+
+  static final String ISSUER = "http://localhost:8180/realms/voyager";
+  static final RSAKey KEY = key();
+  static final RSAKey OTHER_KEY = key();
+
+  @ServiceConnection
+  static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
+
+  static {
+    POSTGRES.start();
+  }
+
+  @TestConfiguration
+  static class TestKeys {
+    @Bean
+    @Primary
+    JwtDecoder testJwtDecoder() throws JOSEException {
+      NimbusJwtDecoder decoder =
+          NimbusJwtDecoder.withPublicKey((RSAPublicKey) KEY.toPublicKey()).build();
+      decoder.setJwtValidator(JwtValidators.createDefaultWithIssuer(ISSUER));
+      return decoder;
+    }
+  }
+
+  @LocalServerPort int port;
+  final HttpClient http = HttpClient.newHttpClient();
+
+  HttpResponse<String> call(String method, String path, String token) {
+    var request =
+        HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
+            .method(method, HttpRequest.BodyPublishers.noBody());
+    if (token != null) {
+      request.header("Authorization", "Bearer " + token);
+    }
+    try {
+      return http.send(request.build(), HttpResponse.BodyHandlers.ofString());
+    } catch (IOException | InterruptedException e) {
+      throw new IllegalStateException(e);
+    }
+  }
+
+  static String token(UUID user, RSAKey key, List<String> roles, int ttlSeconds) {
+    return token(user, user + "@example.test", key, roles, ttlSeconds);
+  }
+
+  static String token(UUID user, String email, RSAKey key, List<String> roles, int ttlSeconds) {
+    return sign(key, claims(user, email, roles, ttlSeconds).build());
+  }
+
+  /** Token của một phiên đăng nhập cụ thể (claim sid). */
+  static String sessionToken(UUID user, String sessionId) {
+    return sign(
+        KEY,
+        claims(user, user + "@example.test", List.of("USER"), 300).claim("sid", sessionId).build());
+  }
+
+  private static JWTClaimsSet.Builder claims(
+      UUID user, String email, List<String> roles, int ttlSeconds) {
+    Instant now = Instant.now();
+    return new JWTClaimsSet.Builder()
+        .issuer(ISSUER)
+        .subject(user.toString())
+        .claim("email", email)
+        .claim("name", "Nguyen An")
+        .claim("realm_access", Map.of("roles", roles))
+        .issueTime(Date.from(now.minusSeconds(60)))
+        .expirationTime(Date.from(now.plusSeconds(ttlSeconds)));
+  }
+
+  private static String sign(RSAKey key, JWTClaimsSet claims) {
+    var jwt = new SignedJWT(new JWSHeader(JWSAlgorithm.RS256), claims);
+    try {
+      jwt.sign(new RSASSASigner(key));
+    } catch (JOSEException e) {
+      throw new IllegalStateException(e);
+    }
+    return jwt.serialize();
+  }
+
+  private static RSAKey key() {
+    try {
+      return new RSAKeyGenerator(2048).generate();
+    } catch (JOSEException e) {
+      throw new IllegalStateException(e);
+    }
+  }
+}
