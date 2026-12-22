@@ -85,5 +85,12 @@
         "post.logout.redirect.uris": "http://localhost:5173/*"
       }
     }
-  ]
+  ],
+  "loginTheme": "voyager",
+  "internationalizationEnabled": true,
+  "supportedLocales": [
+    "vi",
+    "en"
+  ],
+  "defaultLocale": "vi"
 }

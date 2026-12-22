@@ -1,0 +1,33 @@
+/* Màu và chữ theo prototype Voyager. */
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Instrument+Sans:wght@400;500;600&display=swap');
+
+:root {
+  --pf-v5-global--primary-color--100: #006194;
+  --pf-v5-global--primary-color--200: #004870;
+  --pf-v5-global--link--Color: #006194;
+  --pf-v5-global--FontFamily--text: 'Instrument Sans', sans-serif;
+  --pf-v5-global--FontFamily--heading: 'Plus Jakarta Sans', sans-serif;
+}
+
+.login-pf body,
+body.login-pf,
+html.login-pf {
+  background: #f7f9ff;
+}
+
+.pf-v5-c-login__main {
+  border: 1px solid #bfc7d2;
+  border-top: 4px solid #006194;
+  border-radius: 16px;
+  box-shadow: none;
+}
+
+.pf-v5-c-button.pf-m-primary {
+  border-radius: 8px;
+}
+
+#kc-header-wrapper {
+  color: #181c20;
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  text-transform: none;
+}

@@ -2,7 +2,7 @@
 
 Nền tảng du lịch AI-native: khám phá địa điểm, lập và quản lý chuyến đi, đặt phòng khách sạn, quản lý ngân sách, cộng tác nhóm và cộng đồng du lịch. AI là lớp hỗ trợ; sản phẩm vẫn dùng được khi không có AI, và các hành động nhạy cảm luôn cần người dùng phê duyệt.
 
-> **Trạng thái:** giai đoạn đầu. Mới có skeleton `api-gateway`, `user-service` và `voyager-ui`, chưa có code nghiệp vụ. Kiến trúc bên dưới là thiết kế đề xuất và còn thay đổi.
+> **Trạng thái:** giai đoạn đầu. Đã chạy được đăng ký, đăng nhập, đăng xuất và xem hồ sơ của mình. Kiến trúc bên dưới là thiết kế đề xuất và còn thay đổi.
 
 ## Kiến trúc dự kiến
 
@@ -18,26 +18,46 @@ Agent gọi nghiệp vụ qua MCP tool tới API của service sở hữu, khôn
 ## Công nghệ và quy ước
 
 - Java 25, Spring Boot 4.2, Spring Cloud 2026.0
-- DDD 3 module `domain` ← `application` ← `adapter` cho các service (chưa áp dụng cho code hiện có)
+- DDD 3 layer `domain` ← `application` ← `adapter` dạng package trong mỗi service (không sub-module), ArchUnit kiểm chiều phụ thuộc
 - Database theo service, transactional outbox, saga orchestration qua RabbitMQ
-- TDD, coverage ≥ 90% trên code mới, ArchUnit (chưa cấu hình)
+- TDD, coverage ≥ 90% trên code mới
 
 ## Cấu trúc repo
 
 ```
-api-gateway/    Spring Cloud Gateway (skeleton)
-user-service/   User service (skeleton)
+eureka-server/  Service registry
+api-gateway/    Spring Cloud Gateway: JWT, CORS, thu hồi phiên
+user-service/   Hồ sơ người dùng (domain, application, adapter)
 voyager-ui/     Frontend React + TypeScript + Vite
+infra/          PostgreSQL, Redis, Keycloak (realm và theme) cho development
 ```
 
-## Build
+## Chạy ở máy
 
-Cần JDK 25. Mỗi service là một project Maven độc lập:
+Cần JDK 25, Node 22, Docker.
 
 ```bash
-cd api-gateway && ./mvnw clean package
+cd infra && cp .env.example .env    # điền hai mật khẩu tuỳ chọn
+docker compose up -d
+set -a; . ./.env; set +a; cd ..
+
+# mỗi lệnh một terminal (user-service cần USER_DB_PASSWORD từ infra/.env)
+cd eureka-server && ./mvnw spring-boot:run
+cd api-gateway && ./mvnw spring-boot:run
+cd user-service && ./mvnw spring-boot:run
+
+cd voyager-ui && npm install && npm run dev    # http://localhost:5173
 ```
 
-`user-service` chưa có JDBC driver và cấu hình datasource nên chưa sẵn sàng để chạy.
+Keycloak chỉ import realm khi tạo container mới. Sau khi sửa realm: `docker compose rm -sf keycloak && docker compose up -d`.
 
-Frontend: xem [voyager-ui/README.md](voyager-ui/README.md).
+## Kiểm thử
+
+```bash
+./mvnw verify                         # trong từng service; cần Docker
+cd voyager-ui && npm test             # unit test
+npx playwright install chromium       # một lần
+npm run e2e                           # cần hạ tầng và ba service đang chạy
+```
+
+**Lỗi đã biết:** e2e `TC-002 đăng ký trùng email` đang fail, thông báo trung tính của theme chưa hiện.
