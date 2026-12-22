@@ -20,3 +20,7 @@ HELP.md
 .vscode/
 .DS_Store
 .env
+
+# Hướng dẫn agent, chỉ giữ cục bộ
+AGENTS.md
+CLAUDE.md
