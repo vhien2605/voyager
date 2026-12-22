@@ -59,5 +59,3 @@ cd voyager-ui && npm test             # unit test
 npx playwright install chromium       # một lần
 npm run e2e                           # cần hạ tầng và ba service đang chạy
 ```
-
-**Lỗi đã biết:** e2e `TC-002 đăng ký trùng email` đang fail, thông báo trung tính của theme chưa hiện.

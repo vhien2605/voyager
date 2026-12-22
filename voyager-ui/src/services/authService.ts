@@ -16,6 +16,7 @@ function oidc(): UserManager {
     redirect_uri: `${window.location.origin}${PATHS.authCallback}`,
     post_logout_redirect_uri: `${window.location.origin}${PATHS.home}`,
     scope: 'openid profile email',
+    ui_locales: 'vi',
     userStore: new WebStorageStateStore({ store: window.sessionStorage }),
   })
   return manager

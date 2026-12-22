@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { UserManager } from 'oidc-client-ts'
 
 const manager = {
   getUser: vi.fn(),
@@ -19,8 +20,16 @@ vi.mock('@/services/http', () => ({ http: { post } }))
 const { authService } = await import('@/services/authService')
 
 describe('authService', () => {
-  beforeEach(() => vi.resetAllMocks())
-  afterEach(() => vi.clearAllMocks())
+  beforeEach(() => {
+    Object.values(manager).forEach((mock) => mock.mockReset())
+    post.mockReset()
+  })
+
+  it('asks Keycloak for Vietnamese pages whatever the browser language is', async () => {
+    await authService.login()
+
+    expect(UserManager).toHaveBeenCalledWith(expect.objectContaining({ ui_locales: 'vi' }))
+  })
 
   it('revokes the session at the API before ending the Keycloak session', async () => {
     const order: string[] = []
