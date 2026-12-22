@@ -30,3 +30,10 @@ eureka:
   instance:
     prefer-ip-address: true
     ip-address: ${EUREKA_INSTANCE_IP:127.0.0.1}
+voyager:
+  keycloak:
+    base-url: ${KEYCLOAK_URL:http://localhost:8180}
+    realm: voyager
+    client-id: user-service-admin
+    client-secret: ${KEYCLOAK_ADMIN_CLIENT_SECRET:}
+    poll-interval: 30s

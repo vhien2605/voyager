@@ -20,6 +20,9 @@ class SessionUseCaseTest {
         }
 
         @Override
+        public void revokeUser(UserId userId, Instant issuedBefore) {}
+
+        @Override
         public void revokeSession(String sessionId) {
           throw new RevocationUnavailableException(new IllegalStateException());
         }

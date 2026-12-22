@@ -37,7 +37,7 @@ infra/          PostgreSQL, Redis, Keycloak (realm và theme) cho development
 Cần JDK 25, Node 22, Docker.
 
 ```bash
-cd infra && cp .env.example .env    # điền ba mật khẩu tuỳ chọn, mỗi cái ít nhất 8 ký tự
+cd infra && cp .env.example .env    # điền bốn mật khẩu/secret tuỳ chọn, mỗi cái ít nhất 8 ký tự
 docker compose up -d && cd ..
 ```
 
@@ -51,6 +51,11 @@ cd voyager-ui && npm install && npm run dev    # http://localhost:5173
 ```
 
 Keycloak chỉ import realm khi tạo container mới. Sau khi sửa realm: `cd infra && docker compose rm -sf keycloak && docker compose up -d`.
+
+### Đăng nhập Google và thư đặt lại mật khẩu
+
+- **Google (tuỳ chọn):** tạo OAuth client loại Web application, redirect URI `http://localhost:8180/realms/voyager/broker/google/endpoint`, rồi đặt `GOOGLE_CLIENT_ID` và `GOOGLE_CLIENT_SECRET` trong `infra/.env`. Bỏ trống thì không có nút.
+- **Thư:** development không gửi thư thật. Xem thư đặt lại mật khẩu ở http://localhost:8025.
 
 ### Tài khoản mẫu
 

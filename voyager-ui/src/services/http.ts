@@ -24,6 +24,7 @@ http.interceptors.response.use(
           message: error.response?.data?.message ?? error.message,
         }
       : { status: 0, message: 'Lỗi không xác định' }
+    if (apiError.status === 401) void tokenStore.expire()
     return Promise.reject(apiError)
   },
 )

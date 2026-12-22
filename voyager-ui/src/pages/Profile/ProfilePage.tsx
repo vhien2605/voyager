@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
+import { Button } from '@/components/common/Button'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
+import { authService } from '@/services/authService'
 import { userService } from '@/services/userService'
 import type { UserProfile } from '@/types/api'
 
@@ -35,6 +37,9 @@ export function ProfilePage() {
         <dt className="text-ink-2">Đơn vị tiền tệ</dt>
         <dd>{profile.currency}</dd>
       </dl>
+      <Button variant="ghost" className="mt-4" onClick={() => void authService.changePassword()}>
+        Đổi mật khẩu
+      </Button>
     </section>
   )
 }

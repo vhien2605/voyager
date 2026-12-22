@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MainLayout } from '@/components/layout/MainLayout'
@@ -15,6 +15,8 @@ vi.mock('@/services/authService', () => ({
     login: vi.fn(),
     register: vi.fn(),
     logout: vi.fn(),
+    changePassword: vi.fn(),
+    onExpired: vi.fn(),
     completeLogin: vi.fn(),
   },
 }))
@@ -51,7 +53,10 @@ function open(path: string) {
 }
 
 describe('authentication screens', () => {
-  beforeEach(() => vi.resetAllMocks())
+  beforeEach(() => {
+    vi.resetAllMocks()
+    auth.onExpired.mockReturnValue(() => {})
+  })
   afterEach(cleanup)
 
   it('offers sign in and sign up to a guest', async () => {
@@ -83,6 +88,33 @@ describe('authentication screens', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Đăng xuất' }))
 
     await vi.waitFor(() => expect(auth.logout).toHaveBeenCalled())
+  })
+
+  it('goes back to sign-in when the session is revoked', async () => {
+    let expire = () => {}
+    auth.onExpired.mockImplementation((listener) => {
+      expire = listener
+      return () => {}
+    })
+    auth.currentUser.mockResolvedValue(signedIn)
+    users.getMe.mockResolvedValue(profile)
+    open('/profile')
+    await screen.findByText('an@example.test')
+
+    act(() => expire())
+
+    expect(auth.login).toHaveBeenCalledWith('/profile')
+    expect(screen.queryByText('an@example.test')).toBeNull()
+  })
+
+  it('lets the signed-in user change the password', async () => {
+    auth.currentUser.mockResolvedValue(signedIn)
+    users.getMe.mockResolvedValue(profile)
+    open('/profile')
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Đổi mật khẩu' }))
+
+    expect(auth.changePassword).toHaveBeenCalled()
   })
 
   it('says so when signing out could not revoke the session', async () => {

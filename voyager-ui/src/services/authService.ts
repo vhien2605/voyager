@@ -7,6 +7,8 @@ import type { ApiError } from '@/types/api'
 
 let manager: UserManager | undefined
 let callback: Promise<string> | undefined
+/** Không dùng sự kiện userUnloaded của oidc: đăng xuất chủ động cũng phát nó. */
+const expiredListeners = new Set<() => void>()
 
 /** Authorization code + PKCE; phiên chỉ sống trong tab (sessionStorage). */
 function oidc(): UserManager {
@@ -28,11 +30,26 @@ export const authService = {
     return user && !user.expired ? user : null
   },
 
+  /** Báo khi API từ chối token; trả về hàm huỷ đăng ký. */
+  onExpired: (listener: () => void) => {
+    expiredListeners.add(listener)
+    return () => {
+      expiredListeners.delete(listener)
+    }
+  },
+
   accessToken: async () => (await authService.currentUser())?.access_token,
 
   login: (returnTo: string = PATHS.home) => oidc().signinRedirect({ state: returnTo }),
 
   register: () => oidc().signinRedirect({ prompt: 'create' }),
+
+  /** Đổi mật khẩu trên trang Keycloak rồi quay về hồ sơ. */
+  changePassword: () =>
+    oidc().signinRedirect({
+      state: PATHS.profile,
+      extraQueryParams: { kc_action: 'UPDATE_PASSWORD' },
+    }),
 
   /** Trả về trang người dùng định mở. StrictMode gọi hai lần nên chỉ đổi code một lần. */
   completeLogin: (): Promise<string> => {
@@ -54,3 +71,7 @@ export const authService = {
 }
 
 tokenStore.get = authService.accessToken
+tokenStore.expire = async () => {
+  await oidc().removeUser()
+  expiredListeners.forEach((listener) => listener())
+}

@@ -34,6 +34,15 @@ public class RedisTokenRevocationAdapter implements TokenRevocationPort {
   }
 
   @Override
+  public void revokeUser(UserId userId, Instant issuedBefore) {
+    try {
+      redis.opsForValue().set("revoked:user:" + userId.value(), issuedBefore.toString(), TTL);
+    } catch (DataAccessException e) {
+      throw new RevocationUnavailableException(e);
+    }
+  }
+
+  @Override
   public void revokeSession(String sessionId) {
     try {
       redis.opsForValue().set("revoked:sid:" + sessionId, "1", TTL);

@@ -1,40 +1,226 @@
-/* Màu và chữ theo prototype Voyager. */
+/* Theo màn đăng nhập của prototype: khối giới thiệu bên trái, form bên phải.
+   Chỉ dùng CSS trên DOM của keycloak.v2 (26.8), rà lại khi nâng Keycloak. */
 @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Instrument+Sans:wght@400;500;600&display=swap');
 
 :root {
   --pf-v5-global--primary-color--100: #006194;
   --pf-v5-global--primary-color--200: #004870;
   --pf-v5-global--link--Color: #006194;
+  --pf-v5-global--link--Color--hover: #004870;
   --pf-v5-global--FontFamily--text: 'Instrument Sans', sans-serif;
   --pf-v5-global--FontFamily--heading: 'Plus Jakarta Sans', sans-serif;
+  --voyager-line: #bfc7d2;
+  --voyager-ink: #181c20;
+  --voyager-ink-2: #3f4850;
 }
 
+html.login-pf,
 .login-pf body,
-body.login-pf,
-html.login-pf {
-  background: #f7f9ff;
+body#keycloak-bg {
+  background: #fff;
+  color: var(--voyager-ink);
+  min-height: 100vh;
+  margin: 0;
 }
 
-.pf-v5-c-login__main {
-  border: 1px solid #bfc7d2;
-  border-top: 4px solid #006194;
-  border-radius: 16px;
-  box-shadow: none;
+.pf-v5-c-login {
+  display: block;
+  min-height: 100vh;
+  padding: 0;
 }
 
-.pf-v5-c-button.pf-m-primary {
-  border-radius: 8px;
+.pf-v5-c-login__container {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-areas: 'intro form';
+  width: 100%;
+  max-width: none;
+  min-height: 100vh;
+  margin: 0;
+  padding: 0;
+  column-gap: 0;
 }
 
-/* Theme gốc tô chữ trắng cho nền tối; nền Voyager sáng nên phải đè lại. */
+/* Khối giới thiệu */
+.pf-v5-c-login__header {
+  grid-area: intro;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 32px;
+  margin: 0;
+  padding: 48px;
+  color: #fff;
+  background: linear-gradient(135deg, #0ea5e9, #006194);
+}
+
 #kc-header-wrapper {
-  color: #181c20 !important;
+  padding: 0;
+  color: #fff;
   font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 22px;
   font-weight: 800;
+  letter-spacing: 0;
+  text-align: left;
   text-transform: none;
 }
 
-/* Thẻ đã có viền trên màu chính, bỏ viền thứ hai của phần đầu thẻ. */
+#kc-header-wrapper {
+  order: 0;
+}
+
+.pf-v5-c-login__header::before,
+.pf-v5-c-login__header::after {
+  white-space: pre-wrap;
+  max-width: 28rem;
+  font-family: 'Plus Jakarta Sans', sans-serif;
+}
+
+.pf-v5-c-login__header::before {
+  content: 'Khám phá, lên kế hoạch \A và đi cùng nhau.';
+  order: 1;
+  margin-top: auto;
+  font-size: 34px;
+  font-weight: 800;
+  line-height: 1.3;
+}
+
+.pf-v5-c-login__header::after {
+  content: 'Lịch trình  ·  Đặt phòng  ·  Ngân sách nhóm  ·  Trợ lý AI';
+  order: 2;
+  margin-top: -16px;
+  margin-bottom: auto;
+  font-size: 14px;
+  font-weight: 600;
+  opacity: 0.85;
+}
+
+html[lang='en'] .pf-v5-c-login__header::before {
+  content: 'Explore, plan \A and travel together.';
+}
+
+html[lang='en'] .pf-v5-c-login__header::after {
+  content: 'Itineraries  ·  Stays  ·  Group budget  ·  AI assistant';
+}
+
+/* Form */
+.pf-v5-c-login__main {
+  grid-area: form;
+  align-self: center;
+  justify-self: center;
+  width: min(100% - 48px, 400px);
+  margin: 32px 0;
+  border: 0;
+  box-shadow: none;
+  background: #fff;
+}
+
 .pf-v5-c-login__main-header {
-  border-top: 0;
+  border: 0;
+  padding: 0 0 24px;
+  row-gap: 12px;
+}
+
+#kc-page-title {
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-size: 24px;
+  font-weight: 700;
+}
+
+.pf-v5-c-login__main-body,
+.pf-v5-c-login__main-footer > .pf-v5-c-login__main-body {
+  padding-inline: 0;
+}
+
+.pf-v5-c-form__label-text {
+  color: var(--voyager-ink-2);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* PatternFly vẽ viền bằng ::before và ::after; thay bằng một viền bo góc. */
+.pf-v5-c-form-control {
+  border: 1px solid var(--voyager-line);
+  border-radius: 8px;
+  background: #fff;
+  overflow: hidden;
+}
+
+.pf-v5-c-form-control::before,
+.pf-v5-c-form-control::after,
+.pf-v5-c-button.pf-m-control::after {
+  border: 0;
+}
+
+.pf-v5-c-form-control:focus-within {
+  border-color: #006194;
+  box-shadow: 0 0 0 1px #006194;
+}
+
+.pf-v5-c-form-control.pf-m-error,
+.pf-v5-c-form-control:has([aria-invalid='true']) {
+  border-color: #ba1a1a;
+}
+
+.pf-v5-c-form-control > input {
+  min-height: 40px;
+  outline: none;
+}
+
+.pf-v5-c-input-group .pf-v5-c-button.pf-m-control {
+  height: 100%;
+  margin-left: 8px;
+  border: 1px solid var(--voyager-line);
+  border-radius: 8px;
+}
+
+.pf-v5-c-button.pf-m-primary,
+.pf-v5-c-button.pf-m-secondary,
+.pf-v5-c-button.pf-m-tertiary {
+  min-height: 42px;
+  border-radius: 8px;
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-weight: 600;
+}
+
+.pf-v5-c-login__main-footer {
+  padding: 0;
+}
+
+.pf-v5-c-button.pf-m-tertiary {
+  --pf-v5-c-button--m-tertiary--Color: var(--voyager-ink);
+  color: var(--voyager-ink);
+}
+
+.pf-v5-c-button.pf-m-tertiary::after {
+  border: 1px solid var(--voyager-line);
+  border-radius: 8px;
+}
+
+.pf-v5-c-login__main-footer-band {
+  background: transparent;
+  padding: 16px 0 0;
+  text-align: center;
+}
+
+/* Màn hẹp: khối giới thiệu thu thành thanh tên. */
+@media (max-width: 860px) {
+  .pf-v5-c-login__container {
+    grid-template-columns: 1fr;
+    grid-template-areas: 'intro' 'form';
+    grid-template-rows: auto 1fr;
+  }
+
+  .pf-v5-c-login__header {
+    padding: 20px 24px;
+  }
+
+  .pf-v5-c-login__header::before,
+  .pf-v5-c-login__header::after {
+    display: none;
+  }
+
+  .pf-v5-c-login__main {
+    align-self: start;
+  }
 }

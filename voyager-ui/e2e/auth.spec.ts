@@ -1,9 +1,14 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type APIRequestContext, type Browser, type Page } from '@playwright/test'
 
 const PASSWORD = 'matkhau8'
 const newEmail = () => `e2e-${Date.now()}-${Math.floor(Math.random() * 1e6)}@example.test`
 
-const submit = (page: Page) => page.locator('button[type=submit], input[type=submit]').click()
+const submit = (page: Page) =>
+  page
+    .locator(
+      'button[type=submit]:not([name=cancel-aia]), input[type=submit]:not([name=cancel-aia])',
+    )
+    .click()
 
 async function fillRegistration(page: Page, email: string, password = PASSWORD) {
   await page.goto('/')
@@ -126,3 +131,144 @@ for (const email of ['user', 'moderator', 'admin', 'superadmin'].map((n) => `${n
     await expect(page.getByText(email)).toBeVisible()
   })
 }
+
+const NEW_PASSWORD = 'matkhau-moi-9'
+
+async function choosePassword(page: Page, password: string) {
+  await page.locator('#password-new').fill(password)
+  await page.locator('#password-confirm').fill(password)
+  await submit(page)
+}
+
+/** Liên kết trong thư mới nhất gửi tới địa chỉ này (Mailpit). */
+async function mailedLink(request: APIRequestContext, email: string) {
+  const inbox = 'http://localhost:8025/api/v1'
+  let id = ''
+  await expect
+    .poll(async () => {
+      const found = await (await request.get(`${inbox}/search?query=to:${email}`)).json()
+      id = found.messages?.[0]?.ID ?? ''
+      return id
+    })
+    .not.toBe('')
+  const message = await (await request.get(`${inbox}/message/${id}`)).json()
+  return (message.Text as string).match(/http:\/\/localhost:8180\/\S*action-token\S*/)![0]
+}
+
+/** Mở thêm một phiên đăng nhập của cùng tài khoản. */
+async function secondSession(browser: Browser, request: APIRequestContext, email: string) {
+  const page = await (await browser.newContext()).newPage()
+  await page.goto('/profile')
+  await signIn(page, email, PASSWORD)
+  await expect(page.getByText(email)).toBeVisible()
+  const tokens = await storedTokens(page)
+  const apiStatus = () =>
+    request
+      .get('/api/users/me', { headers: { Authorization: `Bearer ${tokens.access_token}` } })
+      .then((response) => response.status())
+  const refreshStatus = () =>
+    request
+      .post('http://localhost:8180/realms/voyager/protocol/openid-connect/token', {
+        form: {
+          grant_type: 'refresh_token',
+          client_id: 'voyager-ui',
+          refresh_token: tokens.refresh_token,
+        },
+      })
+      .then((response) => response.status())
+  return { page, apiStatus, refreshStatus }
+}
+
+async function askForReset(page: Page, email: string) {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Đăng nhập' }).click()
+  await page.getByRole('link', { name: 'Quên mật khẩu?' }).click()
+  await page.locator('#username').fill(email)
+  await submit(page)
+  await expect(page.locator('#username')).toBeVisible()
+  return page.locator('.pf-v5-c-alert').innerText()
+}
+
+test('TC-006 đổi mật khẩu chặn phiên khác trong vòng 2 phút', async ({
+  page,
+  browser,
+  request,
+}) => {
+  test.setTimeout(180_000)
+  const email = newEmail()
+  await fillRegistration(page, email)
+  await expect(page.getByRole('button', { name: 'Đăng xuất' })).toBeVisible()
+  const other = await secondSession(browser, request, email)
+  expect(await other.apiStatus()).toBe(200)
+
+  await page.getByRole('link', { name: 'An Nguyen' }).click()
+  await page.getByRole('button', { name: 'Đổi mật khẩu' }).click()
+  await choosePassword(page, NEW_PASSWORD)
+  await expect(page.getByText(email)).toBeVisible()
+
+  await expect.poll(other.apiStatus, { timeout: 120_000 }).toBe(401)
+  expect(await other.refreshStatus()).toBe(400)
+
+  // Tab của phiên bị huỷ phải quay về đăng nhập, không kẹt ở trạng thái "đã đăng nhập".
+  await other.page.getByRole('link', { name: 'Voyager' }).click()
+  await other.page.getByRole('link', { name: 'An Nguyen' }).click()
+  await expect(other.page).toHaveURL(/localhost:8180/)
+  await expect(other.page.locator('#username')).toBeVisible()
+})
+
+test('TC-006 đặt lại mật khẩu qua thư, liên kết dùng một lần, không lộ email', async ({
+  page,
+  browser,
+  request,
+}) => {
+  test.setTimeout(180_000)
+  const email = newEmail()
+  await fillRegistration(page, email)
+  await expect(page.getByRole('button', { name: 'Đăng xuất' })).toBeVisible()
+  const other = await secondSession(browser, request, email)
+  await signOut(page)
+  expect(await other.apiStatus()).toBe(200)
+
+  const forExisting = await askForReset(page, email)
+  const forUnknown = await askForReset(await (await browser.newContext()).newPage(), newEmail())
+  expect(forUnknown).toBe(forExisting)
+
+  const link = await mailedLink(request, email)
+  const fromMail = await (await browser.newContext()).newPage()
+  await fromMail.goto(link)
+  await choosePassword(fromMail, NEW_PASSWORD)
+  await expect(fromMail.locator('#password-new')).toHaveCount(0)
+
+  await expect.poll(other.apiStatus, { timeout: 120_000 }).toBe(401)
+  expect(await other.refreshStatus()).toBe(400)
+
+  const again = await (await browser.newContext()).newPage()
+  await again.goto(link)
+  await expect(again.locator('#password-new')).toHaveCount(0)
+
+  const login = await (await browser.newContext()).newPage()
+  await login.goto('/profile')
+  await signIn(login, email, NEW_PASSWORD)
+  await expect(login.getByText(email)).toBeVisible()
+})
+
+test('FR-002 không cấu hình client Google thì không có nút', async ({ page }) => {
+  test.skip(!!process.env.GOOGLE_CLIENT_ID, 'Máy này có client Google')
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Đăng nhập' }).click()
+
+  await expect(page.locator('#username')).toBeVisible()
+  await expect(page.locator('#social-google')).toHaveCount(0)
+})
+
+test('FR-002 nút Google chuyển sang Google với redirect URI được chấp nhận', async ({ page }) => {
+  test.skip(!process.env.GOOGLE_CLIENT_ID, 'Cần GOOGLE_CLIENT_ID trong infra/.env')
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Đăng nhập' }).click()
+
+  await page.locator('#social-google').click()
+
+  await expect(page).toHaveURL(/accounts\.google\.com/)
+  await expect(page.locator('body')).not.toContainText(/redirect_uri_mismatch|invalid_client/)
+  await page.screenshot({ path: 'test-results/google.png' })
+})

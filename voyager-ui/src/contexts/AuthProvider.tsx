@@ -19,6 +19,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     })
   }, [])
 
+  useEffect(() => authService.onExpired(() => setUser(null)), [])
+
   const state = useMemo(() => ({ user, loading, refresh }), [user, loading, refresh])
   return <AuthContext.Provider value={state}>{children}</AuthContext.Provider>
 }
