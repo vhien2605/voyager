@@ -52,6 +52,12 @@ export function ProfilePage() {
           >
             Quyền dữ liệu cho AI
           </Link>
+          <Link
+            to={PATHS.activity}
+            className="rounded-full border border-line bg-white px-4 py-2 text-sm font-semibold shadow-soft hover:bg-pc"
+          >
+            Lịch sử
+          </Link>
           <Button variant="outline" onClick={() => void authService.changePassword()}>
             Đổi mật khẩu
           </Button>

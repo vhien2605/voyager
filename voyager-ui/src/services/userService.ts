@@ -1,5 +1,5 @@
 import { http } from './http'
-import type { Avatar, Preferences, ProfileUpdate, UserProfile } from '@/types/api'
+import type { ActivityList, Avatar, Preferences, ProfileUpdate, UserProfile } from '@/types/api'
 
 export const userService = {
   getMe: async () => (await http.get<UserProfile>('/users/me')).data,
@@ -23,6 +23,8 @@ export const userService = {
     if (!sent.ok) throw new Error(`Kho ảnh từ chối file: ${sent.status}`)
     return (await http.post<Avatar>(`/users/me/avatar/tickets/${ticket.ticketId}/confirm`)).data
   },
+  getActivities: async (page: number, size: number) =>
+    (await http.get<ActivityList>('/users/me/activities', { params: { page, size } })).data,
   putConsent: async (group: string, enabled: boolean) =>
     (await http.put<Record<string, boolean>>(`/users/me/consents/${group}`, { enabled })).data,
 }

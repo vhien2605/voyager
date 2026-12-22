@@ -5,11 +5,15 @@ import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Limit;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Repository;
 import vt.voyager.user_service.adapter.outbound.persistence.jpa.entity.JpaActivity;
 import vt.voyager.user_service.adapter.outbound.persistence.jpa.repository.SpringDataActivityRepository;
 import vt.voyager.user_service.domain.repository.ActivityRepository;
+import vt.voyager.user_service.domain.value.AccountEvent;
 import vt.voyager.user_service.domain.value.Activity;
+import vt.voyager.user_service.domain.value.ActivityPage;
 import vt.voyager.user_service.domain.value.ActivityType;
 import vt.voyager.user_service.domain.value.UserId;
 
@@ -21,6 +25,24 @@ public class ActivityRepositoryImpl implements ActivityRepository {
   @Override
   public void append(UserId userId, ActivityType type, Instant occurredAt) {
     jpa.save(new JpaActivity(UUID.randomUUID(), userId.value(), type, occurredAt));
+  }
+
+  @Override
+  public void appendOnce(AccountEvent event) {
+    jpa.insertOnce(
+        event.sourceKey(), event.userId().value(), event.type().name(), event.at());
+  }
+
+  @Override
+  public ActivityPage page(UserId userId, int page, int size) {
+    var found =
+        jpa.findByUserId(
+            userId.value(), PageRequest.of(page, size, Sort.by("occurredAt").descending()));
+    return new ActivityPage(
+        found.stream()
+            .map(entity -> new Activity(entity.getType(), entity.getOccurredAt()))
+            .toList(),
+        found.getTotalElements());
   }
 
   @Override

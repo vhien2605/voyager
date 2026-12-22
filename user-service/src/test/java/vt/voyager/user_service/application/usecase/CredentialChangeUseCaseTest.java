@@ -13,6 +13,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import vt.voyager.user_service.domain.port.IdentityProviderPort;
 import vt.voyager.user_service.domain.port.TokenRevocationPort;
+import vt.voyager.user_service.domain.value.AccountEvent;
 import vt.voyager.user_service.domain.value.CredentialChange;
 import vt.voyager.user_service.domain.value.UserId;
 
@@ -38,9 +39,17 @@ class CredentialChangeUseCaseTest {
 
   private void run(CredentialChange... changes) {
     IdentityProviderPort provider =
-        since -> {
-          assertThat(since).isEqualTo(NOW.minus(Duration.ofSeconds(330)));
-          return List.of(changes);
+        new IdentityProviderPort() {
+          @Override
+          public List<CredentialChange> passwordChangesSince(Instant since) {
+            assertThat(since).isEqualTo(NOW.minus(Duration.ofSeconds(330)));
+            return List.of(changes);
+          }
+
+          @Override
+          public List<AccountEvent> accountEventsSince(Instant since) {
+            return List.of();
+          }
         };
     new CredentialChangeUseCase(provider, revocations, Clock.fixed(NOW, ZoneOffset.UTC))
         .revokeTokensIssuedBeforePasswordChanges();

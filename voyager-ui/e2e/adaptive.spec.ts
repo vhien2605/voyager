@@ -65,4 +65,9 @@ test('mọi màn hình thích ứng theo cửa sổ', async ({ page }) => {
   await page.getByRole('link', { name: 'Quyền dữ liệu cho AI' }).click()
   await expect(page.getByRole('checkbox', { name: /Ngân sách/ })).toBeVisible()
   await expectAdaptive(page, 'quyền AI')
+
+  await page.getByRole('link', { name: 'An Nguyen' }).click()
+  await page.getByRole('link', { name: 'Lịch sử' }).click()
+  await expect(page.getByRole('heading', { name: 'Lịch sử hoạt động' })).toBeVisible()
+  await expectAdaptive(page, 'lịch sử')
 })

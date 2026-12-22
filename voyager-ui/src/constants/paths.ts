@@ -3,5 +3,6 @@ export const PATHS = {
   profile: '/profile',
   preferences: '/preferences',
   aiConsent: '/ai-consent',
+  activity: '/activity',
   authCallback: '/auth/callback',
 } as const

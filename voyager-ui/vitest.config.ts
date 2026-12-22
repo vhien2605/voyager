@@ -16,6 +16,7 @@ export default defineConfig({
         'src/pages/Profile/**',
         'src/pages/Preferences/**',
         'src/pages/AiConsent/**',
+        'src/pages/Activity/**',
         'src/pages/AuthCallback/**',
         'src/components/layout/**',
       ],

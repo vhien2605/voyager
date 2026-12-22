@@ -27,6 +27,13 @@ export interface Avatar {
   error: string | null
 }
 
+export interface ActivityList {
+  items: { type: string; occurredAt: string }[]
+  page: number
+  size: number
+  total: number
+}
+
 export interface Preferences {
   styles: string[]
   interests: string[]

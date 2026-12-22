@@ -399,3 +399,28 @@ test('TC-013 đổi ảnh đại diện qua RustFS và media-worker', async ({ p
   await expect(picture).toBeVisible()
   await page.screenshot({ path: 'test-results/ho-so-anh.png' })
 })
+
+test('TC-017 lịch sử gồm đăng nhập từ Keycloak và thay đổi hồ sơ', async ({ page }) => {
+  // Sự kiện Keycloak được đọc theo chu kỳ, phải hiện trong 2 phút.
+  test.setTimeout(180_000)
+  await fillRegistration(page, newEmail())
+  await page.getByRole('link', { name: 'An Nguyen' }).click()
+  await page.getByRole('textbox', { name: 'Nơi ở' }).fill('Đà Nẵng')
+  await page.getByRole('button', { name: 'Lưu hồ sơ' }).click()
+  await expect(page.getByText('Đã lưu hồ sơ.')).toBeVisible()
+  const address = await page.locator('p', { hasText: '@example.test' }).textContent()
+  await signOut(page)
+  await page.getByRole('button', { name: 'Đăng nhập' }).click()
+  await signIn(page, address!, PASSWORD)
+  await page.getByRole('link', { name: 'An Nguyen' }).click()
+  await page.getByRole('link', { name: 'Lịch sử' }).click()
+
+  const history = page.getByRole('listitem')
+  await expect(history.filter({ hasText: 'Sửa hồ sơ' })).toHaveCount(1)
+  await expect(async () => {
+    await page.reload()
+    await expect(history.filter({ hasText: 'Đăng xuất' })).toHaveCount(1, { timeout: 2_000 })
+    await expect(history.filter({ hasText: 'Đăng nhập' })).not.toHaveCount(0, { timeout: 2_000 })
+  }).toPass({ timeout: 120_000, intervals: [5_000] })
+  await page.screenshot({ path: 'test-results/lich-su.png' })
+})

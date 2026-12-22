@@ -2,6 +2,7 @@ import { createBrowserRouter } from 'react-router'
 import { MainLayout } from '@/components/layout/MainLayout'
 import { PATHS } from '@/constants/paths'
 import { AuthCallbackPage } from '@/pages/AuthCallback/AuthCallbackPage'
+import { ActivityPage } from '@/pages/Activity/ActivityPage'
 import { AiConsentPage } from '@/pages/AiConsent/AiConsentPage'
 import { PreferencesPage } from '@/pages/Preferences/PreferencesPage'
 import { ProfilePage } from '@/pages/Profile/ProfilePage'
@@ -21,6 +22,7 @@ export const router = createBrowserRouter([
           { path: PATHS.profile, element: <ProfilePage /> },
           { path: PATHS.preferences, element: <PreferencesPage /> },
           { path: PATHS.aiConsent, element: <AiConsentPage /> },
+          { path: PATHS.activity, element: <ActivityPage /> },
         ],
       },
       { path: '*', element: <NotFoundPage /> },
