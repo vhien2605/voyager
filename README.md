@@ -2,7 +2,7 @@
 
 Nền tảng du lịch AI-native: khám phá địa điểm, lập và quản lý chuyến đi, đặt phòng khách sạn, quản lý ngân sách, cộng tác nhóm và cộng đồng du lịch. AI là lớp hỗ trợ; sản phẩm vẫn dùng được khi không có AI, và các hành động nhạy cảm luôn cần người dùng phê duyệt.
 
-> **Trạng thái:** giai đoạn đầu. Mới có skeleton `api-gateway` và `user-service`, chưa có code nghiệp vụ. Kiến trúc bên dưới là thiết kế đề xuất và còn thay đổi.
+> **Trạng thái:** giai đoạn đầu. Mới có skeleton `api-gateway`, `user-service` và `voyager-ui`, chưa có code nghiệp vụ. Kiến trúc bên dưới là thiết kế đề xuất và còn thay đổi.
 
 ## Kiến trúc dự kiến
 
@@ -27,6 +27,7 @@ Agent gọi nghiệp vụ qua MCP tool tới API của service sở hữu, khôn
 ```
 api-gateway/    Spring Cloud Gateway (skeleton)
 user-service/   User service (skeleton)
+voyager-ui/     Frontend React + TypeScript + Vite
 ```
 
 ## Build
@@ -38,3 +39,5 @@ cd api-gateway && ./mvnw clean package
 ```
 
 `user-service` chưa có JDBC driver và cấu hình datasource nên chưa sẵn sàng để chạy.
+
+Frontend: xem [voyager-ui/README.md](voyager-ui/README.md).
