@@ -92,5 +92,83 @@
     "vi",
     "en"
   ],
-  "defaultLocale": "vi"
+  "defaultLocale": "vi",
+  "users": [
+    {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "username": "user@voyager.test",
+      "email": "user@voyager.test",
+      "firstName": "Người",
+      "lastName": "Dùng",
+      "enabled": true,
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${SEED_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "USER"
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000002",
+      "username": "moderator@voyager.test",
+      "email": "moderator@voyager.test",
+      "firstName": "Kiểm",
+      "lastName": "Duyệt",
+      "enabled": true,
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${SEED_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "MODERATOR"
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000003",
+      "username": "admin@voyager.test",
+      "email": "admin@voyager.test",
+      "firstName": "Quản",
+      "lastName": "Trị",
+      "enabled": true,
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${SEED_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "ADMIN"
+      ]
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000004",
+      "username": "superadmin@voyager.test",
+      "email": "superadmin@voyager.test",
+      "firstName": "Quản Trị",
+      "lastName": "Tối Cao",
+      "enabled": true,
+      "emailVerified": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${SEED_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "SUPER_ADMIN"
+      ]
+    }
+  ]
 }

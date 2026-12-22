@@ -1,0 +1,6 @@
+# Chỉ cho máy phát triển: nạp hồ sơ mẫu sau khi Flyway tạo bảng.
+spring:
+  sql:
+    init:
+      mode: always
+      data-locations: classpath:db/seed/data.sql

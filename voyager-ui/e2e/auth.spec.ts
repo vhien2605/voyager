@@ -115,3 +115,14 @@ test('TC-003 đăng xuất làm cả access token và refresh token cũ mất hi
   )
   expect(refresh.status()).toBe(400)
 })
+
+for (const email of ['user', 'moderator', 'admin', 'superadmin'].map((n) => `${n}@voyager.test`)) {
+  test(`TC-021 tài khoản mẫu ${email} đăng nhập và xem được hồ sơ`, async ({ page }) => {
+    const password = process.env.SEED_PASSWORD
+    test.skip(!password, 'Cần SEED_PASSWORD từ infra/.env')
+    await page.goto('/profile')
+    await signIn(page, email, password!)
+
+    await expect(page.getByText(email)).toBeVisible()
+  })
+}

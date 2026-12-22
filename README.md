@@ -37,19 +37,33 @@ infra/          PostgreSQL, Redis, Keycloak (realm và theme) cho development
 Cần JDK 25, Node 22, Docker.
 
 ```bash
-cd infra && cp .env.example .env    # điền hai mật khẩu tuỳ chọn
-docker compose up -d
-set -a; . ./.env; set +a; cd ..
+cd infra && cp .env.example .env    # điền ba mật khẩu tuỳ chọn, mỗi cái ít nhất 8 ký tự
+docker compose up -d && cd ..
+```
 
-# mỗi lệnh một terminal (user-service cần USER_DB_PASSWORD từ infra/.env)
+Sau đó mở bốn terminal ở thư mục gốc của repo, mỗi terminal chạy một dòng:
+
+```bash
 cd eureka-server && ./mvnw spring-boot:run
 cd api-gateway && ./mvnw spring-boot:run
-cd user-service && ./mvnw spring-boot:run
-
+cd user-service && set -a && . ../infra/.env && set +a && SPRING_PROFILES_ACTIVE=development ./mvnw spring-boot:run
 cd voyager-ui && npm install && npm run dev    # http://localhost:5173
 ```
 
-Keycloak chỉ import realm khi tạo container mới. Sau khi sửa realm: `docker compose rm -sf keycloak && docker compose up -d`.
+Keycloak chỉ import realm khi tạo container mới. Sau khi sửa realm: `cd infra && docker compose rm -sf keycloak && docker compose up -d`.
+
+### Tài khoản mẫu
+
+Chỉ có ở development. Mật khẩu là `SEED_PASSWORD` trong `infra/.env`.
+
+| Email | Role |
+|---|---|
+| user@voyager.test | USER |
+| moderator@voyager.test | MODERATOR |
+| admin@voyager.test | ADMIN |
+| superadmin@voyager.test | SUPER_ADMIN |
+
+Kiểm tra dữ liệu mẫu sau khi user-service đã chạy: `infra/check-seed.sh`.
 
 ## Kiểm thử
 
@@ -57,5 +71,5 @@ Keycloak chỉ import realm khi tạo container mới. Sau khi sửa realm: `doc
 ./mvnw verify                         # trong từng service; cần Docker
 cd voyager-ui && npm test             # unit test
 npx playwright install chromium       # một lần
-npm run e2e                           # cần hạ tầng và ba service đang chạy
+npm run e2e                           # cần hạ tầng và ba service đang chạy; nạp infra/.env để thử tài khoản mẫu
 ```
