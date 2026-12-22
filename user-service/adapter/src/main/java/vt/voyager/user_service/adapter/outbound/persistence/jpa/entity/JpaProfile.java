@@ -1,0 +1,45 @@
+package vt.voyager.user_service.adapter.outbound.persistence.jpa.entity;
+
+import jakarta.persistence.CollectionTable;
+import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.MapKeyColumn;
+import jakarta.persistence.MapKeyEnumerated;
+import jakarta.persistence.Table;
+import java.util.Map;
+import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import vt.voyager.user_service.domain.DataGroup;
+
+@Entity
+@Table(name = "users")
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
+public class JpaProfile {
+  @Id
+  @Column(name = "user_id")
+  private UUID userId;
+
+  private String email;
+
+  @Column(name = "display_name")
+  private String displayName;
+
+  private String language;
+  private String currency;
+
+  @ElementCollection(fetch = FetchType.EAGER)
+  @CollectionTable(name = "ai_consents", joinColumns = @JoinColumn(name = "user_id"))
+  @MapKeyColumn(name = "data_group")
+  @MapKeyEnumerated(EnumType.STRING)
+  @Column(name = "enabled")
+  private Map<DataGroup, Boolean> consents;
+}

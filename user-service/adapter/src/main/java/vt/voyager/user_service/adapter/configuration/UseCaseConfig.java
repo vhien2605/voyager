@@ -1,0 +1,15 @@
+package vt.voyager.user_service.adapter.configuration;
+
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import vt.voyager.user_service.application.port.inbound.ProfileQueryPort;
+import vt.voyager.user_service.application.usecase.ProfileQueryUseCase;
+import vt.voyager.user_service.domain.ProfileRepository;
+
+@Configuration
+public class UseCaseConfig {
+  @Bean
+  ProfileQueryPort profileQueryPort(ProfileRepository profiles) {
+    return new ProfileQueryUseCase(profiles);
+  }
+}
