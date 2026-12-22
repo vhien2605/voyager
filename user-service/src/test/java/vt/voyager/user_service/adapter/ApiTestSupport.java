@@ -78,6 +78,19 @@ abstract class ApiTestSupport {
     }
   }
 
+  HttpResponse<String> send(String method, String path, String token, String json) {
+    var request =
+        HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
+            .header("Authorization", "Bearer " + token)
+            .header("Content-Type", "application/json")
+            .method(method, HttpRequest.BodyPublishers.ofString(json));
+    try {
+      return http.send(request.build(), HttpResponse.BodyHandlers.ofString());
+    } catch (IOException | InterruptedException e) {
+      throw new IllegalStateException(e);
+    }
+  }
+
   static String token(UUID user, RSAKey key, List<String> roles, int ttlSeconds) {
     return token(user, user + "@example.test", key, roles, ttlSeconds);
   }

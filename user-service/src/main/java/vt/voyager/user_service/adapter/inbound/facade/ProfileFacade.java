@@ -4,26 +4,52 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
+import vt.voyager.user_service.adapter.inbound.restful.dto.request.UpdateProfileRequest;
 import vt.voyager.user_service.adapter.inbound.restful.dto.response.ProfileResponse;
 import vt.voyager.user_service.application.dto.GetMyProfileCommand;
 import vt.voyager.user_service.application.dto.ProfileResult;
+import vt.voyager.user_service.application.dto.UpdateMyProfileCommand;
+import vt.voyager.user_service.application.port.inbound.ProfileCommandPort;
 import vt.voyager.user_service.application.port.inbound.ProfileQueryPort;
 
 @Component
 @RequiredArgsConstructor
 public class ProfileFacade {
   private final ProfileQueryPort profiles;
+  private final ProfileCommandPort commands;
 
   @Transactional
   public ProfileResponse getMyProfile(UUID userId, String email, String name) {
-    ProfileResult result =
-        profiles.getMyProfile(new GetMyProfileCommand(userId, email, name));
+    return toResponse(
+        profiles.getMyProfile(new GetMyProfileCommand(userId, email, name)));
+  }
+
+  @Transactional
+  public ProfileResponse updateMyProfile(UUID userId, UpdateProfileRequest request) {
+    return toResponse(
+        commands.updateMyProfile(
+            new UpdateMyProfileCommand(
+                userId,
+                request.displayName(),
+                request.bio(),
+                request.location(),
+                request.phone(),
+                request.birthDate(),
+                request.language(),
+                request.currency())));
+  }
+
+  private static ProfileResponse toResponse(ProfileResult result) {
     return new ProfileResponse(
         result.userId(),
         result.email(),
         result.displayName(),
         result.language(),
         result.currency(),
-        result.consents());
+        result.consents(),
+        result.bio(),
+        result.location(),
+        result.phone(),
+        result.birthDate());
   }
 }

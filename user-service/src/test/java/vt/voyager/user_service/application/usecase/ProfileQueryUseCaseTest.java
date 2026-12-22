@@ -19,6 +19,9 @@ class ProfileQueryUseCaseTest {
   private final ProfileRepository repository =
       new ProfileRepository() {
         @Override
+        public void update(Profile profile) {}
+
+        @Override
         public Optional<Profile> findById(UserId id) {
           return Optional.ofNullable(store.get(id));
         }

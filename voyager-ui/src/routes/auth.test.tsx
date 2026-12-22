@@ -32,6 +32,10 @@ const profile = {
   language: 'vi',
   currency: 'VND',
   consents: {},
+  bio: null,
+  location: null,
+  phone: null,
+  birthDate: null,
 }
 
 function open(path: string) {

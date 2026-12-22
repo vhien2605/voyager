@@ -5,9 +5,12 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import vt.voyager.user_service.adapter.inbound.facade.ProfileFacade;
+import vt.voyager.user_service.adapter.inbound.restful.dto.request.UpdateProfileRequest;
 import vt.voyager.user_service.adapter.inbound.restful.dto.response.ProfileResponse;
 
 @RestController
@@ -22,5 +25,11 @@ public class ProfileController {
         UUID.fromString(jwt.getSubject()),
         jwt.getClaimAsString("email"),
         jwt.getClaimAsString("name"));
+  }
+
+  @PutMapping
+  public ProfileResponse update(
+      @AuthenticationPrincipal Jwt jwt, @RequestBody UpdateProfileRequest request) {
+    return facade.updateMyProfile(UUID.fromString(jwt.getSubject()), request);
   }
 }

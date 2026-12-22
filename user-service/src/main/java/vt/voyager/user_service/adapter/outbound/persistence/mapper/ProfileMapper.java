@@ -15,6 +15,10 @@ public final class ProfileMapper {
         entity.getDisplayName(),
         entity.getLanguage(),
         entity.getCurrency(),
-        entity.getConsents());
+        entity.getConsents(),
+        entity.getBio(),
+        entity.getLocation(),
+        entity.getPhone(),
+        entity.getBirthDate());
   }
 }

@@ -9,4 +9,7 @@ public interface ProfileRepository {
 
   /** Không làm gì nếu hồ sơ đã tồn tại, kể cả khi request khác vừa tạo. */
   void createIfAbsent(Profile profile);
+
+  /** Ghi phần sửa được của hồ sơ đã tồn tại. */
+  void update(Profile profile);
 }

@@ -272,3 +272,17 @@ test('FR-002 nút Google chuyển sang Google với redirect URI được chấp
   await expect(page.locator('body')).not.toContainText(/redirect_uri_mismatch|invalid_client/)
   await page.screenshot({ path: 'test-results/google.png' })
 })
+
+test('TC-009 sửa hồ sơ, tải lại vẫn còn', async ({ page }) => {
+  await fillRegistration(page, newEmail())
+  await page.getByRole('link', { name: 'An Nguyen' }).click()
+  await page.getByLabel('Giới thiệu').fill('Thích biển và cà phê')
+  await page.getByLabel('Đơn vị tiền tệ').selectOption('USD')
+  await page.getByRole('button', { name: 'Lưu hồ sơ' }).click()
+  await expect(page.getByRole('status')).toHaveText('Đã lưu hồ sơ.')
+
+  await page.reload()
+
+  await expect(page.getByLabel('Giới thiệu')).toHaveValue('Thích biển và cà phê')
+  await expect(page.getByLabel('Đơn vị tiền tệ')).toHaveValue('USD')
+})

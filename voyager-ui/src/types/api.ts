@@ -1,6 +1,8 @@
 export interface ApiError {
   status: number
   message: string
+  /** Field bị từ chối khi status 400. */
+  field?: string
 }
 
 export interface UserProfile {
@@ -10,4 +12,13 @@ export interface UserProfile {
   language: string
   currency: string
   consents: Record<string, boolean>
+  bio: string | null
+  location: string | null
+  phone: string | null
+  birthDate: string | null
 }
+
+export type ProfileUpdate = Pick<
+  UserProfile,
+  'displayName' | 'bio' | 'location' | 'phone' | 'birthDate' | 'language' | 'currency'
+>
