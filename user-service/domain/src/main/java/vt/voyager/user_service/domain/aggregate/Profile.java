@@ -1,10 +1,12 @@
-package vt.voyager.user_service.domain;
+package vt.voyager.user_service.domain.aggregate;
 
 import java.util.Arrays;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import vt.voyager.user_service.domain.value.DataGroup;
+import vt.voyager.user_service.domain.value.UserId;
 
 public record Profile(
     UserId userId,

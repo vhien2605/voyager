@@ -4,7 +4,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import vt.voyager.user_service.application.port.inbound.ProfileQueryPort;
 import vt.voyager.user_service.application.usecase.ProfileQueryUseCase;
-import vt.voyager.user_service.domain.ProfileRepository;
+import vt.voyager.user_service.domain.repository.ProfileRepository;
 
 @Configuration
 public class UseCaseConfig {

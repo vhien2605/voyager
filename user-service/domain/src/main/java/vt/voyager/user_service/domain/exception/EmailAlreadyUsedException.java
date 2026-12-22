@@ -1,4 +1,4 @@
-package vt.voyager.user_service.domain;
+package vt.voyager.user_service.domain.exception;
 
 public class EmailAlreadyUsedException extends RuntimeException {
   public EmailAlreadyUsedException() {

@@ -1,0 +1,19 @@
+package vt.voyager.user_service.adapter.outbound.persistence.mapper;
+
+import vt.voyager.user_service.adapter.outbound.persistence.jpa.entity.JpaProfile;
+import vt.voyager.user_service.domain.aggregate.Profile;
+import vt.voyager.user_service.domain.value.UserId;
+
+public final class ProfileMapper {
+  private ProfileMapper() {}
+
+  public static Profile toDomain(JpaProfile entity) {
+    return new Profile(
+        new UserId(entity.getUserId()),
+        entity.getEmail(),
+        entity.getDisplayName(),
+        entity.getLanguage(),
+        entity.getCurrency(),
+        entity.getConsents());
+  }
+}

@@ -1,12 +1,13 @@
-package vt.voyager.user_service.adapter.outbound.persistence;
+package vt.voyager.user_service.adapter.outbound.persistence.repository;
 
 import java.util.Optional;
 import org.springframework.stereotype.Repository;
-import vt.voyager.user_service.adapter.outbound.persistence.jpa.SpringDataProfileRepository;
 import vt.voyager.user_service.adapter.outbound.persistence.jpa.entity.JpaProfile;
-import vt.voyager.user_service.domain.Profile;
-import vt.voyager.user_service.domain.ProfileRepository;
-import vt.voyager.user_service.domain.UserId;
+import vt.voyager.user_service.adapter.outbound.persistence.jpa.repository.SpringDataProfileRepository;
+import vt.voyager.user_service.adapter.outbound.persistence.mapper.ProfileMapper;
+import vt.voyager.user_service.domain.aggregate.Profile;
+import vt.voyager.user_service.domain.repository.ProfileRepository;
+import vt.voyager.user_service.domain.value.UserId;
 
 @Repository
 public class ProfileRepositoryImpl implements ProfileRepository {
@@ -18,7 +19,7 @@ public class ProfileRepositoryImpl implements ProfileRepository {
 
   @Override
   public Optional<Profile> findById(UserId userId) {
-    return jpa.findById(userId.value()).map(ProfileRepositoryImpl::toDomain);
+    return jpa.findById(userId.value()).map(ProfileMapper::toDomain);
   }
 
   @Override
@@ -34,15 +35,5 @@ public class ProfileRepositoryImpl implements ProfileRepository {
     if (inserted == 1) {
       profile.consents().forEach((group, enabled) -> jpa.insertConsent(id, group.name(), enabled));
     }
-  }
-
-  private static Profile toDomain(JpaProfile entity) {
-    return new Profile(
-        new UserId(entity.getUserId()),
-        entity.getEmail(),
-        entity.getDisplayName(),
-        entity.getLanguage(),
-        entity.getCurrency(),
-        entity.getConsents());
   }
 }

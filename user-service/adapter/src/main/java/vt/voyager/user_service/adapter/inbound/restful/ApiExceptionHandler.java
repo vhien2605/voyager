@@ -4,7 +4,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
-import vt.voyager.user_service.domain.EmailAlreadyUsedException;
+import vt.voyager.user_service.domain.exception.EmailAlreadyUsedException;
 
 @RestControllerAdvice
 public class ApiExceptionHandler {

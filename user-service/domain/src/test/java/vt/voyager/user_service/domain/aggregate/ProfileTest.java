@@ -1,10 +1,12 @@
-package vt.voyager.user_service.domain;
+package vt.voyager.user_service.domain.aggregate;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import vt.voyager.user_service.domain.value.DataGroup;
+import vt.voyager.user_service.domain.value.UserId;
 
 class ProfileTest {
   private final UserId id = new UserId(UUID.randomUUID());

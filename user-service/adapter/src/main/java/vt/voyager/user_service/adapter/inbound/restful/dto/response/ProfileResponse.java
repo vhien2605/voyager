@@ -1,4 +1,4 @@
-package vt.voyager.user_service.adapter.inbound.restful.dto;
+package vt.voyager.user_service.adapter.inbound.restful.dto.response;
 
 import java.util.Map;
 import java.util.UUID;

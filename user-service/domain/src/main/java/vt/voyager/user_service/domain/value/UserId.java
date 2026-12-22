@@ -1,4 +1,4 @@
-package vt.voyager.user_service.domain;
+package vt.voyager.user_service.domain.value;
 
 import java.util.Objects;
 import java.util.UUID;

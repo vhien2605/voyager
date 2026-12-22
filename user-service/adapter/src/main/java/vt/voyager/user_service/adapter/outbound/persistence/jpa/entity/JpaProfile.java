@@ -17,7 +17,7 @@ import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
-import vt.voyager.user_service.domain.DataGroup;
+import vt.voyager.user_service.domain.value.DataGroup;
 
 @Entity
 @Table(name = "users")

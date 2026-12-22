@@ -1,6 +1,8 @@
-package vt.voyager.user_service.domain;
+package vt.voyager.user_service.domain.repository;
 
 import java.util.Optional;
+import vt.voyager.user_service.domain.aggregate.Profile;
+import vt.voyager.user_service.domain.value.UserId;
 
 public interface ProfileRepository {
   Optional<Profile> findById(UserId userId);

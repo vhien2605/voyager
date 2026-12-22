@@ -53,4 +53,33 @@ class ArchitectureTest {
           .should()
           .dependOnClassesThat()
           .resideInAPackage("..adapter.outbound..");
+
+  /** Cấu trúc package theo base DDD. */
+  @ArchTest
+  static final ArchRule domain_types_are_grouped_by_kind =
+      classes()
+          .that()
+          .resideInAPackage("vt.voyager.user_service.domain..")
+          .should()
+          .resideInAnyPackage(
+              "..domain.aggregate",
+              "..domain.value",
+              "..domain.repository",
+              "..domain.event",
+              "..domain.criteria",
+              "..domain.port",
+              "..domain.exception");
+
+  @ArchTest
+  static final ArchRule persistence_types_are_grouped_by_kind =
+      classes()
+          .that()
+          .resideInAPackage("..adapter.outbound.persistence..")
+          .should()
+          .resideInAnyPackage(
+              "..persistence.jpa.entity",
+              "..persistence.jpa.repository",
+              "..persistence.repository",
+              "..persistence.mapper",
+              "..persistence.converter");
 }

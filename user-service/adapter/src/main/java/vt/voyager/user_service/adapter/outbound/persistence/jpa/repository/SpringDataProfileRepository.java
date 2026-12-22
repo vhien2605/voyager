@@ -1,4 +1,4 @@
-package vt.voyager.user_service.adapter.outbound.persistence.jpa;
+package vt.voyager.user_service.adapter.outbound.persistence.jpa.repository;
 
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;

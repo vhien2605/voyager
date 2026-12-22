@@ -6,10 +6,10 @@ import java.util.stream.Collectors;
 import vt.voyager.user_service.application.dto.GetMyProfileCommand;
 import vt.voyager.user_service.application.dto.ProfileResult;
 import vt.voyager.user_service.application.port.inbound.ProfileQueryPort;
-import vt.voyager.user_service.domain.EmailAlreadyUsedException;
-import vt.voyager.user_service.domain.Profile;
-import vt.voyager.user_service.domain.ProfileRepository;
-import vt.voyager.user_service.domain.UserId;
+import vt.voyager.user_service.domain.aggregate.Profile;
+import vt.voyager.user_service.domain.exception.EmailAlreadyUsedException;
+import vt.voyager.user_service.domain.repository.ProfileRepository;
+import vt.voyager.user_service.domain.value.UserId;
 
 public class ProfileQueryUseCase implements ProfileQueryPort {
   private final ProfileRepository profiles;

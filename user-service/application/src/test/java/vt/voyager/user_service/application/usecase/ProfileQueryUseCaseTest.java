@@ -9,10 +9,10 @@ import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import vt.voyager.user_service.application.dto.GetMyProfileCommand;
-import vt.voyager.user_service.domain.EmailAlreadyUsedException;
-import vt.voyager.user_service.domain.Profile;
-import vt.voyager.user_service.domain.ProfileRepository;
-import vt.voyager.user_service.domain.UserId;
+import vt.voyager.user_service.domain.aggregate.Profile;
+import vt.voyager.user_service.domain.exception.EmailAlreadyUsedException;
+import vt.voyager.user_service.domain.repository.ProfileRepository;
+import vt.voyager.user_service.domain.value.UserId;
 
 class ProfileQueryUseCaseTest {
   private final Map<UserId, Profile> store = new HashMap<>();

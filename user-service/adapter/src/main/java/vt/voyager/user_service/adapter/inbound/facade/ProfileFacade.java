@@ -3,7 +3,7 @@ package vt.voyager.user_service.adapter.inbound.facade;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
-import vt.voyager.user_service.adapter.inbound.restful.dto.ProfileResponse;
+import vt.voyager.user_service.adapter.inbound.restful.dto.response.ProfileResponse;
 import vt.voyager.user_service.application.dto.GetMyProfileCommand;
 import vt.voyager.user_service.application.dto.ProfileResult;
 import vt.voyager.user_service.application.port.inbound.ProfileQueryPort;
