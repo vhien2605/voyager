@@ -78,6 +78,11 @@ class ApiGatewayApplicationTests {
   }
 
   @Test
+  void routesEveryApiPathToUserService() throws Exception {
+    assertThat(get("/api/admin/users", token()).statusCode()).isEqualTo(200);
+  }
+
+  @Test
   void rejectsARequestWithoutAValidToken() throws Exception {
     assertThat(get("/api/users/me", null).statusCode()).isEqualTo(401);
     assertThat(get("/api/users/me", "not-a-jwt").statusCode()).isEqualTo(401);
