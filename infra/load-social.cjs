@@ -64,7 +64,9 @@ async function prepare() {
     await kc('POST', '/users', { username: email, email, firstName: 'Tai', lastName: String(i), emailVerified: true, enabled: true, credentials: [{ type: 'password', value: PASSWORD, temporary: false }] })
     const r = await tokenCall('voyager', { grant_type: 'password', client_id: 'loadtest', username: email, password: PASSWORD, scope: 'openid' })
     tokens[i] = (await r.json()).access_token
-    await call(i, 'GET', '/api/users/me')
+    const me = await call(i, 'GET', '/api/users/me')
+    ids[i] = me.data.userId
+    versions[i] = me.data.version
   })
   sql(`insert into users (user_id, email, display_name, language, currency)
        select gen_random_uuid(), 'gia' || n || '@example.test', 'Người giả ' || n, 'vi', 'VND' from generate_series(1, 100000) n;
@@ -76,8 +78,14 @@ async function prepare() {
 
 // Mỗi thao tác trả [tên, method, path, body, các mã coi là đúng].
 const renamed = new Set()
+const versions = []
+const ids = []
 function nextAction(i) {
-  if (Math.random() < 0.7) return ['GET me', 'GET', '/api/users/me', undefined, [200]]
+  const dice = Math.random()
+  if (dice < 0.35) return ['GET me', 'GET', '/api/users/me', undefined, [200]]
+  if (dice < 0.6) return ['GET hồ sơ theo id', 'GET', `/api/users/${ids[Math.floor(Math.random() * USERS)]}`, undefined, [200]]
+  if (dice < 0.75) return ['GET hồ sơ theo tên', 'GET', `/api/users/by-username/gia_${1 + Math.floor(Math.random() * 100000)}`, undefined, [200]]
+  if (dice < 0.8) return ['PUT visibility', 'PUT', '/api/users/me/visibility', { visibility: ['MEMBERS', 'FRIENDS', 'ONLY_ME'][Math.floor(Math.random() * 3)] }, [200]]
   if (!renamed.has(i)) {
     renamed.add(i)
     return ['PUT username', 'PUT', '/api/users/me/username', { username: `tai.${i}.${Date.now() % 1e6}` }, [200]]
@@ -85,7 +93,7 @@ function nextAction(i) {
   if (Math.random() < 0.5) {
     return ['PUT username (chưa đủ ngày)', 'PUT', '/api/users/me/username', { username: `lai.${i}` }, [409]]
   }
-  return ['PUT me', 'PUT', '/api/users/me', { displayName: `Tai ${i}`, bio: 'do tai', language: 'vi', currency: 'VND' }, [200]]
+  return ['PUT me', 'PUT', '/api/users/me', { displayName: `Tai ${i}`, bio: 'do tai', language: 'vi', currency: 'VND', version: versions[i] }, [200]]
 }
 
 async function measure(label, seconds) {
