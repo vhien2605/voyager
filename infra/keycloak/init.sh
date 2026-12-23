@@ -17,12 +17,25 @@ id_of() { # <đường dẫn> <trường tên> <tên>; image không có awk
     done
 }
 
-scope=$(id_of client-scopes name profile.ai.read)
-if [ -z "$scope" ]; then
-  "$kc" create client-scopes -r voyager -s name=profile.ai.read -s protocol=openid-connect \
-    -s 'attributes."include.in.token.scope"=true'
-  scope=$(id_of client-scopes name profile.ai.read)
+grant_scope() { # <scope> <client>
+  local scope client
+  scope=$(id_of client-scopes name "$1")
+  if [ -z "$scope" ]; then
+    "$kc" create client-scopes -r voyager -s "name=$1" -s protocol=openid-connect \
+      -s 'attributes."include.in.token.scope"=true'
+    scope=$(id_of client-scopes name "$1")
+  fi
+  client=$(id_of clients clientId "$2")
+  "$kc" update "clients/$client/default-client-scopes/$scope" -r voyager
+  echo "$2 đã có scope $1"
+}
+
+grant_scope profile.ai.read ai-test
+
+# Tạo ở đây, không ở file import, để Keycloak đã có dữ liệu cũng nhận được client này.
+if [ -z "$(id_of clients clientId notification-service)" ]; then
+  "$kc" create clients -r voyager -s clientId=notification-service -s publicClient=false \
+    -s serviceAccountsEnabled=true -s standardFlowEnabled=false -s directAccessGrantsEnabled=false \
+    -s "secret=$KEYCLOAK_NOTIFICATION_CLIENT_SECRET"
 fi
-client=$(id_of clients clientId ai-test)
-"$kc" update "clients/$client/default-client-scopes/$scope" -r voyager
-echo "ai-test đã có scope profile.ai.read"
+grant_scope social.internal.read notification-service

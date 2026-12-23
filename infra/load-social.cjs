@@ -3,11 +3,12 @@
 // Script tạo tài khoản, 100.000 hồ sơ giả và một client đăng nhập bằng mật khẩu:
 // CHỈ chạy trên stack dùng xong bỏ (compose project riêng, xong thì `docker compose down -v`).
 //   LOADTEST_DISPOSABLE=yes ADMIN_PASSWORD=<mật khẩu admin Keycloak> \
-//   USER_DB_CONTAINER=<container postgres của user-service> node infra/load-social.cjs api
+//   USER_DB_CONTAINER=<container postgres của user-service> \
+//   NOTIFICATION_DB_CONTAINER=<container postgres của notification-service> node infra/load-social.cjs api
 const { execFileSync } = require('node:child_process')
-const { ADMIN_PASSWORD, USER_DB_CONTAINER, LOADTEST_DISPOSABLE } = process.env
-if (LOADTEST_DISPOSABLE !== 'yes' || !ADMIN_PASSWORD || !USER_DB_CONTAINER || process.argv[2] !== 'api') {
-  console.error('Đặt LOADTEST_DISPOSABLE=yes, ADMIN_PASSWORD, USER_DB_CONTAINER và chọn lệnh: api.')
+const { ADMIN_PASSWORD, USER_DB_CONTAINER, NOTIFICATION_DB_CONTAINER, LOADTEST_DISPOSABLE } = process.env
+if (LOADTEST_DISPOSABLE !== 'yes' || !ADMIN_PASSWORD || !USER_DB_CONTAINER || !NOTIFICATION_DB_CONTAINER || process.argv[2] !== 'api') {
+  console.error('Đặt LOADTEST_DISPOSABLE=yes, ADMIN_PASSWORD, USER_DB_CONTAINER, NOTIFICATION_DB_CONTAINER và chọn lệnh: api.')
   process.exit(2)
 }
 const KC = 'http://localhost:8180'
@@ -17,8 +18,8 @@ const PASSWORD = 'matkhau-tai-1'
 const LIMIT_MS = 1000
 const LIMIT_ERRORS = 0.01
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms))
-const sql = (text) =>
-  execFileSync('docker', ['exec', '-i', USER_DB_CONTAINER, 'psql', '-U', 'voyager', '-d', 'voyager_user', '-v', 'ON_ERROR_STOP=1', '-qAt'], { input: text, encoding: 'utf8' }).trim()
+const sql = (text, container = USER_DB_CONTAINER, db = 'voyager_user') =>
+  execFileSync('docker', ['exec', '-i', container, 'psql', '-U', 'voyager', '-d', db, '-v', 'ON_ERROR_STOP=1', '-qAt'], { input: text, encoding: 'utf8' }).trim()
 
 const tokenCall = (realm, form) =>
   fetch(`${KC}/realms/${realm}/protocol/openid-connect/token`, { method: 'POST', body: new URLSearchParams(form) })
@@ -76,6 +77,15 @@ async function prepare() {
        insert into usernames (username_key, user_id, display)
        select 'gia_' || row_number() over (), user_id, 'gia_' || row_number() over () from users where email like 'gia%';
        analyze;`)
+  // Mỗi người có sẵn 200 thông báo của 200 người khác nhau, 20 cái chưa đọc.
+  const people = ids.map((id) => `'${id}'::uuid`).join(',')
+  sql(`with p as (select a, row_number() over () - 1 as i from unnest(array[${people}]) a),
+         made as (insert into notifications (recipient_id, kind, source_key, created_at, read_at)
+           select p.a, 'FRIEND_ACCEPTED', 'tai:' || n || ':' || p.i, now() - make_interval(mins => 200 - n), case when n <= 180 then now() end
+           from generate_series(1, 200) n, p returning id, source_key)
+       insert into notification_actors select made.id, p.a, now() from made
+         join p on p.i = (split_part(source_key, ':', 3)::int + split_part(source_key, ':', 2)::int) % ${USERS};
+       analyze;`, NOTIFICATION_DB_CONTAINER, 'voyager_notification')
   console.log(`chuẩn bị: ${USERS} người đăng nhập, ${sql('select count(*) from users')} hồ sơ`)
 }
 
@@ -87,6 +97,8 @@ const ids = []
 function nextAction(i) {
   const dice = Math.random()
   if (dice < 0.35) return ['GET me', 'GET', '/api/users/me', undefined, [200]]
+  if (dice < 0.43) return ['GET chuông', 'GET', '/api/notifications', undefined, [200]]
+  if (dice < 0.49) return ['GET số chưa đọc', 'GET', '/api/notifications/unread-count', undefined, [200]]
   if (dice < 0.6) return ['GET hồ sơ theo id', 'GET', `/api/users/${ids[Math.floor(Math.random() * USERS)]}`, undefined, [200]]
   if (dice < 0.65) return ['GET hồ sơ theo tên', 'GET', `/api/users/by-username/gia_${1 + Math.floor(Math.random() * 100000)}`, undefined, [200]]
   if (dice < 0.78) return ['GET tìm người', 'GET', `/api/users?q=${encodeURIComponent(WORDS[Math.floor(Math.random() * WORDS.length)])}`, undefined, [200]]
@@ -108,6 +120,7 @@ function nextAction(i) {
     if (pick < 0.97) return ['DELETE bạn', 'DELETE', `/api/users/me/friends/${other}`, undefined, [204]]
     return ['GET lời mời', 'GET', '/api/users/me/friend-requests?direction=INCOMING', undefined, [200]]
   }
+  if (dice < 0.87) return ['PUT đọc tất cả', 'PUT', '/api/notifications/read-all', { upTo: 50000 + Math.floor(Math.random() * 50000) }, [204]]
   if (dice < 0.89) return ['PUT visibility', 'PUT', '/api/users/me/visibility', { visibility: ['MEMBERS', 'FRIENDS', 'ONLY_ME'][Math.floor(Math.random() * 3)] }, [200]]
   if (!renamed.has(i)) {
     renamed.add(i)

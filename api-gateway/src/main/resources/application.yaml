@@ -18,6 +18,11 @@ spring:
       server:
         webflux:
           routes:
+            # Đứng trước /api/** của user-service.
+            - id: notification-service
+              uri: lb://notification-service
+              predicates:
+                - Path=/api/notifications/**,/api/presence/**
             - id: user-service
               uri: lb://user-service
               predicates:

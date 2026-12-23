@@ -20,6 +20,7 @@ import java.net.http.HttpResponse;
 import java.security.interfaces.RSAPublicKey;
 import java.time.Instant;
 import java.util.Date;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -46,6 +47,7 @@ class ApiGatewayApplicationTests {
 
   static final RSAKey KEY = key();
   static final HttpServer DOWNSTREAM = downstream();
+  static final HttpServer NOTIFICATIONS = downstream();
 
   @TestConfiguration
   static class TestKeys {
@@ -61,6 +63,9 @@ class ApiGatewayApplicationTests {
     registry.add(
         "spring.cloud.discovery.client.simple.instances.user-service[0].uri",
         () -> "http://localhost:" + DOWNSTREAM.getAddress().getPort());
+    registry.add(
+        "spring.cloud.discovery.client.simple.instances.notification-service[0].uri",
+        () -> "http://localhost:" + NOTIFICATIONS.getAddress().getPort());
   }
 
   @ServiceConnection(name = "redis")
@@ -100,6 +105,23 @@ class ApiGatewayApplicationTests {
   @Test
   void routesEveryApiPathToUserService() throws Exception {
     assertThat(get("/api/admin/users", token()).statusCode()).isEqualTo(200);
+  }
+
+  @Test
+  void sendsBellRequestsToNotificationService() throws Exception {
+    for (String path : List.of("/api/notifications", "/api/notifications/unread-count")) {
+      assertThat(get(path, token()).headers().firstValue("X-Port"))
+          .as(path)
+          .contains(String.valueOf(NOTIFICATIONS.getAddress().getPort()));
+    }
+    assertThat(get("/api/users/me", token()).headers().firstValue("X-Port"))
+        .contains(String.valueOf(DOWNSTREAM.getAddress().getPort()));
+  }
+
+  /** TC-023: API nội bộ không có đường qua gateway. */
+  @Test
+  void internalApisAreNotReachable() throws Exception {
+    assertThat(get("/internal/users/summaries?ids=", token()).statusCode()).isEqualTo(404);
   }
 
   @Test
@@ -176,6 +198,9 @@ class ApiGatewayApplicationTests {
                         + " "
                         + exchange.getRequestHeaders().getFirst("Authorization"))
                     .getBytes();
+            exchange
+                .getResponseHeaders()
+                .add("X-Port", String.valueOf(exchange.getLocalAddress().getPort()));
             exchange.sendResponseHeaders(200, body.length);
             exchange.getResponseBody().write(body);
             exchange.close();
