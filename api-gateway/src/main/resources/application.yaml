@@ -17,7 +17,15 @@ spring:
     gateway:
       server:
         webflux:
+          # Gateway tự chặn WebSocket khác origin; trang web chạy ở cổng khác nên phải cho phép.
+          websocket:
+            allowed-origins: ${voyager.web-origin}
           routes:
+            # Không cần token: notification-service tự kiểm vé và Origin.
+            - id: notification-websocket
+              uri: lb:ws://notification-service
+              predicates:
+                - Path=/ws
             # Đứng trước /api/** của user-service.
             - id: notification-service
               uri: lb://notification-service
