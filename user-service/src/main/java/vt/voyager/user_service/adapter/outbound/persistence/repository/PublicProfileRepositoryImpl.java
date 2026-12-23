@@ -1,5 +1,6 @@
 package vt.voyager.user_service.adapter.outbound.persistence.repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -14,6 +15,7 @@ import vt.voyager.user_service.domain.value.ProfileVisibility;
 import vt.voyager.user_service.domain.value.PublicProfile;
 import vt.voyager.user_service.domain.value.Relationship;
 import vt.voyager.user_service.domain.value.UserId;
+import vt.voyager.user_service.domain.value.UserSummary;
 
 @Repository
 @RequiredArgsConstructor
@@ -134,6 +136,26 @@ public class PublicProfileRepositoryImpl implements PublicProfileRepository {
         "select count(*) from (" + connected(kind) + ") x",
         Map.of("viewer", viewer.value(), "owner", owner.value()),
         Long.class);
+  }
+
+  @Override
+  public List<UserSummary> summaries(Collection<UserId> users) {
+    if (users.isEmpty()) {
+      return List.of();
+    }
+    return jdbc.query(
+        "select u.user_id, n.display, u.display_name, a.url512, a.url128 from users u"
+            + " join usernames n on n.user_id = u.user_id and n.held_until is null"
+            + " left join user_avatars a on a.user_id = u.user_id"
+            + " where not u.locked and u.user_id in (:ids)",
+        Map.of("ids", users.stream().map(UserId::value).toList()),
+        (row, number) ->
+            new UserSummary(
+                new UserId(row.getObject("user_id", UUID.class)),
+                row.getString("display"),
+                row.getString("display_name"),
+                row.getString("url512"),
+                row.getString("url128")));
   }
 
   @Override

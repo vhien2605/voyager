@@ -11,6 +11,7 @@ import vt.voyager.user_service.application.port.inbound.AdministrationPort;
 import vt.voyager.user_service.application.port.inbound.AiProfileQueryPort;
 import vt.voyager.user_service.application.port.inbound.AvatarPort;
 import vt.voyager.user_service.application.port.inbound.CredentialChangePort;
+import vt.voyager.user_service.application.port.inbound.InternalSocialPort;
 import vt.voyager.user_service.application.port.inbound.ProfileCommandPort;
 import vt.voyager.user_service.application.port.inbound.ProfileQueryPort;
 import vt.voyager.user_service.application.port.inbound.PublicProfilePort;
@@ -22,6 +23,7 @@ import vt.voyager.user_service.application.usecase.AiProfileQueryUseCase;
 import vt.voyager.user_service.application.usecase.AvatarUseCase;
 import vt.voyager.user_service.application.usecase.CredentialChangeUseCase;
 import vt.voyager.user_service.application.usecase.ProfileAssembler;
+import vt.voyager.user_service.application.usecase.InternalSocialUseCase;
 import vt.voyager.user_service.application.usecase.ProfileCommandUseCase;
 import vt.voyager.user_service.application.usecase.ProfileQueryUseCase;
 import vt.voyager.user_service.application.usecase.PublicProfileUseCase;
@@ -145,5 +147,11 @@ public class UseCaseConfig {
   CredentialChangePort credentialChangePort(
       IdentityProviderPort identityProvider, TokenRevocationPort revocations, Clock clock) {
     return new CredentialChangeUseCase(identityProvider, revocations, clock);
+  }
+
+  @Bean
+  InternalSocialPort internalSocialPort(
+      PublicProfileRepository people, SocialGraphRepository graph, Clock clock) {
+    return new InternalSocialUseCase(people, graph, clock);
   }
 }

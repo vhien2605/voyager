@@ -1,0 +1,30 @@
+package vt.voyager.user_service.adapter.inbound.restful.controller;
+
+import java.util.List;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+import vt.voyager.user_service.adapter.inbound.facade.InternalSocialFacade;
+import vt.voyager.user_service.adapter.inbound.restful.dto.response.UserSummaryResponse;
+
+/** Chỉ service có scope social.internal.read gọi được; gateway không có đường tới đây. */
+@RestController
+@RequestMapping("/internal")
+@RequiredArgsConstructor
+public class InternalSocialController {
+  private final InternalSocialFacade facade;
+
+  @GetMapping("/users/summaries")
+  public List<UserSummaryResponse> summaries(@RequestParam List<UUID> ids) {
+    return facade.summaries(ids);
+  }
+
+  @GetMapping("/social/users/{userId}/friend-ids")
+  public List<UUID> friendIds(@PathVariable UUID userId) {
+    return facade.friendIds(userId);
+  }
+}

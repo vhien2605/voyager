@@ -151,6 +151,26 @@ public class SocialGraphRepositoryImpl implements SocialGraphRepository {
   }
 
   @Override
+  public List<UserId> friendsOf(UserId user) {
+    return jdbc.query(
+        "select u.user_id from users u join ("
+            + "select user_high as friend from friendships"
+            + " where user_low = :user and status = 'ACCEPTED'"
+            + " union all select user_low from friendships"
+            + " where user_high = :user and status = 'ACCEPTED') f on f.friend = u.user_id"
+            + " where not u.locked",
+        Map.of("user", user.value()),
+        (row, number) -> new UserId(row.getObject("user_id", UUID.class)));
+  }
+
+  @Override
+  public void purgeSentLog(Instant before) {
+    jdbc.update(
+        "delete from friend_request_log where sent_at < :before",
+        Map.of("before", Timestamp.from(before)));
+  }
+
+  @Override
   public void unfollowBothWays(UserId one, UserId other) {
     jdbc.update(
         "delete from user_follows where (follower_id = :one and followee_id = :other)"

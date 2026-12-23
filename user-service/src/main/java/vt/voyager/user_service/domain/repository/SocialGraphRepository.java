@@ -27,6 +27,12 @@ public interface SocialGraphRepository {
 
   void unfollow(UserId follower, UserId followee);
 
+  /** Bạn bè không bị khoá. */
+  List<UserId> friendsOf(UserId user);
+
+  /** Xoá nhật ký đếm lời mời cũ hơn {@code before} của mọi người. */
+  void purgeSentLog(Instant before);
+
   void unfollowBothWays(UserId one, UserId other);
 
   /** Trả false nếu đã chặn sẵn. */

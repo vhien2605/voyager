@@ -1,11 +1,13 @@
 package vt.voyager.user_service.domain.repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import vt.voyager.user_service.domain.value.Connection;
 import vt.voyager.user_service.domain.value.PublicProfile;
 import vt.voyager.user_service.domain.value.Relationship;
 import vt.voyager.user_service.domain.value.UserId;
+import vt.voyager.user_service.domain.value.UserSummary;
 
 /** Mọi truy vấn chỉ trả người mà {@code viewer} được phép tìm thấy. */
 public interface PublicProfileRepository {
@@ -30,6 +32,9 @@ public interface PublicProfileRepository {
       UserId viewer, UserId owner, Connection kind, long offset, int limit);
 
   long countConnections(UserId viewer, UserId owner, Connection kind);
+
+  /** Bỏ người bị khoá; không xét chặn vì không có người xem. */
+  List<UserSummary> summaries(Collection<UserId> users);
 
   /** Có tài khoản này và không bị khoá, kể cả khi hai bên đang chặn nhau. */
   boolean exists(UserId user);

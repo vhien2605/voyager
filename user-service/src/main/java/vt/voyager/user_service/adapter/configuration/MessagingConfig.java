@@ -37,4 +37,18 @@ public class MessagingConfig {
     return new Declarables(
         requests, results, dead, queue, ready, failed, workDead, work, upload, delete);
   }
+
+  /** Khai cả queue của notification-service, để event không bị bỏ khi bên đó chưa chạy lần nào. */
+  @Bean
+  Declarables notificationMessaging() {
+    var exchange = new TopicExchange("voyager.user");
+    Queue dead = QueueBuilder.durable("notification.q.dlq").build();
+    Queue queue =
+        QueueBuilder.durable("notification.q")
+            .deadLetterExchange("")
+            .deadLetterRoutingKey("notification.q.dlq")
+            .build();
+    return new Declarables(
+        exchange, dead, queue, BindingBuilder.bind(queue).to(exchange).with("social.#"));
+  }
 }
