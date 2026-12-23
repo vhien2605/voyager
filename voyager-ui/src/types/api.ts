@@ -3,10 +3,18 @@ export interface ApiError {
   message: string
   /** Field bị từ chối khi status 400. */
   field?: string
+  /** Mã lỗi nghiệp vụ, ví dụ USERNAME_TAKEN. */
+  code?: string
+  /** Thời điểm thử lại được, ISO 8601. */
+  availableAt?: string
 }
+
+export type Visibility = 'MEMBERS' | 'FRIENDS' | 'ONLY_ME'
 
 export interface UserProfile {
   userId: string
+  username: string
+  usernameChangeableAt: string | null
   email: string
   displayName: string
   language: string
@@ -16,6 +24,8 @@ export interface UserProfile {
   location: string | null
   phone: string | null
   birthDate: string | null
+  visibility: Visibility
+  version: number
   preferences: Preferences
   avatar: Avatar
 }

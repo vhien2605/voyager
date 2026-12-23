@@ -40,6 +40,26 @@ describe('http', () => {
     expect(expire).toHaveBeenCalled()
   })
 
+  it('keeps the business code and the retry time', async () => {
+    const { AxiosError } = await import('axios')
+    const call = http.put('/users/me/username', undefined, {
+      adapter: async (config) => {
+        throw new AxiosError('x', 'ERR', config, null, {
+          data: { code: 'USERNAME_COOLDOWN', availableAt: '2027-01-20T00:00:00Z' },
+          status: 409,
+          statusText: 'Conflict',
+          headers: {},
+          config,
+        })
+      },
+    })
+
+    await expect(call).rejects.toMatchObject({
+      code: 'USERNAME_COOLDOWN',
+      availableAt: '2027-01-20T00:00:00Z',
+    })
+  })
+
   it('turns a failed call into an ApiError with its status', async () => {
     const call = http.get('/users/me', {
       adapter: async () => Promise.reject(new Error('offline')),

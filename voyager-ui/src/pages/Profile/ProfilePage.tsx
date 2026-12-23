@@ -5,6 +5,7 @@ import { PATHS } from '@/constants/paths'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { AvatarPicker } from '@/pages/Profile/AvatarPicker'
 import { ProfileForm } from '@/pages/Profile/ProfileForm'
+import { UsernameEditor } from '@/pages/Profile/UsernameEditor'
 import { authService } from '@/services/authService'
 import { userService } from '@/services/userService'
 import type { UserProfile } from '@/types/api'
@@ -37,6 +38,7 @@ export function ProfilePage() {
           <h1 className="font-display text-2xl font-extrabold tracking-tight">
             {profile.displayName}
           </h1>
+          <UsernameEditor profile={profile} onChange={setProfile} />
           <p className="text-sm text-ink-2">{profile.email}</p>
         </AvatarPicker>
         <nav className="flex flex-wrap gap-2">

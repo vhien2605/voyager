@@ -10,6 +10,10 @@ vi.mock('@/services/userService', () => ({ userService: { getMe: vi.fn(), update
 const users = vi.mocked(userService)
 const profile = {
   userId: '1',
+  username: 'user_abc123',
+  usernameChangeableAt: null,
+  visibility: 'MEMBERS' as const,
+  version: 0,
   email: 'an@example.test',
   displayName: 'Nguyen An',
   language: 'vi',

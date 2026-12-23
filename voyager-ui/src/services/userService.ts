@@ -5,6 +5,8 @@ export const userService = {
   getMe: async () => (await http.get<UserProfile>('/users/me')).data,
   updateMe: async (changes: ProfileUpdate) =>
     (await http.put<UserProfile>('/users/me', changes)).data,
+  changeUsername: async (username: string) =>
+    (await http.put<UserProfile>('/users/me/username', { username })).data,
   putPreferences: async (preferences: Preferences) =>
     (await http.put<Preferences>('/users/me/preferences', preferences)).data,
   /** File đi thẳng tới kho ảnh bằng link ký sẵn, không qua service và không kèm token. */
