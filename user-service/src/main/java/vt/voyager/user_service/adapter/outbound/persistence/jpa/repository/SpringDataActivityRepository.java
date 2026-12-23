@@ -3,6 +3,7 @@ package vt.voyager.user_service.adapter.outbound.persistence.jpa.repository;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -17,6 +18,7 @@ public interface SpringDataActivityRepository extends JpaRepository<JpaActivity,
 
   Page<JpaActivity> findByUserId(UUID userId, Pageable pageable);
 
+  @Transactional
   @Modifying
   @Query(
       value =

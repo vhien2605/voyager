@@ -66,6 +66,16 @@ class CredentialChangeUseCaseTest {
     assertThat(revoked).containsExactly(Map.entry(user, NOW.minusSeconds(20)));
   }
 
+  /** Claim iat chỉ tới giây: token cấp ngay sau khi đổi, cùng giây đó, không được bị chặn. */
+  @Test
+  void keepsTheTokenIssuedInTheSameSecondAsTheChange() {
+    var user = new UserId(UUID.randomUUID());
+
+    run(new CredentialChange(user, NOW.minusSeconds(20).plusMillis(656)));
+
+    assertThat(revoked).containsExactly(Map.entry(user, NOW.minusSeconds(20)));
+  }
+
   @Test
   void ignoresChangesOlderThanAnyAccessTokenStillAlive() {
     run(new CredentialChange(new UserId(UUID.randomUUID()), NOW.minusSeconds(600)));

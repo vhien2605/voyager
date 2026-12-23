@@ -12,7 +12,7 @@
   "revokeRefreshToken": true,
   "refreshTokenMaxReuse": 0,
   "actionTokenGeneratedByUserLifespan": 900,
-  "passwordPolicy": "length(8)",
+  "passwordPolicy": "length(8) and maxAuthAge(0)",
   "bruteForceProtected": true,
   "failureFactor": 5,
   "waitIncrementSeconds": 900,

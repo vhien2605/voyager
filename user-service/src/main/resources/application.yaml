@@ -29,6 +29,8 @@ spring:
           jwk-set-uri: ${KEYCLOAK_JWKS:http://localhost:8180/realms/voyager/protocol/openid-connect/certs}
 server:
   port: ${PORT:8081}
+  # Chỉ nghe trên máy này: registry và service nội bộ chưa được bảo vệ ở tầng mạng.
+  address: 127.0.0.1
 eureka:
   client:
     service-url:

@@ -1,6 +1,8 @@
 package vt.voyager.api_gateway;
 
 import java.time.Instant;
+import java.util.List;
+import java.util.stream.Stream;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
@@ -15,11 +17,19 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.web.server.ServerWebExchange;
 import org.springframework.web.server.WebFilter;
 import org.springframework.web.server.WebFilterChain;
+import org.springframework.web.util.pattern.PathPattern;
+import org.springframework.web.util.pattern.PathPatternParser;
 import reactor.core.publisher.Mono;
 
 /** Chặn phiên và User đã bị thu hồi (ADR-009). user-service kiểm lại cùng các khoá này. */
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class TokenRevocationFilter implements WebFilter {
+
+  /** So theo từng đoạn đã giải mã như bộ định tuyến, nên %61dmin cũng là admin. */
+  private static final List<PathPattern> SENSITIVE =
+      Stream.of("/api/admin/**", "/api/ai/**", "/api/users/me/logout")
+          .map(PathPatternParser.defaultInstance::parse)
+          .toList();
   private static final Logger LOG = LoggerFactory.getLogger(TokenRevocationFilter.class);
 
   private final ReactiveStringRedisTemplate redis;
@@ -52,10 +62,8 @@ class TokenRevocationFilter implements WebFilter {
   }
 
   private static int whenUnavailable(ServerWebExchange exchange) {
-    String path = exchange.getRequest().getPath().value();
-    if (path.startsWith("/api/admin/")
-        || path.startsWith("/api/ai/")
-        || path.equals("/api/users/me/logout")) {
+    var path = exchange.getRequest().getPath().pathWithinApplication();
+    if (SENSITIVE.stream().anyMatch(pattern -> pattern.matches(path))) {
       return 503;
     }
     LOG.warn("Không kiểm tra được thu hồi phiên, cho qua request thường");
