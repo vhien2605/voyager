@@ -1,6 +1,7 @@
 package vt.voyager.media_worker.application.usecase;
 
 import java.time.Clock;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import vt.voyager.media_worker.application.dto.DeleteAssetCommand;
@@ -22,6 +23,7 @@ import vt.voyager.media_worker.domain.value.PublicUrls;
 @RequiredArgsConstructor
 public class MediaUseCase implements MediaPort {
   private static final String INVALID_IMAGE = "INVALID_IMAGE";
+  private static final String PROCESSING_FAILED = "PROCESSING_FAILED";
 
   private final ImageProcessorPort images;
   private final ObjectStoragePort storage;
@@ -32,30 +34,77 @@ public class MediaUseCase implements MediaPort {
   private final Clock clock;
 
   @Override
-  public void process(ProcessImageCommand command) {
-    if (!inbox.markReceived(command.eventId())
-        || !jobs.claim(command.userId(), command.requestSeq())) {
-      return;
-    }
+  public boolean isHandled(ProcessImageCommand command) {
+    return inbox.isReceived(command.eventId())
+        || jobs.isClaimed(command.userId(), command.requestSeq());
+  }
+
+  @Override
+  public Optional<PublicUrls> upload(ProcessImageCommand command) {
     AvatarImages processed;
     try {
       processed = images.process(storage.readUpload(command.objectKey()));
     } catch (InvalidImageException e) {
-      events.publish(new MediaFailed(command.userId(), command.requestSeq(), INVALID_IMAGE));
-      return;
+      return Optional.empty();
     }
-    UUID assetId = UUID.randomUUID();
-    PublicUrls urls = storage.publish(assetId, processed);
-    assets.save(new MediaAsset(assetId, command.userId(), command.requestSeq(), clock.instant()));
-    events.publish(
-        new MediaReady(
-            command.userId(), command.requestSeq(), assetId, urls.url512(), urls.url128()));
+    return Optional.of(storage.publish(MediaAsset.idFor(command.eventId()), processed));
   }
 
   @Override
-  public void delete(DeleteAssetCommand command) {
+  public void record(ProcessImageCommand command, Optional<PublicUrls> urls) {
+    if (!claim(command)) {
+      return;
+    }
+    if (urls.isEmpty()) {
+      events.publish(new MediaFailed(command.userId(), command.requestSeq(), INVALID_IMAGE));
+      return;
+    }
+    UUID assetId = MediaAsset.idFor(command.eventId());
+    assets.save(new MediaAsset(assetId, command.userId(), command.requestSeq(), clock.instant()));
+    events.publish(
+        new MediaReady(
+            command.userId(),
+            command.requestSeq(),
+            assetId,
+            urls.get().url512(),
+            urls.get().url128()));
+  }
+
+  @Override
+  public void abandon(ProcessImageCommand command) {
+    if (claim(command)) {
+      events.publish(
+          new MediaFailed(command.userId(), command.requestSeq(), PROCESSING_FAILED));
+    }
+  }
+
+  @Override
+  public void discardUnrecorded(UUID eventId) {
+    UUID assetId = MediaAsset.idFor(eventId);
+    if (!assets.exists(assetId)) {
+      storage.remove(assetId);
+    }
+  }
+
+  /** false nếu event hoặc yêu cầu này đã có kết quả. */
+  private boolean claim(ProcessImageCommand command) {
+    return inbox.markReceived(command.eventId())
+        && jobs.claim(command.userId(), command.requestSeq());
+  }
+
+  @Override
+  public boolean isHandled(DeleteAssetCommand command) {
+    return inbox.isReceived(command.eventId());
+  }
+
+  @Override
+  public void removeFiles(DeleteAssetCommand command) {
+    storage.remove(command.assetId());
+  }
+
+  @Override
+  public void recordDeletion(DeleteAssetCommand command) {
     if (inbox.markReceived(command.eventId())) {
-      storage.remove(command.assetId());
       assets.delete(command.assetId());
     }
   }

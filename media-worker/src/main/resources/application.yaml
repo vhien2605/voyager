@@ -38,3 +38,7 @@ voyager:
     media-bucket: voyager-media
   outbox:
     poll-interval: 1s
+  media:
+    retry:
+      delay: 30s
+      limit: 10m

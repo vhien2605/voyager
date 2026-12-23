@@ -1,6 +1,13 @@
 package vt.voyager.media_worker;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.doCallRealMethod;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.timeout;
+import static org.mockito.Mockito.verify;
 
 import java.awt.Color;
 import java.awt.image.BufferedImage;
@@ -13,7 +20,14 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import java.net.ServerSocket;
+import java.util.ArrayList;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
 import java.util.regex.Pattern;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.BeforeEach;
@@ -28,18 +42,34 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.rabbitmq.RabbitMQContainer;
+import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
+import vt.voyager.media_worker.adapter.inbound.facade.MediaFacade;
+import org.mockito.stubbing.Answer;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import vt.voyager.media_worker.adapter.configuration.StorageConfig;
+import vt.voyager.media_worker.adapter.configuration.StorageProperties;
+import vt.voyager.media_worker.adapter.outbound.client.S3StorageAdapter;
+import vt.voyager.media_worker.domain.port.ImageProcessorPort;
+import vt.voyager.media_worker.domain.port.ObjectStoragePort;
 
 /** TC-013, TC-014, TC-016 phía media-worker; RustFS, RabbitMQ và PostgreSQL thật. */
 @SpringBootTest(
-    properties = {"eureka.client.enabled=false", "voyager.outbox.poll-interval=200ms"})
+    properties = {
+      "eureka.client.enabled=false",
+      "voyager.outbox.poll-interval=200ms",
+      "voyager.media.retry.delay=500ms",
+      "voyager.media.retry.limit=8s"
+    })
 class MediaWorkerIntegrationTest {
 
   @ServiceConnection
@@ -83,6 +113,9 @@ class MediaWorkerIntegrationTest {
   void drain() {
     while (rabbit.receive("user.media-result.q") != null) {
       // bỏ kết quả của test trước
+    }
+    while (rabbit.receive("media.q.dlq") != null) {
+      // và thư chết của test trước
     }
   }
 
@@ -171,12 +204,14 @@ class MediaWorkerIntegrationTest {
         "{\"assetId\":\"" + UUID.randomUUID() + "\"}");
 
     await(() -> status(url) == 404);
-    assertThat(
+    // File bị xoá trước khi transaction commit, nên dòng dữ liệu có thể còn trong chốc lát.
+    await(
+        () ->
             jdbc.queryForObject(
-                "select count(*) from media_assets where asset_id = ?::uuid",
-                Integer.class,
-                field(result, "assetId")))
-        .isZero();
+                    "select count(*) from media_assets where asset_id = ?::uuid",
+                    Integer.class,
+                    field(result, "assetId"))
+                == 0);
   }
 
   @Test
@@ -186,6 +221,337 @@ class MediaWorkerIntegrationTest {
     Message dead = rabbit.receive("media.q.dlq", 30_000);
 
     assertThat(dead).isNotNull();
+    // Nhận luôn kết quả để nó không lọt sang test sau.
+    assertThat(result()).contains("PROCESSING_FAILED");
+  }
+
+  @MockitoSpyBean ObjectStoragePort objects;
+
+  /** S-03: lỗi kéo dài hơn 3 giây cũ nhưng còn trong giới hạn. */
+  @Test
+  void publishesTheImageOnceWhenStorageComesBack() throws IOException {
+    String key = upload(fixture("rotated.jpg"), "image/jpeg");
+    storageDownFor(key);
+    int before = publicObjects();
+
+    request(UUID.randomUUID(), UUID.randomUUID(), 1, key, "image/jpeg");
+    assertThat(rabbit.receive("user.media-result.q", 4000)).isNull();
+    doCallRealMethod().when(objects).readUpload(key);
+
+    assertThat(result()).contains("\"type\":\"media.ready\"");
+    assertThat(rabbit.receive("user.media-result.q", 2000)).isNull();
+    assertThat(rabbit.receive("media.q.dlq")).isNull();
+    assertThat(publicObjects()).isEqualTo(before + 2);
+  }
+
+  @Test
+  void tellsTheUserOnceAndKeepsTheMessageWhenStorageStaysDown() throws IOException {
+    String key = upload(fixture("rotated.jpg"), "image/jpeg");
+    storageDownFor(key);
+    UUID user = UUID.randomUUID();
+    long start = System.nanoTime();
+
+    request(UUID.randomUUID(), user, 7, key, "image/jpeg");
+
+    assertThat(result())
+        .contains("\"type\":\"media.failed\"", "\"userId\":\"" + user + "\"")
+        .contains("\"requestSeq\":7", "\"reason\":\"PROCESSING_FAILED\"");
+    assertThat(System.nanoTime() - start).isGreaterThan(8_000_000_000L);
+    assertThat(rabbit.receive("media.q.dlq", 5000)).isNotNull();
+    assertThat(rabbit.receive("user.media-result.q", 2000)).isNull();
+    assertThat(rabbit.receive("media.q.dlq")).isNull();
+  }
+
+  @Test
+  void processesAnotherImageWhileTheFirstOneWaits() throws IOException {
+    String broken = upload(fixture("rotated.jpg"), "image/jpeg");
+    String healthy = upload(fixture("rotated.jpg"), "image/jpeg");
+    storageDownFor(broken);
+    UUID user = UUID.randomUUID();
+
+    request(UUID.randomUUID(), UUID.randomUUID(), 1, broken, "image/jpeg");
+    request(UUID.randomUUID(), user, 1, healthy, "image/jpeg");
+
+    assertThat(result()).contains("media.ready", user.toString());
+    assertThat(rabbit.receive("media.q.dlq")).as("ảnh đầu vẫn đang chờ").isNull();
+    doCallRealMethod().when(objects).readUpload(broken);
+    assertThat(result()).contains("media.ready");
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "khong phai json",
+        "{\"type\":\"media.upload.requested\",\"payload\":{}}",
+        "{\"eventId\":\"sai\",\"type\":\"media.upload.requested\",\"payload\":{}}"
+      })
+  void deadLettersAMalformedMessageAtOnce(String body) {
+    rabbit.send(
+        "voyager.user",
+        "media.upload.requested",
+        new Message(body.getBytes(StandardCharsets.UTF_8)));
+
+    assertThat(rabbit.receive("media.q.dlq", 2000)).isNotNull();
+  }
+
+  /** Lỗi sau khi đã lưu file, trước khi commit: lần thử lại không được thành việc rỗng. */
+  @Test
+  void retriesAfterTheCommitFailedWithTheFilesAlreadyStored() throws IOException {
+    String key = upload(fixture("rotated.jpg"), "image/jpeg");
+    UUID user = UUID.randomUUID();
+    int before = publicObjects();
+    rejectOutbox("media.ready");
+    try {
+      request(UUID.randomUUID(), user, 1, key, "image/jpeg");
+      verify(objects, timeout(10_000).atLeast(3)).publish(any(), any());
+      assertThat(rabbit.receive("user.media-result.q", 1000)).isNull();
+    } finally {
+      acceptOutbox();
+    }
+
+    assertThat(result()).contains("media.ready", user.toString());
+    assertThat(rabbit.receive("user.media-result.q", 2000)).isNull();
+    assertThat(publicObjects()).as("các lần thử ghi đè cùng khoá").isEqualTo(before + 2);
+  }
+
+  @Test
+  void leavesNoFilesBehindWhenItGivesUpAfterTheUpload() throws IOException {
+    String key = upload(fixture("rotated.jpg"), "image/jpeg");
+    int before = publicObjects();
+    rejectOutbox("media.ready");
+    try {
+      request(UUID.randomUUID(), UUID.randomUUID(), 1, key, "image/jpeg");
+      assertThat(result()).contains("PROCESSING_FAILED");
+      await(() -> publicObjects() == before);
+    } finally {
+      acceptOutbox();
+    }
+    assertThat(rabbit.receive("media.q.dlq", 5000)).isNotNull();
+  }
+
+  @Test
+  void stillReportsTheFailureWhenTheFilesCannotBeRemoved() throws IOException {
+    String key = upload(fixture("rotated.jpg"), "image/jpeg");
+    storageDownFor(key);
+    doThrow(SdkClientException.create("storage down")).when(objects).remove(any());
+
+    request(UUID.randomUUID(), UUID.randomUUID(), 1, key, "image/jpeg");
+
+    assertThat(result()).contains("PROCESSING_FAILED");
+    assertThat(rabbit.receive("media.q.dlq", 5000)).isNotNull();
+  }
+
+  @Autowired MediaFacade facade;
+  @MockitoSpyBean ImageProcessorPort processor;
+
+  /** Lời gọi mạng và xử lý ảnh không được giữ kết nối database. */
+  @Test
+  void keepsNoTransactionOpenWhileProcessingOrCallingStorage() throws IOException {
+    List<String> inside = new CopyOnWriteArrayList<>();
+    Answer<Object> check =
+        call -> {
+          if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            inside.add(call.getMethod().getName());
+          }
+          return call.callRealMethod();
+        };
+    doAnswer(check).when(objects).readUpload(anyString());
+    doAnswer(check).when(objects).publish(any(), any());
+    doAnswer(check).when(objects).remove(any());
+    doAnswer(check).when(processor).process(any());
+    String key = upload(fixture("rotated.jpg"), "image/jpeg");
+    UUID user = UUID.randomUUID();
+
+    facade.process(UUID.randomUUID(), user, 1, key);
+    facade.delete(UUID.randomUUID(), assetOf(user));
+    facade.abandon(UUID.randomUUID(), UUID.randomUUID(), 1, key);
+
+    assertThat(inside).isEmpty();
+    verify(objects).readUpload(key);
+    verify(processor).process(any());
+  }
+
+  /** Message giao lại sau khi ảnh đã bị xoá không được làm file sống lại. */
+  @Test
+  void doesNoWorkForARepeatedRequestEvenAfterTheAssetWasDeleted() throws IOException {
+    String key = upload(fixture("rotated.jpg"), "image/jpeg");
+    UUID user = UUID.randomUUID();
+    UUID event = UUID.randomUUID();
+    facade.process(event, user, 1, key);
+    facade.delete(UUID.randomUUID(), assetOf(user));
+    int after = publicObjects();
+
+    facade.process(event, user, 1, key);
+    facade.process(UUID.randomUUID(), user, 1, key);
+
+    assertThat(publicObjects()).isEqualTo(after);
+    verify(objects).readUpload(key);
+  }
+
+  private UUID assetOf(UUID user) {
+    return jdbc.queryForObject(
+        "select asset_id from media_assets where owner_id = ?", UUID.class, user);
+  }
+
+  /** Server nhận kết nối nhưng không bao giờ trả lời. */
+  @Test
+  void givesUpOnAnAttemptAgainstAStorageThatNeverAnswers() throws Exception {
+    String broken = upload(fixture("rotated.jpg"), "image/jpeg");
+    String healthy = upload(fixture("rotated.jpg"), "image/jpeg");
+    UUID waiting = UUID.randomUUID();
+    UUID other = UUID.randomUUID();
+    try (var silent = new ServerSocket(0)) {
+      var settings =
+          new StorageProperties(
+              "http://localhost:" + silent.getLocalPort(), "", "k", "s", "uploads", "media");
+      S3Client client = ReflectionTestUtils.invokeMethod(new StorageConfig(), "s3Client", settings);
+      var hanging = new S3StorageAdapter(client, settings);
+      List<Long> attempts = new CopyOnWriteArrayList<>();
+      doAnswer(
+              call -> {
+                long start = System.nanoTime();
+                try {
+                  return hanging.readUpload(broken);
+                } finally {
+                  attempts.add((System.nanoTime() - start) / 1_000_000);
+                }
+              })
+          .when(objects)
+          .readUpload(broken);
+
+      request(UUID.randomUUID(), waiting, 1, broken, "image/jpeg");
+      request(UUID.randomUUID(), other, 1, healthy, "image/jpeg");
+
+      Message first = rabbit.receive("user.media-result.q", 25_000);
+      System.out.println("Lần thử với storage im lặng (ms): " + attempts);
+      assertThat(first).as("ảnh thứ hai được xử lý sau một lần thử").isNotNull();
+      assertThat(new String(first.getBody(), StandardCharsets.UTF_8))
+          .contains("media.ready", other.toString());
+      assertThat(attempts).isNotEmpty().allMatch(millis -> millis < 17_000);
+      doCallRealMethod().when(objects).readUpload(broken);
+      // Lần thử lại: thành công, hoặc đã treo thêm một lần và hết hạn.
+      assertThat(result()).contains(waiting.toString());
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {true, false})
+  void givesOneResultAndOneAssetForTheSameRequestDeliveredTwiceAtOnce(boolean sameEvent)
+      throws Exception {
+    String key = upload(fixture("rotated.jpg"), "image/jpeg");
+    try (var pool = Executors.newFixedThreadPool(2)) {
+      for (int round = 0; round < 50; round++) {
+        UUID first = UUID.randomUUID();
+        UUID second = sameEvent ? first : UUID.randomUUID();
+        UUID user = UUID.randomUUID();
+        int before = publicObjects();
+        var together = new CyclicBarrier(2);
+        List<Callable<Void>> deliveries = new ArrayList<>();
+        for (UUID event : new UUID[] {first, second}) {
+          deliveries.add(
+              () -> {
+                together.await();
+                facade.process(event, user, 1, key);
+                return null;
+              });
+        }
+        for (var done : pool.invokeAll(deliveries)) {
+          done.get();
+        }
+        assertThat(results(user)).isOne();
+        assertThat(publicObjects()).isEqualTo(before + 2);
+        assertThat(status(endpoint() + "/voyager-media/" + assetOf(user) + "/512.jpg"))
+            .isEqualTo(200);
+        // Giữ bucket dưới mức một trang liệt kê.
+        facade.delete(UUID.randomUUID(), assetOf(user));
+      }
+    }
+  }
+
+  private int results(UUID user) {
+    return jdbc.queryForObject(
+        "select count(*) from outbox_events where payload like ?", Integer.class, "%" + user + "%");
+  }
+
+  /** Database không ghi được lúc hết hạn: không được bỏ message. */
+  @Test
+  void keepsRetryingWhileTheFailureCannotBeRecorded() throws Exception {
+    String key = upload(fixture("rotated.jpg"), "image/jpeg");
+    storageDownFor(key);
+    rejectOutbox("media.failed");
+    try {
+      request(UUID.randomUUID(), UUID.randomUUID(), 1, key, "image/jpeg");
+      assertThat(rabbit.receive("media.q.dlq", 11_000)).isNull();
+    } finally {
+      acceptOutbox();
+    }
+
+    assertThat(result()).contains("PROCESSING_FAILED");
+    assertThat(rabbit.receive("media.q.dlq", 5000)).isNotNull();
+    assertThat(rabbit.receive("user.media-result.q", 2000)).isNull();
+  }
+
+  @Test
+  void retriesAFailedDeleteAndReportsNothing() {
+    UUID asset = UUID.randomUUID();
+    doThrow(SdkClientException.create("storage down")).doCallRealMethod().when(objects).remove(asset);
+
+    deliver("media.delete.requested", UUID.randomUUID(), "{\"assetId\":\"" + asset + "\"}");
+
+    verify(objects, timeout(10_000).times(2)).remove(asset);
+    assertThat(rabbit.receive("user.media-result.q", 1000)).isNull();
+    assertThat(rabbit.receive("media.q.dlq")).isNull();
+  }
+
+  @Test
+  void givesExactlyOneResultWhenGivingUpRacesWithASuccessfulAttempt() throws Exception {
+    String key = upload(fixture("rotated.jpg"), "image/jpeg");
+    try (var pool = Executors.newFixedThreadPool(2)) {
+      for (int round = 0; round < 50; round++) {
+        UUID event = UUID.randomUUID();
+        UUID user = UUID.randomUUID();
+        int before = publicObjects();
+        var together = new CyclicBarrier(2);
+        Callable<Void> success = () -> {
+          together.await();
+          facade.process(event, user, 1, key);
+          return null;
+        };
+        Callable<Void> abandon = () -> {
+          together.await();
+          facade.abandon(event, user, 1, key);
+          return null;
+        };
+        for (var done : pool.invokeAll(List.of(success, abandon))) {
+          done.get();
+        }
+        assertThat(results(user)).isOne();
+        // Thành công thì còn đúng file của ảnh đó; bỏ cuộc thắng thì không còn file nào.
+        List<UUID> assets =
+            jdbc.queryForList(
+                "select asset_id from media_assets where owner_id = ?", UUID.class, user);
+        assertThat(publicObjects()).isEqualTo(before + 2 * assets.size());
+        assets.forEach(asset -> facade.delete(UUID.randomUUID(), asset));
+      }
+    }
+  }
+
+  private void storageDownFor(String key) {
+    doThrow(SdkClientException.create("storage down")).when(objects).readUpload(key);
+  }
+
+  private void rejectOutbox(String type) {
+    jdbc.execute(
+        "create or replace function reject_outbox() returns trigger language plpgsql as"
+            + " $$ begin raise exception 'database down'; end $$");
+    jdbc.execute(
+        "create trigger reject_outbox before insert on outbox_events for each row when (new.type = '"
+            + type
+            + "') execute function reject_outbox()");
+  }
+
+  private void acceptOutbox() {
+    jdbc.execute("drop trigger reject_outbox on outbox_events");
   }
 
   @Test

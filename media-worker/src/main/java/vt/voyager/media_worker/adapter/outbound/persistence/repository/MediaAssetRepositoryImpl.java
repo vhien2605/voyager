@@ -21,6 +21,11 @@ public class MediaAssetRepositoryImpl implements MediaAssetRepository {
   }
 
   @Override
+  public boolean exists(UUID assetId) {
+    return jpa.existsById(assetId);
+  }
+
+  @Override
   public void delete(UUID assetId) {
     jpa.deleteById(assetId);
   }

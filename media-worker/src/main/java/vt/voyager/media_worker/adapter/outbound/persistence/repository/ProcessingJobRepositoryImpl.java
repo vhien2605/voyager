@@ -15,4 +15,9 @@ public class ProcessingJobRepositoryImpl implements ProcessingJobRepository {
   public boolean claim(UUID ownerId, long requestSeq) {
     return jpa.insertJob(ownerId, requestSeq) == 1;
   }
+
+  @Override
+  public boolean isClaimed(UUID ownerId, long requestSeq) {
+    return jpa.hasJob(ownerId, requestSeq);
+  }
 }

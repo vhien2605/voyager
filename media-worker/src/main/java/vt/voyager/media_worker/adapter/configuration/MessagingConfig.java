@@ -6,6 +6,7 @@ import org.springframework.amqp.core.Declarables;
 import org.springframework.amqp.core.Queue;
 import org.springframework.amqp.core.QueueBuilder;
 import org.springframework.amqp.core.TopicExchange;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -14,13 +15,22 @@ import org.springframework.context.annotation.Configuration;
  * chưa chạy lần nào.
  */
 @Configuration
+@EnableConfigurationProperties(RetryProperties.class)
 public class MessagingConfig {
+  public static final String WORK_QUEUE = "media.q";
+  public static final String RETRY_QUEUE = WORK_QUEUE + ".retry";
 
   @Bean
   Declarables mediaMessaging() {
     var requests = new TopicExchange("voyager.user");
     var results = new TopicExchange("voyager.media");
-    Queue work = durable("media.q");
+    Queue work = durable(WORK_QUEUE);
+    // Không có consumer: message nằm đây tới khi hết hạn thì broker trả về hàng việc.
+    Queue retry =
+        QueueBuilder.durable(RETRY_QUEUE)
+            .deadLetterExchange("")
+            .deadLetterRoutingKey(WORK_QUEUE)
+            .build();
     Queue workDead = QueueBuilder.durable("media.q.dlq").build();
     Queue reply = durable("user.media-result.q");
     Queue replyDead = QueueBuilder.durable("user.media-result.q.dlq").build();
@@ -29,7 +39,7 @@ public class MessagingConfig {
     Binding ready = BindingBuilder.bind(reply).to(results).with("media.ready");
     Binding failed = BindingBuilder.bind(reply).to(results).with("media.failed");
     return new Declarables(
-        requests, results, work, workDead, reply, replyDead, upload, delete, ready, failed);
+        requests, results, work, retry, workDead, reply, replyDead, upload, delete, ready, failed);
   }
 
   private static Queue durable(String name) {

@@ -1,10 +1,12 @@
 package vt.voyager.media_worker.adapter.configuration;
 
 import java.net.URI;
+import java.time.Duration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
+import software.amazon.awssdk.http.apache5.Apache5HttpClient;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
 
@@ -20,6 +22,12 @@ public class StorageConfig {
             StaticCredentialsProvider.create(
                 AwsBasicCredentials.create(storage.accessKey(), storage.secretKey())))
         .forcePathStyle(true)
+        // Storage treo thì không được giữ thread consumer vô hạn; tổng gồm cả lần SDK tự thử lại.
+        .httpClientBuilder(
+            Apache5HttpClient.builder()
+                .connectionTimeout(Duration.ofSeconds(1))
+                .socketTimeout(Duration.ofSeconds(5)))
+        .overrideConfiguration(c -> c.apiCallTimeout(Duration.ofSeconds(15)))
         .build();
   }
 }
