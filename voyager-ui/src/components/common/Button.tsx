@@ -4,6 +4,9 @@ import { cn } from '@/utils/cn'
 const VARIANTS = {
   primary: 'bg-primary text-white shadow-raised hover:bg-primary-dark',
   ghost: 'text-primary hover:bg-pc',
+  // Hai kiểu dùng trên nền ảnh đậm.
+  light: 'bg-white text-primary-dark shadow-raised hover:bg-pc',
+  glass: 'border border-white/70 bg-primary-dark/50 text-white hover:bg-primary-dark/80',
   outline: 'border border-line bg-white text-ink shadow-soft hover:bg-pc',
 }
 

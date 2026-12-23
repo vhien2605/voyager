@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, Outlet } from 'react-router'
+import { Link, Outlet, useLocation } from 'react-router'
 import { Button } from '@/components/common/Button'
 import { PATHS } from '@/constants/paths'
 import { useAuth } from '@/hooks/useAuth'
@@ -9,6 +9,7 @@ import { authService } from '@/services/authService'
 export function MainLayout() {
   const { user, loading } = useAuth()
   const level = useRoleLevel()
+  const atHome = useLocation().pathname === PATHS.home
   const [logoutFailed, setLogoutFailed] = useState(false)
 
   const logout = () => {
@@ -19,7 +20,7 @@ export function MainLayout() {
   return (
     <div className="min-h-screen">
       <header className="sticky top-0 z-40 bg-white/90 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-6">
+        <div className="flex h-16 items-center justify-between px-6">
           <Link to={PATHS.home} className="flex items-center gap-2">
             {/* CSS của Material Symbols đè display, nên khung canh giữa nằm ở span ngoài. */}
             <span className="flex h-9 w-9 items-center justify-center rounded-full bg-primary text-white shadow-raised">
@@ -61,7 +62,8 @@ export function MainLayout() {
           )}
         </div>
       </header>
-      <main className="mx-auto max-w-6xl p-6">
+      {/* Trang chủ trải hết bề ngang, các màn khác giữ cột đọc. */}
+      <main className={atHome ? 'p-4' : 'mx-auto max-w-6xl p-6'}>
         {logoutFailed && (
           <p role="alert" className="mb-4 rounded-2xl bg-danger-c p-3 text-sm text-danger">
             Chưa đăng xuất được. Vui lòng thử lại sau ít phút.
