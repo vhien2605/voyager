@@ -31,6 +31,21 @@ services:
       interval: 5s
       retries: 10
 
+  postgres-notification:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: voyager_notification
+      POSTGRES_USER: voyager
+      POSTGRES_PASSWORD: ${NOTIFICATION_DB_PASSWORD:?đặt NOTIFICATION_DB_PASSWORD trong infra/.env}
+    ports:
+      - "127.0.0.1:5435:5432"
+    volumes:
+      - postgres-notification:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U voyager -d voyager_notification"]
+      interval: 5s
+      retries: 10
+
   rabbitmq:
     image: rabbitmq:4.1-management-alpine
     # Tên máy cố định để RabbitMQ giữ được dữ liệu khi tạo lại container.
@@ -89,7 +104,7 @@ services:
       - ./keycloak/voyager-realm.json:/opt/keycloak/data/import/voyager-realm.json:ro
       - ./keycloak/themes/voyager:/opt/keycloak/themes/voyager:ro
 
-  # Tạo scope profile.ai.read cho client ai-test. Không khai trong file import realm được:
+  # Tạo scope cho client ai-test và notification-service. Không khai trong file import realm được:
   # có clientScopes ở đó thì Keycloak bỏ luôn các scope dựng sẵn.
   keycloak-init:
     image: quay.io/keycloak/keycloak:26.8.1
@@ -98,11 +113,13 @@ services:
     entrypoint: ["bash", "/init.sh"]
     environment:
       KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}
+      KEYCLOAK_NOTIFICATION_CLIENT_SECRET: ${KEYCLOAK_NOTIFICATION_CLIENT_SECRET:?đặt KEYCLOAK_NOTIFICATION_CLIENT_SECRET trong infra/.env}
     volumes:
       - ./keycloak/init.sh:/init.sh:ro
 
 volumes:
   postgres-user:
   postgres-media:
+  postgres-notification:
   rabbitmq:
   rustfs:

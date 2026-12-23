@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useState, type FormEvent, type ReactNode } from 'react'
 import { Button } from '@/components/common/Button'
 import { Field, inputClass } from '@/components/common/Field'
 import { userService } from '@/services/userService'
@@ -24,18 +24,23 @@ function toForm(profile: UserProfile): ProfileUpdate {
     birthDate: profile.birthDate,
     language: profile.language,
     currency: profile.currency,
+    // Phiên bản đi cùng nội dung trong form, không lấy bản mới hơn từ nơi khác.
+    version: profile.version,
   }
 }
 
 export function ProfileForm({
   profile,
   onSaved,
+  children,
 }: {
   profile: UserProfile
   onSaved: (saved: UserProfile) => void
+  children?: ReactNode
 }) {
   const [form, setForm] = useState(() => toForm(profile))
   const [message, setMessage] = useState<{ ok: boolean; text: string }>()
+  const [outdated, setOutdated] = useState(false)
 
   const set = (name: keyof ProfileUpdate) => (event: { target: { value: string } }) =>
     setForm({ ...form, [name]: event.target.value })
@@ -44,14 +49,28 @@ export function ProfileForm({
     event.preventDefault()
     setMessage(undefined)
     try {
-      onSaved(await userService.updateMe({ ...form, birthDate: form.birthDate || null }))
+      const saved = await userService.updateMe({ ...form, birthDate: form.birthDate || null })
+      setForm(toForm(saved))
+      onSaved(saved)
       setMessage({ ok: true, text: 'Đã lưu hồ sơ.' })
     } catch (error) {
-      const field = (error as ApiError).field
+      const { code, field } = error as ApiError
+      if (code === 'VERSION_CONFLICT') return setOutdated(true)
       setMessage({
         ok: false,
         text: field ? `${LABELS[field] ?? field} chưa hợp lệ.` : 'Chưa lưu được. Vui lòng thử lại.',
       })
+    }
+  }
+
+  const reload = async () => {
+    try {
+      const latest = await userService.getMe()
+      setForm(toForm(latest))
+      onSaved(latest)
+      setOutdated(false)
+    } catch {
+      setMessage({ ok: false, text: 'Chưa tải được bản mới. Vui lòng thử lại.' })
     }
   }
 
@@ -124,7 +143,20 @@ export function ProfileForm({
           {message.text}
         </p>
       )}
-      <Button type="submit">Lưu hồ sơ</Button>
+      {outdated && (
+        <p role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-danger">
+          Hồ sơ vừa được sửa ở nơi khác nên chưa lưu.
+          <Button variant="outline" onClick={() => void reload()}>
+            Tải bản mới
+          </Button>
+        </p>
+      )}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Button type="submit" disabled={outdated}>
+          Lưu hồ sơ
+        </Button>
+        {children}
+      </div>
     </form>
   )
 }

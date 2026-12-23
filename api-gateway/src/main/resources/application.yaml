@@ -17,7 +17,20 @@ spring:
     gateway:
       server:
         webflux:
+          # Gateway tự chặn WebSocket khác origin; trang web chạy ở cổng khác nên phải cho phép.
+          websocket:
+            allowed-origins: ${voyager.web-origin}
           routes:
+            # Không cần token: notification-service tự kiểm vé và Origin.
+            - id: notification-websocket
+              uri: lb:ws://notification-service
+              predicates:
+                - Path=/ws
+            # Đứng trước /api/** của user-service.
+            - id: notification-service
+              uri: lb://notification-service
+              predicates:
+                - Path=/api/notifications/**,/api/presence/**
             - id: user-service
               uri: lb://user-service
               predicates:
@@ -33,5 +46,11 @@ eureka:
   instance:
     prefer-ip-address: true
     ip-address: ${EUREKA_INSTANCE_IP:127.0.0.1}
+logging:
+  level:
+    # Ghi một WARN cho mỗi request khi không còn instance; DownstreamUnavailableFilter đã ghi thay.
+    org.springframework.cloud.loadbalancer.core.RoundRobinLoadBalancer: error
+    # Cũng vậy với WARN nhiều dòng khi service đóng hay reset kết nối; lỗi vẫn tới gateway.
+    reactor.netty.http.client.HttpClientConnect: error
 voyager:
   web-origin: ${WEB_ORIGIN:http://localhost:5173}

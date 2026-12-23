@@ -4,6 +4,7 @@ import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
 import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
@@ -21,6 +22,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import vt.voyager.user_service.domain.aggregate.Profile;
 import vt.voyager.user_service.domain.value.DataGroup;
+import vt.voyager.user_service.domain.value.ProfileVisibility;
 
 @Entity
 @Table(name = "users")
@@ -52,6 +54,11 @@ public class JpaProfile {
 
   @Column(name = "birth_date")
   private LocalDate birthDate;
+
+  /** Chỉ đọc ở đây: lưu form hồ sơ không được ghi đè mức vừa đổi bằng câu lệnh riêng. */
+  @Enumerated(EnumType.STRING)
+  @Column(updatable = false)
+  private ProfileVisibility visibility;
 
   @Version private long version;
 

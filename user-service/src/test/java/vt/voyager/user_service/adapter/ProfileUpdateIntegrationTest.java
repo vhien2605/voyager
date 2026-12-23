@@ -39,7 +39,7 @@ class ProfileUpdateIntegrationTest extends ApiTestSupport {
   private static String body(String name, String bio, String currency, String birthDate) {
     return """
         {"displayName":"%s","bio":"%s","location":"Đà Nẵng","phone":"+84901234567",
-         "birthDate":"%s","language":"en","currency":"%s"}"""
+         "birthDate":"%s","language":"en","currency":"%s","version":0}"""
         .formatted(name, bio, birthDate, currency);
   }
 
@@ -87,9 +87,9 @@ class ProfileUpdateIntegrationTest extends ApiTestSupport {
   @CsvSource(
       delimiter = '|',
       value = {
-        "{\"displayName\":\"A\",\"language\":\"fr\",\"currency\":\"VND\"}|language",
-        "{\"displayName\":\"A\",\"language\":\"vi\",\"currency\":\"VND\",\"phone\":\"0901\"}|phone",
-        "{\"displayName\":\"A\",\"language\":\"vi\"}|currency"
+        "{\"displayName\":\"A\",\"language\":\"fr\",\"currency\":\"VND\",\"version\":0}|language",
+        "{\"displayName\":\"A\",\"language\":\"vi\",\"currency\":\"VND\",\"version\":0,\"phone\":\"0901\"}|phone",
+        "{\"displayName\":\"A\",\"language\":\"vi\",\"version\":0}|currency"
       })
   void namesTheFieldOfOtherInvalidValues(String json, String field) {
     var response = send("PUT", "/api/users/me", token, json);
@@ -113,7 +113,7 @@ class ProfileUpdateIntegrationTest extends ApiTestSupport {
             "PUT",
             "/api/users/me",
             token,
-            "{\"displayName\":\"A\",\"language\":\"vi\",\"currency\":\"VND\",\"bio\":\"\","
+            "{\"displayName\":\"A\",\"language\":\"vi\",\"currency\":\"VND\",\"version\":0,\"bio\":\"\","
                 + "\"email\":\"khac@example.test\"}");
 
     assertThat(response.statusCode()).isEqualTo(200);
@@ -127,7 +127,7 @@ class ProfileUpdateIntegrationTest extends ApiTestSupport {
             "PUT",
             "/api/users/me",
             token(UUID.randomUUID(), KEY, List.of("USER"), 300),
-            "{\"displayName\":\"A\",\"language\":\"vi\",\"currency\":\"VND\"}");
+            "{\"displayName\":\"A\",\"language\":\"vi\",\"currency\":\"VND\",\"version\":0}");
 
     assertThat(response.statusCode()).isEqualTo(404);
   }

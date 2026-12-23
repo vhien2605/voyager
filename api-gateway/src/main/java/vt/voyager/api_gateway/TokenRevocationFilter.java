@@ -10,7 +10,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessException;
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
 import org.springframework.security.core.context.ReactiveSecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
@@ -71,11 +70,7 @@ class TokenRevocationFilter implements WebFilter {
   }
 
   private static Mono<Void> reject(ServerWebExchange exchange, int status) {
-    var response = exchange.getResponse();
-    response.setStatusCode(HttpStatus.valueOf(status));
-    response.getHeaders().setContentType(MediaType.APPLICATION_PROBLEM_JSON);
     String code = status == 401 ? "UNAUTHENTICATED" : "DEPENDENCY_UNAVAILABLE";
-    byte[] body = ("{\"status\":" + status + ",\"code\":\"" + code + "\"}").getBytes();
-    return response.writeWith(Mono.just(response.bufferFactory().wrap(body)));
+    return Problems.write(exchange, HttpStatus.valueOf(status), code);
   }
 }

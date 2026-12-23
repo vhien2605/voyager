@@ -1,9 +1,9 @@
 /* Theme đăng nhập Keycloak, viết bằng Tailwind. Không nạp CSS PatternFly:
    các class pf-v5-* chỉ còn là móc chọn phần tử trên DOM của keycloak.v2 (26.8).
    Sửa file này rồi chạy `npm run theme`. */
-@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Instrument+Sans:wght@400;500;600&display=swap');
 @import 'tailwindcss';
 @import './tokens.css';
+@import './fonts.css';
 
 body {
   @apply m-0 min-h-screen bg-page font-sans text-base text-ink;

@@ -29,6 +29,7 @@ eureka-server/  Service registry
 api-gateway/    Spring Cloud Gateway: JWT, CORS, thu hồi phiên
 user-service/   Hồ sơ người dùng (domain, application, adapter)
 media-worker/   Xử lý ảnh đại diện (domain, application, adapter)
+notification-service/  Chuông thông báo (domain, application, adapter)
 voyager-ui/     Frontend React + TypeScript + Vite
 infra/          PostgreSQL, Redis, Keycloak, RabbitMQ, RustFS cho development
 ```
@@ -49,6 +50,7 @@ cd eureka-server && ./mvnw spring-boot:run
 cd api-gateway && ./mvnw spring-boot:run
 cd user-service && set -a && . ../infra/.env && set +a && SPRING_PROFILES_ACTIVE=development ./mvnw spring-boot:run
 cd media-worker && set -a && . ../infra/.env && set +a && ./mvnw spring-boot:run
+cd notification-service && set -a && . ../infra/.env && set +a && ./mvnw spring-boot:run
 cd voyager-ui && npm install && npm run dev    # http://localhost:5173
 ```
 

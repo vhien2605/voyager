@@ -26,6 +26,14 @@ public interface SpringDataProfileRepository extends JpaRepository<JpaProfile, U
   @Modifying
   @Query(
       value =
+          "update users set visibility = :visibility"
+              + " where user_id = :userId and visibility <> :visibility",
+      nativeQuery = true)
+  int changeVisibility(@Param("userId") UUID userId, @Param("visibility") String visibility);
+
+  @Modifying
+  @Query(
+      value =
           "insert into ai_consents (user_id, data_group, enabled)"
               + " values (:userId, :dataGroup, :enabled) on conflict do nothing",
       nativeQuery = true)

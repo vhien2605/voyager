@@ -21,7 +21,8 @@ public class SecurityConfig {
       ServerHttpSecurity http, ReactiveStringRedisTemplate redis) {
     return http.csrf(ServerHttpSecurity.CsrfSpec::disable)
         .cors(Customizer.withDefaults())
-        .authorizeExchange(auth -> auth.anyExchange().authenticated())
+        .authorizeExchange(
+            auth -> auth.pathMatchers("/ws").permitAll().anyExchange().authenticated())
         .oauth2ResourceServer(rs -> rs.jwt(Customizer.withDefaults()))
         .addFilterAfter(new TokenRevocationFilter(redis), SecurityWebFiltersOrder.AUTHENTICATION)
         .build();

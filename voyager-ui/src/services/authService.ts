@@ -71,6 +71,13 @@ export const authService = {
 }
 
 tokenStore.get = authService.accessToken
+tokenStore.refresh = async () => {
+  try {
+    return Boolean(await oidc().signinSilent())
+  } catch {
+    return false
+  }
+}
 tokenStore.expire = async () => {
   await oidc().removeUser()
   expiredListeners.forEach((listener) => listener())

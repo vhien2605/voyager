@@ -8,6 +8,7 @@ import vt.voyager.user_service.adapter.outbound.persistence.jpa.repository.Sprin
 import vt.voyager.user_service.adapter.outbound.persistence.mapper.ProfileMapper;
 import vt.voyager.user_service.domain.aggregate.Profile;
 import vt.voyager.user_service.domain.repository.ProfileRepository;
+import vt.voyager.user_service.domain.value.ProfileVisibility;
 import vt.voyager.user_service.domain.value.UserId;
 
 @Repository
@@ -21,8 +22,17 @@ public class ProfileRepositoryImpl implements ProfileRepository {
   }
 
   @Override
-  public void update(Profile profile) {
-    jpa.findById(profile.userId().value()).orElseThrow().apply(profile);
+  public Profile update(Profile profile) {
+    var entity = jpa.findById(profile.userId().value()).orElseThrow();
+    entity.apply(profile);
+    // Phiên bản chỉ tăng khi ghi xuống database.
+    jpa.flush();
+    return ProfileMapper.toDomain(entity);
+  }
+
+  @Override
+  public boolean changeVisibility(UserId userId, ProfileVisibility visibility) {
+    return jpa.changeVisibility(userId.value(), visibility.name()) == 1;
   }
 
   @Override

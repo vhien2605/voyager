@@ -1,0 +1,56 @@
+spring:
+  application:
+    name: notification-service
+  task:
+    scheduling:
+      pool:
+        # Việc dọn dữ liệu không được làm trễ việc tra thu hồi.
+        size: 3
+  datasource:
+    url: ${NOTIFICATION_DB_URL:jdbc:postgresql://localhost:5435/voyager_notification}
+    username: ${NOTIFICATION_DB_USER:voyager}
+    password: ${NOTIFICATION_DB_PASSWORD:}
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:voyager}
+    password: ${RABBITMQ_PASSWORD:}
+    listener:
+      simple:
+        concurrency: 4
+        prefetch: 10
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      timeout: 1s
+      connect-timeout: 1s
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${KEYCLOAK_ISSUER:http://localhost:8180/realms/voyager}
+          jwk-set-uri: ${KEYCLOAK_JWKS:http://localhost:8180/realms/voyager/protocol/openid-connect/certs}
+server:
+  port: ${PORT:8082}
+  # Chỉ nghe trên máy này: registry và service nội bộ chưa được bảo vệ ở tầng mạng.
+  address: 127.0.0.1
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka}
+  instance:
+    prefer-ip-address: true
+    ip-address: ${EUREKA_INSTANCE_IP:127.0.0.1}
+voyager:
+  web-origin: ${WEB_ORIGIN:http://localhost:5173}
+  realtime:
+    ping-interval: 10s
+    presence-interval: 1s
+  keycloak:
+    base-url: ${KEYCLOAK_URL:http://localhost:8180}
+    realm: voyager
+    client-id: notification-service
+    client-secret: ${KEYCLOAK_NOTIFICATION_CLIENT_SECRET:}
+  cleanup:
+    cron: "0 30 3 * * *"

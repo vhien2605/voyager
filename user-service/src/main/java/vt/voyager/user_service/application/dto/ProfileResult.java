@@ -1,5 +1,6 @@
 package vt.voyager.user_service.application.dto;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Locale;
 import java.util.Map;
@@ -7,10 +8,13 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import vt.voyager.user_service.domain.aggregate.Avatar;
 import vt.voyager.user_service.domain.aggregate.Profile;
+import vt.voyager.user_service.domain.value.OwnedUsername;
 import vt.voyager.user_service.domain.value.TravelPreference;
 
 public record ProfileResult(
     UUID userId,
+    String username,
+    Instant usernameChangeableAt,
     String email,
     String displayName,
     String language,
@@ -20,13 +24,21 @@ public record ProfileResult(
     String location,
     String phone,
     LocalDate birthDate,
+    String visibility,
+    long version,
     PreferenceResult preferences,
     AvatarResult avatar) {
 
   public static ProfileResult from(
-      Profile profile, TravelPreference preference, Avatar avatar) {
+      Profile profile,
+      OwnedUsername username,
+      Instant now,
+      TravelPreference preference,
+      Avatar avatar) {
     return new ProfileResult(
         profile.userId().value(),
+        username.username().value(),
+        username.changeableAt(now).orElse(null),
         profile.email(),
         profile.displayName(),
         profile.language(),
@@ -36,6 +48,8 @@ public record ProfileResult(
         profile.location(),
         profile.phone(),
         profile.birthDate(),
+        profile.visibility().name(),
+        profile.version(),
         PreferenceResult.from(preference),
         AvatarResult.from(avatar));
   }

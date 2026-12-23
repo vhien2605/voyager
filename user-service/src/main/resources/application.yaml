@@ -52,3 +52,5 @@ voyager:
     upload-bucket: voyager-uploads
   outbox:
     poll-interval: 1s
+  cleanup:
+    cron: "0 30 3 * * *"

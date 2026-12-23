@@ -12,3 +12,12 @@ from users u
 cross join (values ('PROFILE'), ('INTERESTS'), ('BUDGET'), ('ACTIVITY')) as g (data_group)
 where u.email like '%@voyager.test'
 on conflict do nothing;
+
+insert into usernames (username_key, user_id, display)
+select g.name, g.user_id, g.name
+from (
+  select u.user_id, 'user_' || substr(md5(gen_random_uuid()::text), 1, 10) as name
+  from users u
+  where not exists (select from usernames n where n.user_id = u.user_id)
+) g
+on conflict do nothing;

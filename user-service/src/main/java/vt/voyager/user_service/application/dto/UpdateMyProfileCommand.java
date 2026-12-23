@@ -11,4 +11,5 @@ public record UpdateMyProfileCommand(
     String phone,
     LocalDate birthDate,
     String language,
-    String currency) {}
+    String currency,
+    Long version) {}

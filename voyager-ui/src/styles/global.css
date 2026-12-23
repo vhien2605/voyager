@@ -1,7 +1,20 @@
 @import 'tailwindcss';
 @import './tokens.css';
+@import './fonts.css';
+@import './icons.css';
 
 body {
   background: var(--color-page);
   color: var(--color-ink);
+}
+
+/* Phông biểu tượng chưa tải được thì chữ "notifications" tràn ra
+   đè lên nút bên cạnh, nên mỗi biểu tượng bị giữ trong ô 1em. */
+@layer base {
+  .material-symbols-outlined {
+    display: inline-block;
+    width: 1em;
+    overflow: clip;
+    white-space: nowrap;
+  }
 }

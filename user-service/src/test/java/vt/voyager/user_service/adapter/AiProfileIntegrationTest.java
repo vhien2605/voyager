@@ -36,7 +36,7 @@ class AiProfileIntegrationTest extends ApiTestSupport {
         "/api/users/me",
         token,
         "{\"displayName\":\"An\",\"bio\":\"Thích biển\",\"phone\":\"+84901234567\","
-            + "\"birthDate\":\"1990-05-01\",\"language\":\"vi\",\"currency\":\"VND\"}");
+            + "\"birthDate\":\"1990-05-01\",\"language\":\"vi\",\"currency\":\"VND\",\"version\":0}");
     send(
         "PUT",
         "/api/users/me/preferences",
