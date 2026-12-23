@@ -9,6 +9,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import vt.voyager.user_service.domain.value.DataGroup;
 import vt.voyager.user_service.domain.value.ProfileDetails;
+import vt.voyager.user_service.domain.value.ProfileVisibility;
 import vt.voyager.user_service.domain.value.UserId;
 
 public record Profile(
@@ -21,7 +22,9 @@ public record Profile(
     String bio,
     String location,
     String phone,
-    LocalDate birthDate) {
+    LocalDate birthDate,
+    ProfileVisibility visibility,
+    long version) {
 
   private static final int MAX_DISPLAY_NAME = 100;
 
@@ -42,7 +45,8 @@ public record Profile(
         Arrays.stream(DataGroup.values())
             .collect(Collectors.toMap(Function.identity(), group -> true));
     return new Profile(
-        userId, email, displayName, "vi", "VND", allGranted, null, null, null, null);
+        userId, email, displayName, "vi", "VND", allGranted, null, null, null, null,
+        ProfileVisibility.MEMBERS, 0);
   }
 
   public Profile withConsent(DataGroup group, boolean enabled) {
@@ -58,7 +62,9 @@ public record Profile(
         bio,
         location,
         phone,
-        birthDate);
+        birthDate,
+        visibility,
+        version);
   }
 
   /** Không có dòng nào thì coi như chưa cấp. */
@@ -77,6 +83,8 @@ public record Profile(
         details.bio(),
         details.location(),
         details.phone(),
-        details.birthDate());
+        details.birthDate(),
+        visibility,
+        version);
   }
 }

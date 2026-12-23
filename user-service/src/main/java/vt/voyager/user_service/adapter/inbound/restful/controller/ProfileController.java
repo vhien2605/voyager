@@ -17,6 +17,7 @@ import vt.voyager.user_service.adapter.inbound.restful.RealmRoles;
 import vt.voyager.user_service.adapter.inbound.restful.dto.request.ConsentRequest;
 import vt.voyager.user_service.adapter.inbound.restful.dto.request.PreferenceRequest;
 import vt.voyager.user_service.adapter.inbound.restful.dto.request.UpdateProfileRequest;
+import vt.voyager.user_service.adapter.inbound.restful.dto.request.UsernameRequest;
 import vt.voyager.user_service.adapter.inbound.restful.dto.response.PreferenceResponse;
 import vt.voyager.user_service.adapter.inbound.restful.dto.response.ProfileResponse;
 
@@ -41,6 +42,12 @@ public class ProfileController {
   public ProfileResponse update(
       @AuthenticationPrincipal Jwt jwt, @RequestBody UpdateProfileRequest request) {
     return facade.updateMyProfile(UUID.fromString(jwt.getSubject()), request);
+  }
+
+  @PutMapping("/username")
+  public ProfileResponse changeUsername(
+      @AuthenticationPrincipal Jwt jwt, @RequestBody UsernameRequest request) {
+    return facade.changeMyUsername(UUID.fromString(jwt.getSubject()), request.username());
   }
 
   @PutMapping("/consents/{dataGroup}")

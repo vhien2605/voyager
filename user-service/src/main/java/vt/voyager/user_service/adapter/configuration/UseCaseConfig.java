@@ -1,5 +1,6 @@
 package vt.voyager.user_service.adapter.configuration;
 
+import java.security.SecureRandom;
 import java.time.Clock;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -18,6 +19,7 @@ import vt.voyager.user_service.application.usecase.AdministrationUseCase;
 import vt.voyager.user_service.application.usecase.AiProfileQueryUseCase;
 import vt.voyager.user_service.application.usecase.AvatarUseCase;
 import vt.voyager.user_service.application.usecase.CredentialChangeUseCase;
+import vt.voyager.user_service.application.usecase.ProfileAssembler;
 import vt.voyager.user_service.application.usecase.ProfileCommandUseCase;
 import vt.voyager.user_service.application.usecase.ProfileQueryUseCase;
 import vt.voyager.user_service.application.usecase.SessionUseCase;
@@ -34,27 +36,36 @@ import vt.voyager.user_service.domain.repository.InboxRepository;
 import vt.voyager.user_service.domain.repository.PreferenceRepository;
 import vt.voyager.user_service.domain.repository.ProfileRepository;
 import vt.voyager.user_service.domain.repository.UploadTicketRepository;
+import vt.voyager.user_service.domain.repository.UsernameRepository;
 
 @Configuration
 @EnableScheduling
 @EnableConfigurationProperties({KeycloakProperties.class, StorageProperties.class})
 public class UseCaseConfig {
   @Bean
-  ProfileQueryPort profileQueryPort(
-      ProfileRepository profiles,
+  ProfileAssembler profileAssembler(
       PreferenceRepository preferences,
-      AvatarRepository avatars) {
-    return new ProfileQueryUseCase(profiles, preferences, avatars);
+      AvatarRepository avatars,
+      UsernameRepository usernames,
+      Clock clock) {
+    return new ProfileAssembler(preferences, avatars, usernames, new SecureRandom(), clock);
+  }
+
+  @Bean
+  ProfileQueryPort profileQueryPort(ProfileRepository profiles, ProfileAssembler assembler) {
+    return new ProfileQueryUseCase(profiles, assembler);
   }
 
   @Bean
   ProfileCommandPort profileCommandPort(
       ProfileRepository profiles,
       PreferenceRepository preferences,
-      AvatarRepository avatars,
+      UsernameRepository usernames,
+      ProfileAssembler assembler,
       ActivityRepository activities,
       Clock clock) {
-    return new ProfileCommandUseCase(profiles, preferences, avatars, activities, clock);
+    return new ProfileCommandUseCase(
+        profiles, preferences, usernames, assembler, activities, clock);
   }
 
   @Bean

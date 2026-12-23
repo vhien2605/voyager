@@ -10,6 +10,7 @@ import vt.voyager.user_service.adapter.inbound.restful.dto.request.UpdateProfile
 import vt.voyager.user_service.adapter.inbound.restful.dto.response.AvatarResponse;
 import vt.voyager.user_service.adapter.inbound.restful.dto.response.PreferenceResponse;
 import vt.voyager.user_service.adapter.inbound.restful.dto.response.ProfileResponse;
+import vt.voyager.user_service.application.dto.ChangeUsernameCommand;
 import vt.voyager.user_service.application.dto.GetMyProfileCommand;
 import vt.voyager.user_service.application.dto.PreferenceResult;
 import vt.voyager.user_service.application.dto.ProfileResult;
@@ -47,6 +48,11 @@ public class ProfileFacade {
   }
 
   @Transactional
+  public ProfileResponse changeMyUsername(UUID userId, String username) {
+    return toResponse(commands.changeMyUsername(new ChangeUsernameCommand(userId, username)));
+  }
+
+  @Transactional
   public PreferenceResponse putMyPreferences(UUID userId, PreferenceRequest request) {
     return toResponse(
         commands.putMyPreferences(
@@ -66,6 +72,8 @@ public class ProfileFacade {
   private static ProfileResponse toResponse(ProfileResult result) {
     return new ProfileResponse(
         result.userId(),
+        result.username(),
+        result.usernameChangeableAt(),
         result.email(),
         result.displayName(),
         result.language(),
@@ -75,6 +83,8 @@ public class ProfileFacade {
         result.location(),
         result.phone(),
         result.birthDate(),
+        result.visibility(),
+        result.version(),
         toResponse(result.preferences()),
         new AvatarResponse(
             result.avatar().status(),

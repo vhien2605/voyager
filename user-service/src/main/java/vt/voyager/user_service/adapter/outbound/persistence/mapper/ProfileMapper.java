@@ -19,6 +19,8 @@ public final class ProfileMapper {
         entity.getBio(),
         entity.getLocation(),
         entity.getPhone(),
-        entity.getBirthDate());
+        entity.getBirthDate(),
+        entity.getVisibility(),
+        entity.getVersion());
   }
 }

@@ -16,6 +16,8 @@ import vt.voyager.user_service.domain.exception.RoleHierarchyViolationException;
 import vt.voyager.user_service.domain.exception.StorageUnavailableException;
 import vt.voyager.user_service.domain.exception.TicketNotFoundException;
 import vt.voyager.user_service.domain.exception.UploadMissingException;
+import vt.voyager.user_service.domain.exception.UsernameCooldownException;
+import vt.voyager.user_service.domain.exception.UsernameTakenException;
 
 @RestControllerAdvice
 public class ApiExceptionHandler {
@@ -24,6 +26,18 @@ public class ApiExceptionHandler {
   ProblemDetail emailAlreadyUsed(EmailAlreadyUsedException e) {
     var problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
     problem.setProperty("code", "EMAIL_ALREADY_USED");
+    return problem;
+  }
+
+  @ExceptionHandler(UsernameTakenException.class)
+  ProblemDetail usernameTaken(UsernameTakenException e) {
+    return problem(HttpStatus.CONFLICT, "USERNAME_TAKEN", e.getMessage());
+  }
+
+  @ExceptionHandler(UsernameCooldownException.class)
+  ProblemDetail usernameCooldown(UsernameCooldownException e) {
+    var problem = problem(HttpStatus.CONFLICT, "USERNAME_COOLDOWN", e.getMessage());
+    problem.setProperty("availableAt", e.getAvailableAt());
     return problem;
   }
 

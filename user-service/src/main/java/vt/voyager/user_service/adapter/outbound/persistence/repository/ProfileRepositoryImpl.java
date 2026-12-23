@@ -21,8 +21,12 @@ public class ProfileRepositoryImpl implements ProfileRepository {
   }
 
   @Override
-  public void update(Profile profile) {
-    jpa.findById(profile.userId().value()).orElseThrow().apply(profile);
+  public Profile update(Profile profile) {
+    var entity = jpa.findById(profile.userId().value()).orElseThrow();
+    entity.apply(profile);
+    // Phiên bản chỉ tăng khi ghi xuống database.
+    jpa.flush();
+    return ProfileMapper.toDomain(entity);
   }
 
   @Override
