@@ -97,7 +97,10 @@ function nextAction(i) {
     const pick = Math.random()
     if (pick < 0.4) return ['POST mời kết bạn', 'POST', '/api/users/me/friend-requests', { userId: other }, [200, 429]]
     if (pick < 0.6) return ['POST chấp nhận', 'POST', `/api/users/me/friend-requests/${back}/accept`, undefined, [200, 404]]
-    if (pick < 0.75) return ['DELETE bạn', 'DELETE', `/api/users/me/friends/${other}`, undefined, [204]]
+    if (pick < 0.7) return ['PUT theo dõi', 'PUT', `/api/users/me/following/${other}`, undefined, [200, 403]]
+    if (pick < 0.76) return ['DELETE theo dõi', 'DELETE', `/api/users/me/following/${other}`, undefined, [204]]
+    if (pick < 0.88) return ['GET bạn bè', 'GET', `/api/users/${ids[i]}/friends`, undefined, [200]]
+    if (pick < 0.93) return ['DELETE bạn', 'DELETE', `/api/users/me/friends/${other}`, undefined, [204]]
     return ['GET lời mời', 'GET', '/api/users/me/friend-requests?direction=INCOMING', undefined, [200]]
   }
   if (dice < 0.89) return ['PUT visibility', 'PUT', '/api/users/me/visibility', { visibility: ['MEMBERS', 'FRIENDS', 'ONLY_ME'][Math.floor(Math.random() * 3)] }, [200]]
