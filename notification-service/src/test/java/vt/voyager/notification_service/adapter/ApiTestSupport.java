@@ -49,7 +49,9 @@ import org.springframework.test.context.DynamicPropertySource;
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = {
       "eureka.client.enabled=false",
-      "voyager.keycloak.client-secret=test-secret"
+      "voyager.keycloak.client-secret=test-secret",
+      // Ngắn để test thấy tab chết bị gỡ.
+      "voyager.realtime.ping-interval=2s"
     })
 @Import(ApiTestSupport.TestKeys.class)
 abstract class ApiTestSupport {

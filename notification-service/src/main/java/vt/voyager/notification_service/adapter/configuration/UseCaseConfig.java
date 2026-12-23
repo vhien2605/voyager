@@ -6,11 +6,15 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import vt.voyager.notification_service.application.port.inbound.BellPort;
+import vt.voyager.notification_service.application.port.inbound.RealtimePort;
 import vt.voyager.notification_service.application.port.inbound.SessionPort;
 import vt.voyager.notification_service.application.port.inbound.SocialEventPort;
 import vt.voyager.notification_service.application.usecase.BellUseCase;
+import vt.voyager.notification_service.application.usecase.RealtimeUseCase;
 import vt.voyager.notification_service.application.usecase.SessionUseCase;
 import vt.voyager.notification_service.application.usecase.SocialEventUseCase;
+import vt.voyager.notification_service.domain.port.PushPort;
+import vt.voyager.notification_service.domain.port.TicketPort;
 import vt.voyager.notification_service.domain.port.TokenRevocationPort;
 import vt.voyager.notification_service.domain.port.UserDirectoryPort;
 import vt.voyager.notification_service.domain.repository.InboxRepository;
@@ -43,6 +47,12 @@ public class UseCaseConfig {
       UserDirectoryPort directory,
       Clock clock) {
     return new BellUseCase(notifications, history, directory, clock);
+  }
+
+  @Bean
+  RealtimePort realtimePort(
+      TicketPort tickets, TokenRevocationPort revocations, PushPort push, Clock clock) {
+    return new RealtimeUseCase(tickets, revocations, push, clock);
   }
 
   @Bean

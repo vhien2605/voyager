@@ -5,6 +5,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -59,6 +60,12 @@ public class BellUseCase implements BellPort {
     }
     var page = List.copyOf(lines.subList(0, size));
     return new BellResult(page, page.getLast().id());
+  }
+
+  @Override
+  public Optional<BellResult.Line> line(UUID me, long id) {
+    var found = notifications.find(new UserId(me), id).map(List::of).orElse(List.of());
+    return visible(found).stream().findFirst();
   }
 
   @Override

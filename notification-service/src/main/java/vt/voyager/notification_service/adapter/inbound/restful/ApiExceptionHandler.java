@@ -6,6 +6,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import vt.voyager.notification_service.domain.exception.InvalidFieldException;
 import vt.voyager.notification_service.domain.exception.NotificationNotFoundException;
+import vt.voyager.notification_service.domain.exception.TicketStoreUnavailableException;
 
 @RestControllerAdvice
 public class ApiExceptionHandler {
@@ -20,6 +21,11 @@ public class ApiExceptionHandler {
   @ExceptionHandler(NotificationNotFoundException.class)
   ProblemDetail notFound(NotificationNotFoundException e) {
     return problem(HttpStatus.NOT_FOUND, "NOT_FOUND", e.getMessage());
+  }
+
+  @ExceptionHandler(TicketStoreUnavailableException.class)
+  ProblemDetail ticketStoreDown(TicketStoreUnavailableException e) {
+    return problem(HttpStatus.SERVICE_UNAVAILABLE, "DEPENDENCY_UNAVAILABLE", e.getMessage());
   }
 
   private static ProblemDetail problem(HttpStatus status, String code, String detail) {

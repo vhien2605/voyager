@@ -33,6 +33,9 @@ public class SecurityConfig {
             auth ->
                 auth.dispatcherTypeMatchers(DispatcherType.ERROR)
                     .permitAll()
+                    // Vé và Origin được kiểm lúc bắt tay WebSocket.
+                    .requestMatchers("/ws")
+                    .permitAll()
                     .requestMatchers("/api/**")
                     .hasRole("USER")
                     .anyRequest()

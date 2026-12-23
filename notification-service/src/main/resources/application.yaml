@@ -1,6 +1,11 @@
 spring:
   application:
     name: notification-service
+  task:
+    scheduling:
+      pool:
+        # Việc dọn dữ liệu không được làm trễ việc tra thu hồi.
+        size: 3
   datasource:
     url: ${NOTIFICATION_DB_URL:jdbc:postgresql://localhost:5435/voyager_notification}
     username: ${NOTIFICATION_DB_USER:voyager}
@@ -38,6 +43,9 @@ eureka:
     prefer-ip-address: true
     ip-address: ${EUREKA_INSTANCE_IP:127.0.0.1}
 voyager:
+  web-origin: ${WEB_ORIGIN:http://localhost:5173}
+  realtime:
+    ping-interval: 10s
   keycloak:
     base-url: ${KEYCLOAK_URL:http://localhost:8180}
     realm: voyager

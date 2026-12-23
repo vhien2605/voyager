@@ -1,11 +1,14 @@
 package vt.voyager.notification_service.adapter.outbound.persistence.repository;
 
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
@@ -13,6 +16,7 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 import vt.voyager.notification_service.domain.aggregate.Notification;
 import vt.voyager.notification_service.domain.repository.NotificationRepository;
+import vt.voyager.notification_service.domain.value.BellChange;
 import vt.voyager.notification_service.domain.value.NotificationKind;
 import vt.voyager.notification_service.domain.value.UserId;
 
@@ -41,9 +45,10 @@ public class NotificationRepositoryImpl implements NotificationRepository {
   }
 
   @Override
-  public void add(
+  public List<BellChange> add(
       UserId recipient, NotificationKind kind, String sourceKey, UserId actor, Instant at) {
-    jdbc.queryForList(
+    return jdbc
+        .queryForList(
             "insert into notifications (recipient_id, kind, source_key, created_at)"
                 + " values (:recipient, :kind, :source, :at) on conflict do nothing returning id",
             Map.of(
@@ -52,11 +57,18 @@ public class NotificationRepositoryImpl implements NotificationRepository {
                 "source", sourceKey,
                 "at", Timestamp.from(at)),
             Long.class)
-        .forEach(id -> addActor(id, actor, at));
+        .stream()
+        .map(
+            id -> {
+              addActor(id, actor, at);
+              return new BellChange(recipient, id, List.of());
+            })
+        .toList();
   }
 
   @Override
-  public void addFollower(UserId recipient, UserId follower, UUID eventId, Instant at) {
+  public List<BellChange> addFollower(
+      UserId recipient, UserId follower, UUID eventId, Instant at) {
     var open =
         jdbc.queryForList(
             "select id from notifications"
@@ -64,14 +76,20 @@ public class NotificationRepositoryImpl implements NotificationRepository {
             Map.of("recipient", recipient.value()),
             Long.class);
     if (open.isEmpty()) {
-      add(recipient, NotificationKind.NEW_FOLLOWERS, "followers:" + eventId, follower, at);
-    } else if (addActor(open.getFirst(), follower, at)) {
-      // Id mới: dòng lên đầu chuông, và "đọc tất cả tới id cũ" không đọc nhầm người vừa thêm.
-      jdbc.update(
-          "update notifications set created_at = greatest(created_at, :at),"
-              + " id = nextval(pg_get_serial_sequence('notifications', 'id')) where id = :id",
-          Map.of("id", open.getFirst(), "at", Timestamp.from(at)));
+      return add(recipient, NotificationKind.NEW_FOLLOWERS, "followers:" + eventId, follower, at);
     }
+    if (!addActor(open.getFirst(), follower, at)) {
+      return List.of();
+    }
+    // Id mới: dòng lên đầu chuông, và "đọc tất cả tới id cũ" không đọc nhầm người vừa thêm.
+    Long id =
+        jdbc.queryForObject(
+            "update notifications set created_at = greatest(created_at, :at),"
+                + " id = nextval(pg_get_serial_sequence('notifications', 'id')) where id = :id"
+                + " returning id",
+            Map.of("id", open.getFirst(), "at", Timestamp.from(at)),
+            Long.class);
+    return List.of(new BellChange(recipient, id, List.of(open.getFirst())));
   }
 
   private boolean addActor(long id, UserId actor, Instant at) {
@@ -82,26 +100,47 @@ public class NotificationRepositoryImpl implements NotificationRepository {
   }
 
   @Override
-  public void removeBySource(UserId recipient, String sourceKey) {
-    jdbc.update(
-        "delete from notifications where recipient_id = :recipient and source_key = :source",
-        Map.of("recipient", recipient.value(), "source", sourceKey));
+  public List<BellChange> removeBySource(UserId recipient, String sourceKey) {
+    var ids =
+        jdbc.queryForList(
+            "delete from notifications where recipient_id = :recipient and source_key = :source"
+                + " returning id",
+            Map.of("recipient", recipient.value(), "source", sourceKey),
+            Long.class);
+    return ids.isEmpty() ? List.of() : List.of(new BellChange(recipient, null, ids));
   }
 
   @Override
-  public void removeBetween(UserId one, UserId other, Instant until) {
+  public List<BellChange> removeBetween(UserId one, UserId other, Instant until) {
     Map<String, Object> pair =
         Map.of("one", one.value(), "other", other.value(), "until", Timestamp.from(until));
-    jdbc.update(
+    // Người có chuông mất ít nhất một người gây ra việc, kèm các dòng mất hẳn.
+    var changed = new HashMap<UserId, List<Long>>();
+    jdbc.query(
         "delete from notification_actors a using notifications n"
             + " where n.id = a.notification_id and a.acted_at <= :until"
             + " and ((n.recipient_id = :one and a.actor_id = :other)"
-            + " or (n.recipient_id = :other and a.actor_id = :one))",
-        pair);
-    jdbc.update(
+            + " or (n.recipient_id = :other and a.actor_id = :one))"
+            + " returning n.recipient_id",
+        pair,
+        row -> {
+          changed.put(recipient(row), new ArrayList<>());
+        });
+    jdbc.query(
         "delete from notifications n where n.recipient_id in (:one, :other)"
-            + " and not exists (select 1 from notification_actors a where a.notification_id = n.id)",
-        pair);
+            + " and not exists (select 1 from notification_actors a where a.notification_id = n.id)"
+            + " returning n.recipient_id, n.id",
+        pair,
+        row -> {
+          changed.computeIfAbsent(recipient(row), key -> new ArrayList<>()).add(row.getLong("id"));
+        });
+    return changed.entrySet().stream()
+        .map(it -> new BellChange(it.getKey(), null, it.getValue()))
+        .toList();
+  }
+
+  private static UserId recipient(ResultSet row) throws SQLException {
+    return new UserId(row.getObject("recipient_id", UUID.class));
   }
 
   @Override
@@ -114,6 +153,13 @@ public class NotificationRepositoryImpl implements NotificationRepository {
   @Override
   public List<Notification> unread(UserId recipient, int limit) {
     return load(" and read_at is null", Map.of("recipient", recipient.value(), "limit", limit));
+  }
+
+  @Override
+  public Optional<Notification> find(UserId recipient, long id) {
+    return load(" and id = :id", Map.of("recipient", recipient.value(), "id", id, "limit", 1))
+        .stream()
+        .findFirst();
   }
 
   private List<Notification> load(String condition, Map<String, Object> values) {
