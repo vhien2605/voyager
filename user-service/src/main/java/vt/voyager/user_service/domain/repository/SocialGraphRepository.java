@@ -1,0 +1,25 @@
+package vt.voyager.user_service.domain.repository;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import vt.voyager.user_service.domain.aggregate.Friendship;
+import vt.voyager.user_service.domain.value.UserId;
+
+/** Gọi sau khi đã giữ khoá của cặp. */
+public interface SocialGraphRepository {
+  Optional<Friendship> find(UserId one, UserId other);
+
+  /** Khoá người gửi rồi trả thời điểm các lời mời từ {@code since}, mới nhất trước. */
+  List<Instant> lockSentSince(UserId sender, Instant since);
+
+  /** Lưu lời mời và tính vào hạn mức của người gửi. */
+  void request(Friendship request, Instant at);
+
+  /** Thành bạn và theo dõi nhau. */
+  void befriend(Friendship accepted, Instant at);
+
+  void delete(Friendship friendship);
+
+  void unfollowBothWays(UserId one, UserId other);
+}

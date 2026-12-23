@@ -1,0 +1,112 @@
+package vt.voyager.user_service.adapter.outbound.persistence.repository;
+
+import java.sql.Timestamp;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.stereotype.Repository;
+import vt.voyager.user_service.domain.aggregate.Friendship;
+import vt.voyager.user_service.domain.repository.SocialGraphRepository;
+import vt.voyager.user_service.domain.value.UserId;
+
+/** So sánh id để sắp cặp luôn làm trong SQL: Java so UUID theo số có dấu nên thứ tự khác. */
+@Repository
+@RequiredArgsConstructor
+public class SocialGraphRepositoryImpl implements SocialGraphRepository {
+  private static final Duration KEEP_LOG = Duration.ofHours(48);
+  private static final String PAIR =
+      " where user_low = least(:one::uuid, :other::uuid)"
+          + " and user_high = greatest(:one::uuid, :other::uuid)";
+
+  private final NamedParameterJdbcTemplate jdbc;
+
+  @Override
+  public Optional<Friendship> find(UserId one, UserId other) {
+    return jdbc
+        .query(
+            "select request_id, requested_by, status from friendships" + PAIR,
+            pair(one, other),
+            (row, number) -> {
+              var requester = new UserId(row.getObject("requested_by", UUID.class));
+              return new Friendship(
+                  row.getObject("request_id", UUID.class),
+                  requester,
+                  requester.equals(one) ? other : one,
+                  "ACCEPTED".equals(row.getString("status")));
+            })
+        .stream()
+        .findFirst();
+  }
+
+  @Override
+  public List<Instant> lockSentSince(UserId sender, Instant since) {
+    // NO KEY UPDATE: vẫn cho người khác thêm quan hệ trỏ tới người này (khoá ngoại).
+    jdbc.queryForList(
+        "select 1 from users where user_id = :user for no key update",
+        Map.of("user", sender.value()));
+    return jdbc.query(
+        "select sent_at from friend_request_log"
+            + " where sender_id = :user and sent_at > :since order by sent_at desc",
+        Map.of("user", sender.value(), "since", Timestamp.from(since)),
+        (row, number) -> row.getTimestamp("sent_at").toInstant());
+  }
+
+  @Override
+  public void request(Friendship request, Instant at) {
+    Map<String, Object> values =
+        Map.of(
+            "one", request.requester().value(),
+            "other", request.addressee().value(),
+            "request", request.requestId(),
+            "at", Timestamp.from(at),
+            "old", Timestamp.from(at.minus(KEEP_LOG)));
+    jdbc.update(
+        "insert into friendships"
+            + " (user_low, user_high, status, requested_by, request_id, created_at)"
+            + " values (least(:one::uuid, :other::uuid), greatest(:one::uuid, :other::uuid),"
+            + " 'PENDING', :one, :request, :at)",
+        values);
+    jdbc.update("delete from friend_request_log where sender_id = :one and sent_at < :old", values);
+    jdbc.update("insert into friend_request_log (sender_id, sent_at) values (:one, :at)", values);
+  }
+
+  @Override
+  public void befriend(Friendship accepted, Instant at) {
+    Map<String, Object> values =
+        Map.of(
+            "one", accepted.requester().value(),
+            "other", accepted.addressee().value(),
+            "at", Timestamp.from(at));
+    // Ai đang đổi mức riêng tư thì chờ xong, để không bị gỡ mất Follow vừa thêm.
+    jdbc.queryForList(
+        "select 1 from users where user_id in (:one, :other) order by user_id for share", values);
+    jdbc.update("update friendships set status = 'ACCEPTED', accepted_at = :at" + PAIR, values);
+    jdbc.update(
+        "insert into user_follows (follower_id, followee_id, created_at)"
+            + " values (:one, :other, :at), (:other, :one, :at) on conflict do nothing",
+        values);
+  }
+
+  @Override
+  public void delete(Friendship friendship) {
+    jdbc.update(
+        "delete from friendships" + PAIR, pair(friendship.requester(), friendship.addressee()));
+  }
+
+  @Override
+  public void unfollowBothWays(UserId one, UserId other) {
+    jdbc.update(
+        "delete from user_follows where (follower_id = :one and followee_id = :other)"
+            + " or (follower_id = :other and followee_id = :one)",
+        pair(one, other));
+  }
+
+  private static Map<String, Object> pair(UserId one, UserId other) {
+    return Map.of("one", one.value(), "other", other.value());
+  }
+}

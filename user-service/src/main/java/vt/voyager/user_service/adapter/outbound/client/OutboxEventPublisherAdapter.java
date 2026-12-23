@@ -8,6 +8,10 @@ import tools.jackson.databind.json.JsonMapper;
 import vt.voyager.user_service.adapter.outbound.persistence.jpa.entity.JpaOutboxEvent;
 import vt.voyager.user_service.adapter.outbound.persistence.jpa.repository.SpringDataOutboxRepository;
 import vt.voyager.user_service.domain.event.DomainEvent;
+import vt.voyager.user_service.domain.event.FriendAccepted;
+import vt.voyager.user_service.domain.event.FriendRemoved;
+import vt.voyager.user_service.domain.event.FriendRequestClosed;
+import vt.voyager.user_service.domain.event.FriendRequested;
 import vt.voyager.user_service.domain.event.MediaDeleteRequested;
 import vt.voyager.user_service.domain.event.MediaUploadRequested;
 import vt.voyager.user_service.domain.port.EventPublisherPort;
@@ -25,6 +29,10 @@ public class OutboxEventPublisherAdapter implements EventPublisherPort {
         switch (event) {
           case MediaUploadRequested ignored -> "media.upload.requested";
           case MediaDeleteRequested ignored -> "media.delete.requested";
+          case FriendRequested ignored -> "social.friend.requested";
+          case FriendRequestClosed ignored -> "social.friend.request-closed";
+          case FriendAccepted ignored -> "social.friend.accepted";
+          case FriendRemoved ignored -> "social.friend.removed";
         };
     outbox.save(
         new JpaOutboxEvent(

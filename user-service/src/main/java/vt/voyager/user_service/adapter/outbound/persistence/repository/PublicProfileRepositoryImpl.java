@@ -20,10 +20,19 @@ public class PublicProfileRepositoryImpl implements PublicProfileRepository {
   /** Cửa lọc duy nhất: người bị khoá không tồn tại với User khác. */
   private static final String VISIBLE =
       "select u.user_id, n.display, u.display_name, a.url512, a.url128, u.bio, u.location,"
-          + " u.visibility, case when u.user_id = :viewer then 'SELF' else 'NONE' end relationship"
+          + " u.visibility, case when u.user_id = :viewer then 'SELF'"
+          + " else coalesce(f.relationship, 'NONE') end relationship,"
+          + " exists (select 1 from user_follows w"
+          + " where w.follower_id = :viewer and w.followee_id = u.user_id) following"
           + " from users u"
           + " join usernames n on n.user_id = u.user_id and n.held_until is null"
           + " left join user_avatars a on a.user_id = u.user_id"
+          // Chỉ quan hệ của người xem, nên bảng này luôn nhỏ dù kết quả tìm kiếm rất nhiều.
+          + " left join (select case when user_low = :viewer then user_high else user_low end"
+          + " user_id, created_at, case when status = 'ACCEPTED' then 'FRIENDS'"
+          + " when requested_by = :viewer then 'OUTGOING' else 'INCOMING' end relationship"
+          + " from friendships where user_low = :viewer or user_high = :viewer) f"
+          + " on f.user_id = u.user_id"
           + " where not u.locked";
 
   /** Hai nhánh union để mỗi nhánh dùng được chỉ mục của mình. */
@@ -48,7 +57,7 @@ public class PublicProfileRepositoryImpl implements PublicProfileRepository {
               row.getString("location"),
               ProfileVisibility.valueOf(row.getString("visibility")),
               Relationship.valueOf(row.getString("relationship")),
-              false);
+              row.getBoolean("following"));
 
   private final NamedParameterJdbcTemplate jdbc;
 
@@ -68,6 +77,29 @@ public class PublicProfileRepositoryImpl implements PublicProfileRepository {
         VISIBLE + MATCHES,
         Map.of("viewer", viewer.value(), "text", text, "offset", offset, "limit", limit),
         PROFILE);
+  }
+
+  @Override
+  public List<PublicProfile> requests(
+      UserId viewer, Relationship direction, long offset, int limit) {
+    return jdbc.query(
+        VISIBLE
+            + " and f.relationship = :direction order by f.created_at desc, u.user_id"
+            + " limit :limit offset :offset",
+        Map.of(
+            "viewer", viewer.value(),
+            "direction", direction.name(),
+            "offset", offset,
+            "limit", limit),
+        PROFILE);
+  }
+
+  @Override
+  public long countRequests(UserId viewer, Relationship direction) {
+    return jdbc.queryForObject(
+        "select count(*) from (" + VISIBLE + " and f.relationship = :direction) x",
+        Map.of("viewer", viewer.value(), "direction", direction.name()),
+        Long.class);
   }
 
   private Optional<PublicProfile> one(String condition, UserId viewer, Object target) {

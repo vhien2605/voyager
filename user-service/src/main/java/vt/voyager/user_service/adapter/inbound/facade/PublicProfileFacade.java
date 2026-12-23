@@ -34,7 +34,7 @@ public class PublicProfileFacade {
         found.items().stream().map(PublicProfileFacade::toPerson).toList(), found.hasNext());
   }
 
-  private static PersonResponse toPerson(PublicProfileResult result) {
+  static PersonResponse toPerson(PublicProfileResult result) {
     return new PersonResponse(
         result.userId(),
         result.username(),

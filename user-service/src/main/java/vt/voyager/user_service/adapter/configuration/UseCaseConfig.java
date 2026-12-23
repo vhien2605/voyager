@@ -15,6 +15,7 @@ import vt.voyager.user_service.application.port.inbound.ProfileCommandPort;
 import vt.voyager.user_service.application.port.inbound.ProfileQueryPort;
 import vt.voyager.user_service.application.port.inbound.PublicProfilePort;
 import vt.voyager.user_service.application.port.inbound.SessionPort;
+import vt.voyager.user_service.application.port.inbound.SocialGraphPort;
 import vt.voyager.user_service.application.usecase.ActivityUseCase;
 import vt.voyager.user_service.application.usecase.AdministrationUseCase;
 import vt.voyager.user_service.application.usecase.AiProfileQueryUseCase;
@@ -25,10 +26,12 @@ import vt.voyager.user_service.application.usecase.ProfileCommandUseCase;
 import vt.voyager.user_service.application.usecase.ProfileQueryUseCase;
 import vt.voyager.user_service.application.usecase.PublicProfileUseCase;
 import vt.voyager.user_service.application.usecase.SessionUseCase;
+import vt.voyager.user_service.application.usecase.SocialGraphUseCase;
 import vt.voyager.user_service.domain.port.AccountAdminPort;
 import vt.voyager.user_service.domain.port.EventPublisherPort;
 import vt.voyager.user_service.domain.port.IdentityProviderPort;
 import vt.voyager.user_service.domain.port.ObjectStoragePort;
+import vt.voyager.user_service.domain.port.PairLockPort;
 import vt.voyager.user_service.domain.port.TokenRevocationPort;
 import vt.voyager.user_service.domain.repository.AccountRepository;
 import vt.voyager.user_service.domain.repository.ActivityRepository;
@@ -38,6 +41,7 @@ import vt.voyager.user_service.domain.repository.InboxRepository;
 import vt.voyager.user_service.domain.repository.PreferenceRepository;
 import vt.voyager.user_service.domain.repository.ProfileRepository;
 import vt.voyager.user_service.domain.repository.PublicProfileRepository;
+import vt.voyager.user_service.domain.repository.SocialGraphRepository;
 import vt.voyager.user_service.domain.repository.UploadTicketRepository;
 import vt.voyager.user_service.domain.repository.UsernameRepository;
 
@@ -75,6 +79,16 @@ public class UseCaseConfig {
   PublicProfilePort publicProfilePort(
       PublicProfileRepository people, PreferenceRepository preferences) {
     return new PublicProfileUseCase(people, preferences);
+  }
+
+  @Bean
+  SocialGraphPort socialGraphPort(
+      PairLockPort pairs,
+      SocialGraphRepository graph,
+      PublicProfileRepository people,
+      EventPublisherPort events,
+      Clock clock) {
+    return new SocialGraphUseCase(pairs, graph, people, events, clock);
   }
 
   @Bean

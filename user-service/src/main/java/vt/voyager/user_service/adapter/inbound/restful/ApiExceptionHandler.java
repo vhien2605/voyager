@@ -11,6 +11,8 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import vt.voyager.user_service.domain.exception.AdminAccessRequiredException;
 import vt.voyager.user_service.domain.exception.DirectoryUnavailableException;
 import vt.voyager.user_service.domain.exception.EmailAlreadyUsedException;
+import vt.voyager.user_service.domain.exception.FriendRequestGoneException;
+import vt.voyager.user_service.domain.exception.FriendRequestLimitException;
 import vt.voyager.user_service.domain.exception.IdentityProviderUnavailableException;
 import vt.voyager.user_service.domain.exception.InvalidFieldException;
 import vt.voyager.user_service.domain.exception.ProfileNotFoundException;
@@ -31,6 +33,18 @@ public class ApiExceptionHandler {
   ProblemDetail emailAlreadyUsed(EmailAlreadyUsedException e) {
     var problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
     problem.setProperty("code", "EMAIL_ALREADY_USED");
+    return problem;
+  }
+
+  @ExceptionHandler(FriendRequestGoneException.class)
+  ProblemDetail friendRequestGone(FriendRequestGoneException e) {
+    return problem(HttpStatus.NOT_FOUND, "REQUEST_GONE", e.getMessage());
+  }
+
+  @ExceptionHandler(FriendRequestLimitException.class)
+  ProblemDetail friendRequestLimit(FriendRequestLimitException e) {
+    var problem = problem(HttpStatus.TOO_MANY_REQUESTS, "FRIEND_REQUEST_LIMIT", e.getMessage());
+    problem.setProperty("retryAt", e.getRetryAt());
     return problem;
   }
 

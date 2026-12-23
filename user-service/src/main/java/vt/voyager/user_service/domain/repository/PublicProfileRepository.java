@@ -3,6 +3,7 @@ package vt.voyager.user_service.domain.repository;
 import java.util.List;
 import java.util.Optional;
 import vt.voyager.user_service.domain.value.PublicProfile;
+import vt.voyager.user_service.domain.value.Relationship;
 import vt.voyager.user_service.domain.value.UserId;
 
 /** Mọi truy vấn chỉ trả người mà {@code viewer} được phép tìm thấy. */
@@ -17,4 +18,9 @@ public interface PublicProfileRepository {
    * thường và dấu; không có chính {@code viewer}. Username trùng hẳn đứng đầu, rồi theo tên.
    */
   List<PublicProfile> search(UserId viewer, String text, long offset, int limit);
+
+  /** Lời mời đang chờ, mới nhất trước; {@code direction} là INCOMING hoặc OUTGOING. */
+  List<PublicProfile> requests(UserId viewer, Relationship direction, long offset, int limit);
+
+  long countRequests(UserId viewer, Relationship direction);
 }
