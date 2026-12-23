@@ -1,4 +1,5 @@
 import { expect, test, type APIRequestContext, type Browser, type Page } from '@playwright/test'
+import { expectAvatarFiles } from './avatar'
 
 const PASSWORD = 'matkhau8'
 const newEmail = () => `e2e-${Date.now()}-${Math.floor(Math.random() * 1e6)}@example.test`
@@ -179,6 +180,14 @@ async function secondSession(browser: Browser, request: APIRequestContext, email
   return { page, apiStatus, refreshStatus }
 }
 
+/** Tab của phiên bị huỷ, đang ở trang cần đăng nhập, phải tự về form đăng nhập: máy chủ đóng
+ *  WebSocket 4401 trong 3 giây, còn khi socket đang đứt thì lần nối lại (cách nhau tối đa 30 giây,
+ *  realtimeService) nhận 401. Không reload hay bấm gì, để tab kẹt ở "đã đăng nhập" thì test đỏ. */
+async function expectSignedOut(page: Page) {
+  await expect(page.locator('#username')).toBeVisible({ timeout: 45_000 })
+  await expect(page).toHaveURL(/localhost:8180/)
+}
+
 async function askForReset(page: Page, email: string) {
   await page.goto('/')
   await page.getByRole('button', { name: 'Đăng nhập' }).click()
@@ -217,11 +226,7 @@ test('TC-006 đổi mật khẩu chặn phiên khác trong vòng 2 phút', async
   await expect.poll(other.apiStatus, { timeout: 120_000 }).toBe(401)
   expect(await other.refreshStatus()).toBe(400)
 
-  // Tab của phiên bị huỷ phải quay về đăng nhập, không kẹt ở trạng thái "đã đăng nhập".
-  await other.page.getByRole('link', { name: 'Voyager' }).click()
-  await other.page.getByRole('link', { name: 'An Nguyen' }).click()
-  await expect(other.page).toHaveURL(/localhost:8180/)
-  await expect(other.page.locator('#username')).toBeVisible()
+  await expectSignedOut(other.page)
 })
 
 test('TC-006 đặt lại mật khẩu qua thư, liên kết dùng một lần, không lộ email', async ({
@@ -388,8 +393,8 @@ test('TC-013 đổi ảnh đại diện qua RustFS và media-worker', async ({ p
   await input.setInputFiles(fixtures + 'rotated.webp')
   await expect(picture).toBeVisible({ timeout: 30_000 })
   const first = (await picture.getAttribute('src'))!
-  // Ảnh công khai tải được và đúng là ảnh 128 px.
-  await expect.poll(() => picture.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(128)
+  // Ảnh công khai tải được, file nhỏ đúng 128 px và file lớn đúng 512 px.
+  await expectAvatarFiles(picture)
 
   await input.setInputFiles({
     name: 'gia.jpg',
@@ -440,12 +445,6 @@ async function signInAs(browser: Browser, email: string, password: string) {
   await signIn(page, email, password)
   await expect(page.getByRole('button', { name: 'Đăng xuất' })).toBeVisible()
   return page
-}
-
-/** Trang đang chờ đăng nhập lại: phiên cũ đã bị chặn. */
-async function expectSignedOut(page: Page) {
-  await page.reload()
-  await expect(page.locator('#username')).toBeVisible({ timeout: 15_000 })
 }
 
 test('TC-019 admin cấp quyền, khoá và mở khoá trên Keycloak thật', async ({ browser }) => {

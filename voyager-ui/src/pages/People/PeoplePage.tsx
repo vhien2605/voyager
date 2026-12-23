@@ -89,7 +89,7 @@ export function PeoplePage() {
                 className="group flex min-w-0 flex-1 items-center gap-3"
               >
                 <OnlineBadge userId={person.userId}>
-                  <PersonAvatar person={person} className="size-15 text-xl" />
+                  <PersonAvatar person={person} size={15} className="text-xl" />
                 </OnlineBadge>
                 <span className="min-w-0">
                   <span className="block truncate font-display font-bold group-hover:underline">

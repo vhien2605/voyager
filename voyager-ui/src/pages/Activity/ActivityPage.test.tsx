@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ActivityPage } from '@/pages/Activity/ActivityPage'
 import { userService } from '@/services/userService'
@@ -33,6 +33,37 @@ describe('ActivityPage', () => {
     expect(await screen.findByText('SOMETHING_NEW')).toBeTruthy()
     expect(users.getActivities).toHaveBeenLastCalledWith(1, 10)
     expect(screen.getByRole('button', { name: 'Trang sau' })).toHaveProperty('disabled', true)
+  })
+
+  it('drops the error once a later load succeeds', async () => {
+    users.getActivities
+      .mockResolvedValueOnce(page(0, ['LOGIN'], 11))
+      .mockRejectedValueOnce(new Error('500'))
+      .mockResolvedValue(page(0, ['LOGOUT'], 11))
+    render(<ActivityPage />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Trang sau' }))
+    await screen.findByRole('alert')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Trang trước' }))
+
+    expect(await screen.findByText('Đăng xuất')).toBeTruthy()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('ignores the late answer of a page already left', async () => {
+    let fail: (reason: Error) => void = () => {}
+    users.getActivities
+      .mockResolvedValueOnce(page(0, ['LOGIN'], 11))
+      .mockReturnValueOnce(new Promise((_, reject) => (fail = reject)))
+      .mockResolvedValue(page(0, ['LOGOUT'], 11))
+    render(<ActivityPage />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Trang sau' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Trang trước' }))
+    await screen.findByText('Đăng xuất')
+
+    await act(async () => fail(new Error('500')))
+
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 
   it('says so when there is nothing yet', async () => {

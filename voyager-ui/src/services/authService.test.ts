@@ -40,23 +40,37 @@ describe('authService', () => {
 
     await authService.logout()
 
-    expect(post).toHaveBeenCalledWith('/users/me/logout')
+    // Chờ tối đa 3 giây để API treo không giữ người dùng ở lại.
+    expect(post).toHaveBeenCalledWith('/users/me/logout', undefined, { timeout: 3000 })
     expect(order).toEqual(['api', 'keycloak'])
   })
 
-  it('keeps the user signed in when the session could not be revoked', async () => {
-    post.mockRejectedValue({ status: 503, message: 'x' })
+  it.each([
+    ['the network is down', 0],
+    ['the API fails', 500],
+    ['the API is unavailable or hanging', 503],
+    ['the token is already rejected', 401],
+  ])('still ends the Keycloak session when %s', async (_, status) => {
+    post.mockRejectedValue({ status, message: 'x' })
 
-    await expect(authService.logout()).rejects.toMatchObject({ status: 503 })
-    expect(manager.signoutRedirect).not.toHaveBeenCalled()
+    await authService.logout()
+
+    expect(manager.signoutRedirect).toHaveBeenCalledTimes(1)
   })
 
-  it('still ends the Keycloak session when the token is already rejected', async () => {
+  it('hands Keycloak the id token read before a 401 clears the stored user', async () => {
+    manager.getUser.mockResolvedValueOnce({ id_token: 'idt' }).mockResolvedValue(null)
     post.mockRejectedValue({ status: 401, message: 'x' })
 
     await authService.logout()
 
-    expect(manager.signoutRedirect).toHaveBeenCalled()
+    expect(manager.signoutRedirect).toHaveBeenCalledWith({ id_token_hint: 'idt' })
+  })
+
+  it('reports a Keycloak sign-out that could not start', async () => {
+    manager.signoutRedirect.mockRejectedValue(new Error('Keycloak không trả lời'))
+
+    await expect(authService.logout()).rejects.toThrow('Keycloak')
   })
 
   it('sends registration straight to the sign-up form and returns to the asked page', async () => {

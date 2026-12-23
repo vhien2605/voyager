@@ -3,8 +3,8 @@ import { env } from '@/config/env'
 import { PATHS } from '@/constants/paths'
 import { http } from '@/services/http'
 import { tokenStore } from '@/services/tokenStore'
-import type { ApiError } from '@/types/api'
 
+const LOGOUT_WAIT_MS = 3000
 let manager: UserManager | undefined
 let callback: Promise<string> | undefined
 /** Không dùng sự kiện userUnloaded của oidc: đăng xuất chủ động cũng phát nó. */
@@ -61,12 +61,14 @@ export const authService = {
 
   /** Thu hồi token ở API trước, rồi mới kết thúc phiên Keycloak (ADR-009). */
   logout: async () => {
+    // Đọc trước: API trả 401 thì phiên trong tab bị xoá, mất id_token.
+    const user = await oidc().getUser()
     try {
-      await http.post('/users/me/logout')
-    } catch (error) {
-      if ((error as ApiError).status !== 401) throw error
+      await http.post('/users/me/logout', undefined, { timeout: LOGOUT_WAIT_MS })
+    } catch {
+      // API lỗi hay treo vẫn phải đóng phiên Keycloak; access token tự hết hạn.
     }
-    await oidc().signoutRedirect()
+    await oidc().signoutRedirect({ id_token_hint: user?.id_token })
   },
 }
 

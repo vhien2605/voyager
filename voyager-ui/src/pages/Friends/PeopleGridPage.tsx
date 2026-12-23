@@ -1,6 +1,7 @@
 import { useCallback } from 'react'
 import { Link } from 'react-router'
 import { Button } from '@/components/common/Button'
+import { AvatarImage } from '@/components/common/PersonAvatar'
 import { EmptyState } from '@/components/social/EmptyState'
 import { FriendActions } from '@/components/social/FriendActions'
 import { OnlineBadge } from '@/components/social/OnlineBadge'
@@ -56,12 +57,8 @@ function PersonCard({
       <Link to={publicProfilePath(person.username)} className="group block">
         <OnlineBadge userId={person.userId} shape="square" size="size-4">
           <span className="grid aspect-square place-items-center overflow-hidden bg-pc font-display text-6xl font-bold text-primary">
-            {person.avatar.url512 ? (
-              <img
-                src={person.avatar.url512}
-                alt={`Ảnh của ${person.displayName}`}
-                className="size-full object-cover"
-              />
+            {person.avatar.url128 || person.avatar.url512 ? (
+              <AvatarImage files={person.avatar} rem={11} alt={`Ảnh của ${person.displayName}`} />
             ) : (
               <span aria-hidden>{person.displayName.trim().charAt(0).toUpperCase()}</span>
             )}

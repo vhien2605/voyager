@@ -53,7 +53,7 @@ export function BlockedPage() {
           <ul className="mt-4 divide-y divide-line rounded-3xl bg-white px-4 shadow-card">
             {list.items.map((person) => (
               <li key={person.userId} className="flex items-center gap-3 py-4">
-                <PersonAvatar person={person} className="size-12 text-lg" />
+                <PersonAvatar person={person} size={12} className="text-lg" />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-display font-bold">
                     {person.displayName}

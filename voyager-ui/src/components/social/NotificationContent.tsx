@@ -20,13 +20,14 @@ export function NotificationPicture({ item }: { item: NotificationItem }) {
           displayName: item.people[0].displayName ?? '?',
           avatar: item.people[0].avatar,
         }}
-        className="size-14 text-xl"
+        size={14}
+        className="text-xl"
       />
       <span
         aria-hidden
         className="absolute -right-1 -bottom-1 grid size-7 place-items-center rounded-full bg-primary text-white"
       >
-        <span className="material-symbols-outlined icon-sm">{KINDS[item.kind].icon}</span>
+        <span className="material-symbols-outlined text-[1.125rem]!">{KINDS[item.kind].icon}</span>
       </span>
     </span>
   )
