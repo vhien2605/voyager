@@ -6,7 +6,7 @@ import { AuthCallbackPage } from '@/pages/AuthCallback/AuthCallbackPage'
 import { ActivityPage } from '@/pages/Activity/ActivityPage'
 import { AdminUsersPage } from '@/pages/AdminUsers/AdminUsersPage'
 import { AiConsentPage } from '@/pages/AiConsent/AiConsentPage'
-import { RequestsPage } from '@/pages/Friends/RequestsPage'
+import { PeopleGridPage } from '@/pages/Friends/PeopleGridPage'
 import { PeoplePage } from '@/pages/People/PeoplePage'
 import { PreferencesPage } from '@/pages/Preferences/PreferencesPage'
 import { ProfilePage } from '@/pages/Profile/ProfilePage'
@@ -31,15 +31,16 @@ export const router = createBrowserRouter([
           {
             element: <CommunityLayout />,
             children: [
-              { path: PATHS.friends, element: <RequestsPage key="in" direction="INCOMING" /> },
-              {
-                path: PATHS.sentRequests,
-                element: <RequestsPage key="out" direction="OUTGOING" />,
-              },
+              { path: PATHS.friends, element: <PeopleGridPage key="in" source="INCOMING" /> },
+              { path: PATHS.sentRequests, element: <PeopleGridPage key="out" source="OUTGOING" /> },
+              { path: PATHS.allFriends, element: <PeopleGridPage key="all" source="friends" /> },
+              { path: PATHS.followers, element: <PeopleGridPage key="fr" source="followers" /> },
+              { path: PATHS.following, element: <PeopleGridPage key="fg" source="following" /> },
               { path: PATHS.people, element: <PeoplePage /> },
             ],
           },
           { path: PATHS.publicProfile, element: <PublicProfilePage /> },
+          { path: `${PATHS.publicProfile}/:tab`, element: <PublicProfilePage /> },
           { path: PATHS.adminUsers, element: <AdminUsersPage /> },
         ],
       },

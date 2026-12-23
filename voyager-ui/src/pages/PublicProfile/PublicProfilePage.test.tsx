@@ -5,7 +5,9 @@ import { PublicProfilePage } from '@/pages/PublicProfile/PublicProfilePage'
 import { socialService } from '@/services/socialService'
 import { userService } from '@/services/userService'
 
-vi.mock('@/services/socialService', () => ({ socialService: { invite: vi.fn() } }))
+vi.mock('@/services/socialService', () => ({
+  socialService: { invite: vi.fn(), getConnections: vi.fn(), follow: vi.fn() },
+}))
 vi.mock('@/services/userService', () => ({ userService: { getByUsername: vi.fn() } }))
 
 const users = vi.mocked(userService)
@@ -18,18 +20,22 @@ const summary = {
   following: false,
 }
 
-function open() {
+function open(path = '/u/binh') {
   render(
-    <MemoryRouter initialEntries={['/u/binh']}>
+    <MemoryRouter initialEntries={[path]}>
       <Routes>
         <Route path="/u/:username" element={<PublicProfilePage />} />
+        <Route path="/u/:username/:tab" element={<PublicProfilePage />} />
       </Routes>
     </MemoryRouter>,
   )
 }
 
 describe('PublicProfilePage', () => {
-  beforeEach(() => vi.resetAllMocks())
+  beforeEach(() => {
+    vi.resetAllMocks()
+    vi.mocked(socialService.getConnections).mockResolvedValue({ items: [], total: 0 })
+  })
   afterEach(cleanup)
 
   it('shows the whole profile when the owner allows it', async () => {
@@ -68,6 +74,48 @@ describe('PublicProfilePage', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Kết bạn' }))
 
     expect(await screen.findByRole('button', { name: 'Huỷ lời mời' })).toBeTruthy()
+  })
+
+  it('shows friends on the profile and in their own tab', async () => {
+    const chi = { ...summary, userId: '2', username: 'chi', displayName: 'Chi Lê' }
+    users.getByUsername.mockResolvedValue({ ...summary, styles: [], interests: [] })
+    vi.mocked(socialService.getConnections).mockResolvedValue({ items: [chi], total: 1 })
+    open()
+
+    expect((await screen.findByRole('link', { name: 'Chi Lê' })).getAttribute('href')).toBe(
+      '/u/chi',
+    )
+    fireEvent.click(screen.getByRole('link', { name: 'Người theo dõi' }))
+
+    expect(await screen.findByRole('heading', { name: 'Người theo dõi (1)' })).toBeTruthy()
+    expect(socialService.getConnections).toHaveBeenLastCalledWith('1', 'followers', 0)
+  })
+
+  it('follows, and explains when that is no longer allowed', async () => {
+    users.getByUsername.mockResolvedValueOnce({ ...summary, styles: [], interests: [] })
+    users.getByUsername.mockResolvedValue({
+      ...summary,
+      styles: [],
+      interests: [],
+      following: true,
+    })
+    vi.mocked(socialService.follow).mockRejectedValueOnce({ status: 403, code: 'NOT_FOLLOWABLE' })
+    open()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Theo dõi' }))
+    expect((await screen.findByRole('alert')).textContent).toContain('không cho theo dõi')
+    fireEvent.click(screen.getByRole('button', { name: 'Theo dõi' }))
+
+    expect(await screen.findByRole('button', { name: 'Đang theo dõi' })).toBeTruthy()
+  })
+
+  it('offers no lists and no follow button on a limited profile', async () => {
+    users.getByUsername.mockResolvedValue(summary)
+    open('/u/binh/friends')
+
+    expect(await screen.findByText(/giới hạn ai xem/)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Theo dõi' })).toBeNull()
+    expect(socialService.getConnections).not.toHaveBeenCalled()
   })
 
   it.each([

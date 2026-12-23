@@ -75,6 +75,12 @@ test('mọi màn hình thích ứng theo cửa sổ', async ({ page }) => {
   await expect(page.getByText('Chưa có lời mời nào')).toBeVisible()
   await expectAdaptive(page, 'lời mời kết bạn')
 
+  for (const list of ['Tất cả bạn bè', 'Đang theo dõi', 'Người theo dõi']) {
+    await page.getByRole('link', { name: list }).click()
+    await expect(page.getByRole('link', { name: 'Tìm bạn bè' })).toBeVisible()
+    await expectAdaptive(page, list)
+  }
+
   await page.getByRole('link', { name: 'Tìm người quen' }).click()
   await expect(page.getByText('Bạn muốn tìm ai?')).toBeVisible()
   await expectAdaptive(page, 'tìm người')

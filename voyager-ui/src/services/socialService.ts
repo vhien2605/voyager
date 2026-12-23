@@ -1,5 +1,5 @@
 import { http } from '@/services/http'
-import type { FriendRequests, Relationship } from '@/types/api'
+import type { ConnectionKind, PeopleList, Relationship } from '@/types/api'
 
 const REQUESTS = '/users/me/friend-requests'
 
@@ -17,6 +17,14 @@ export const socialService = {
     await http.delete(`/users/me/friends/${userId}`)
     return 'NONE'
   },
+  follow: async (userId: string) => {
+    await http.put(`/users/me/following/${userId}`)
+  },
+  unfollow: async (userId: string) => {
+    await http.delete(`/users/me/following/${userId}`)
+  },
+  getConnections: async (userId: string, kind: ConnectionKind, page: number) =>
+    (await http.get<PeopleList>(`/users/${userId}/${kind}`, { params: { page, size: 20 } })).data,
   getRequests: async (direction: 'INCOMING' | 'OUTGOING', page: number) =>
-    (await http.get<FriendRequests>(REQUESTS, { params: { direction, page, size: 20 } })).data,
+    (await http.get<PeopleList>(REQUESTS, { params: { direction, page, size: 20 } })).data,
 }

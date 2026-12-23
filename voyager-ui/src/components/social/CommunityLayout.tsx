@@ -5,6 +5,9 @@ import { cn } from '@/utils/cn'
 const SECTIONS = [
   { to: PATHS.friends, icon: 'person_add', label: 'Lời mời kết bạn' },
   { to: PATHS.sentRequests, icon: 'outgoing_mail', label: 'Lời mời đã gửi' },
+  { to: PATHS.allFriends, icon: 'group', label: 'Tất cả bạn bè' },
+  { to: PATHS.following, icon: 'rss_feed', label: 'Đang theo dõi' },
+  { to: PATHS.followers, icon: 'groups', label: 'Người theo dõi' },
   { to: PATHS.people, icon: 'person_search', label: 'Tìm người quen' },
 ]
 

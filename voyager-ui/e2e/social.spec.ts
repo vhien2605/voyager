@@ -166,8 +166,34 @@ test('TC-007 mời, chấp nhận rồi huỷ kết bạn giữa hai người', 
   await expect(other.getByRole('heading', { name: 'Gu du lịch' })).toBeVisible()
   await other.screenshot({ path: 'test-results/ho-so-ban-be.png' })
   await expect(other.getByText(/giới hạn ai xem/)).toHaveCount(0)
+  await expect(other.getByText('1 người bạn').first()).toBeVisible()
+  await other.getByRole('link', { name: 'Người theo dõi' }).click()
+  await expect(other.getByRole('heading', { name: 'Người theo dõi (1)' })).toBeVisible()
+  await other.getByRole('link', { name: 'Giới thiệu' }).click()
   await other.getByRole('button', { name: 'Bạn bè' }).click()
   await other.getByRole('button', { name: 'Huỷ kết bạn' }).click()
   await expect(other.getByRole('button', { name: 'Kết bạn' })).toBeVisible()
   await expect(other.getByText(/giới hạn ai xem/)).toBeVisible()
+})
+
+test('TC-010 theo dõi một chiều, chủ hồ sơ đóng lại thì mất người theo dõi', async ({
+  page,
+  browser,
+}) => {
+  await register(page, 'Minh')
+  const minh = (await page.getByText(/^@user_/).textContent())!.trim().slice(1)
+  const other = await (await browser.newContext()).newPage()
+  await register(other, 'Nga')
+
+  await other.goto(`/u/${minh}`)
+  await other.getByRole('button', { name: 'Theo dõi' }).focus()
+  await other.keyboard.press('Enter')
+  await expect(other.getByRole('button', { name: 'Đang theo dõi' })).toBeVisible()
+  await other.goto('/friends/following')
+  await expect(other.getByRole('link', { name: /Minh Nguyen/ })).toBeVisible()
+
+  await page.getByLabel('Ai xem được hồ sơ').selectOption('FRIENDS')
+  await expect(page.getByText('Đã đổi.')).toBeVisible()
+  await other.reload()
+  await expect(other.getByText('Bạn chưa theo dõi ai')).toBeVisible()
 })

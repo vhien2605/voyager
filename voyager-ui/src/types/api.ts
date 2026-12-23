@@ -53,7 +53,9 @@ export type Person = Pick<
   'userId' | 'username' | 'displayName' | 'avatar' | 'relationship'
 >
 
-export interface FriendRequests {
+export type ConnectionKind = 'friends' | 'followers' | 'following'
+
+export interface PeopleList {
   items: Person[]
   total: number
 }

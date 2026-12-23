@@ -1,14 +1,19 @@
 import { useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, NavLink, useParams } from 'react-router'
 import { HeroScene } from '@/components/common/HeroScene'
 import { PersonAvatar } from '@/components/common/PersonAvatar'
 import { EmptyState } from '@/components/social/EmptyState'
+import { FollowButton } from '@/components/social/FollowButton'
 import { FriendActions } from '@/components/social/FriendActions'
-import { PATHS } from '@/constants/paths'
+import { PATHS, publicProfilePath } from '@/constants/paths'
 import { INTERESTS, STYLES } from '@/constants/travel'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
+import { ConnectionList } from '@/pages/PublicProfile/ConnectionList'
+import { FriendsPreview } from '@/pages/PublicProfile/FriendsPreview'
+import { socialService } from '@/services/socialService'
 import { userService } from '@/services/userService'
-import type { ApiError, PublicProfile } from '@/types/api'
+import type { ApiError, ConnectionKind, PeopleList, PublicProfile } from '@/types/api'
+import { cn } from '@/utils/cn'
 
 function Tags({ title, codes, names }: { title: string; codes: string[]; names: typeof STYLES }) {
   if (codes.length === 0) return null
@@ -26,27 +31,30 @@ function Tags({ title, codes, names }: { title: string; codes: string[]; names: 
   )
 }
 
-function Details({ profile }: { profile: PublicProfile }) {
+function About({ profile, friends }: { profile: PublicProfile; friends?: PeopleList }) {
   const styles = profile.styles ?? []
   const interests = profile.interests ?? []
   return (
     <div className="grid items-start gap-4 md:grid-cols-[2fr_3fr]">
-      <section className="rounded-3xl bg-white p-5 shadow-card">
-        <h2 className="font-display text-lg font-bold">Giới thiệu</h2>
-        <p className="mt-2 break-words whitespace-pre-line">
-          {profile.bio || <span className="text-ink-2">Chưa có lời giới thiệu.</span>}
-        </p>
-        {profile.location && (
-          <p className="mt-3 flex items-center gap-2">
-            <span aria-hidden className="material-symbols-outlined text-ink-2">
-              location_on
-            </span>
-            <span>
-              Sống tại <strong>{profile.location}</strong>
-            </span>
+      <div className="space-y-4">
+        <section className="rounded-3xl bg-white p-5 shadow-card">
+          <h2 className="font-display text-lg font-bold">Giới thiệu</h2>
+          <p className="mt-2 break-words whitespace-pre-line">
+            {profile.bio || <span className="text-ink-2">Chưa có lời giới thiệu.</span>}
           </p>
-        )}
-      </section>
+          {profile.location && (
+            <p className="mt-3 flex items-center gap-2">
+              <span aria-hidden className="material-symbols-outlined text-ink-2">
+                location_on
+              </span>
+              <span>
+                Sống tại <strong>{profile.location}</strong>
+              </span>
+            </p>
+          )}
+        </section>
+        <FriendsPreview username={profile.username} friends={friends} />
+      </div>
       <section className="rounded-3xl bg-white p-5 shadow-card">
         <h2 className="font-display text-lg font-bold">Gu du lịch</h2>
         {styles.length + interests.length === 0 && (
@@ -59,8 +67,14 @@ function Details({ profile }: { profile: PublicProfile }) {
   )
 }
 
+const TABS: { path: ConnectionKind; label: string }[] = [
+  { path: 'friends', label: 'Bạn bè' },
+  { path: 'followers', label: 'Người theo dõi' },
+  { path: 'following', label: 'Đang theo dõi' },
+]
+
 export function PublicProfilePage() {
-  const { username = '' } = useParams()
+  const { username = '', tab } = useParams()
   // Kết quả đi kèm tên đã hỏi, để không hiện nhầm người khi chuyển trang.
   const [answer, setAnswer] = useState<{
     asked: string
@@ -71,6 +85,9 @@ export function PublicProfilePage() {
   const [version, setVersion] = useState(0)
   const current = answer?.asked === username ? answer : undefined
   const profile = current?.profile
+  // Chỉ người xem được hồ sơ đầy đủ mới xem được danh sách.
+  const openId = profile?.styles ? profile.userId : undefined
+  const [friends, setFriends] = useState<PeopleList & { of: string }>()
   useDocumentTitle(profile ? profile.displayName : 'Hồ sơ')
 
   useEffect(() => {
@@ -83,6 +100,19 @@ export function PublicProfilePage() {
       active = false
     }
   }, [username, version])
+
+  useEffect(() => {
+    if (!openId) return
+    let active = true
+    // Lỗi ở đây chỉ làm thiếu thẻ Bạn bè, phần còn lại vẫn dùng được.
+    socialService.getConnections(openId, 'friends', 0).then(
+      (found) => active && setFriends({ ...found, of: openId }),
+      () => {},
+    )
+    return () => {
+      active = false
+    }
+  }, [openId, version])
 
   if (!current) return <p className="p-6 text-ink-2">Đang tải hồ sơ…</p>
   if (!profile) {
@@ -102,6 +132,10 @@ export function PublicProfilePage() {
     )
   }
 
+  const shownFriends = friends?.of === openId ? friends : undefined
+  const kind = TABS.find((it) => it.path === tab)?.path
+  const reload = () => setVersion((it) => it + 1)
+
   return (
     <>
       <div className="bg-white shadow-soft">
@@ -119,6 +153,9 @@ export function PublicProfilePage() {
                 {profile.displayName}
               </h1>
               <p className="font-semibold break-all text-ink-2">@{profile.username}</p>
+              {!!shownFriends?.total && (
+                <p className="text-sm text-ink-2">{shownFriends.total} người bạn</p>
+              )}
             </div>
             <div className="md:pb-3">
               {profile.relationship === 'SELF' ? (
@@ -132,16 +169,51 @@ export function PublicProfilePage() {
                   Sửa hồ sơ
                 </Link>
               ) : (
-                <FriendActions person={profile} onChange={() => setVersion((it) => it + 1)} />
+                <div className="flex flex-wrap justify-center gap-2">
+                  <FriendActions person={profile} onChange={reload} />
+                  {(profile.styles || profile.following) && (
+                    <FollowButton
+                      userId={profile.userId}
+                      following={profile.following}
+                      onChange={reload}
+                    />
+                  )}
+                </div>
               )}
             </div>
           </div>
+          {profile.styles && (
+            <nav
+              aria-label="Mục hồ sơ"
+              className="mx-4 flex flex-wrap gap-1 border-t border-line md:mx-10"
+            >
+              {[{ path: undefined, label: 'Giới thiệu' }, ...TABS].map(({ path, label }) => (
+                <NavLink
+                  key={label}
+                  end
+                  to={publicProfilePath(profile.username) + (path ? `/${path}` : '')}
+                  className={({ isActive }) =>
+                    cn(
+                      'border-b-3 px-3 py-3 text-sm font-semibold',
+                      isActive
+                        ? 'border-primary text-primary'
+                        : 'border-transparent text-ink-2 hover:text-primary',
+                    )
+                  }
+                >
+                  {label}
+                </NavLink>
+              ))}
+            </nav>
+          )}
         </div>
       </div>
       <div className="mx-auto max-w-5xl p-4">
-        {profile.styles ? (
-          <Details profile={profile} />
-        ) : (
+        {profile.styles && kind && (
+          <ConnectionList key={profile.userId + kind} userId={profile.userId} kind={kind} />
+        )}
+        {profile.styles && !kind && <About profile={profile} friends={shownFriends} />}
+        {!profile.styles && (
           <section className="flex items-center gap-4 rounded-3xl bg-white p-5 shadow-card">
             <span
               aria-hidden

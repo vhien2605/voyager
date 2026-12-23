@@ -1,12 +1,13 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { RequestsPage } from '@/pages/Friends/RequestsPage'
+import { PeopleGridPage } from '@/pages/Friends/PeopleGridPage'
 import { socialService } from '@/services/socialService'
 
 vi.mock('@/services/socialService', () => ({
-  socialService: { getRequests: vi.fn(), accept: vi.fn() },
+  socialService: { getRequests: vi.fn(), getConnections: vi.fn(), accept: vi.fn() },
 }))
+vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: { profile: { sub: 'me' } } }) }))
 const social = vi.mocked(socialService)
 const person = (username: string) => ({
   userId: username,
@@ -15,14 +16,14 @@ const person = (username: string) => ({
   avatar: { url512: null, url128: null },
   relationship: 'INCOMING' as const,
 })
-const open = (direction: 'INCOMING' | 'OUTGOING' = 'INCOMING') =>
+const open = (source: 'INCOMING' | 'OUTGOING' | 'friends' = 'INCOMING') =>
   render(
     <MemoryRouter>
-      <RequestsPage direction={direction} />
+      <PeopleGridPage source={source} />
     </MemoryRouter>,
   )
 
-describe('RequestsPage', () => {
+describe('PeopleGridPage', () => {
   beforeEach(() => vi.resetAllMocks())
   afterEach(cleanup)
 
@@ -52,6 +53,14 @@ describe('RequestsPage', () => {
     expect(await screen.findByText('@chi')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Bạn bè' })).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Xem thêm' })).toBeNull()
+  })
+
+  it('lists my own friends', async () => {
+    social.getConnections.mockResolvedValue({ items: [person('an')], total: 1 })
+    open('friends')
+
+    expect(await screen.findByRole('heading', { name: 'Tất cả bạn bè (1)' })).toBeTruthy()
+    expect(social.getConnections).toHaveBeenCalledWith('me', 'friends', 0)
   })
 
   it('reports a failure', async () => {
