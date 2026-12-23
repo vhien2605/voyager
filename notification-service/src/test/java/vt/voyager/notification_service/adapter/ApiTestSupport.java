@@ -53,6 +53,8 @@ import org.springframework.test.context.DynamicPropertySource;
       "voyager.keycloak.client-secret=test-secret",
       // Ngắn để test thấy tab chết bị gỡ.
       "voyager.realtime.ping-interval=2s",
+      // Ngắn để test thấy event lỗi được thử lại.
+      "voyager.social-events.retry.delay=500ms",
       // Ngắn để test chỉnh giờ xong thấy kết quả ngay.
       "voyager.realtime.presence-interval=200ms"
     })

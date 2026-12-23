@@ -13,6 +13,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.dao.DataAccessException;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.security.oauth2.core.OAuth2AuthorizationException;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
@@ -34,7 +35,6 @@ public class FriendIdsClient implements FriendsPort {
   private static final String GENERATION = "friends:gen:";
 
   private final RestClient userService;
-  private final ServiceTokens tokens;
   private final StringRedisTemplate redis;
 
   /** Không để 1000 người nối lại cùng lúc dồn hết sang user-service. */
@@ -112,10 +112,9 @@ public class FriendIdsClient implements FriendsPort {
       return userService
           .get()
           .uri("http://user-service/internal/social/users/{id}/friend-ids", user.value())
-          .headers(headers -> headers.setBearerAuth(tokens.accessToken()))
           .retrieve()
           .body(new ParameterizedTypeReference<List<UUID>>() {});
-    } catch (RestClientException | IllegalStateException e) {
+    } catch (RestClientException | OAuth2AuthorizationException | IllegalStateException e) {
       // IllegalStateException: Eureka chưa có instance nào của user-service.
       throw new DirectoryUnavailableException(e);
     } finally {

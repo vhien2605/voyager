@@ -13,6 +13,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.dao.DataAccessException;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.security.oauth2.core.OAuth2AuthorizationException;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
@@ -39,7 +40,6 @@ public class UserDirectoryClient implements UserDirectoryPort {
   private record Summary(UUID userId, String username, String displayName, Avatar avatar) {}
 
   private final RestClient userService;
-  private final ServiceTokens tokens;
   private final StringRedisTemplate redis;
   private final JsonMapper json;
 
@@ -72,10 +72,9 @@ public class UserDirectoryClient implements UserDirectoryPort {
               .uri(
                   "http://user-service/internal/users/summaries?ids={ids}",
                   ids.stream().map(it -> it.value().toString()).collect(Collectors.joining(",")))
-              .headers(headers -> headers.setBearerAuth(tokens.accessToken()))
               .retrieve()
               .body(new ParameterizedTypeReference<List<Summary>>() {});
-    } catch (RestClientException | IllegalStateException e) {
+    } catch (RestClientException | OAuth2AuthorizationException | IllegalStateException e) {
       // IllegalStateException: Eureka chưa có instance nào của user-service.
       throw new DirectoryUnavailableException(e);
     }
