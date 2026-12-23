@@ -14,6 +14,33 @@ async function register(page: Page, name: string) {
   await page.locator('[type=submit]').click()
   await page.getByRole('link', { name: `${name} Nguyen` }).click()
   await expect(page.getByText(email)).toBeVisible()
+  return email
+}
+
+async function login(page: Page, email: string) {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Đăng nhập' }).click()
+  await page.locator('#username').fill(email)
+  await page.locator('#password').fill(PASSWORD)
+  await page.locator('[type=submit]').click()
+  await expect(page.getByRole('button', { name: /^Thông báo/ })).toBeVisible()
+}
+
+/** Kết nối realtime đang mở của một tab. */
+function realtimeSockets(page: Page) {
+  const open = new Set<object>()
+  page.on('websocket', (socket) => {
+    if (!new URL(socket.url()).pathname.startsWith('/ws')) return
+    open.add(socket)
+    socket.on('close', () => open.delete(socket))
+  })
+  return open
+}
+
+async function invite(page: Page, username: string) {
+  await page.goto(`/u/${username}`)
+  await page.getByRole('button', { name: 'Kết bạn' }).click()
+  await expect(page.getByRole('button', { name: 'Huỷ lời mời' })).toBeVisible()
 }
 
 test('TC-001 có sẵn @username, đổi được bằng bàn phím, lần sau phải chờ', async ({ page }) => {
@@ -227,4 +254,132 @@ test('TC-014 chặn thì không tìm thấy nhau, bỏ chặn thì thấy lại'
   await expect(page.getByText('Bạn chưa chặn ai')).toBeVisible()
   await other.goto(`/u/${phong}`)
   await expect(other.getByRole('button', { name: 'Kết bạn' })).toBeVisible()
+})
+
+test('TC-017 chuông báo lời mời và người theo dõi, đọc ở tab này thì tab kia đổi số', async ({
+  page,
+  browser,
+}) => {
+  await register(page, 'Rin')
+  const rin = (await page.getByText(/^@user_/).textContent())!.trim().slice(1)
+  const other = await (await browser.newContext()).newPage()
+  await register(other, 'Son')
+  await other.goto(`/u/${rin}`)
+  await other.getByRole('button', { name: 'Theo dõi' }).click()
+  await expect(other.getByRole('button', { name: 'Đang theo dõi' })).toBeVisible()
+  await other.getByRole('button', { name: 'Kết bạn' }).click()
+  await expect(other.getByRole('button', { name: 'Huỷ lời mời' })).toBeVisible()
+
+  const second = await page.context().newPage()
+  await second.goto('/friends')
+  const secondBell = second.getByRole('button', { name: /^Thông báo/ })
+  await expect(async () => {
+    await page.reload()
+    await expect(page.getByRole('button', { name: 'Thông báo, 2 chưa đọc' })).toBeVisible()
+  }).toPass({ timeout: 10_000 })
+  await expect(page.getByRole('link', { name: 'Bạn bè, 1 lời mời đang chờ' })).toBeVisible()
+
+  await page.getByRole('button', { name: /^Thông báo/ }).focus()
+  await page.keyboard.press('Enter')
+  const rows = page.getByRole('list', { name: 'Danh sách thông báo' }).getByRole('listitem')
+  await expect(rows).toHaveCount(2)
+  await expect(rows.first()).toContainText('Son Nguyen đã gửi cho bạn lời mời kết bạn.')
+  await expect(rows.last()).toContainText('Son Nguyen đã bắt đầu theo dõi bạn.')
+  await page.screenshot({ path: 'test-results/chuong.png' })
+
+  await rows.first().getByRole('link').press('Enter')
+  await expect(page.getByText('Lời mời kết bạn (1)')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Thông báo, 1 chưa đọc' })).toBeVisible()
+  await second.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(secondBell).toHaveAccessibleName('Thông báo, 1 chưa đọc')
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.getByRole('link', { name: 'Thông báo, 1 chưa đọc' }).click()
+  await page.screenshot({ path: 'test-results/chuong-390.png' })
+  await page.getByRole('button', { name: 'Đọc tất cả' }).click()
+  await expect(page.getByRole('link', { name: 'Thông báo', exact: true })).toBeVisible()
+  await expect(page.getByRole('img', { name: 'Chưa đọc' })).toHaveCount(0)
+})
+
+test('TC-021 hai tab cùng đổi số ngay, mất mạng rồi có lại thì đủ và không trùng', async ({
+  page,
+  browser,
+}) => {
+  await register(page, 'Tam')
+  const tam = (await page.getByText(/^@user_/).textContent())!.trim().slice(1)
+  const second = await page.context().newPage()
+  await second.goto('/friends')
+  await expect(second.getByRole('button', { name: 'Thông báo', exact: true })).toBeVisible()
+  const other = await (await browser.newContext()).newPage()
+  await register(other, 'Uyen')
+  const third = await (await browser.newContext()).newPage()
+  await register(third, 'Vinh')
+  const bell = (tab: Page) => tab.getByRole('button', { name: /^Thông báo/ })
+
+  // Không tải lại, không focus: số đổi là do máy chủ đẩy.
+  await other.goto(`/u/${tam}`)
+  await other.getByRole('button', { name: 'Theo dõi' }).click()
+  for (const tab of [page, second]) {
+    await expect(bell(tab)).toHaveAccessibleName('Thông báo, 1 chưa đọc')
+  }
+  const notice = page.getByRole('status').filter({ hasText: 'Uyen Nguyen' })
+  await expect(notice).toContainText('đã bắt đầu theo dõi bạn.')
+  await page.setViewportSize({ width: 390, height: 844 })
+  const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
+  expect(over, 'cuộn ngang khi có thông báo ngắn').toBeLessThanOrEqual(0)
+  await page.screenshot({ path: 'test-results/thong-bao-ngan-390.png' })
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await expect(notice).toHaveCount(0, { timeout: 10_000 })
+
+  await page.context().setOffline(true)
+  await invite(other, tam)
+  await invite(third, tam)
+  await expect(bell(page)).toHaveAccessibleName('Thông báo, 1 chưa đọc')
+  await page.context().setOffline(false)
+
+  // Lần nối lại đầu chờ tới 10 giây.
+  for (const tab of [page, second]) {
+    await expect(bell(tab)).toHaveAccessibleName('Thông báo, 3 chưa đọc', { timeout: 15_000 })
+    await expect(tab.getByRole('link', { name: 'Bạn bè, 2 lời mời đang chờ' })).toBeVisible()
+    await bell(tab).click()
+    const rows = tab.getByRole('list', { name: 'Danh sách thông báo' }).getByRole('listitem')
+    await expect(rows).toHaveCount(3)
+    await expect(rows.filter({ hasText: 'Uyen Nguyen đã gửi' })).toHaveCount(1)
+    await expect(rows.filter({ hasText: 'Vinh Nguyen đã gửi' })).toHaveCount(1)
+  }
+})
+
+test('TC-020 đăng xuất thì kết nối của phiên đó bị cắt, phiên khác vẫn nhận', async ({
+  page,
+  browser,
+}) => {
+  const email = await register(page, 'Xuan')
+  const xuan = (await page.getByText(/^@user_/).textContent())!.trim().slice(1)
+  // Tab thứ hai dùng chung phiên Keycloak với tab sẽ đăng xuất.
+  const sameSession = await page.context().newPage()
+  const sameSockets = realtimeSockets(sameSession)
+  await sameSession.goto('/friends')
+  // Về trang công khai, để khi hết phiên tab đứng yên thay vì chuyển sang Keycloak.
+  await sameSession.getByRole('link', { name: 'Voyager' }).click()
+  await expect.poll(() => sameSockets.size).toBe(1)
+  const elsewhere = await (await browser.newContext()).newPage()
+  const elsewhereSockets = realtimeSockets(elsewhere)
+  await login(elsewhere, email)
+  await expect.poll(() => elsewhereSockets.size).toBe(1)
+
+  await page.getByRole('button', { name: 'Đăng xuất' }).click()
+
+  // Máy chủ đóng 4401 trong 5 giây; tab không đổi được token nên tự thoát.
+  await expect(sameSession.getByRole('button', { name: 'Đăng nhập' })).toBeVisible({
+    timeout: 10_000,
+  })
+  await expect.poll(() => sameSockets.size).toBe(0)
+
+  const other = await (await browser.newContext()).newPage()
+  await register(other, 'Yen')
+  await other.goto(`/u/${xuan}`)
+  await other.getByRole('button', { name: 'Theo dõi' }).click()
+  await expect(elsewhere.getByRole('button', { name: 'Thông báo, 1 chưa đọc' })).toBeVisible()
+  expect(elsewhereSockets.size).toBe(1)
+  expect(sameSockets.size).toBe(0)
 })

@@ -10,6 +10,7 @@ export const PATHS = {
   followers: '/friends/followers',
   following: '/friends/following',
   blocked: '/friends/blocked',
+  notifications: '/notifications',
   people: '/people',
   publicProfile: '/u/:username',
   adminUsers: '/admin/users',

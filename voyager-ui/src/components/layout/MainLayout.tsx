@@ -2,9 +2,13 @@ import { useState } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router'
 import { Button } from '@/components/common/Button'
 import { HeroScene } from '@/components/common/HeroScene'
+import { CountBadge } from '@/components/social/CountBadge'
+import { NotificationBell } from '@/components/social/NotificationBell'
+import { NotificationNotice } from '@/components/social/NotificationNotice'
 import { SearchBox } from '@/components/social/SearchBox'
 import { PATHS } from '@/constants/paths'
 import { useAuth } from '@/hooks/useAuth'
+import { useNotifications } from '@/hooks/useNotifications'
 import { useRoleLevel } from '@/hooks/useRoleLevel'
 import { authService } from '@/services/authService'
 import { cn } from '@/utils/cn'
@@ -20,7 +24,7 @@ const tab = ({ isActive }: { isActive: boolean }) =>
   cn(TAB, isActive ? 'border-primary text-primary' : 'border-transparent text-ink-2')
 
 /** Các màn cộng đồng trải hết bề ngang, nền xám nhạt, tự chia cột. */
-const COMMUNITY = /^\/(friends|people|u)(\/|$)/
+const COMMUNITY = /^\/(friends|people|u|notifications)(\/|$)/
 
 /** Màn hẹp chỉ hiện biểu tượng; nơi gọi đặt aria-label nên tên nút không đổi. */
 function Compact({ icon, text }: { icon: string; text: string }) {
@@ -37,6 +41,7 @@ function Compact({ icon, text }: { icon: string; text: string }) {
 export function MainLayout() {
   const { user, loading } = useAuth()
   const level = useRoleLevel()
+  const { unread, invitations } = useNotifications()
   const { pathname } = useLocation()
   const atHome = pathname === PATHS.home
   const community = COMMUNITY.test(pathname)
@@ -84,17 +89,32 @@ export function MainLayout() {
                     search
                   </span>
                 </NavLink>
+                <NavLink
+                  to={PATHS.notifications}
+                  aria-label={unread ? `Thông báo, ${unread} chưa đọc` : 'Thông báo'}
+                  className={(state) => cn(tab(state), 'order-last md:hidden')}
+                >
+                  <span aria-hidden className="relative flex">
+                    <span className="material-symbols-outlined">notifications</span>
+                    <CountBadge count={unread} />
+                  </span>
+                </NavLink>
                 {TABS.map(({ to, label, icon }) => (
                   <NavLink
                     key={to}
                     to={to}
                     end={to === PATHS.home}
-                    aria-label={label}
+                    aria-label={
+                      to === PATHS.friends && invitations
+                        ? `${label}, ${invitations} lời mời đang chờ`
+                        : label
+                    }
                     title={label}
                     className={tab}
                   >
-                    <span aria-hidden className="material-symbols-outlined">
-                      {icon}
+                    <span aria-hidden className="relative flex">
+                      <span className="material-symbols-outlined">{icon}</span>
+                      {to === PATHS.friends && <CountBadge count={invitations} />}
                     </span>
                   </NavLink>
                 ))}
@@ -114,6 +134,7 @@ export function MainLayout() {
                       <Compact icon="admin_panel_settings" text="Quản trị" />
                     </Link>
                   )}
+                  <NotificationBell />
                   <Link
                     to={PATHS.profile}
                     className="min-w-0 truncate rounded-full bg-white px-4 py-2 font-display text-sm font-semibold text-ink shadow-soft hover:bg-pc max-w-40 lg:max-w-60"
@@ -150,6 +171,7 @@ export function MainLayout() {
         )}
         <Outlet />
       </main>
+      <NotificationNotice />
     </div>
   )
 }

@@ -33,6 +33,6 @@ export const socialService = {
     (await http.get<PeopleList>('/users/me/blocks', { params: { page, size: 20 } })).data,
   getConnections: async (userId: string, kind: ConnectionKind, page: number) =>
     (await http.get<PeopleList>(`/users/${userId}/${kind}`, { params: { page, size: 20 } })).data,
-  getRequests: async (direction: 'INCOMING' | 'OUTGOING', page: number) =>
-    (await http.get<PeopleList>(REQUESTS, { params: { direction, page, size: 20 } })).data,
+  getRequests: async (direction: 'INCOMING' | 'OUTGOING', page: number, size = 20) =>
+    (await http.get<PeopleList>(REQUESTS, { params: { direction, page, size } })).data,
 }

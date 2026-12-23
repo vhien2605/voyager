@@ -1,14 +1,15 @@
 // Đo tải M16 (NFR-003, NFR-004). Node 22, không cần cài thêm gì.
 //   api: 500 người gọi các API mới trong 60 giây (TC-029).
+//   burst: 1000 lời mời trong 10 giây, đo tới lúc thông báo được lưu, hai lượt (TC-030).
 // Script tạo tài khoản, 100.000 hồ sơ giả và một client đăng nhập bằng mật khẩu:
 // CHỈ chạy trên stack dùng xong bỏ (compose project riêng, xong thì `docker compose down -v`).
 //   LOADTEST_DISPOSABLE=yes ADMIN_PASSWORD=<mật khẩu admin Keycloak> \
 //   USER_DB_CONTAINER=<container postgres của user-service> \
-//   NOTIFICATION_DB_CONTAINER=<container postgres của notification-service> node infra/load-social.cjs api
+//   NOTIFICATION_DB_CONTAINER=<container postgres của notification-service> node infra/load-social.cjs <lệnh>
 const { execFileSync } = require('node:child_process')
 const { ADMIN_PASSWORD, USER_DB_CONTAINER, NOTIFICATION_DB_CONTAINER, LOADTEST_DISPOSABLE } = process.env
-if (LOADTEST_DISPOSABLE !== 'yes' || !ADMIN_PASSWORD || !USER_DB_CONTAINER || !NOTIFICATION_DB_CONTAINER || process.argv[2] !== 'api') {
-  console.error('Đặt LOADTEST_DISPOSABLE=yes, ADMIN_PASSWORD, USER_DB_CONTAINER, NOTIFICATION_DB_CONTAINER và chọn lệnh: api.')
+if (LOADTEST_DISPOSABLE !== 'yes' || !ADMIN_PASSWORD || !USER_DB_CONTAINER || !NOTIFICATION_DB_CONTAINER || !['api', 'burst'].includes(process.argv[2])) {
+  console.error('Đặt LOADTEST_DISPOSABLE=yes, ADMIN_PASSWORD, USER_DB_CONTAINER, NOTIFICATION_DB_CONTAINER và chọn lệnh: api, burst.')
   process.exit(2)
 }
 const KC = 'http://localhost:8180'
@@ -161,8 +162,52 @@ async function measure(label, seconds) {
   return passed
 }
 
+
+// 100 người gửi, mỗi người 10 lời mời, mỗi lượt tới những người nhận khác nhau.
+async function burst(round) {
+  const N = 1000
+  const answered = new Map()
+  let refused = 0
+  await Promise.all(Array.from({ length: N }, async (_, n) => {
+    await sleep(n * 10)
+    const from = n % 100
+    const to = 100 + ((from * 10 + Math.floor(n / 100) + round * 200) % 400)
+    const { status } = await call(from, 'POST', '/api/users/me/friend-requests', { userId: ids[to] })
+    if (status === 200) answered.set(`${ids[to]}|${ids[from]}`, Date.now())
+    else refused++
+  }))
+  const arrived = new Map()
+  for (let wait = 0; wait < 60 && arrived.size < answered.size; wait++) {
+    await sleep(500)
+    for (const line of sql("select recipient_id || '|' || actor_id || '|' || extract(epoch from at) * 1000 from arrivals", NOTIFICATION_DB_CONTAINER, 'voyager_notification').split('\n').filter(Boolean)) {
+      const [to, from, at] = line.split('|')
+      if (answered.has(`${to}|${from}`)) arrived.set(`${to}|${from}`, Number(at))
+    }
+  }
+  const times = [...arrived].map(([key, at]) => at - answered.get(key)).sort((a, b) => a - b)
+  const at = (p) => times[Math.min(times.length - 1, Math.floor(times.length * p))]?.toFixed(0)
+  const ok = times.length === N && Number(at(0.95)) <= 2000
+  console.log(`  ${ok ? 'ĐẠT ' : 'KHÔNG ĐẠT'} lượt ${round + 1}: đủ ${times.length}/${N}, bị từ chối ${refused}, từ lúc API trả lời tới lúc lưu p50=${at(0.5)}ms p95=${at(0.95)}ms max=${at(1)}ms`)
+  return ok
+}
+
+async function burstTwice() {
+  // Ghi giờ ngay trước khi commit; cùng máy nên cùng đồng hồ với script.
+  sql(`create table arrivals (recipient_id uuid, actor_id uuid, at timestamptz);
+       create function arrived() returns trigger language plpgsql as $$ begin
+         insert into arrivals select recipient_id, new.actor_id, clock_timestamp() from notifications where id = new.notification_id;
+         return null; end $$;
+       create constraint trigger arrived after insert on notification_actors deferrable initially deferred
+         for each row execute function arrived();`, NOTIFICATION_DB_CONTAINER, 'voyager_notification')
+  console.log('1000 lời mời trong 10 giây')
+  const first = await burst(0)
+  return (await burst(1)) && first
+}
+
 ;(async () => {
   await prepare()
-  const passed = await measure(`${USERS} người, nghỉ 3-7 giây, 60 giây`, 60)
+  const passed = process.argv[2] === 'burst'
+    ? await burstTwice()
+    : await measure(`${USERS} người, nghỉ 3-7 giây, 60 giây`, 60)
   if (!passed) process.exitCode = 1
 })().catch((e) => { console.error(`FAIL ${e.message}`); process.exitCode = 1 })

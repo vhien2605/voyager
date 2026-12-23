@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Button } from '@/components/common/Button'
+import { useNotifications } from '@/hooks/useNotifications'
 import { socialService } from '@/services/socialService'
 import type { ApiError, Person, Relationship } from '@/types/api'
 
@@ -32,6 +33,7 @@ export function FriendActions({
   /** Trong thẻ: nút rộng hết thẻ, xếp dọc. */
   stacked?: boolean
 }) {
+  const { refresh } = useNotifications()
   const [busy, setBusy] = useState(false)
   const [asking, setAsking] = useState(false)
   const [error, setError] = useState<string>()
@@ -41,6 +43,7 @@ export function FriendActions({
     setError(undefined)
     try {
       onChange(await action(person.userId))
+      refresh()
     } catch (failure) {
       const problem = failure as ApiError
       setError(explain(problem))

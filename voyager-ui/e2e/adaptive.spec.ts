@@ -89,9 +89,36 @@ test('mọi màn hình thích ứng theo cửa sổ', async ({ page }) => {
   await expect(page.getByText('Bạn muốn tìm ai?')).toBeVisible()
   await expectAdaptive(page, 'tìm người')
 
+  await page.goto('/notifications')
+  await expect(page.getByText('Chưa có thông báo nào')).toBeVisible()
+  await expectAdaptive(page, 'thông báo')
+
   await page.getByRole('link', { name: 'Voyager' }).click()
   await expect(page.getByText('Chào An Nguyen,')).toBeVisible()
   await expectAdaptive(page, 'trang chủ khi đã đăng nhập')
+})
+
+test('phông biểu tượng không tải được thì chữ thay thế không đè lên nút khác', async ({ page }) => {
+  await page.route(/fonts\.(googleapis|gstatic)\.com/, (route) => route.abort())
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Đăng ký' }).click()
+  await page.locator('#email').fill(`phong-${Date.now()}@example.test`)
+  for (const [id, value] of [
+    ['password', 'matkhau123'],
+    ['password-confirm', 'matkhau123'],
+    ['firstName', 'An'],
+    ['lastName', 'Nguyen'],
+  ]) {
+    await page.locator(`#${id}`).fill(value)
+  }
+  await page.locator('[type=submit]').click()
+  await expect(page.getByRole('button', { name: /^Thông báo/ })).toBeVisible()
+  for (const width of [900, 1280, 1920]) {
+    await page.setViewportSize({ width, height: 720 })
+    // trial: chỉ kiểm không có gì đè lên chỗ bấm.
+    await page.getByRole('link', { name: 'An Nguyen' }).click({ trial: true, timeout: 5_000 })
+    await page.getByRole('button', { name: /^Thông báo/ }).click({ trial: true, timeout: 5_000 })
+  }
 })
 
 test('màn quản trị thích ứng theo cửa sổ', async ({ page }) => {

@@ -15,6 +15,11 @@ export default defineConfig(({ mode }) => {
       proxy: {
         // Dev: chuyển /api sang API Gateway để tránh CORS
         '/api': { target: env.API_PROXY_TARGET || 'http://localhost:8080', changeOrigin: true },
+        '/ws': {
+          target: env.API_PROXY_TARGET || 'http://localhost:8080',
+          changeOrigin: true,
+          ws: true,
+        },
       },
     },
   }

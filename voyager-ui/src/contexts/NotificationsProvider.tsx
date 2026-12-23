@@ -1,0 +1,100 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
+import { NotificationsContext, type NotificationsState } from '@/contexts/notificationsContext'
+import { useAuth } from '@/hooks/useAuth'
+import { notificationService } from '@/services/notificationService'
+import { realtimeService } from '@/services/realtimeService'
+import { socialService } from '@/services/socialService'
+
+/** Giữ các con số trên thanh đầu trang; lỗi thì giữ số cũ, không làm hỏng trang. */
+export function NotificationsProvider({ children }: { children: ReactNode }) {
+  const myId = useAuth().user?.profile.sub
+  const [counts, setCounts] = useState<{ of?: string; unread: number; invitations: number }>({
+    unread: 0,
+    invitations: 0,
+  })
+  // revision: phải hỏi lại máy chủ; pushed: máy chủ vừa đẩy số mới, không cần hỏi số chưa đọc.
+  const [revision, setRevision] = useState(0)
+  const [pushed, setPushed] = useState(0)
+  const [notice, setNotice] = useState<NotificationsState['notice'] & { of: string }>()
+  const refresh = useCallback(() => setRevision((it) => it + 1), [])
+  const dismissNotice = useCallback(() => setNotice(undefined), [])
+  /** Đếm số lần được đẩy, để câu trả lời REST chậm hơn không đè số mới. */
+  const pushes = useRef(0)
+
+  const keep = useCallback(
+    (of: string, part: { unread?: number; invitations?: number }) =>
+      setCounts((shown) => ({
+        ...(shown.of === of ? shown : { unread: 0, invitations: 0 }),
+        ...part,
+        of,
+      })),
+    [],
+  )
+
+  useEffect(() => {
+    if (!myId) return
+    let active = true
+    const before = pushes.current
+    notificationService.getUnreadCount().then(
+      (unread) => active && before === pushes.current && keep(myId, { unread }),
+      () => {},
+    )
+    return () => {
+      active = false
+    }
+  }, [myId, revision, keep])
+
+  useEffect(() => {
+    if (!myId) return
+    let active = true
+    socialService.getRequests('INCOMING', 0, 1).then(
+      ({ total }) => active && keep(myId, { invitations: total }),
+      () => {},
+    )
+    return () => {
+      active = false
+    }
+  }, [myId, revision, pushed, keep])
+
+  useEffect(() => {
+    if (!myId) return
+    return realtimeService.connect({
+      onOpen: refresh,
+      onEvent: (event) => {
+        if (event.type === 'notification.unread') {
+          pushes.current++
+          keep(myId, { unread: event.data.count })
+          setPushed((it) => it + 1)
+        } else if (event.type === 'notification.created') {
+          setNotice({ key: event.id, item: event.data, of: myId })
+        } else {
+          setNotice((shown) => (shown?.item.id === event.data.id ? undefined : shown))
+        }
+      },
+    })
+  }, [myId, refresh, keep])
+
+  // Quay lại tab thì lấy số mới.
+  useEffect(() => {
+    window.addEventListener('focus', refresh)
+    return () => window.removeEventListener('focus', refresh)
+  }, [refresh])
+
+  const mine = counts.of === myId
+  const unread = mine ? counts.unread : 0
+  const invitations = mine ? counts.invitations : 0
+  const shownNotice = notice?.of === myId ? notice : undefined
+  const value = useMemo(
+    () => ({
+      unread,
+      invitations,
+      revision: revision + pushed,
+      refresh,
+      notice: shownNotice,
+      dismissNotice,
+    }),
+    [unread, invitations, revision, pushed, refresh, shownNotice, dismissNotice],
+  )
+  return <NotificationsContext value={value}>{children}</NotificationsContext>
+}

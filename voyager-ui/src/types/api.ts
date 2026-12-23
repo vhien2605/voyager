@@ -107,3 +107,32 @@ export type ProfileUpdate = Pick<
   UserProfile,
   'displayName' | 'bio' | 'location' | 'phone' | 'birthDate' | 'language' | 'currency' | 'version'
 >
+
+export type NotificationKind = 'FRIEND_REQUEST' | 'FRIEND_ACCEPTED' | 'NEW_FOLLOWERS'
+
+export interface NotificationItem {
+  id: number
+  kind: NotificationKind
+  createdAt: string
+  read: boolean
+  /** Tối đa 3 người gần nhất; tên trống khi máy chủ không lấy được. */
+  people: {
+    userId: string
+    username: string | null
+    displayName: string | null
+    avatar: { url512: string | null; url128: string | null }
+  }[]
+  peopleCount: number
+}
+
+/** Tin máy chủ đẩy qua WebSocket. */
+export type RealtimeEvent = { id: string } & (
+  | { type: 'notification.created'; data: NotificationItem }
+  | { type: 'notification.removed'; data: { id: number } }
+  | { type: 'notification.unread'; data: { count: number } }
+)
+
+export interface NotificationPage {
+  items: NotificationItem[]
+  nextCursor: number | null
+}

@@ -7,6 +7,7 @@ const manager = {
   signinRedirectCallback: vi.fn(),
   signoutRedirect: vi.fn(),
   removeUser: vi.fn(),
+  signinSilent: vi.fn(),
 }
 vi.mock('oidc-client-ts', () => ({
   UserManager: vi.fn(function () {
@@ -18,6 +19,7 @@ const post = vi.fn()
 vi.mock('@/services/http', () => ({ http: { post } }))
 
 const { authService } = await import('@/services/authService')
+const { tokenStore } = await import('@/services/tokenStore')
 
 describe('authService', () => {
   beforeEach(() => {
@@ -93,5 +95,13 @@ describe('authService', () => {
 
     manager.getUser.mockResolvedValueOnce({ expired: false, access_token: 't' })
     expect(await authService.accessToken()).toBe('t')
+  })
+
+  it('tells the realtime connection whether the token could be renewed', async () => {
+    manager.signinSilent.mockResolvedValueOnce({ access_token: 'moi' })
+    expect(await tokenStore.refresh()).toBe(true)
+
+    manager.signinSilent.mockRejectedValueOnce(new Error('phiên đã hết'))
+    expect(await tokenStore.refresh()).toBe(false)
   })
 })
