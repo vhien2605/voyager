@@ -1,0 +1,122 @@
+// Đo tải M16 (NFR-003, NFR-004). Node 22, không cần cài thêm gì.
+//   api: 500 người gọi các API mới trong 60 giây (TC-029).
+// Script tạo tài khoản, 100.000 hồ sơ giả và một client đăng nhập bằng mật khẩu:
+// CHỈ chạy trên stack dùng xong bỏ (compose project riêng, xong thì `docker compose down -v`).
+//   LOADTEST_DISPOSABLE=yes ADMIN_PASSWORD=<mật khẩu admin Keycloak> \
+//   USER_DB_CONTAINER=<container postgres của user-service> node infra/load-social.cjs api
+const { execFileSync } = require('node:child_process')
+const { ADMIN_PASSWORD, USER_DB_CONTAINER, LOADTEST_DISPOSABLE } = process.env
+if (LOADTEST_DISPOSABLE !== 'yes' || !ADMIN_PASSWORD || !USER_DB_CONTAINER || process.argv[2] !== 'api') {
+  console.error('Đặt LOADTEST_DISPOSABLE=yes, ADMIN_PASSWORD, USER_DB_CONTAINER và chọn lệnh: api.')
+  process.exit(2)
+}
+const KC = 'http://localhost:8180'
+const API = 'http://localhost:8080'
+const USERS = 500
+const PASSWORD = 'matkhau-tai-1'
+const LIMIT_MS = 1000
+const LIMIT_ERRORS = 0.01
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms))
+const sql = (text) =>
+  execFileSync('docker', ['exec', '-i', USER_DB_CONTAINER, 'psql', '-U', 'voyager', '-d', 'voyager_user', '-v', 'ON_ERROR_STOP=1', '-qAt'], { input: text, encoding: 'utf8' }).trim()
+
+const tokenCall = (realm, form) =>
+  fetch(`${KC}/realms/${realm}/protocol/openid-connect/token`, { method: 'POST', body: new URLSearchParams(form) })
+async function kc(method, path, body) {
+  const login = await tokenCall('master', { grant_type: 'password', client_id: 'admin-cli', username: 'admin', password: ADMIN_PASSWORD })
+  const { access_token } = await login.json()
+  const r = await fetch(`${KC}/admin/realms/voyager${path}`, {
+    method,
+    headers: { Authorization: `Bearer ${access_token}`, 'Content-Type': 'application/json' },
+    body: body && JSON.stringify(body),
+  })
+  if (!r.ok && r.status !== 409) throw new Error(`${method} ${path} ${r.status}`)
+  return r.status === 200 ? r.json() : null
+}
+async function pool(n, width, work) {
+  let next = 0
+  await Promise.all(Array.from({ length: width }, async () => { while (next < n) await work(next++) }))
+}
+const tokens = []
+async function call(i, method, path, payload) {
+  const start = performance.now()
+  let status = 0
+  let data
+  try {
+    const r = await fetch(API + path, {
+      method,
+      headers: { Authorization: `Bearer ${tokens[i]}`, 'Content-Type': 'application/json' },
+      body: payload && JSON.stringify(payload),
+      signal: AbortSignal.timeout(15_000),
+    })
+    status = r.status
+    data = await r.json().catch(() => undefined)
+  } catch { /* status 0: mất kết nối hoặc quá 15 giây */ }
+  return { ms: performance.now() - start, status, data }
+}
+
+async function prepare() {
+  const [ui] = await kc('GET', '/clients?clientId=voyager-ui')
+  await kc('POST', '/clients', { clientId: 'loadtest', publicClient: true, directAccessGrantsEnabled: true, standardFlowEnabled: false, protocolMappers: (ui.protocolMappers ?? []).map(({ id, ...m }) => m) })
+  await kc('PUT', '', { accessTokenLifespan: 3600, ssoSessionIdleTimeout: 7200 })
+  await pool(USERS, 10, async (i) => {
+    const email = `social${i}@example.test`
+    await kc('POST', '/users', { username: email, email, firstName: 'Tai', lastName: String(i), emailVerified: true, enabled: true, credentials: [{ type: 'password', value: PASSWORD, temporary: false }] })
+    const r = await tokenCall('voyager', { grant_type: 'password', client_id: 'loadtest', username: email, password: PASSWORD, scope: 'openid' })
+    tokens[i] = (await r.json()).access_token
+    await call(i, 'GET', '/api/users/me')
+  })
+  sql(`insert into users (user_id, email, display_name, language, currency)
+       select gen_random_uuid(), 'gia' || n || '@example.test', 'Người giả ' || n, 'vi', 'VND' from generate_series(1, 100000) n;
+       insert into usernames (username_key, user_id, display)
+       select 'gia_' || row_number() over (), user_id, 'gia_' || row_number() over () from users where email like 'gia%';
+       analyze;`)
+  console.log(`chuẩn bị: ${USERS} người đăng nhập, ${sql('select count(*) from users')} hồ sơ`)
+}
+
+// Mỗi thao tác trả [tên, method, path, body, các mã coi là đúng].
+const renamed = new Set()
+function nextAction(i) {
+  if (Math.random() < 0.7) return ['GET me', 'GET', '/api/users/me', undefined, [200]]
+  if (!renamed.has(i)) {
+    renamed.add(i)
+    return ['PUT username', 'PUT', '/api/users/me/username', { username: `tai.${i}.${Date.now() % 1e6}` }, [200]]
+  }
+  if (Math.random() < 0.5) {
+    return ['PUT username (chưa đủ ngày)', 'PUT', '/api/users/me/username', { username: `lai.${i}` }, [409]]
+  }
+  return ['PUT me', 'PUT', '/api/users/me', { displayName: `Tai ${i}`, bio: 'do tai', language: 'vi', currency: 'VND' }, [200]]
+}
+
+async function measure(label, seconds) {
+  const seen = {}
+  const end = Date.now() + seconds * 1000
+  await Promise.all(Array.from({ length: USERS }, async (_, i) => {
+    await sleep(Math.random() * 5000)
+    while (Date.now() < end) {
+      const [name, method, path, body, expected] = nextAction(i)
+      const { ms, status } = await call(i, method, path, body)
+      const row = (seen[name] ??= { times: [], bad: {} })
+      row.times.push(ms)
+      if (!expected.includes(status)) row.bad[status] = (row.bad[status] ?? 0) + 1
+      await sleep(3000 + Math.random() * 4000)
+    }
+  }))
+  console.log(label)
+  let passed = true
+  for (const [name, { times, bad }] of Object.entries(seen)) {
+    times.sort((a, b) => a - b)
+    const at = (p) => times[Math.min(times.length - 1, Math.floor(times.length * p))].toFixed(0)
+    const errors = Object.values(bad).reduce((a, b) => a + b, 0) / times.length
+    const ok = times[Math.floor(times.length * 0.95)] <= LIMIT_MS && errors < LIMIT_ERRORS
+    passed &&= ok
+    console.log(`  ${ok ? 'ĐẠT ' : 'KHÔNG ĐẠT'} ${name}: n=${times.length} p50=${at(0.5)}ms p95=${at(0.95)}ms p99=${at(0.99)}ms max=${times.at(-1).toFixed(0)}ms lỗi=${(errors * 100).toFixed(2)}% ${JSON.stringify(bad)}`)
+  }
+  return passed
+}
+
+;(async () => {
+  await prepare()
+  const passed = await measure(`${USERS} người, nghỉ 3-7 giây, 60 giây`, 60)
+  if (!passed) process.exitCode = 1
+})().catch((e) => { console.error(`FAIL ${e.message}`); process.exitCode = 1 })
