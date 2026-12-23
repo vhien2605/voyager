@@ -90,7 +90,17 @@ function nextAction(i) {
   if (dice < 0.6) return ['GET hồ sơ theo id', 'GET', `/api/users/${ids[Math.floor(Math.random() * USERS)]}`, undefined, [200]]
   if (dice < 0.65) return ['GET hồ sơ theo tên', 'GET', `/api/users/by-username/gia_${1 + Math.floor(Math.random() * 100000)}`, undefined, [200]]
   if (dice < 0.78) return ['GET tìm người', 'GET', `/api/users?q=${encodeURIComponent(WORDS[Math.floor(Math.random() * WORDS.length)])}`, undefined, [200]]
-  if (dice < 0.82) return ['PUT visibility', 'PUT', '/api/users/me/visibility', { visibility: ['MEMBERS', 'FRIENDS', 'ONLY_ME'][Math.floor(Math.random() * 3)] }, [200]]
+  if (dice < 0.86) {
+    // Mỗi người chỉ mời vài người kề bên, nên có cả mời mới, mời chéo và gửi lặp.
+    const other = ids[(i + 1 + Math.floor(Math.random() * 5)) % USERS]
+    const back = ids[(i + USERS - 1 - Math.floor(Math.random() * 5)) % USERS]
+    const pick = Math.random()
+    if (pick < 0.4) return ['POST mời kết bạn', 'POST', '/api/users/me/friend-requests', { userId: other }, [200, 429]]
+    if (pick < 0.6) return ['POST chấp nhận', 'POST', `/api/users/me/friend-requests/${back}/accept`, undefined, [200, 404]]
+    if (pick < 0.75) return ['DELETE bạn', 'DELETE', `/api/users/me/friends/${other}`, undefined, [204]]
+    return ['GET lời mời', 'GET', '/api/users/me/friend-requests?direction=INCOMING', undefined, [200]]
+  }
+  if (dice < 0.89) return ['PUT visibility', 'PUT', '/api/users/me/visibility', { visibility: ['MEMBERS', 'FRIENDS', 'ONLY_ME'][Math.floor(Math.random() * 3)] }, [200]]
   if (!renamed.has(i)) {
     renamed.add(i)
     return ['PUT username', 'PUT', '/api/users/me/username', { username: `tai.${i}.${Date.now() % 1e6}` }, [200]]
@@ -110,7 +120,7 @@ async function measure(label, seconds) {
       const [name, method, path, body, expected] = nextAction(i)
       const { ms, status, data } = await call(i, method, path, body)
       // Như giao diện: lần lưu sau dùng phiên bản vừa nhận.
-      if (status === 200 && method === 'PUT') versions[i] = data.version
+      if (status === 200 && method === 'PUT' && data?.version !== undefined) versions[i] = data.version
       const row = (seen[name] ??= { times: [], bad: {} })
       row.times.push(ms)
       if (!expected.includes(status)) row.bad[status] = (row.bad[status] ?? 0) + 1
