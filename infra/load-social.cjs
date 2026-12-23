@@ -69,7 +69,10 @@ async function prepare() {
     versions[i] = me.data.version
   })
   sql(`insert into users (user_id, email, display_name, language, currency)
-       select gen_random_uuid(), 'gia' || n || '@example.test', 'Người giả ' || n, 'vi', 'VND' from generate_series(1, 100000) n;
+       select gen_random_uuid(), 'gia' || n || '@example.test', (array['Nguyễn','Trần','Lê','Phạm','Hoàng','Đỗ','Vũ','Bùi'])[1 + floor(random() * 8)]
+         || ' ' || (array['Văn','Thị','Minh','Ngọc','Đức'])[1 + floor(random() * 5)]
+         || ' ' || (array['An','Bình','Chi','Dũng','Hà','Lan','Tâm'])[1 + floor(random() * 7)]
+         || case when n % 1000 = 0 then ' Xuyến' else '' end, 'vi', 'VND' from generate_series(1, 100000) n;
        insert into usernames (username_key, user_id, display)
        select 'gia_' || row_number() over (), user_id, 'gia_' || row_number() over () from users where email like 'gia%';
        analyze;`)
@@ -77,6 +80,7 @@ async function prepare() {
 }
 
 // Mỗi thao tác trả [tên, method, path, body, các mã coi là đúng].
+const WORDS = ['nguyen', 'an', 'tran van', 'bình', 'le', 'xuyen', 'do', 'chi', 'hoàng ngọc', '@gia_1', '@gia_99999', 'khong co ai', 'minh', 'bui thi']
 const renamed = new Set()
 const versions = []
 const ids = []
@@ -84,8 +88,9 @@ function nextAction(i) {
   const dice = Math.random()
   if (dice < 0.35) return ['GET me', 'GET', '/api/users/me', undefined, [200]]
   if (dice < 0.6) return ['GET hồ sơ theo id', 'GET', `/api/users/${ids[Math.floor(Math.random() * USERS)]}`, undefined, [200]]
-  if (dice < 0.75) return ['GET hồ sơ theo tên', 'GET', `/api/users/by-username/gia_${1 + Math.floor(Math.random() * 100000)}`, undefined, [200]]
-  if (dice < 0.8) return ['PUT visibility', 'PUT', '/api/users/me/visibility', { visibility: ['MEMBERS', 'FRIENDS', 'ONLY_ME'][Math.floor(Math.random() * 3)] }, [200]]
+  if (dice < 0.65) return ['GET hồ sơ theo tên', 'GET', `/api/users/by-username/gia_${1 + Math.floor(Math.random() * 100000)}`, undefined, [200]]
+  if (dice < 0.78) return ['GET tìm người', 'GET', `/api/users?q=${encodeURIComponent(WORDS[Math.floor(Math.random() * WORDS.length)])}`, undefined, [200]]
+  if (dice < 0.82) return ['PUT visibility', 'PUT', '/api/users/me/visibility', { visibility: ['MEMBERS', 'FRIENDS', 'ONLY_ME'][Math.floor(Math.random() * 3)] }, [200]]
   if (!renamed.has(i)) {
     renamed.add(i)
     return ['PUT username', 'PUT', '/api/users/me/username', { username: `tai.${i}.${Date.now() % 1e6}` }, [200]]
