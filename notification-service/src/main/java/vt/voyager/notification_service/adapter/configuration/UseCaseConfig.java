@@ -1,0 +1,52 @@
+package vt.voyager.notification_service.adapter.configuration;
+
+import java.time.Clock;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.scheduling.annotation.EnableScheduling;
+import vt.voyager.notification_service.application.port.inbound.BellPort;
+import vt.voyager.notification_service.application.port.inbound.SessionPort;
+import vt.voyager.notification_service.application.port.inbound.SocialEventPort;
+import vt.voyager.notification_service.application.usecase.BellUseCase;
+import vt.voyager.notification_service.application.usecase.SessionUseCase;
+import vt.voyager.notification_service.application.usecase.SocialEventUseCase;
+import vt.voyager.notification_service.domain.port.TokenRevocationPort;
+import vt.voyager.notification_service.domain.port.UserDirectoryPort;
+import vt.voyager.notification_service.domain.repository.InboxRepository;
+import vt.voyager.notification_service.domain.repository.NotificationRepository;
+import vt.voyager.notification_service.domain.repository.SocialHistoryRepository;
+
+@Configuration
+@EnableScheduling
+@EnableConfigurationProperties(KeycloakProperties.class)
+public class UseCaseConfig {
+
+  @Bean
+  Clock clock() {
+    return Clock.systemUTC();
+  }
+
+  @Bean
+  SocialEventPort socialEventPort(
+      InboxRepository inbox,
+      NotificationRepository notifications,
+      SocialHistoryRepository history,
+      Clock clock) {
+    return new SocialEventUseCase(inbox, notifications, history, clock);
+  }
+
+  @Bean
+  BellPort bellPort(
+      NotificationRepository notifications,
+      SocialHistoryRepository history,
+      UserDirectoryPort directory,
+      Clock clock) {
+    return new BellUseCase(notifications, history, directory, clock);
+  }
+
+  @Bean
+  SessionPort sessionPort(TokenRevocationPort revocations) {
+    return new SessionUseCase(revocations);
+  }
+}
