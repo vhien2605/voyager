@@ -108,7 +108,9 @@ async function measure(label, seconds) {
     await sleep(Math.random() * 5000)
     while (Date.now() < end) {
       const [name, method, path, body, expected] = nextAction(i)
-      const { ms, status } = await call(i, method, path, body)
+      const { ms, status, data } = await call(i, method, path, body)
+      // Như giao diện: lần lưu sau dùng phiên bản vừa nhận.
+      if (status === 200 && method === 'PUT') versions[i] = data.version
       const row = (seen[name] ??= { times: [], bad: {} })
       row.times.push(ms)
       if (!expected.includes(status)) row.bad[status] = (row.bad[status] ?? 0) + 1
