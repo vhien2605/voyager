@@ -32,6 +32,15 @@ export function usePeopleList(load: (page: number) => Promise<PeopleList>) {
         },
     )
 
+  const remove = (userId: string) =>
+    setList(
+      (shown) =>
+        shown && {
+          items: shown.items.filter((it) => it.userId !== userId),
+          total: shown.total - 1,
+        },
+    )
+
   const hasMore = !!list && list.items.length < list.total
-  return { list, failed, update, hasMore, more: () => setPage(page + 1) }
+  return { list, failed, update, remove, hasMore, more: () => setPage(page + 1) }
 }

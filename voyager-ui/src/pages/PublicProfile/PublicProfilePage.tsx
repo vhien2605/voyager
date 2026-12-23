@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
-import { Link, NavLink, useParams } from 'react-router'
+import { Link, NavLink, useNavigate, useParams } from 'react-router'
 import { HeroScene } from '@/components/common/HeroScene'
 import { PersonAvatar } from '@/components/common/PersonAvatar'
 import { EmptyState } from '@/components/social/EmptyState'
+import { BlockMenu } from '@/components/social/BlockMenu'
 import { FollowButton } from '@/components/social/FollowButton'
 import { FriendActions } from '@/components/social/FriendActions'
 import { PATHS, publicProfilePath } from '@/constants/paths'
@@ -75,6 +76,7 @@ const TABS: { path: ConnectionKind; label: string }[] = [
 
 export function PublicProfilePage() {
   const { username = '', tab } = useParams()
+  const navigate = useNavigate()
   // Kết quả đi kèm tên đã hỏi, để không hiện nhầm người khi chuyển trang.
   const [answer, setAnswer] = useState<{
     asked: string
@@ -178,6 +180,11 @@ export function PublicProfilePage() {
                       onChange={reload}
                     />
                   )}
+                  <BlockMenu
+                    userId={profile.userId}
+                    displayName={profile.displayName}
+                    onBlocked={() => void navigate(PATHS.blocked)}
+                  />
                 </div>
               )}
             </div>

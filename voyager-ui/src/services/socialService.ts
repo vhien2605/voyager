@@ -23,6 +23,14 @@ export const socialService = {
   unfollow: async (userId: string) => {
     await http.delete(`/users/me/following/${userId}`)
   },
+  block: async (userId: string) => {
+    await http.put(`/users/me/blocks/${userId}`)
+  },
+  unblock: async (userId: string) => {
+    await http.delete(`/users/me/blocks/${userId}`)
+  },
+  getBlocked: async (page: number) =>
+    (await http.get<PeopleList>('/users/me/blocks', { params: { page, size: 20 } })).data,
   getConnections: async (userId: string, kind: ConnectionKind, page: number) =>
     (await http.get<PeopleList>(`/users/${userId}/${kind}`, { params: { page, size: 20 } })).data,
   getRequests: async (direction: 'INCOMING' | 'OUTGOING', page: number) =>

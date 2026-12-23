@@ -6,6 +6,7 @@ import { AuthCallbackPage } from '@/pages/AuthCallback/AuthCallbackPage'
 import { ActivityPage } from '@/pages/Activity/ActivityPage'
 import { AdminUsersPage } from '@/pages/AdminUsers/AdminUsersPage'
 import { AiConsentPage } from '@/pages/AiConsent/AiConsentPage'
+import { BlockedPage } from '@/pages/Friends/BlockedPage'
 import { PeopleGridPage } from '@/pages/Friends/PeopleGridPage'
 import { PeoplePage } from '@/pages/People/PeoplePage'
 import { PreferencesPage } from '@/pages/Preferences/PreferencesPage'
@@ -36,6 +37,7 @@ export const router = createBrowserRouter([
               { path: PATHS.allFriends, element: <PeopleGridPage key="all" source="friends" /> },
               { path: PATHS.followers, element: <PeopleGridPage key="fr" source="followers" /> },
               { path: PATHS.following, element: <PeopleGridPage key="fg" source="following" /> },
+              { path: PATHS.blocked, element: <BlockedPage /> },
               { path: PATHS.people, element: <PeoplePage /> },
             ],
           },

@@ -81,6 +81,10 @@ test('mọi màn hình thích ứng theo cửa sổ', async ({ page }) => {
     await expectAdaptive(page, list)
   }
 
+  await page.getByRole('link', { name: 'Đã chặn' }).click()
+  await expect(page.getByText('Bạn chưa chặn ai')).toBeVisible()
+  await expectAdaptive(page, 'đã chặn')
+
   await page.getByRole('link', { name: 'Tìm người quen' }).click()
   await expect(page.getByText('Bạn muốn tìm ai?')).toBeVisible()
   await expectAdaptive(page, 'tìm người')
