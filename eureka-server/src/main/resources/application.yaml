@@ -3,6 +3,8 @@ spring:
     name: eureka-server
 server:
   port: ${PORT:8761}
+  # Chỉ nghe trên máy này: registry và service nội bộ chưa được bảo vệ ở tầng mạng.
+  address: 127.0.0.1
 eureka:
   client:
     register-with-eureka: false

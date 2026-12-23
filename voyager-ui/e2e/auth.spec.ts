@@ -203,6 +203,14 @@ test('TC-006 đổi mật khẩu chặn phiên khác trong vòng 2 phút', async
 
   await page.getByRole('link', { name: 'An Nguyen' }).click()
   await page.getByRole('button', { name: 'Đổi mật khẩu' }).click()
+  // FR-003: vừa đăng nhập xong vẫn phải nhập mật khẩu hiện tại.
+  await expect(page.locator('#password')).toBeVisible()
+  await expect(page.locator('#password-new')).toHaveCount(0)
+  await page.locator('#password').fill('sai-mat-khau')
+  await submit(page)
+  await expect(page.locator('#password-new')).toHaveCount(0)
+  await page.locator('#password').fill(PASSWORD)
+  await submit(page)
   await choosePassword(page, NEW_PASSWORD)
   await expect(page.getByText(email)).toBeVisible()
 

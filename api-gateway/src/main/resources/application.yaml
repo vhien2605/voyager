@@ -24,6 +24,8 @@ spring:
                 - Path=/api/**
 server:
   port: ${PORT:8080}
+  # Chỉ nghe trên máy này: registry và service nội bộ chưa được bảo vệ ở tầng mạng.
+  address: 127.0.0.1
 eureka:
   client:
     service-url:

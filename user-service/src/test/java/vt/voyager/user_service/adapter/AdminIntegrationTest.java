@@ -28,10 +28,16 @@ import org.springframework.boot.testcontainers.service.connection.ServiceConnect
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.TestPropertySource;
 import org.testcontainers.containers.GenericContainer;
 
 /** TC-018, TC-019, TC-020, TC-022; Keycloak Admin API được giả lập, Redis và PostgreSQL thật. */
 @ExtendWith(OutputCaptureExtension.class)
+@TestPropertySource(
+    properties = {
+      "spring.datasource.hikari.maximum-pool-size=2",
+      "spring.datasource.hikari.connection-timeout=2000"
+    })
 class AdminIntegrationTest extends ApiTestSupport {
 
   private static final String USERS = "/api/admin/users";
@@ -105,6 +111,25 @@ class AdminIntegrationTest extends ApiTestSupport {
     assertThat(search(moderator, user.email()).statusCode()).isEqualTo(403);
     assertThat(search(user, user.email()).statusCode()).isEqualTo(403);
     assertThat(audit("SEARCH")).containsEntry("SUCCESS", 5L).containsEntry("DENIED", 2L);
+  }
+
+  /** C-05: nhiều request quản trị cùng lúc, kể cả bị từ chối, không được làm cạn pool. */
+  @Test
+  void manyConcurrentRequestsDoNotExhaustTheConnectionPool() {
+    var user = person("USER");
+
+    var statuses =
+        java.util.stream.IntStream.range(0, 40)
+            .mapToObj(
+                i -> java.util.concurrent.CompletableFuture.supplyAsync(
+                    () -> call("GET", USERS, user.token()).statusCode()))
+            .toList()
+            .stream()
+            .map(java.util.concurrent.CompletableFuture::join)
+            .toList();
+
+    assertThat(statuses).containsOnly(403);
+    assertThat(audit("SEARCH")).containsEntry("DENIED", 40L);
   }
 
   @Test

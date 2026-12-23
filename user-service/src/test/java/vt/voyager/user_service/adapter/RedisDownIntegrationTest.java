@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.test.context.TestPropertySource;
 
 /** TC-004, EC-008: Redis ngừng. */
@@ -11,6 +12,11 @@ import org.springframework.test.context.TestPropertySource;
 class RedisDownIntegrationTest extends ApiTestSupport {
 
   private final String token = sessionToken(UUID.randomUUID(), "sid-1");
+
+  @Test
+  void listensOnTheLoopbackOnly(@Value("${server.address:}") String address) {
+    assertThat(address).isEqualTo("127.0.0.1");
+  }
 
   @Test
   void ordinaryRequestsStillWork() {
@@ -22,6 +28,9 @@ class RedisDownIntegrationTest extends ApiTestSupport {
     for (var target :
         new String[][] {
           {"GET", "/api/admin/users"},
+          // C-03: mã hoá một ký tự không được lách quy tắc.
+          {"GET", "/api/%61dmin/users"},
+          {"GET", "/api/%61i/users/" + UUID.randomUUID() + "/profile"},
           {"GET", "/api/ai/users/" + UUID.randomUUID() + "/profile"},
           {"POST", "/api/users/me/logout"}
         }) {

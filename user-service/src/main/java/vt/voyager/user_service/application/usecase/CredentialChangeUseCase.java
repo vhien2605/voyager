@@ -3,6 +3,7 @@ package vt.voyager.user_service.application.usecase;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import lombok.RequiredArgsConstructor;
 import vt.voyager.user_service.application.port.inbound.CredentialChangePort;
 import vt.voyager.user_service.domain.port.IdentityProviderPort;
@@ -24,6 +25,10 @@ public class CredentialChangeUseCase implements CredentialChangePort {
     identityProvider.passwordChangesSince(since).stream()
         .filter(change -> change.at().isAfter(since))
         .sorted((a, b) -> a.at().compareTo(b.at()))
-        .forEach(change -> revocations.revokeUser(change.userId(), change.at()));
+        // Claim iat chỉ tới giây; giữ mili giây thì chặn cả token cấp ngay sau khi đổi.
+        .forEach(
+            change ->
+                revocations.revokeUser(
+                    change.userId(), change.at().truncatedTo(ChronoUnit.SECONDS)));
   }
 }

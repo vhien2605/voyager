@@ -4,7 +4,6 @@ import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
 import vt.voyager.user_service.adapter.inbound.restful.dto.response.AccountPageResponse;
 import vt.voyager.user_service.adapter.inbound.restful.dto.response.AccountResponse;
 import vt.voyager.user_service.application.dto.AccountResult;
@@ -13,10 +12,12 @@ import vt.voyager.user_service.application.dto.ChangeAccountStatusCommand;
 import vt.voyager.user_service.application.dto.SearchAccountsQuery;
 import vt.voyager.user_service.application.port.inbound.AdministrationPort;
 
-/** Dòng audit ghi trong giao dịch riêng nên còn lại cả khi giao dịch này rollback. */
+/**
+ * Không mở giao dịch bao ngoài: mỗi lệnh ghi tự commit, nên audit còn lại khi bước sau lỗi và một
+ * request không giữ kết nối trong lúc gọi Keycloak hay xin thêm kết nối.
+ */
 @Component
 @RequiredArgsConstructor
-@Transactional
 public class AdminFacade {
   private final AdministrationPort administration;
 

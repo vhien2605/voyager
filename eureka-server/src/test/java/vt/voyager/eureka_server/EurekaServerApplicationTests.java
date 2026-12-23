@@ -7,6 +7,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 
@@ -14,6 +15,12 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 class EurekaServerApplicationTests {
 
   @LocalServerPort int port;
+
+  /** C-04: registry không xác thực nên chỉ được nghe trên máy này. */
+  @Test
+  void listensOnTheLoopbackOnly(@Value("${server.address:}") String address) {
+    assertThat(address).isEqualTo("127.0.0.1");
+  }
 
   @Test
   void servesTheRegistry() throws Exception {
