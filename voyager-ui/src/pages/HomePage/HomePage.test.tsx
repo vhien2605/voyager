@@ -38,6 +38,7 @@ describe('HomePage', () => {
     expect(screen.queryByRole('button')).toBeNull()
     expect(screen.getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual([
       '/preferences',
+      '/people',
       '/profile',
       '/preferences',
       '/ai-consent',

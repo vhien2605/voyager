@@ -1,0 +1,93 @@
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { MemoryRouter } from 'react-router'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { PeoplePage } from '@/pages/People/PeoplePage'
+import { userService } from '@/services/userService'
+
+vi.mock('@/services/userService', () => ({ userService: { searchPeople: vi.fn() } }))
+
+const search = vi.mocked(userService.searchPeople)
+const person = (username: string) => ({
+  userId: username,
+  username,
+  displayName: `Tên ${username}`,
+  avatar: { url512: null, url128: null },
+  relationship: 'NONE' as const,
+})
+
+function open(path = '/people') {
+  render(
+    <MemoryRouter initialEntries={[path]}>
+      <PeoplePage />
+    </MemoryRouter>,
+  )
+}
+const type = (value: string) =>
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value } })
+
+describe('PeoplePage', () => {
+  beforeEach(() => vi.resetAllMocks())
+  afterEach(cleanup)
+
+  it('explains how to search before anything is typed', () => {
+    open()
+
+    expect(screen.getByText('Theo @username')).toBeTruthy()
+    expect(search).not.toHaveBeenCalled()
+  })
+
+  it('searches once typing stops and links to each person', async () => {
+    search.mockResolvedValue({ items: [person('an')], hasNext: false })
+    open()
+    type('@')
+    type('@a')
+    type('@an')
+
+    const link = await screen.findByRole('link', { name: /Tên an/ })
+    expect(link.getAttribute('href')).toBe('/u/an')
+    expect(search.mock.calls).toEqual([['@an', 0]])
+    expect(screen.queryByText('Theo @username')).toBeNull()
+  })
+
+  it('adds the next page below', async () => {
+    search.mockResolvedValueOnce({ items: [person('an')], hasNext: true })
+    search.mockResolvedValueOnce({ items: [person('anh')], hasNext: false })
+    open('/people?q=an')
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Xem thêm' }))
+
+    expect(await screen.findByText('@anh')).toBeTruthy()
+    expect(screen.getByText('@an')).toBeTruthy()
+    expect(search).toHaveBeenLastCalledWith('an', 1)
+    expect(screen.queryByRole('button', { name: 'Xem thêm' })).toBeNull()
+  })
+
+  it('ignores an answer that arrives after the words changed', async () => {
+    let late: (value: { items: ReturnType<typeof person>[]; hasNext: boolean }) => void = () => {}
+    search.mockImplementationOnce(() => new Promise((done) => (late = done)))
+    search.mockResolvedValueOnce({ items: [person('binh')], hasNext: false })
+    open('/people?q=an')
+    type('binh')
+    expect(await screen.findByText('@binh')).toBeTruthy()
+
+    late({ items: [person('an')], hasNext: false })
+
+    await waitFor(() => expect(screen.queryByText('@an')).toBeNull())
+    expect(screen.getByText('@binh')).toBeTruthy()
+  })
+
+  it('says so when nobody matches, and still offers help', async () => {
+    search.mockResolvedValue({ items: [], hasNext: false })
+    open('/people?q=zz')
+
+    expect((await screen.findByRole('status')).textContent).toContain('Không có ai khớp')
+    expect(screen.getByText('Theo tên')).toBeTruthy()
+  })
+
+  it('reports a failure', async () => {
+    search.mockRejectedValue({ status: 500, message: 'x' })
+    open('/people?q=an')
+
+    expect((await screen.findByRole('alert')).textContent).toContain('Chưa tìm được')
+  })
+})

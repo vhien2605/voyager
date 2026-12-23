@@ -3,11 +3,17 @@ import { Button } from '@/components/common/Button'
 import { PATHS } from '@/constants/paths'
 import { useAuth } from '@/hooks/useAuth'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
-import { HeroScene } from '@/pages/HomePage/HeroScene'
+import { HeroScene } from '@/components/common/HeroScene'
 import { authService } from '@/services/authService'
 
 /** Chỉ gồm chức năng đã dùng được. */
 const FEATURES = [
+  {
+    to: PATHS.people,
+    icon: 'group',
+    title: 'Tìm người quen',
+    text: 'Theo tên hoặc @username.',
+  },
   {
     to: PATHS.profile,
     icon: 'account_circle',
@@ -90,7 +96,7 @@ export function HomePage() {
       </div>
 
       <nav aria-label="Chức năng">
-        <ul className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,9.5rem),1fr))] gap-3 lg:grid-cols-4">
+        <ul className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,9.5rem),1fr))] gap-3 lg:grid-cols-5">
           {FEATURES.map(({ to, icon, title, text }) => (
             <li key={to}>
               <Link

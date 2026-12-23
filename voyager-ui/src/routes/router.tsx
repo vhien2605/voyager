@@ -5,6 +5,7 @@ import { AuthCallbackPage } from '@/pages/AuthCallback/AuthCallbackPage'
 import { ActivityPage } from '@/pages/Activity/ActivityPage'
 import { AdminUsersPage } from '@/pages/AdminUsers/AdminUsersPage'
 import { AiConsentPage } from '@/pages/AiConsent/AiConsentPage'
+import { PeoplePage } from '@/pages/People/PeoplePage'
 import { PreferencesPage } from '@/pages/Preferences/PreferencesPage'
 import { ProfilePage } from '@/pages/Profile/ProfilePage'
 import { PublicProfilePage } from '@/pages/PublicProfile/PublicProfilePage'
@@ -25,6 +26,7 @@ export const router = createBrowserRouter([
           { path: PATHS.preferences, element: <PreferencesPage /> },
           { path: PATHS.aiConsent, element: <AiConsentPage /> },
           { path: PATHS.activity, element: <ActivityPage /> },
+          { path: PATHS.people, element: <PeoplePage /> },
           { path: PATHS.publicProfile, element: <PublicProfilePage /> },
           { path: PATHS.adminUsers, element: <AdminUsersPage /> },
         ],

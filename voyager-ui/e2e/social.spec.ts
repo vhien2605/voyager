@@ -119,3 +119,22 @@ test('TC-004 hai tab cùng sửa hồ sơ thì tab cũ được báo, không ghi
   await second.getByRole('button', { name: 'Tải bản mới' }).click()
   await expect(second.getByLabel('Giới thiệu')).toHaveValue('từ tab một')
 })
+
+test('TC-005 tìm người bằng bàn phím rồi mở hồ sơ', async ({ page, browser }) => {
+  const mark = Date.now().toString(36)
+  await register(page, `Ánh${mark}`)
+  const other = await (await browser.newContext()).newPage()
+  await register(other, 'Hoa')
+
+  await other.getByRole('link', { name: 'Tìm người' }).click()
+  await expect(other.getByRole('searchbox')).toBeFocused()
+  await other.keyboard.type(`anh${mark}`)
+  await expect(other.getByRole('list', { name: 'Kết quả' }).getByRole('link')).toHaveCount(1)
+  await other.screenshot({ path: 'test-results/tim-nguoi.png' })
+  await other.keyboard.press('Tab')
+  await other.keyboard.press('Enter')
+  await expect(other.getByRole('heading', { name: `Ánh${mark} Nguyen` })).toBeVisible()
+  await other.screenshot({ path: 'test-results/ho-so-cong-khai.png' })
+  await other.goBack()
+  await expect(other.getByRole('searchbox')).toHaveValue(`anh${mark}`)
+})

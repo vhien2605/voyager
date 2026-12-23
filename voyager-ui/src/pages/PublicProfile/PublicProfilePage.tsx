@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react'
-import { useParams } from 'react-router'
+import { Link, useParams } from 'react-router'
+import { HeroScene } from '@/components/common/HeroScene'
+import { PersonAvatar } from '@/components/common/PersonAvatar'
+import { PATHS } from '@/constants/paths'
 import { INTERESTS, STYLES } from '@/constants/travel'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { userService } from '@/services/userService'
@@ -47,45 +50,56 @@ export function PublicProfilePage() {
   if (!current) return <p className="text-ink-2">Đang tải hồ sơ…</p>
   if (!profile) {
     return (
-      <p role="alert" className="text-ink-2">
-        {current.status === 404
-          ? 'Không tìm thấy người dùng này.'
-          : 'Không tải được hồ sơ. Vui lòng thử lại.'}
-      </p>
+      <section className="mx-auto max-w-3xl rounded-3xl bg-pc p-10 text-center">
+        <span aria-hidden className="material-symbols-outlined text-primary">
+          person_search
+        </span>
+        <p role="alert" className="mt-2 font-display text-lg font-bold">
+          {current.status === 404
+            ? 'Không tìm thấy người dùng này.'
+            : 'Không tải được hồ sơ. Vui lòng thử lại.'}
+        </p>
+        <Link to={PATHS.people} className="mt-3 inline-block font-semibold text-primary">
+          Tìm người khác
+        </Link>
+      </section>
     )
   }
 
+  const shared = profile.bio || profile.styles?.length || profile.interests?.length
+  const note = !profile.styles
+    ? 'Người này giới hạn ai xem được phần còn lại của hồ sơ.'
+    : !shared && 'Chưa chia sẻ lời giới thiệu, phong cách hay sở thích.'
+
   return (
-    <section className="mx-auto max-w-3xl rounded-3xl bg-white p-6 shadow-card">
-      <div className="flex flex-wrap items-center gap-4">
-        <div className="grid size-20 shrink-0 place-items-center overflow-hidden rounded-full bg-pc font-display text-2xl font-bold text-primary shadow-soft">
-          {profile.avatar.url128 ? (
-            <img
-              src={profile.avatar.url128}
-              alt={`Ảnh của ${profile.displayName}`}
-              className="size-full object-cover"
-            />
-          ) : (
-            <span aria-hidden>{profile.displayName.trim().charAt(0).toUpperCase()}</span>
-          )}
-        </div>
-        <div className="min-w-0 flex-1">
-          <h1 className="font-display text-2xl font-extrabold tracking-tight break-words">
-            {profile.displayName}
-          </h1>
-          <p className="text-sm font-semibold break-all text-primary">@{profile.username}</p>
-          {profile.location && <p className="text-sm text-ink-2">{profile.location}</p>}
-        </div>
+    <section className="mx-auto max-w-3xl overflow-hidden rounded-3xl bg-white shadow-card">
+      <div className="relative isolate h-40 bg-primary-dark">
+        <HeroScene />
       </div>
-      {profile.styles ? (
+      <div className="p-6 pt-0">
+        <PersonAvatar
+          person={profile}
+          className="relative -mt-12 size-24 border-4 border-white text-3xl"
+        />
+        <h1 className="mt-3 font-display text-2xl font-extrabold tracking-tight break-words">
+          {profile.displayName}
+        </h1>
+        <p className="text-sm font-semibold break-all text-primary">@{profile.username}</p>
+        {profile.location && <p className="text-sm text-ink-2">{profile.location}</p>}
         <div className="mt-5 space-y-4">
           {profile.bio && <p className="break-words whitespace-pre-line">{profile.bio}</p>}
-          <Tags title="Phong cách du lịch" codes={profile.styles} names={STYLES} />
+          <Tags title="Phong cách du lịch" codes={profile.styles ?? []} names={STYLES} />
           <Tags title="Sở thích" codes={profile.interests ?? []} names={INTERESTS} />
+          {note && (
+            <p className="flex items-center gap-3 rounded-2xl bg-pc p-4 text-ink-2">
+              <span aria-hidden className="material-symbols-outlined text-primary">
+                {profile.styles ? 'luggage' : 'lock'}
+              </span>
+              {note}
+            </p>
+          )}
         </div>
-      ) : (
-        <p className="mt-5 text-ink-2">Người này giới hạn ai xem được phần còn lại của hồ sơ.</p>
-      )}
+      </div>
     </section>
   )
 }

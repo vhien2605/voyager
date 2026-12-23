@@ -4,6 +4,7 @@ export const PATHS = {
   preferences: '/preferences',
   aiConsent: '/ai-consent',
   activity: '/activity',
+  people: '/people',
   publicProfile: '/u/:username',
   adminUsers: '/admin/users',
   authCallback: '/auth/callback',

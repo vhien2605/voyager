@@ -70,6 +70,14 @@ test('mọi màn hình thích ứng theo cửa sổ', async ({ page }) => {
   await page.getByRole('link', { name: 'Lịch sử' }).click()
   await expect(page.getByRole('heading', { name: 'Lịch sử hoạt động' })).toBeVisible()
   await expectAdaptive(page, 'lịch sử')
+
+  await page.getByRole('link', { name: 'Tìm người' }).click()
+  await expect(page.getByRole('searchbox')).toBeVisible()
+  await expectAdaptive(page, 'tìm người')
+
+  await page.getByRole('link', { name: 'Voyager' }).click()
+  await expect(page.getByText('Chào An Nguyen,')).toBeVisible()
+  await expectAdaptive(page, 'trang chủ khi đã đăng nhập')
 })
 
 test('màn quản trị thích ứng theo cửa sổ', async ({ page }) => {

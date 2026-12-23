@@ -32,6 +32,16 @@ export function MainLayout() {
             <nav className="flex items-center gap-2">
               {user ? (
                 <>
+                  <Link
+                    to={PATHS.people}
+                    aria-label="Tìm người"
+                    title="Tìm người"
+                    className="grid size-10 shrink-0 place-items-center rounded-full text-primary hover:bg-pc"
+                  >
+                    <span aria-hidden className="material-symbols-outlined">
+                      search
+                    </span>
+                  </Link>
                   {(level === 'ADMIN' || level === 'SUPER_ADMIN') && (
                     <Link
                       to={PATHS.adminUsers}

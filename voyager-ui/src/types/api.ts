@@ -47,6 +47,16 @@ export interface PublicProfile {
   interests?: string[]
 }
 
+export type Person = Pick<
+  PublicProfile,
+  'userId' | 'username' | 'displayName' | 'avatar' | 'relationship'
+>
+
+export interface PeoplePage {
+  items: Person[]
+  hasNext: boolean
+}
+
 export interface Avatar {
   status: 'NONE' | 'PROCESSING' | 'READY' | 'FAILED'
   url512: string | null

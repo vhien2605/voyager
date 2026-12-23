@@ -2,6 +2,7 @@ import { http } from './http'
 import type {
   ActivityList,
   Avatar,
+  PeoplePage,
   Preferences,
   ProfileUpdate,
   PublicProfile,
@@ -19,6 +20,8 @@ export const userService = {
     (await http.put<UserProfile>('/users/me/visibility', { visibility })).data,
   getByUsername: async (username: string) =>
     (await http.get<PublicProfile>(`/users/by-username/${encodeURIComponent(username)}`)).data,
+  searchPeople: async (q: string, page: number) =>
+    (await http.get<PeoplePage>('/users', { params: { q, page, size: 20 } })).data,
   putPreferences: async (preferences: Preferences) =>
     (await http.put<Preferences>('/users/me/preferences', preferences)).data,
   /** File đi thẳng tới kho ảnh bằng link ký sẵn, không qua service và không kèm token. */
