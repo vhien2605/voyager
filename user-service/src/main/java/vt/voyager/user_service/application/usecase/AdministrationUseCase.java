@@ -82,11 +82,10 @@ public class AdministrationUseCase implements AdministrationPort {
             new UserId(command.targetId()),
             locked ? AuditAction.LOCK : AuditAction.UNLOCK,
             null),
-        () -> {
-          identity.setLocked(new UserId(command.targetId()), locked);
-          accounts.recordLocked(new UserId(command.targetId()), locked);
-        },
+        () -> identity.setLocked(new UserId(command.targetId()), locked),
+        () -> accounts.recordLocked(new UserId(command.targetId()), locked),
         locked ? ActivityType.ACCOUNT_LOCKED : ActivityType.ACCOUNT_UNLOCKED,
+        locked,
         locked);
   }
 
@@ -107,10 +106,11 @@ public class AdministrationUseCase implements AdministrationPort {
           } else {
             identity.revokeRole(target, role);
           }
-          identity.roleLevel(target).ifPresent(it -> accounts.recordRoleLevel(target, it));
         },
+        () -> identity.roleLevel(target).ifPresent(it -> accounts.recordRoleLevel(target, it)),
         command.grant() ? ActivityType.ROLE_GRANTED : ActivityType.ROLE_REVOKED,
-        true);
+        true,
+        null);
   }
 
   @Override
@@ -122,7 +122,12 @@ public class AdministrationUseCase implements AdministrationPort {
       UserId actor, RoleLevel level, UserId target, AuditAction action, RoleLevel role) {}
 
   private AccountResult change(
-      Attempt attempt, Runnable apply, ActivityType activity, boolean revokeTokens) {
+      Attempt attempt,
+      Runnable apply,
+      Runnable record,
+      ActivityType activity,
+      boolean revokeTokens,
+      Boolean locked) {
     try {
       // Kiểm những gì biết được từ token trước, để người không đủ quyền không gọi tới Keycloak.
       if (!attempt.level().isAdministrator()
@@ -136,25 +141,41 @@ public class AdministrationUseCase implements AdministrationPort {
         throw new RoleHierarchyViolationException();
       }
       apply.run();
+      // Chặn token cũ trước khi ghi danh bạ: database lỗi thì token vẫn đã bị chặn (EC-005).
       if (revokeTokens) {
         revocations.revokeUser(attempt.target(), clock.instant());
       }
+      record.run();
     } catch (RoleHierarchyViolationException e) {
       audit(attempt, AuditResult.DENIED);
       throw e;
-    } catch (IdentityProviderUnavailableException | RevocationUnavailableException e) {
-      audit(attempt, AuditResult.FAILED);
+    } catch (RuntimeException e) {
+      auditFailure(attempt, e);
       throw e;
     }
     audit(attempt, AuditResult.SUCCESS);
     activities.appendOnce(
         new AccountEvent(
             "admin:" + UUID.randomUUID(), attempt.target(), activity, clock.instant()));
-    // Tài khoản chưa từng đăng nhập vào app không có trong danh bạ (ADR-002).
+    // Tài khoản chưa từng đăng nhập vào app không có trong danh bạ (ADR-002), thao tác vẫn đã xong.
     return accounts
         .findById(attempt.target())
         .map(AccountResult::from)
-        .orElseThrow(ProfileNotFoundException::new);
+        .orElseGet(
+            () ->
+                AccountResult.outsideDirectory(
+                    attempt.target().value(),
+                    identity.roleLevel(attempt.target()).map(Enum::name).orElse(null),
+                    locked));
+  }
+
+  /** Ghi được thì ghi; lỗi khi ghi audit không được che mất lỗi gốc. */
+  private void auditFailure(Attempt attempt, RuntimeException cause) {
+    try {
+      audit(attempt, AuditResult.FAILED);
+    } catch (RuntimeException e) {
+      cause.addSuppressed(e);
+    }
   }
 
   private static RoleLevel assignable(String role) {

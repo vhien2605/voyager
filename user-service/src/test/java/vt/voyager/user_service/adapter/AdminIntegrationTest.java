@@ -229,6 +229,59 @@ class AdminIntegrationTest extends ApiTestSupport {
     assertThat(lock(admin, target, true).statusCode()).isEqualTo(200);
   }
 
+  /** F-01, EC-005: Keycloak đã đổi nhưng ghi database thất bại. */
+  @ParameterizedTest
+  @MethodSource("changes")
+  void aDatabaseFailureStillEndsTokensAndIsAudited(String action, String method, String path,
+      String body) {
+    var root = person("SUPER_ADMIN");
+    var target = person("USER");
+    var url = USERS + "/" + target.id() + path;
+    jdbc.execute(
+        "create function fail_update() returns trigger language plpgsql as "
+            + "$$ begin raise exception 'test'; end $$");
+    jdbc.execute(
+        "create trigger fail_update before update on users "
+            + "for each row execute function fail_update()");
+    try {
+      var failed = send(method, url, root.token(), body);
+
+      assertThat(failed.statusCode()).as(failed.body()).isEqualTo(503);
+      assertThat(failed.body()).contains("DEPENDENCY_UNAVAILABLE");
+      assertThat(audit(action)).containsExactly(Map.entry("FAILED", 1L));
+      assertThat(call("GET", "/api/users/me", target.token()).statusCode()).isEqualTo(401);
+    } finally {
+      jdbc.execute("drop trigger fail_update on users");
+      jdbc.execute("drop function fail_update()");
+    }
+    assertThat(send(method, url, root.token(), body).statusCode()).isEqualTo(200);
+  }
+
+  static Stream<Arguments> changes() {
+    return Stream.of(
+        Arguments.of("LOCK", "PUT", "/status", "{\"locked\":true}"),
+        Arguments.of("GRANT_ROLE", "PUT", "/roles/MODERATOR", ""));
+  }
+
+  /** F-02: tài khoản có ở Keycloak nhưng chưa từng mở app nên không có trong danh bạ. */
+  @Test
+  void anAccountThatNeverOpenedTheAppCanStillBeManaged() {
+    var admin = person("ADMIN");
+    UUID id = UUID.randomUUID();
+    ROLES.put(id, "USER");
+    var target = new Person(id, null, null);
+
+    var locked = lock(admin, target, true);
+    var granted = grant(admin, target, "MODERATOR");
+
+    assertThat(locked.statusCode()).as(locked.body()).isEqualTo(200);
+    assertThat(locked.body()).contains("\"locked\":true", "\"roleLevel\":\"USER\"");
+    assertThat(granted.statusCode()).as(granted.body()).isEqualTo(200);
+    assertThat(granted.body()).contains("\"roleLevel\":\"MODERATOR\"", "\"locked\":null");
+    assertThat(audit("LOCK")).containsExactly(Map.entry("SUCCESS", 1L));
+    assertThat(audit("GRANT_ROLE")).containsExactly(Map.entry("SUCCESS", 1L));
+  }
+
   @Test
   void writesNoSecretOrEmailToTheLog(CapturedOutput output) {
     var admin = person("ADMIN");

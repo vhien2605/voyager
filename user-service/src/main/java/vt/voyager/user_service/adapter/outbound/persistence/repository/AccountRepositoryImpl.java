@@ -6,10 +6,12 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 import vt.voyager.user_service.domain.criteria.AccountCriteria;
+import vt.voyager.user_service.domain.exception.DirectoryUnavailableException;
 import vt.voyager.user_service.domain.repository.AccountRepository;
 import vt.voyager.user_service.domain.value.AccountPage;
 import vt.voyager.user_service.domain.value.AccountSummary;
@@ -62,15 +64,23 @@ public class AccountRepositoryImpl implements AccountRepository {
 
   @Override
   public void recordRoleLevel(UserId userId, RoleLevel level) {
-    jdbc.update(
+    update(
         "update users set role_level = :level where user_id = :id and role_level <> :level",
         Map.of("id", userId.value(), "level", level.name()));
   }
 
   @Override
   public void recordLocked(UserId userId, boolean locked) {
-    jdbc.update(
+    update(
         "update users set locked = :locked where user_id = :id",
         Map.of("id", userId.value(), "locked", locked));
+  }
+
+  private void update(String sql, Map<String, Object> values) {
+    try {
+      jdbc.update(sql, values);
+    } catch (DataAccessException e) {
+      throw new DirectoryUnavailableException(e);
+    }
   }
 }

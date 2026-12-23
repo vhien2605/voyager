@@ -12,21 +12,11 @@ import vt.voyager.user_service.application.dto.ChangeAccountRoleCommand;
 import vt.voyager.user_service.application.dto.ChangeAccountStatusCommand;
 import vt.voyager.user_service.application.dto.SearchAccountsQuery;
 import vt.voyager.user_service.application.port.inbound.AdministrationPort;
-import vt.voyager.user_service.domain.exception.AdminAccessRequiredException;
-import vt.voyager.user_service.domain.exception.IdentityProviderUnavailableException;
-import vt.voyager.user_service.domain.exception.RevocationUnavailableException;
-import vt.voyager.user_service.domain.exception.RoleHierarchyViolationException;
 
-/** Thao tác bị từ chối hay thất bại vẫn phải giữ lại dòng audit, nên không rollback. */
+/** Dòng audit ghi trong giao dịch riêng nên còn lại cả khi giao dịch này rollback. */
 @Component
 @RequiredArgsConstructor
-@Transactional(
-    noRollbackFor = {
-      AdminAccessRequiredException.class,
-      RoleHierarchyViolationException.class,
-      IdentityProviderUnavailableException.class,
-      RevocationUnavailableException.class
-    })
+@Transactional
 public class AdminFacade {
   private final AdministrationPort administration;
 
