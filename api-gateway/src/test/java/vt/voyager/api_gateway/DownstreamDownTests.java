@@ -170,6 +170,18 @@ class DownstreamDownTests {
     assertThat(output).contains("loi-that-cua-gateway", "\tat ");
   }
 
+  @Test
+  void logsAGatewayBugWithoutTheQueryString(CapturedOutput output) throws Exception {
+    String token = ApiGatewayApplicationTests.token();
+
+    var response = get("/api/bug?ticket=bi-mat", token);
+
+    assertThat(response.statusCode()).isEqualTo(500);
+    assertThat(response.body()).contains("\"status\":500", "\"path\":\"/api/bug\"");
+    assertThat(output).contains("500", "/api/bug", "loi-that-cua-gateway", "\tat ");
+    assertThat(output).doesNotContain("bi-mat", token);
+  }
+
   private static List<String> problemLines(String log) {
     return log.lines()
         .filter(line -> line.contains(" WARN ") || line.contains(" ERROR "))
