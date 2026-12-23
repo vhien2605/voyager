@@ -46,5 +46,11 @@ eureka:
   instance:
     prefer-ip-address: true
     ip-address: ${EUREKA_INSTANCE_IP:127.0.0.1}
+logging:
+  level:
+    # Ghi một WARN cho mỗi request khi không còn instance; DownstreamUnavailableFilter đã ghi thay.
+    org.springframework.cloud.loadbalancer.core.RoundRobinLoadBalancer: error
+    # Cũng vậy với WARN nhiều dòng khi service đóng hay reset kết nối; lỗi vẫn tới gateway.
+    reactor.netty.http.client.HttpClientConnect: error
 voyager:
   web-origin: ${WEB_ORIGIN:http://localhost:5173}
