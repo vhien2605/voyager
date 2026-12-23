@@ -22,6 +22,7 @@ import vt.voyager.user_service.domain.repository.PreferenceRepository;
 import vt.voyager.user_service.domain.repository.ProfileRepository;
 import vt.voyager.user_service.domain.repository.UsernameRepository;
 import vt.voyager.user_service.domain.value.OwnedUsername;
+import vt.voyager.user_service.domain.value.ProfileVisibility;
 import vt.voyager.user_service.domain.value.TravelPreference;
 import vt.voyager.user_service.domain.value.UserId;
 import vt.voyager.user_service.domain.value.Username;
@@ -33,6 +34,11 @@ class ProfileQueryUseCaseTest {
         @Override
         public Profile update(Profile profile) {
           return profile;
+        }
+
+        @Override
+        public boolean changeVisibility(UserId id, ProfileVisibility visibility) {
+          return false;
         }
 
         @Override

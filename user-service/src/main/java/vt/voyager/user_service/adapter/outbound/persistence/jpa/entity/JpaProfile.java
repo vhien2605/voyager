@@ -55,7 +55,9 @@ public class JpaProfile {
   @Column(name = "birth_date")
   private LocalDate birthDate;
 
+  /** Chỉ đọc ở đây: lưu form hồ sơ không được ghi đè mức vừa đổi bằng câu lệnh riêng. */
   @Enumerated(EnumType.STRING)
+  @Column(updatable = false)
   private ProfileVisibility visibility;
 
   @Version private long version;

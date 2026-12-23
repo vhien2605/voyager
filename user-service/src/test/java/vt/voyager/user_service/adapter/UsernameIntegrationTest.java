@@ -3,12 +3,9 @@ package vt.voyager.user_service.adapter;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.net.http.HttpResponse;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Callable;
-import java.util.concurrent.CyclicBarrier;
-import java.util.concurrent.Executors;
 import java.util.regex.Pattern;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
@@ -277,26 +274,5 @@ class UsernameIntegrationTest extends ApiTestSupport {
   private List<String> activities(Member member) {
     return jdbc.queryForList(
         "select type from activity_entries where user_id = ?", String.class, member.id());
-  }
-
-  /** Chạy mọi việc cùng một thời điểm, trả kết quả theo thứ tự. */
-  private static <T> List<T> together(List<Callable<T>> tasks) throws Exception {
-    var barrier = new CyclicBarrier(tasks.size());
-    try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
-      var running = new ArrayList<java.util.concurrent.Future<T>>();
-      for (var task : tasks) {
-        running.add(
-            pool.submit(
-                () -> {
-                  barrier.await();
-                  return task.call();
-                }));
-      }
-      var results = new ArrayList<T>();
-      for (var future : running) {
-        results.add(future.get());
-      }
-      return results;
-    }
   }
 }

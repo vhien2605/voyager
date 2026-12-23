@@ -15,10 +15,15 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.security.interfaces.RSAPublicKey;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -38,7 +43,10 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
       "eureka.client.enabled=false",
       // Chỉ test messaging mới cần RabbitMQ.
       "spring.rabbitmq.listener.simple.auto-startup=false",
-      "voyager.outbox.poll-interval=1h"
+      "voyager.outbox.poll-interval=1h",
+      // Mỗi lớp test một context, tất cả chung một PostgreSQL chỉ nhận 100 kết nối.
+      "spring.datasource.hikari.minimum-idle=1",
+      "spring.datasource.hikari.idle-timeout=10000"
     })
 @Import(ApiTestSupport.TestKeys.class)
 abstract class ApiTestSupport {
@@ -148,6 +156,27 @@ abstract class ApiTestSupport {
       return new RSAKeyGenerator(2048).generate();
     } catch (JOSEException e) {
       throw new IllegalStateException(e);
+    }
+  }
+
+  /** Chạy mọi việc cùng một thời điểm, trả kết quả theo thứ tự. */
+  static <T> List<T> together(List<Callable<T>> tasks) throws Exception {
+    var barrier = new CyclicBarrier(tasks.size());
+    try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+      var running = new ArrayList<Future<T>>();
+      for (var task : tasks) {
+        running.add(
+            pool.submit(
+                () -> {
+                  barrier.await();
+                  return task.call();
+                }));
+      }
+      var results = new ArrayList<T>();
+      for (var future : running) {
+        results.add(future.get());
+      }
+      return results;
     }
   }
 }

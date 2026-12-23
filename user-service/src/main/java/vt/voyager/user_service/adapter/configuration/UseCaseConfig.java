@@ -13,6 +13,7 @@ import vt.voyager.user_service.application.port.inbound.AvatarPort;
 import vt.voyager.user_service.application.port.inbound.CredentialChangePort;
 import vt.voyager.user_service.application.port.inbound.ProfileCommandPort;
 import vt.voyager.user_service.application.port.inbound.ProfileQueryPort;
+import vt.voyager.user_service.application.port.inbound.PublicProfilePort;
 import vt.voyager.user_service.application.port.inbound.SessionPort;
 import vt.voyager.user_service.application.usecase.ActivityUseCase;
 import vt.voyager.user_service.application.usecase.AdministrationUseCase;
@@ -22,6 +23,7 @@ import vt.voyager.user_service.application.usecase.CredentialChangeUseCase;
 import vt.voyager.user_service.application.usecase.ProfileAssembler;
 import vt.voyager.user_service.application.usecase.ProfileCommandUseCase;
 import vt.voyager.user_service.application.usecase.ProfileQueryUseCase;
+import vt.voyager.user_service.application.usecase.PublicProfileUseCase;
 import vt.voyager.user_service.application.usecase.SessionUseCase;
 import vt.voyager.user_service.domain.port.AccountAdminPort;
 import vt.voyager.user_service.domain.port.EventPublisherPort;
@@ -35,6 +37,7 @@ import vt.voyager.user_service.domain.repository.AvatarRepository;
 import vt.voyager.user_service.domain.repository.InboxRepository;
 import vt.voyager.user_service.domain.repository.PreferenceRepository;
 import vt.voyager.user_service.domain.repository.ProfileRepository;
+import vt.voyager.user_service.domain.repository.PublicProfileRepository;
 import vt.voyager.user_service.domain.repository.UploadTicketRepository;
 import vt.voyager.user_service.domain.repository.UsernameRepository;
 
@@ -66,6 +69,12 @@ public class UseCaseConfig {
       Clock clock) {
     return new ProfileCommandUseCase(
         profiles, preferences, usernames, assembler, activities, clock);
+  }
+
+  @Bean
+  PublicProfilePort publicProfilePort(
+      PublicProfileRepository people, PreferenceRepository preferences) {
+    return new PublicProfileUseCase(people, preferences);
   }
 
   @Bean

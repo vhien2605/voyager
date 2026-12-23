@@ -1,5 +1,8 @@
 package vt.voyager.user_service.adapter.inbound.restful;
 
+import org.springframework.dao.ConcurrencyFailureException;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -16,8 +19,10 @@ import vt.voyager.user_service.domain.exception.RoleHierarchyViolationException;
 import vt.voyager.user_service.domain.exception.StorageUnavailableException;
 import vt.voyager.user_service.domain.exception.TicketNotFoundException;
 import vt.voyager.user_service.domain.exception.UploadMissingException;
+import vt.voyager.user_service.domain.exception.UserNotFoundException;
 import vt.voyager.user_service.domain.exception.UsernameCooldownException;
 import vt.voyager.user_service.domain.exception.UsernameTakenException;
+import vt.voyager.user_service.domain.exception.VersionConflictException;
 
 @RestControllerAdvice
 public class ApiExceptionHandler {
@@ -27,6 +32,24 @@ public class ApiExceptionHandler {
     var problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
     problem.setProperty("code", "EMAIL_ALREADY_USED");
     return problem;
+  }
+
+  @ExceptionHandler(UserNotFoundException.class)
+  ProblemDetail userNotFound(UserNotFoundException e) {
+    return problem(HttpStatus.NOT_FOUND, "NOT_FOUND", e.getMessage());
+  }
+
+  /** Phiên bản client gửi đã cũ, hoặc có giao dịch khác vừa ghi xong trước. */
+  @ExceptionHandler({VersionConflictException.class, OptimisticLockingFailureException.class})
+  ProblemDetail versionConflict(RuntimeException e) {
+    return problem(
+        HttpStatus.CONFLICT, "VERSION_CONFLICT", new VersionConflictException().getMessage());
+  }
+
+  /** Chờ khoá quá lâu, deadlock hoặc hai giao dịch cùng tạo một dòng: gọi lại là được. */
+  @ExceptionHandler({ConcurrencyFailureException.class, DuplicateKeyException.class})
+  ProblemDetail conflict(RuntimeException e) {
+    return problem(HttpStatus.CONFLICT, "CONFLICT", "Có thao tác khác cùng lúc, hãy thử lại");
   }
 
   @ExceptionHandler(UsernameTakenException.class)

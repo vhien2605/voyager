@@ -3,6 +3,7 @@ package vt.voyager.user_service.domain.value;
 public enum ActivityType {
   PROFILE_UPDATED,
   USERNAME_CHANGED,
+  VISIBILITY_CHANGED,
   PREFERENCE_UPDATED,
   CONSENT_CHANGED,
   AVATAR_CHANGED,

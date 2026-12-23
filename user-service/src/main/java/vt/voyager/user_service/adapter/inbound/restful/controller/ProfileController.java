@@ -18,6 +18,7 @@ import vt.voyager.user_service.adapter.inbound.restful.dto.request.ConsentReques
 import vt.voyager.user_service.adapter.inbound.restful.dto.request.PreferenceRequest;
 import vt.voyager.user_service.adapter.inbound.restful.dto.request.UpdateProfileRequest;
 import vt.voyager.user_service.adapter.inbound.restful.dto.request.UsernameRequest;
+import vt.voyager.user_service.adapter.inbound.restful.dto.request.VisibilityRequest;
 import vt.voyager.user_service.adapter.inbound.restful.dto.response.PreferenceResponse;
 import vt.voyager.user_service.adapter.inbound.restful.dto.response.ProfileResponse;
 
@@ -48,6 +49,12 @@ public class ProfileController {
   public ProfileResponse changeUsername(
       @AuthenticationPrincipal Jwt jwt, @RequestBody UsernameRequest request) {
     return facade.changeMyUsername(UUID.fromString(jwt.getSubject()), request.username());
+  }
+
+  @PutMapping("/visibility")
+  public ProfileResponse changeVisibility(
+      @AuthenticationPrincipal Jwt jwt, @RequestBody VisibilityRequest request) {
+    return facade.changeMyVisibility(UUID.fromString(jwt.getSubject()), request.visibility());
   }
 
   @PutMapping("/consents/{dataGroup}")

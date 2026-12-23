@@ -9,4 +9,5 @@ public record UpdateProfileRequest(
     String phone,
     LocalDate birthDate,
     String language,
-    String currency) {}
+    String currency,
+    Long version) {}

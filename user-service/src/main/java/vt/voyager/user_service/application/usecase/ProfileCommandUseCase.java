@@ -8,6 +8,7 @@ import java.util.Locale;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import vt.voyager.user_service.application.dto.ChangeUsernameCommand;
+import vt.voyager.user_service.application.dto.ChangeVisibilityCommand;
 import vt.voyager.user_service.application.dto.PreferenceResult;
 import vt.voyager.user_service.application.dto.ProfileResult;
 import vt.voyager.user_service.application.dto.PutMyConsentCommand;
@@ -18,6 +19,7 @@ import vt.voyager.user_service.domain.aggregate.Profile;
 import vt.voyager.user_service.domain.exception.InvalidFieldException;
 import vt.voyager.user_service.domain.exception.ProfileNotFoundException;
 import vt.voyager.user_service.domain.exception.UsernameTakenException;
+import vt.voyager.user_service.domain.exception.VersionConflictException;
 import vt.voyager.user_service.domain.repository.ActivityRepository;
 import vt.voyager.user_service.domain.repository.PreferenceRepository;
 import vt.voyager.user_service.domain.repository.ProfileRepository;
@@ -26,6 +28,7 @@ import vt.voyager.user_service.domain.value.ActivityType;
 import vt.voyager.user_service.domain.value.DataGroup;
 import vt.voyager.user_service.domain.value.OwnedUsername;
 import vt.voyager.user_service.domain.value.ProfileDetails;
+import vt.voyager.user_service.domain.value.ProfileVisibility;
 import vt.voyager.user_service.domain.value.TravelPreference;
 import vt.voyager.user_service.domain.value.UserId;
 import vt.voyager.user_service.domain.value.Username;
@@ -41,6 +44,9 @@ public class ProfileCommandUseCase implements ProfileCommandPort {
 
   @Override
   public ProfileResult updateMyProfile(UpdateMyProfileCommand command) {
+    if (command.version() == null) {
+      throw new InvalidFieldException("version");
+    }
     var details =
         new ProfileDetails(
             command.displayName(),
@@ -52,12 +58,11 @@ public class ProfileCommandUseCase implements ProfileCommandPort {
             command.currency());
     details.requireBornBefore(LocalDate.now(clock));
     UserId userId = new UserId(command.userId());
-    Profile updated =
-        profiles.update(
-            profiles
-                .findById(userId)
-                .orElseThrow(ProfileNotFoundException::new)
-                .withDetails(details));
+    Profile current = profiles.findById(userId).orElseThrow(ProfileNotFoundException::new);
+    if (current.version() != command.version()) {
+      throw new VersionConflictException();
+    }
+    Profile updated = profiles.update(current.withDetails(details));
     activities.append(userId, ActivityType.PROFILE_UPDATED, clock.instant());
     return assembler.assemble(updated);
   }
@@ -81,6 +86,22 @@ public class ProfileCommandUseCase implements ProfileCommandPort {
     }
     activities.append(userId, ActivityType.USERNAME_CHANGED, now);
     return assembler.assemble(profile);
+  }
+
+  @Override
+  public ProfileResult changeMyVisibility(ChangeVisibilityCommand command) {
+    ProfileVisibility wanted =
+        Arrays.stream(ProfileVisibility.values())
+            .filter(it -> it.name().equals(command.visibility()))
+            .findFirst()
+            .orElseThrow(() -> new InvalidFieldException("visibility"));
+    UserId userId = new UserId(command.userId());
+    // Ghi trước, đọc sau: câu trả về phải thấy mức vừa đổi.
+    if (profiles.changeVisibility(userId, wanted)) {
+      activities.append(userId, ActivityType.VISIBILITY_CHANGED, clock.instant());
+    }
+    return assembler.assemble(
+        profiles.findById(userId).orElseThrow(ProfileNotFoundException::new));
   }
 
   @Override

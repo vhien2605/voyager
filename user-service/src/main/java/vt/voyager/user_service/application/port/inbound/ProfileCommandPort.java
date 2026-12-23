@@ -2,6 +2,7 @@ package vt.voyager.user_service.application.port.inbound;
 
 import java.util.Map;
 import vt.voyager.user_service.application.dto.ChangeUsernameCommand;
+import vt.voyager.user_service.application.dto.ChangeVisibilityCommand;
 import vt.voyager.user_service.application.dto.PreferenceResult;
 import vt.voyager.user_service.application.dto.ProfileResult;
 import vt.voyager.user_service.application.dto.PutMyConsentCommand;
@@ -12,6 +13,8 @@ public interface ProfileCommandPort {
   ProfileResult updateMyProfile(UpdateMyProfileCommand command);
 
   ProfileResult changeMyUsername(ChangeUsernameCommand command);
+
+  ProfileResult changeMyVisibility(ChangeVisibilityCommand command);
 
   PreferenceResult putMyPreferences(PutMyPreferencesCommand command);
 

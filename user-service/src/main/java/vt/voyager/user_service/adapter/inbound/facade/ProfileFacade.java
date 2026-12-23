@@ -11,6 +11,7 @@ import vt.voyager.user_service.adapter.inbound.restful.dto.response.AvatarRespon
 import vt.voyager.user_service.adapter.inbound.restful.dto.response.PreferenceResponse;
 import vt.voyager.user_service.adapter.inbound.restful.dto.response.ProfileResponse;
 import vt.voyager.user_service.application.dto.ChangeUsernameCommand;
+import vt.voyager.user_service.application.dto.ChangeVisibilityCommand;
 import vt.voyager.user_service.application.dto.GetMyProfileCommand;
 import vt.voyager.user_service.application.dto.PreferenceResult;
 import vt.voyager.user_service.application.dto.ProfileResult;
@@ -44,12 +45,19 @@ public class ProfileFacade {
                 request.phone(),
                 request.birthDate(),
                 request.language(),
-                request.currency())));
+                request.currency(),
+                request.version())));
   }
 
   @Transactional
   public ProfileResponse changeMyUsername(UUID userId, String username) {
     return toResponse(commands.changeMyUsername(new ChangeUsernameCommand(userId, username)));
+  }
+
+  @Transactional
+  public ProfileResponse changeMyVisibility(UUID userId, String visibility) {
+    return toResponse(
+        commands.changeMyVisibility(new ChangeVisibilityCommand(userId, visibility)));
   }
 
   @Transactional
