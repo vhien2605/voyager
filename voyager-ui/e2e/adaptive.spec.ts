@@ -10,6 +10,25 @@ const SIZES = [
   [2560, 1300],
 ] as const
 
+/* Phông đóng gói trong dự án: không trang nào, kể cả trang Keycloak, được gọi ra ngoài. */
+const outside: string[] = []
+test.beforeEach(({ page }) => {
+  outside.length = 0
+  page.on('request', (request) => {
+    const url = new URL(request.url())
+    if (url.protocol.startsWith('http') && url.hostname !== 'localhost') outside.push(url.href)
+  })
+})
+test.afterEach(() => expect(outside, 'request ra ngoài localhost').toEqual([]))
+
+/** Trạng thái các phông của trang đang mở. */
+async function fontStatuses(page: Page) {
+  return page.evaluate(async () => {
+    await document.fonts.ready
+    return [...document.fonts].map((font) => font.status)
+  })
+}
+
 /** Đo màn đang mở ở mọi kích thước. Màn thêm mới thì gọi hàm này. */
 async function expectAdaptive(page: Page, screen: string) {
   for (const [width, height] of SIZES) {
@@ -29,10 +48,14 @@ test('mọi màn hình thích ứng theo cửa sổ', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByRole('button', { name: 'Đăng nhập' })).toBeVisible()
   await expectAdaptive(page, 'trang chủ')
+  expect(await fontStatuses(page), 'phông ở trang chủ').toContain('loaded')
+  expect(await fontStatuses(page), 'phông ở trang chủ').not.toContain('error')
 
   await page.getByRole('button', { name: 'Đăng nhập' }).click()
   await expect(page.locator('#username')).toBeVisible()
   await expectAdaptive(page, 'đăng nhập')
+  expect(await fontStatuses(page), 'phông ở đăng nhập').toContain('loaded')
+  expect(await fontStatuses(page), 'phông ở đăng nhập').not.toContain('error')
 
   await page.getByRole('link', { name: 'Quên mật khẩu?' }).click()
   await expect(page.locator('#username')).toBeVisible()
@@ -104,7 +127,11 @@ test('mọi màn hình thích ứng theo cửa sổ', async ({ page }) => {
 })
 
 test('phông biểu tượng không tải được thì chữ thay thế không đè lên nút khác', async ({ page }) => {
-  await page.route(/fonts\.(googleapis|gstatic)\.com/, (route) => route.abort())
+  let blocked = 0
+  await page.route(/\.woff2(\?|$)/, (route) => {
+    blocked += 1
+    return route.abort()
+  })
   await page.goto('/')
   await page.getByRole('button', { name: 'Đăng ký' }).click()
   await page.locator('#email').fill(`phong-${Date.now()}@example.test`)
@@ -124,6 +151,7 @@ test('phông biểu tượng không tải được thì chữ thay thế không 
     await page.getByRole('link', { name: 'An Nguyen' }).click({ trial: true, timeout: 5_000 })
     await page.getByRole('button', { name: /^Thông báo/ }).click({ trial: true, timeout: 5_000 })
   }
+  expect(blocked, 'chưa chặn được file phông nào').toBeGreaterThan(0)
 })
 
 test('màn quản trị thích ứng theo cửa sổ', async ({ page }) => {
