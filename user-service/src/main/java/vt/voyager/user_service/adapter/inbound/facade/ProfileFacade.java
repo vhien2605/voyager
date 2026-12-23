@@ -17,7 +17,9 @@ import vt.voyager.user_service.application.dto.PreferenceResult;
 import vt.voyager.user_service.application.dto.ProfileResult;
 import vt.voyager.user_service.application.dto.PutMyConsentCommand;
 import vt.voyager.user_service.application.dto.PutMyPreferencesCommand;
+import vt.voyager.user_service.application.dto.SyncEmailCommand;
 import vt.voyager.user_service.application.dto.UpdateMyProfileCommand;
+import vt.voyager.user_service.application.port.inbound.EmailSyncPort;
 import vt.voyager.user_service.application.port.inbound.ProfileCommandPort;
 import vt.voyager.user_service.application.port.inbound.ProfileQueryPort;
 
@@ -26,6 +28,12 @@ import vt.voyager.user_service.application.port.inbound.ProfileQueryPort;
 public class ProfileFacade {
   private final ProfileQueryPort profiles;
   private final ProfileCommandPort commands;
+  private final EmailSyncPort emails;
+
+  /** Không @Transactional: có thể phải gọi Keycloak. */
+  public String syncMyEmail(UUID userId, String email) {
+    return emails.syncEmail(new SyncEmailCommand(userId, email));
+  }
 
   @Transactional
   public ProfileResponse getMyProfile(UUID userId, String email, String name) {

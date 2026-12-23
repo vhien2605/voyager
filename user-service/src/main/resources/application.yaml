@@ -21,8 +21,24 @@ spring:
     open-in-view: false
     hibernate:
       ddl-auto: validate
+  # Một job chờ Keycloak không được giữ luôn outbox relay.
+  task:
+    scheduling:
+      pool:
+        size: 4
   security:
     oauth2:
+      client:
+        registration:
+          keycloak:
+            client-id: ${voyager.keycloak.client-id}
+            client-secret: ${voyager.keycloak.client-secret}
+            authorization-grant-type: client_credentials
+            client-authentication-method: client_secret_post
+        provider:
+          keycloak:
+            # Chỉ token-uri, không dò issuer: Keycloak ngừng thì service vẫn khởi động được.
+            token-uri: ${voyager.keycloak.base-url}/realms/${voyager.keycloak.realm}/protocol/openid-connect/token
       resourceserver:
         jwt:
           issuer-uri: ${KEYCLOAK_ISSUER:http://localhost:8180/realms/voyager}
@@ -45,6 +61,8 @@ voyager:
     client-id: user-service-admin
     client-secret: ${KEYCLOAK_ADMIN_CLIENT_SECRET:}
     poll-interval: 30s
+    connect-timeout: 1s
+    read-timeout: 5s
   storage:
     endpoint: ${STORAGE_ENDPOINT:http://localhost:9000}
     access-key: ${STORAGE_ACCESS_KEY:voyager}
@@ -52,5 +70,9 @@ voyager:
     upload-bucket: voyager-uploads
   outbox:
     poll-interval: 1s
+  media-result:
+    retry:
+      delay: 30s
+      limit: 24h
   cleanup:
     cron: "0 30 3 * * *"

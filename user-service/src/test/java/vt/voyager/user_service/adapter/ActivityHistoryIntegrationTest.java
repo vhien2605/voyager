@@ -141,7 +141,7 @@ class ActivityHistoryIntegrationTest extends ApiTestSupport {
           exchange -> {
             String body =
                 exchange.getRequestURI().getPath().endsWith("/token")
-                    ? "{\"access_token\":\"admin-token\",\"expires_in\":60}"
+                    ? "{\"access_token\":\"admin-token\",\"token_type\":\"Bearer\",\"expires_in\":60}"
                     : events();
             byte[] bytes = body.getBytes();
             exchange.getResponseHeaders().add("Content-Type", "application/json");

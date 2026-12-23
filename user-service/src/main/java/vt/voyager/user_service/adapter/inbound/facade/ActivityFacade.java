@@ -25,7 +25,7 @@ public class ActivityFacade {
         result.total());
   }
 
-  @Transactional
+  /** Không @Transactional: đọc Keycloak trước, phần ghi có giao dịch riêng. */
   public void recordAccountEvents() {
     activities.recordAccountEvents();
   }

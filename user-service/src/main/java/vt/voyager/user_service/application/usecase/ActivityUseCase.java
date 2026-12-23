@@ -41,8 +41,7 @@ public class ActivityUseCase implements ActivityPort {
 
   @Override
   public void recordAccountEvents() {
-    identityProvider
-        .accountEventsSince(clock.instant().minus(WINDOW))
-        .forEach(activities::appendOnce);
+    activities.appendAllOnce(
+        identityProvider.accountEventsSince(clock.instant().minus(WINDOW)));
   }
 }

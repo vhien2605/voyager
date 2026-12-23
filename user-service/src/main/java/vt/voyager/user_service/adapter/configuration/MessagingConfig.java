@@ -6,12 +6,15 @@ import org.springframework.amqp.core.Declarables;
 import org.springframework.amqp.core.Queue;
 import org.springframework.amqp.core.QueueBuilder;
 import org.springframework.amqp.core.TopicExchange;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 @Configuration
+@EnableConfigurationProperties(MediaResultRetryProperties.class)
 public class MessagingConfig {
   public static final String RESULTS_QUEUE = "user.media-result.q";
+  public static final String RETRY_QUEUE = RESULTS_QUEUE + ".retry";
 
   @Bean
   Declarables userMessaging() {
@@ -34,8 +37,14 @@ public class MessagingConfig {
             .build();
     Binding upload = BindingBuilder.bind(work).to(requests).with("media.upload.requested");
     Binding delete = BindingBuilder.bind(work).to(requests).with("media.delete.requested");
+    // Không có consumer: message nằm đây tới khi hết hạn thì broker trả về hàng kết quả.
+    Queue retry =
+        QueueBuilder.durable(RETRY_QUEUE)
+            .deadLetterExchange("")
+            .deadLetterRoutingKey(RESULTS_QUEUE)
+            .build();
     return new Declarables(
-        requests, results, dead, queue, ready, failed, workDead, work, upload, delete);
+        requests, results, dead, queue, retry, ready, failed, workDead, work, upload, delete);
   }
 
   /** Khai cả queue của notification-service, để event không bị bỏ khi bên đó chưa chạy lần nào. */

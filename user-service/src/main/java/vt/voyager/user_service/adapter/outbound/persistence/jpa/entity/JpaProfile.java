@@ -33,6 +33,8 @@ public class JpaProfile {
   @Column(name = "user_id")
   private UUID userId;
 
+  /** Chỉ đọc ở đây: lưu form hồ sơ không được ghi lại email vừa được đồng bộ từ Keycloak. */
+  @Column(updatable = false)
   private String email;
 
   @Column(name = "display_name")

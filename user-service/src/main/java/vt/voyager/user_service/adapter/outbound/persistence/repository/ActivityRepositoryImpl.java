@@ -8,6 +8,7 @@ import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 import vt.voyager.user_service.adapter.outbound.persistence.jpa.entity.JpaActivity;
 import vt.voyager.user_service.adapter.outbound.persistence.jpa.repository.SpringDataActivityRepository;
 import vt.voyager.user_service.domain.repository.ActivityRepository;
@@ -31,6 +32,12 @@ public class ActivityRepositoryImpl implements ActivityRepository {
   public void appendOnce(AccountEvent event) {
     jpa.insertOnce(
         event.sourceKey(), event.userId().value(), event.type().name(), event.at());
+  }
+
+  @Override
+  @Transactional
+  public void appendAllOnce(List<AccountEvent> events) {
+    events.forEach(this::appendOnce);
   }
 
   @Override

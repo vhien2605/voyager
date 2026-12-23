@@ -1,5 +1,6 @@
 package vt.voyager.user_service.adapter.outbound.persistence.jpa.repository;
 
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -22,6 +23,19 @@ public interface SpringDataProfileRepository extends JpaRepository<JpaProfile, U
       @Param("displayName") String displayName,
       @Param("language") String language,
       @Param("currency") String currency);
+
+  @Query(value = "select email from users where user_id = :userId", nativeQuery = true)
+  Optional<String> findEmail(@Param("userId") UUID userId);
+
+  @Query(value = "select user_id from users where email = :email", nativeQuery = true)
+  Optional<UUID> findUserIdByEmail(@Param("email") String email);
+
+  @Modifying
+  @Query(
+      value = "update users set email = :to where user_id = :userId and email = :from",
+      nativeQuery = true)
+  int changeEmail(
+      @Param("userId") UUID userId, @Param("from") String from, @Param("to") String to);
 
   @Modifying
   @Query(
