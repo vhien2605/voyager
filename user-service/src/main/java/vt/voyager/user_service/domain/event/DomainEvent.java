@@ -6,4 +6,5 @@ public sealed interface DomainEvent
         FriendRequested,
         FriendRequestClosed,
         FriendAccepted,
-        FriendRemoved {}
+        FriendRemoved,
+        UserFollowed {}

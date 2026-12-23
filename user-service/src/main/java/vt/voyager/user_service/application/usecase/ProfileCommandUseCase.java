@@ -23,6 +23,7 @@ import vt.voyager.user_service.domain.exception.VersionConflictException;
 import vt.voyager.user_service.domain.repository.ActivityRepository;
 import vt.voyager.user_service.domain.repository.PreferenceRepository;
 import vt.voyager.user_service.domain.repository.ProfileRepository;
+import vt.voyager.user_service.domain.repository.SocialGraphRepository;
 import vt.voyager.user_service.domain.repository.UsernameRepository;
 import vt.voyager.user_service.domain.value.ActivityType;
 import vt.voyager.user_service.domain.value.DataGroup;
@@ -38,6 +39,7 @@ public class ProfileCommandUseCase implements ProfileCommandPort {
   private final ProfileRepository profiles;
   private final PreferenceRepository preferences;
   private final UsernameRepository usernames;
+  private final SocialGraphRepository graph;
   private final ProfileAssembler assembler;
   private final ActivityRepository activities;
   private final Clock clock;
@@ -99,6 +101,9 @@ public class ProfileCommandUseCase implements ProfileCommandPort {
     // Ghi trước, đọc sau: câu trả về phải thấy mức vừa đổi.
     if (profiles.changeVisibility(userId, wanted)) {
       activities.append(userId, ActivityType.VISIBILITY_CHANGED, clock.instant());
+      if (wanted != ProfileVisibility.MEMBERS) {
+        graph.dropFollowersWhoAreNotFriends(userId);
+      }
     }
     return assembler.assemble(
         profiles.findById(userId).orElseThrow(ProfileNotFoundException::new));

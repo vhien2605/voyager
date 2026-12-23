@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import vt.voyager.user_service.domain.aggregate.Friendship;
+import vt.voyager.user_service.domain.value.ProfileVisibility;
 import vt.voyager.user_service.domain.value.UserId;
 
 /** Gọi sau khi đã giữ khoá của cặp. */
@@ -21,5 +22,16 @@ public interface SocialGraphRepository {
 
   void delete(Friendship friendship);
 
+  /** Trả false nếu đang theo dõi sẵn. */
+  boolean follow(UserId follower, UserId followee, Instant at);
+
+  void unfollow(UserId follower, UserId followee);
+
   void unfollowBothWays(UserId one, UserId other);
+
+  /** Đọc mức riêng tư và giữ nó không đổi tới hết giao dịch. */
+  ProfileVisibility lockVisibility(UserId user);
+
+  /** Gọi sau khi đã đổi mức riêng tư, tức là đang giữ dòng của {@code followee}. */
+  void dropFollowersWhoAreNotFriends(UserId followee);
 }

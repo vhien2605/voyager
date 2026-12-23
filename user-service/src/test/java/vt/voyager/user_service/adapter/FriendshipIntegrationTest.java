@@ -19,24 +19,11 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /** TC-007, TC-008, TC-009 của M16 và phần ghi outbox của FR-013. */
-class FriendshipIntegrationTest extends ApiTestSupport {
+class FriendshipIntegrationTest extends SocialTestSupport {
   private static final int ROUNDS = 50;
-
-  @ServiceConnection(name = "redis")
-  static final GenericContainer<?> REDIS =
-      new GenericContainer<>("redis:7.4.11-alpine").withExposedPorts(6379);
-
-  static {
-    REDIS.start();
-  }
-
-  @Autowired JdbcTemplate jdbc;
-  @Autowired JsonMapper json;
 
   private Member an;
   private Member binh;
-
-  private record Member(UUID id, String token) {}
 
   @BeforeEach
   void members() {
@@ -301,85 +288,5 @@ class FriendshipIntegrationTest extends ApiTestSupport {
       assertThat(follows(an, binh)).isEqualTo(friends ? 2 : 0);
       unfriend(an, binh);
     }
-  }
-
-  private static Callable<HttpResponse<String>> task(Callable<HttpResponse<String>> task) {
-    return task;
-  }
-
-  private Member member() {
-    UUID id = UUID.randomUUID();
-    var member = new Member(id, token(id, KEY, List.of("USER"), 300));
-    call("GET", "/api/users/me", member.token());
-    return member;
-  }
-
-  private HttpResponse<String> invite(Member from, Member to) {
-    return send(
-        "POST",
-        "/api/users/me/friend-requests",
-        from.token(),
-        "{\"userId\":\"" + to.id() + "\"}");
-  }
-
-  private HttpResponse<String> accept(Member me, Member sender) {
-    return call(
-        "POST", "/api/users/me/friend-requests/" + sender.id() + "/accept", me.token());
-  }
-
-  private HttpResponse<String> remove(Member me, Member other) {
-    return call("DELETE", "/api/users/me/friend-requests/" + other.id(), me.token());
-  }
-
-  private HttpResponse<String> unfriend(Member me, Member other) {
-    return call("DELETE", "/api/users/me/friends/" + other.id(), me.token());
-  }
-
-  private HttpResponse<String> view(Member viewer, Member target) {
-    return call("GET", "/api/users/" + target.id(), viewer.token());
-  }
-
-  private JsonNode requests(Member me, String query) {
-    return read(call("GET", "/api/users/me/friend-requests?direction=" + query, me.token()));
-  }
-
-  private String relationship(Member viewer, Member target) {
-    return relationshipIn(view(viewer, target));
-  }
-
-  private String relationshipIn(HttpResponse<String> response) {
-    return read(response).get("relationship").asString();
-  }
-
-  private JsonNode read(HttpResponse<String> response) {
-    assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
-    return json.readTree(response.body());
-  }
-
-  private List<String> events() {
-    return new ArrayList<>(
-        jdbc.queryForList(
-            "select type from outbox_events where type like 'social.%' order by created_at",
-            String.class));
-  }
-
-  private int sent(Member member) {
-    return jdbc.queryForObject(
-        "select count(*) from friend_request_log where sender_id = ?", Integer.class, member.id());
-  }
-
-  private int follows(Member one, Member two) {
-    return jdbc.queryForObject(
-        "select count(*) from user_follows"
-            + " where follower_id in (?, ?) and followee_id in (?, ?)",
-        Integer.class,
-        one.id(), two.id(), one.id(), two.id());
-  }
-
-  private void alreadySent(Member member, int count, Instant at) {
-    jdbc.update(
-        "insert into friend_request_log (sender_id, sent_at)"
-            + " select ?, ?::timestamptz from generate_series(1, ?)",
-        member.id(), at.toString(), count);
   }
 }

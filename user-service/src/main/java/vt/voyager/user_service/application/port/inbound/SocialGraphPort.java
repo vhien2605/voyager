@@ -1,8 +1,9 @@
 package vt.voyager.user_service.application.port.inbound;
 
 import java.util.UUID;
+import vt.voyager.user_service.application.dto.ConnectionsQuery;
 import vt.voyager.user_service.application.dto.FriendRequestsQuery;
-import vt.voyager.user_service.application.dto.FriendRequestsResult;
+import vt.voyager.user_service.application.dto.PeopleListResult;
 
 public interface SocialGraphPort {
   /** Trả quan hệ sau khi mời: OUTGOING, hoặc FRIENDS nếu bên kia đã mời trước. */
@@ -15,5 +16,12 @@ public interface SocialGraphPort {
 
   void unfriend(UUID me, UUID other);
 
-  FriendRequestsResult requests(FriendRequestsQuery query);
+  PeopleListResult requests(FriendRequestsQuery query);
+
+  void follow(UUID me, UUID other);
+
+  void unfollow(UUID me, UUID other);
+
+  /** Ai xem được hồ sơ đầy đủ mới xem được danh sách. */
+  PeopleListResult connections(ConnectionsQuery query);
 }

@@ -68,11 +68,12 @@ public class UseCaseConfig {
       ProfileRepository profiles,
       PreferenceRepository preferences,
       UsernameRepository usernames,
+      SocialGraphRepository graph,
       ProfileAssembler assembler,
       ActivityRepository activities,
       Clock clock) {
     return new ProfileCommandUseCase(
-        profiles, preferences, usernames, assembler, activities, clock);
+        profiles, preferences, usernames, graph, assembler, activities, clock);
   }
 
   @Bean

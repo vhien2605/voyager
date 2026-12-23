@@ -2,6 +2,7 @@ package vt.voyager.user_service.domain.repository;
 
 import java.util.List;
 import java.util.Optional;
+import vt.voyager.user_service.domain.value.Connection;
 import vt.voyager.user_service.domain.value.PublicProfile;
 import vt.voyager.user_service.domain.value.Relationship;
 import vt.voyager.user_service.domain.value.UserId;
@@ -23,4 +24,10 @@ public interface PublicProfileRepository {
   List<PublicProfile> requests(UserId viewer, Relationship direction, long offset, int limit);
 
   long countRequests(UserId viewer, Relationship direction);
+
+  /** Bạn bè, người theo dõi hoặc đang theo dõi của {@code owner}, mới nhất trước. */
+  List<PublicProfile> connections(
+      UserId viewer, UserId owner, Connection kind, long offset, int limit);
+
+  long countConnections(UserId viewer, UserId owner, Connection kind);
 }

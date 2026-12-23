@@ -14,6 +14,7 @@ import vt.voyager.user_service.domain.event.FriendRequestClosed;
 import vt.voyager.user_service.domain.event.FriendRequested;
 import vt.voyager.user_service.domain.event.MediaDeleteRequested;
 import vt.voyager.user_service.domain.event.MediaUploadRequested;
+import vt.voyager.user_service.domain.event.UserFollowed;
 import vt.voyager.user_service.domain.port.EventPublisherPort;
 
 @Component
@@ -33,6 +34,7 @@ public class OutboxEventPublisherAdapter implements EventPublisherPort {
           case FriendRequestClosed ignored -> "social.friend.request-closed";
           case FriendAccepted ignored -> "social.friend.accepted";
           case FriendRemoved ignored -> "social.friend.removed";
+          case UserFollowed ignored -> "social.user.followed";
         };
     outbox.save(
         new JpaOutboxEvent(

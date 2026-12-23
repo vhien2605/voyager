@@ -12,6 +12,7 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 import vt.voyager.user_service.domain.aggregate.Friendship;
 import vt.voyager.user_service.domain.repository.SocialGraphRepository;
+import vt.voyager.user_service.domain.value.ProfileVisibility;
 import vt.voyager.user_service.domain.value.UserId;
 
 /** So sánh id để sắp cặp luôn làm trong SQL: Java so UUID theo số có dấu nên thứ tự khác. */
@@ -96,6 +97,41 @@ public class SocialGraphRepositoryImpl implements SocialGraphRepository {
   public void delete(Friendship friendship) {
     jdbc.update(
         "delete from friendships" + PAIR, pair(friendship.requester(), friendship.addressee()));
+  }
+
+  @Override
+  public boolean follow(UserId follower, UserId followee, Instant at) {
+    return jdbc.update(
+            "insert into user_follows (follower_id, followee_id, created_at)"
+                + " values (:one, :other, :at) on conflict do nothing",
+            Map.of("one", follower.value(), "other", followee.value(), "at", Timestamp.from(at)))
+        == 1;
+  }
+
+  @Override
+  public void unfollow(UserId follower, UserId followee) {
+    jdbc.update(
+        "delete from user_follows where follower_id = :one and followee_id = :other",
+        pair(follower, followee));
+  }
+
+  @Override
+  public ProfileVisibility lockVisibility(UserId user) {
+    return ProfileVisibility.valueOf(
+        jdbc.queryForObject(
+            "select visibility from users where user_id = :user for share",
+            Map.of("user", user.value()),
+            String.class));
+  }
+
+  @Override
+  public void dropFollowersWhoAreNotFriends(UserId followee) {
+    jdbc.update(
+        "delete from user_follows w where w.followee_id = :user and not exists ("
+            + "select 1 from friendships f where f.status = 'ACCEPTED'"
+            + " and f.user_low = least(w.follower_id, w.followee_id)"
+            + " and f.user_high = greatest(w.follower_id, w.followee_id))",
+        Map.of("user", followee.value()));
   }
 
   @Override

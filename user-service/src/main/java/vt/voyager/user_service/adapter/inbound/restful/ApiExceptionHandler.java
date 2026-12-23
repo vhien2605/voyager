@@ -15,6 +15,7 @@ import vt.voyager.user_service.domain.exception.FriendRequestGoneException;
 import vt.voyager.user_service.domain.exception.FriendRequestLimitException;
 import vt.voyager.user_service.domain.exception.IdentityProviderUnavailableException;
 import vt.voyager.user_service.domain.exception.InvalidFieldException;
+import vt.voyager.user_service.domain.exception.NotFollowableException;
 import vt.voyager.user_service.domain.exception.ProfileNotFoundException;
 import vt.voyager.user_service.domain.exception.RevocationUnavailableException;
 import vt.voyager.user_service.domain.exception.RoleHierarchyViolationException;
@@ -46,6 +47,11 @@ public class ApiExceptionHandler {
     var problem = problem(HttpStatus.TOO_MANY_REQUESTS, "FRIEND_REQUEST_LIMIT", e.getMessage());
     problem.setProperty("retryAt", e.getRetryAt());
     return problem;
+  }
+
+  @ExceptionHandler(NotFollowableException.class)
+  ProblemDetail notFollowable(NotFollowableException e) {
+    return problem(HttpStatus.FORBIDDEN, "NOT_FOLLOWABLE", e.getMessage());
   }
 
   @ExceptionHandler(UserNotFoundException.class)

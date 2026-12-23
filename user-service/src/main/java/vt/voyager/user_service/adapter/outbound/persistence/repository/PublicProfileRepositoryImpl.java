@@ -9,6 +9,7 @@ import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 import vt.voyager.user_service.domain.repository.PublicProfileRepository;
+import vt.voyager.user_service.domain.value.Connection;
 import vt.voyager.user_service.domain.value.ProfileVisibility;
 import vt.voyager.user_service.domain.value.PublicProfile;
 import vt.voyager.user_service.domain.value.Relationship;
@@ -17,8 +18,8 @@ import vt.voyager.user_service.domain.value.UserId;
 @Repository
 @RequiredArgsConstructor
 public class PublicProfileRepositoryImpl implements PublicProfileRepository {
-  /** Cửa lọc duy nhất: người bị khoá không tồn tại với User khác. */
-  private static final String VISIBLE =
+  /** Luôn đi kèm điều kiện ở VISIBLE: người bị khoá không tồn tại với User khác. */
+  private static final String PEOPLE =
       "select u.user_id, n.display, u.display_name, a.url512, a.url128, u.bio, u.location,"
           + " u.visibility, case when u.user_id = :viewer then 'SELF'"
           + " else coalesce(f.relationship, 'NONE') end relationship,"
@@ -32,8 +33,9 @@ public class PublicProfileRepositoryImpl implements PublicProfileRepository {
           + " user_id, created_at, case when status = 'ACCEPTED' then 'FRIENDS'"
           + " when requested_by = :viewer then 'OUTGOING' else 'INCOMING' end relationship"
           + " from friendships where user_low = :viewer or user_high = :viewer) f"
-          + " on f.user_id = u.user_id"
-          + " where not u.locked";
+          + " on f.user_id = u.user_id";
+
+  private static final String VISIBLE = PEOPLE + " where not u.locked";
 
   /** Hai nhánh union để mỗi nhánh dùng được chỉ mục của mình. */
   private static final String MATCHES =
@@ -100,6 +102,41 @@ public class PublicProfileRepositoryImpl implements PublicProfileRepository {
         "select count(*) from (" + VISIBLE + " and f.relationship = :direction) x",
         Map.of("viewer", viewer.value(), "direction", direction.name()),
         Long.class);
+  }
+
+  @Override
+  public List<PublicProfile> connections(
+      UserId viewer, UserId owner, Connection kind, long offset, int limit) {
+    return jdbc.query(
+        connected(kind) + " order by c.since desc, u.user_id limit :limit offset :offset",
+        Map.of(
+            "viewer", viewer.value(), "owner", owner.value(), "offset", offset, "limit", limit),
+        PROFILE);
+  }
+
+  @Override
+  public long countConnections(UserId viewer, UserId owner, Connection kind) {
+    return jdbc.queryForObject(
+        "select count(*) from (" + connected(kind) + ") x",
+        Map.of("viewer", viewer.value(), "owner", owner.value()),
+        Long.class);
+  }
+
+  private static String connected(Connection kind) {
+    String members =
+        switch (kind) {
+          case FRIENDS ->
+              "select case when user_low = :owner then user_high else user_low end user_id,"
+                  + " accepted_at since from friendships where status = 'ACCEPTED'"
+                  + " and (user_low = :owner or user_high = :owner)";
+          case FOLLOWERS ->
+              "select follower_id user_id, created_at since from user_follows"
+                  + " where followee_id = :owner";
+          case FOLLOWING ->
+              "select followee_id user_id, created_at since from user_follows"
+                  + " where follower_id = :owner";
+        };
+    return PEOPLE + " join (" + members + ") c on c.user_id = u.user_id where not u.locked";
   }
 
   private Optional<PublicProfile> one(String condition, UserId viewer, Object target) {
