@@ -1,20 +1,37 @@
 // Đo tải M16 (NFR-003, NFR-004). Node 22, không cần cài thêm gì.
 //   api: 500 người gọi các API mới trong 60 giây (TC-029).
 //   burst: 1000 lời mời trong 10 giây, đo tới lúc thông báo được lưu, hai lượt (TC-030).
+//   latency: 1000 kết nối WebSocket (500 người × 2 tab), đo tới lúc client nhận tin rồi đo cắt phiên (TC-019, NFR-004, NFR-005).
+//   full: 1000 người, 1000 kết nối; hai lượt 500 và hai lượt 1000 người thao tác, rồi một lượt khởi động lại
+//         notification-service giữa chừng (TC-025, NFR-003, EC-007). Cần NOTIFICATION_RESTART=<lệnh khởi động lại>.
+// Tuỳ chọn: TRIAL=yes chạy số nhỏ để thử script (không phải bằng chứng); NOTIFY_LIMIT_MS chỉ cho phép siết
+// ngưỡng 2000 ms; SCAN_VALUES=<file> ghi lại vé, token, từ khoá đã dùng để scan-logs.cjs tìm trong log.
 // Script tạo tài khoản, 100.000 hồ sơ giả và một client đăng nhập bằng mật khẩu:
 // CHỈ chạy trên stack dùng xong bỏ (compose project riêng, xong thì `docker compose down -v`).
 //   LOADTEST_DISPOSABLE=yes ADMIN_PASSWORD=<mật khẩu admin Keycloak> \
 //   USER_DB_CONTAINER=<container postgres của user-service> \
 //   NOTIFICATION_DB_CONTAINER=<container postgres của notification-service> node infra/load-social.cjs <lệnh>
-const { execFileSync } = require('node:child_process')
+const { execFileSync, spawn } = require('node:child_process')
+const { appendFileSync } = require('node:fs')
+const { loadavg } = require('node:os')
+const { monitorEventLoopDelay } = require('node:perf_hooks')
 const { ADMIN_PASSWORD, USER_DB_CONTAINER, NOTIFICATION_DB_CONTAINER, LOADTEST_DISPOSABLE } = process.env
-if (LOADTEST_DISPOSABLE !== 'yes' || !ADMIN_PASSWORD || !USER_DB_CONTAINER || !NOTIFICATION_DB_CONTAINER || !['api', 'burst'].includes(process.argv[2])) {
-  console.error('Đặt LOADTEST_DISPOSABLE=yes, ADMIN_PASSWORD, USER_DB_CONTAINER, NOTIFICATION_DB_CONTAINER và chọn lệnh: api, burst.')
+const { NOTIFICATION_RESTART, SCAN_VALUES } = process.env
+const MODE = process.argv[2]
+const TRIAL = process.env.TRIAL === 'yes'
+if (LOADTEST_DISPOSABLE !== 'yes' || !ADMIN_PASSWORD || !USER_DB_CONTAINER || !NOTIFICATION_DB_CONTAINER || !['api', 'burst', 'latency', 'full'].includes(MODE) || (MODE === 'full' && !NOTIFICATION_RESTART)) {
+  console.error('Đặt LOADTEST_DISPOSABLE=yes, ADMIN_PASSWORD, USER_DB_CONTAINER, NOTIFICATION_DB_CONTAINER và chọn lệnh: api, burst, latency, full (full cần thêm NOTIFICATION_RESTART).')
   process.exit(2)
 }
 const KC = 'http://localhost:8180'
 const API = 'http://localhost:8080'
-const USERS = 500
+const USERS = MODE === 'full' ? (TRIAL ? 40 : 1000) : TRIAL && MODE === 'latency' ? 20 : 500
+const NOTIFY_LIMIT_MS = Math.min(Number(process.env.NOTIFY_LIMIT_MS ?? 2000), 2000)
+const REVOKE_LIMIT_MS = 5000
+const RECONNECT_LIMIT_MS = 60_000
+// Trễ vòng lặp của chính máy đo: quá mức này thì số đo không đáng tin.
+const LOOP_LIMIT_MS = 50
+const note = (kind, value) => SCAN_VALUES && appendFileSync(SCAN_VALUES, `${kind}\t${value}\n`, { mode: 0o600 })
 const PASSWORD = 'matkhau-tai-1'
 const LIMIT_MS = 1000
 const LIMIT_ERRORS = 0.01
@@ -24,9 +41,15 @@ const sql = (text, container = USER_DB_CONTAINER, db = 'voyager_user') =>
 
 const tokenCall = (realm, form) =>
   fetch(`${KC}/realms/${realm}/protocol/openid-connect/token`, { method: 'POST', body: new URLSearchParams(form) })
+// Token admin sống 60 giây; dùng chung để tạo 1000 tài khoản không phải đăng nhập admin mỗi lần.
+let admin = { until: 0 }
+function adminToken() {
+  if (Date.now() < admin.until) return admin.token
+  admin = { until: Date.now() + 30_000, token: tokenCall('master', { grant_type: 'password', client_id: 'admin-cli', username: 'admin', password: ADMIN_PASSWORD }).then(async (r) => (await r.json()).access_token) }
+  return admin.token
+}
 async function kc(method, path, body) {
-  const login = await tokenCall('master', { grant_type: 'password', client_id: 'admin-cli', username: 'admin', password: ADMIN_PASSWORD })
-  const { access_token } = await login.json()
+  const access_token = await adminToken()
   const r = await fetch(`${KC}/admin/realms/voyager${path}`, {
     method,
     headers: { Authorization: `Bearer ${access_token}`, 'Content-Type': 'application/json' },
@@ -66,6 +89,8 @@ async function prepare() {
     await kc('POST', '/users', { username: email, email, firstName: 'Tai', lastName: String(i), emailVerified: true, enabled: true, credentials: [{ type: 'password', value: PASSWORD, temporary: false }] })
     const r = await tokenCall('voyager', { grant_type: 'password', client_id: 'loadtest', username: email, password: PASSWORD, scope: 'openid' })
     tokens[i] = (await r.json()).access_token
+    if (!tokens[i]) throw new Error(`đăng nhập người ${i} lỗi ${r.status}`)
+    note('token', tokens[i])
     const me = await call(i, 'GET', '/api/users/me')
     ids[i] = me.data.userId
     versions[i] = me.data.version
@@ -133,10 +158,11 @@ function nextAction(i) {
   return ['PUT me', 'PUT', '/api/users/me', { displayName: `Tai ${i}`, bio: 'do tai', language: 'vi', currency: 'VND', version: versions[i] }, [200]]
 }
 
-async function measure(label, seconds) {
+// apart: tên API thuộc service đang bị khởi động lại; báo riêng, không tính đạt hay không đạt.
+async function measure(label, seconds, { active = USERS, apart, stats } = {}) {
   const seen = {}
   const end = Date.now() + seconds * 1000
-  await Promise.all(Array.from({ length: USERS }, async (_, i) => {
+  await Promise.all(Array.from({ length: active }, async (_, i) => {
     await sleep(Math.random() * 5000)
     while (Date.now() < end) {
       const [name, method, path, body, expected] = nextAction(i)
@@ -146,6 +172,7 @@ async function measure(label, seconds) {
       const row = (seen[name] ??= { times: [], bad: {} })
       row.times.push(ms)
       if (!expected.includes(status)) row.bad[status] = (row.bad[status] ?? 0) + 1
+      if (stats) stats.other5xx += status >= 500 && !path.startsWith('/api/notifications') ? 1 : 0
       await sleep(3000 + Math.random() * 4000)
     }
   }))
@@ -156,8 +183,9 @@ async function measure(label, seconds) {
     const at = (p) => times[Math.min(times.length - 1, Math.floor(times.length * p))].toFixed(0)
     const errors = Object.values(bad).reduce((a, b) => a + b, 0) / times.length
     const ok = times[Math.floor(times.length * 0.95)] <= LIMIT_MS && errors < LIMIT_ERRORS
-    passed &&= ok
-    console.log(`  ${ok ? 'ĐẠT ' : 'KHÔNG ĐẠT'} ${name}: n=${times.length} p50=${at(0.5)}ms p95=${at(0.95)}ms p99=${at(0.99)}ms max=${times.at(-1).toFixed(0)}ms lỗi=${(errors * 100).toFixed(2)}% ${JSON.stringify(bad)}`)
+    const separate = apart?.(name)
+    passed &&= separate || ok
+    console.log(`  ${separate ? 'GIÁN ĐOẠN (không tính đạt)' : ok ? 'ĐẠT ' : 'KHÔNG ĐẠT'} ${name}: n=${times.length} p50=${at(0.5)}ms p95=${at(0.95)}ms p99=${at(0.99)}ms max=${times.at(-1).toFixed(0)}ms lỗi=${(errors * 100).toFixed(2)}% ${JSON.stringify(bad)}`)
   }
   return passed
 }
@@ -191,6 +219,272 @@ async function burst(round) {
   return ok
 }
 
+// ---- Kết nối WebSocket ----
+
+function quantiles(times) {
+  if (!times.length) return 'không có số đo'
+  const sorted = [...times].sort((a, b) => a - b)
+  const at = (p) => sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))].toFixed(0)
+  return `p50=${at(0.5)}ms p95=${at(0.95)}ms p99=${at(0.99)}ms max=${at(1)}ms min=${sorted[0].toFixed(0)}ms`
+}
+const p95 = (times) => [...times].sort((a, b) => a - b)[Math.min(times.length - 1, Math.floor(times.length * 0.95))]
+const verdict = (ok) => (ok ? 'ĐẠT ' : 'KHÔNG ĐẠT')
+
+// Đo trễ vòng lặp của máy đo trong đúng khoảng chạy work.
+async function watched(work) {
+  const loop = monitorEventLoopDelay({ resolution: 10 })
+  loop.enable()
+  const result = await work()
+  loop.disable()
+  const late = loop.percentile(99) / 1e6
+  console.log(`  máy đo: trễ vòng lặp p99=${late.toFixed(1)}ms max=${(loop.max / 1e6).toFixed(1)}ms, load máy 1 phút=${loadavg()[0].toFixed(1)}${late > LOOP_LIMIT_MS ? ' — SỐ ĐO KHÔNG ĐÁNG TIN' : ''}`)
+  return { ...result, reliable: late <= LOOP_LIMIT_MS }
+}
+
+const connections = []
+let stopping = false
+
+// Một tab: giữ một kết nối; reconnect thì chờ như realtimeService.ts (lần đầu ngẫu nhiên 0-10 giây,
+// sau đó 10, 20, 30 giây; bị 4429 chờ 30 giây).
+function tab(user, reconnect) {
+  const it = { user, open: false, socket: undefined, created: new Map(), ids: new Set(), repeated: 0, losses: [], failures: 0, failed: {} }
+  const retry = (delay) => {
+    if (stopping || !reconnect) return
+    const wait = delay ?? (it.failures === 0 ? Math.random() * 10_000 : Math.min(30_000, 10_000 * 2 ** (it.failures - 1)))
+    it.failures++
+    setTimeout(() => void it.connect().catch(() => {}), wait)
+  }
+  it.connect = async () => {
+    const { status, data } = await call(user, 'POST', '/api/notifications/ws-tickets')
+    if (status !== 201) {
+      it.failed[`vé ${status}`] = (it.failed[`vé ${status}`] ?? 0) + 1
+      retry()
+      throw new Error(`xin vé ${status}`)
+    }
+    note('ticket', data.ticket)
+    await new Promise((done, fail) => {
+      const socket = new WebSocket(`ws://localhost:8080/ws?ticket=${encodeURIComponent(data.ticket)}`, { headers: { Origin: 'http://localhost:5173' } })
+      it.socket = socket
+      const slow = setTimeout(() => socket.close(), 15_000)
+      socket.onopen = () => {
+        clearTimeout(slow)
+        it.open = true
+        it.failures = 0
+        const lost = it.losses.at(-1)
+        if (lost && lost.back === undefined) lost.back = performance.now()
+        done()
+      }
+      socket.onmessage = ({ data }) => {
+        const at = performance.now()
+        const message = JSON.parse(data)
+        if (it.ids.has(message.id)) it.repeated++
+        it.ids.add(message.id)
+        if (message.type !== 'notification.created') return
+        const actor = message.data.people[0].userId
+        const times = it.created.get(actor) ?? []
+        times.push(at)
+        it.created.set(actor, times)
+      }
+      socket.onclose = ({ code }) => {
+        clearTimeout(slow)
+        if (it.open) {
+          it.open = false
+          it.losses.push({ at: performance.now(), code })
+        } else {
+          it.failed[`bắt tay ${code}`] = (it.failed[`bắt tay ${code}`] ?? 0) + 1
+          fail(new Error(`bắt tay ${code}`))
+        }
+        retry(code === 4429 ? 30_000 : undefined)
+      }
+    })
+  }
+  connections.push(it)
+  return it
+}
+
+async function connectAll(count, userOf, reconnect) {
+  const start = performance.now()
+  const tabs = Array.from({ length: count }, (_, n) => tab(userOf(n), reconnect))
+  await pool(count, 50, (n) => tabs[n].connect())
+  console.log(`mở ${count} kết nối trong ${((performance.now() - start) / 1000).toFixed(1)} giây`)
+  return tabs
+}
+
+function disconnectAll() {
+  stopping = true
+  connections.forEach((it) => it.socket?.close())
+}
+
+// ---- latency (TC-019, TC-020) ----
+
+let pair = 0
+// Mỗi lời mời là một cặp mới (cả hai chiều): người gửi quay vòng, khoảng cách tăng sau mỗi vòng.
+function newPair() {
+  const from = pair % USERS
+  const step = 1 + Math.floor(pair++ / USERS)
+  if (step >= USERS / 2) throw new Error('hết cặp mới')
+  return [from, (from + step) % USERS]
+}
+
+async function deliveries(label, count, oneByOne) {
+  const sent = []
+  const arrivedAll = ([from, to]) => tabsOf(to).every((it) => it.created.has(ids[from]))
+  const send = async ([from, to]) => {
+    const { status } = await call(from, 'POST', '/api/users/me/friend-requests', { userId: ids[to] })
+    sent.push({ from, to, status, answered: performance.now() })
+  }
+  const settle = async (check, ms) => {
+    for (const end = Date.now() + ms; Date.now() < end && !check(); ) await sleep(oneByOne ? 5 : 100)
+  }
+  if (oneByOne) {
+    for (let n = 0; n < count; n++) {
+      const next = newPair()
+      await send(next)
+      await settle(() => arrivedAll(next), 10_000)
+    }
+  } else {
+    const start = performance.now()
+    await Promise.all(Array.from({ length: count }, async (_, n) => {
+      await sleep(n * (10_000 / count))
+      await send(newPair())
+    }))
+    console.log(`  gửi và nhận trả lời ${count} lời mời trong ${((performance.now() - start) / 1000).toFixed(1)} giây`)
+    await settle(() => sent.every((it) => arrivedAll([it.from, it.to])), 60_000)
+  }
+  // Chờ thêm để bản lặp (nếu có) kịp tới.
+  await sleep(2000)
+  const times = []
+  let missing = 0
+  let twice = 0
+  const refused = {}
+  for (const { from, to, status, answered } of sent) {
+    if (status !== 200) {
+      refused[status] = (refused[status] ?? 0) + 1
+      continue
+    }
+    for (const it of tabsOf(to)) {
+      const got = it.created.get(ids[from])
+      if (!got) missing++
+      else {
+        times.push(got[0] - answered)
+        twice += got.length - 1
+      }
+    }
+  }
+  const expected = count * 2
+  const ok = times.length === expected && twice === 0 && p95(times) <= NOTIFY_LIMIT_MS
+  console.log(`  ${verdict(ok)} ${label}: nhận ${times.length}/${expected} tin (2 tab), thiếu ${missing}, lặp ${twice}, lời mời bị từ chối ${JSON.stringify(refused)}; từ lúc API trả lời tới lúc client nhận ${quantiles(times)} (ngưỡng p95 ≤ ${NOTIFY_LIMIT_MS}ms); số tin tới trước câu trả lời API: ${times.filter((t) => t < 0).length}`)
+  return { ok }
+}
+
+let tabs = []
+const tabsOf = (user) => [tabs[user], tabs[user + USERS]]
+
+async function revoke() {
+  const out = TRIAL ? 5 : 50
+  const chosen = Array.from({ length: out }, (_, n) => (n * Math.floor(USERS / out)) % USERS)
+  const asked = new Map()
+  const answered = new Map()
+  const status = {}
+  // Rải đăng xuất qua hơn hai chu kỳ tra 3 giây, để đo cả trường hợp xấu nhất.
+  await Promise.all(chosen.map(async (user, n) => {
+    await sleep(n * (7000 / out))
+    asked.set(user, performance.now())
+    const r = await call(user, 'POST', '/api/users/me/logout')
+    answered.set(user, performance.now())
+    status[r.status] = (status[r.status] ?? 0) + 1
+  }))
+  await sleep(12_000)
+  const fromRequest = []
+  const fromAnswer = []
+  let stillOpen = 0
+  let wrongCode = 0
+  for (const user of chosen) {
+    for (const it of tabsOf(user)) {
+      const lost = it.losses[0]
+      if (!lost) stillOpen++
+      else if (lost.code !== 4401) wrongCode++
+      else {
+        fromRequest.push(lost.at - asked.get(user))
+        fromAnswer.push(lost.at - answered.get(user))
+      }
+    }
+  }
+  const others = tabs.filter((it) => !chosen.includes(it.user))
+  const dropped = others.filter((it) => !it.open || it.losses.length).length
+  const ok = status[204] === out && stillOpen === 0 && wrongCode === 0 && dropped === 0 && Math.max(...fromRequest) <= REVOKE_LIMIT_MS
+  console.log(`  ${verdict(ok)} đăng xuất ${out} người (${out * 2} kết nối), mã trả về ${JSON.stringify(status)}: đóng 4401 ${fromRequest.length}, còn mở ${stillOpen}, mã khác ${wrongCode}; từ lúc gửi yêu cầu ${quantiles(fromRequest)} (ngưỡng max ≤ ${REVOKE_LIMIT_MS}ms); từ lúc API trả lời ${quantiles(fromAnswer)}; kết nối của người khác bị đóng ${dropped}/${others.length}`)
+  return { ok }
+}
+
+async function latency() {
+  tabs = await connectAll(USERS * 2, (n) => n % USERS, false)
+  const results = []
+  const [single, burstSize] = TRIAL ? [10, 50] : [100, 1000]
+  for (const round of [1, 2]) results.push(await watched(() => deliveries(`(a) lượt ${round}: ${single} lời mời lần lượt`, single, true)))
+  for (const round of [1, 2]) results.push(await watched(() => deliveries(`(b) lượt ${round}: ${burstSize} lời mời trong 10 giây`, burstSize, false)))
+  const lost = tabs.filter((it) => it.losses.length).length
+  const repeated = tabs.reduce((sum, it) => sum + it.repeated, 0)
+  console.log(`  ${verdict(!lost && !repeated)} trước khi thu hồi: kết nối bị mất ${lost}/${tabs.length}, tin trùng id ${repeated}`)
+  results.push(await watched(revoke))
+  disconnectAll()
+  return !lost && !repeated && results.every((it) => it.ok && it.reliable)
+}
+
+// ---- full (TC-025, EC-007) ----
+
+async function loadRound(label, active) {
+  const before = tabs.reduce((sum, it) => sum + it.losses.length, 0)
+  const got = () => tabs.reduce((sum, it) => sum + it.ids.size, 0)
+  const messages = got()
+  const result = await watched(async () => ({ ok: await measure(label, TRIAL ? 20 : 60, { active }) }))
+  const lost = tabs.reduce((sum, it) => sum + it.losses.length, 0) - before
+  const open = tabs.filter((it) => it.open).length
+  console.log(`  ${verdict(!lost && open === tabs.length)} kết nối: đang mở ${open}/${tabs.length}, bị mất trong lượt ${lost}, tin đã nhận ${got() - messages}`)
+  return result.ok && result.reliable && !lost && open === tabs.length
+}
+
+async function restartRound() {
+  const stats = { other5xx: 0 }
+  tabs.forEach((it) => { it.losses = []; it.failed = {} })
+  let killed
+  let code
+  const restart = (async () => {
+    await sleep(TRIAL ? 5000 : 10_000)
+    killed = performance.now()
+    code = await new Promise((done) => spawn('bash', ['-c', NOTIFICATION_RESTART], { stdio: 'inherit' }).on('exit', done))
+  })()
+  const onNotification = (name) => /chuông|chưa đọc|đọc tất cả/.test(name)
+  const result = await watched(async () => ({ ok: await measure(`lượt khởi động lại notification-service, ${USERS} người thao tác`, TRIAL ? 40 : 60, { apart: onNotification, stats }) }))
+  await restart
+  // Chờ quá ngưỡng để biết client chậm nhất mất bao lâu.
+  while (tabs.some((it) => !it.open) && performance.now() - killed < 180_000) await sleep(500)
+  const lost = tabs.filter((it) => it.losses.length)
+  const back = lost.filter((it) => it.losses[0].back !== undefined)
+  const sinceLoss = back.map((it) => it.losses[0].back - it.losses[0].at)
+  const sinceKill = back.map((it) => it.losses[0].back - killed)
+  const codes = {}
+  const failed = {}
+  for (const it of lost) codes[it.losses[0].code] = (codes[it.losses[0].code] ?? 0) + 1
+  for (const it of tabs) for (const [key, n] of Object.entries(it.failed)) failed[key] = (failed[key] ?? 0) + n
+  const inTime = sinceLoss.filter((t) => t <= RECONNECT_LIMIT_MS).length
+  const reconnected = code === 0 && lost.length === tabs.length && inTime === tabs.length
+  console.log(`  ${verdict(reconnected)} nối lại: lệnh khởi động lại exit ${code}; mất kết nối ${lost.length}/${tabs.length} (mã ${JSON.stringify(codes)}), nối lại được ${back.length}, trong ${RECONNECT_LIMIT_MS / 1000} giây ${inTime}; tính từ lúc mất ${quantiles(sinceLoss)}; tính từ lúc kill ${quantiles(sinceKill)}; lần thử hỏng ${JSON.stringify(failed)}`)
+  console.log(`  ${verdict(stats.other5xx === 0)} user-service: số câu trả lời 5xx = ${stats.other5xx}`)
+  return result.ok && result.reliable && reconnected && stats.other5xx === 0
+}
+
+async function full() {
+  tabs = await connectAll(USERS, (n) => n, true)
+  let passed = true
+  for (const active of [USERS / 2, USERS]) {
+    for (const round of [1, 2]) passed = (await loadRound(`${active} người thao tác, ${USERS} kết nối, nghỉ 3-7 giây, lượt ${round}`, active)) && passed
+  }
+  passed = (await restartRound()) && passed
+  disconnectAll()
+  return passed
+}
+
 async function burstTwice() {
   // Ghi giờ ngay trước khi commit; cùng máy nên cùng đồng hồ với script.
   sql(`create table arrivals (recipient_id uuid, actor_id uuid, at timestamptz);
@@ -205,9 +499,16 @@ async function burstTwice() {
 }
 
 ;(async () => {
+  if (TRIAL) console.log('CHẠY THỬ với số nhỏ: không phải bằng chứng')
+  const started = performance.now()
   await prepare()
-  const passed = process.argv[2] === 'burst'
-    ? await burstTwice()
-    : await measure(`${USERS} người, nghỉ 3-7 giây, 60 giây`, 60)
+  console.log(`chuẩn bị mất ${((performance.now() - started) / 1000).toFixed(0)} giây`)
+  // Một lần tìm với từ khoá không trùng gì, để quét log có chuỗi chắc chắn chỉ đến từ tìm kiếm.
+  const canary = `canhtim${Date.now()}`
+  note('từ khoá', canary)
+  await call(0, 'GET', `/api/users?q=${canary}`)
+  const modes = { burst: burstTwice, latency, full, api: () => measure(`${USERS} người, nghỉ 3-7 giây, 60 giây`, 60) }
+  const passed = await modes[MODE]()
+  console.log(`KẾT QUẢ ${MODE}: ${passed ? 'ĐẠT' : 'KHÔNG ĐẠT'}`)
   if (!passed) process.exitCode = 1
-})().catch((e) => { console.error(`FAIL ${e.message}`); process.exitCode = 1 })
+})().catch((e) => { console.error(`FAIL ${e.message}`); process.exitCode = 1; disconnectAll() })
