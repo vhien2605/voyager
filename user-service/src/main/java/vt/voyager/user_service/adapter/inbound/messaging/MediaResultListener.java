@@ -1,4 +1,4 @@
-package vt.voyager.media_worker.adapter.inbound.listener;
+package vt.voyager.user_service.adapter.inbound.messaging;
 
 import com.rabbitmq.client.Channel;
 import java.io.IOException;
@@ -10,20 +10,20 @@ import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
-import vt.voyager.media_worker.adapter.inbound.facade.MediaFacade;
+import vt.voyager.user_service.adapter.inbound.facade.AvatarFacade;
 
 /** Manual ack; thử lại có giới hạn rồi đẩy sang DLQ. */
 @Slf4j
 @Component
 @RequiredArgsConstructor
-public class MediaRequestListener {
+public class MediaResultListener {
   private static final int ATTEMPTS = 5;
 
-  private final MediaFacade media;
+  private final AvatarFacade avatars;
   private final JsonMapper json;
 
-  @RabbitListener(queues = "media.q", ackMode = "MANUAL")
-  public void onRequest(Message message, Channel channel) throws IOException {
+  @RabbitListener(queues = "user.media-result.q", ackMode = "MANUAL")
+  public void onResult(Message message, Channel channel) throws IOException {
     long tag = message.getMessageProperties().getDeliveryTag();
     for (int attempt = 1; attempt <= ATTEMPTS; attempt++) {
       try {
@@ -31,7 +31,7 @@ public class MediaRequestListener {
         channel.basicAck(tag, false);
         return;
       } catch (RuntimeException e) {
-        log.warn("Xử lý yêu cầu ảnh lỗi, lần {}/{}: {}", attempt, ATTEMPTS, e.getMessage());
+        log.warn("Xử lý kết quả ảnh lỗi, lần {}/{}: {}", attempt, ATTEMPTS, e.getMessage());
         pause(attempt);
       }
     }
@@ -39,16 +39,20 @@ public class MediaRequestListener {
   }
 
   private void handle(JsonNode envelope) {
-    UUID eventId = UUID.fromString(envelope.required("eventId").asString());
     JsonNode payload = envelope.required("payload");
-    if ("media.delete.requested".equals(envelope.required("type").asString())) {
-      media.delete(eventId, UUID.fromString(payload.required("assetId").asString()));
-    } else {
-      media.process(
+    var eventId = UUID.fromString(envelope.required("eventId").asString());
+    var userId = UUID.fromString(payload.required("userId").asString());
+    long seq = payload.required("requestSeq").asLong();
+    if ("media.ready".equals(envelope.required("type").asString())) {
+      avatars.applyReady(
           eventId,
-          UUID.fromString(payload.required("userId").asString()),
-          payload.required("requestSeq").asLong(),
-          payload.required("objectKey").asString());
+          userId,
+          seq,
+          UUID.fromString(payload.required("assetId").asString()),
+          payload.required("url512").asString(),
+          payload.required("url128").asString());
+    } else {
+      avatars.applyFailed(eventId, userId, seq, payload.required("reason").asString());
     }
   }
 

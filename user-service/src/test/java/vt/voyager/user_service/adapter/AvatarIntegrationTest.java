@@ -32,7 +32,7 @@ import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.rabbitmq.RabbitMQContainer;
 import software.amazon.awssdk.services.s3.S3Client;
-import vt.voyager.user_service.adapter.outbound.client.RabbitOutboxRelay;
+import vt.voyager.user_service.adapter.outbound.messaging.RabbitOutboxRelay;
 
 /** TC-012, TC-015, TC-016 phía user-service; RustFS và RabbitMQ thật, media-worker giả lập. */
 class AvatarIntegrationTest extends ApiTestSupport {

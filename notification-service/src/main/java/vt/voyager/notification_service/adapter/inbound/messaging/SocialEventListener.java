@@ -1,4 +1,4 @@
-package vt.voyager.notification_service.adapter.inbound.listener;
+package vt.voyager.notification_service.adapter.inbound.messaging;
 
 import com.rabbitmq.client.Channel;
 import java.io.IOException;

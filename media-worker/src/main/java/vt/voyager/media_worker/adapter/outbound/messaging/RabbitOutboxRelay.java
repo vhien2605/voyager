@@ -1,4 +1,4 @@
-package vt.voyager.media_worker.adapter.outbound.client;
+package vt.voyager.media_worker.adapter.outbound.messaging;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;

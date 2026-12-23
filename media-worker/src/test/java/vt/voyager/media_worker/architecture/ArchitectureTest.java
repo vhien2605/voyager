@@ -84,4 +84,44 @@ class ArchitectureTest {
               "..persistence.repository",
               "..persistence.mapper",
               "..persistence.converter");
+
+  /** Chỉ các thư mục đã duyệt của adapter; đặt sai chỗ là build fail. */
+  @ArchTest
+  static final ArchRule adapter_classes_reside_in_agreed_packages =
+      classes()
+          .that()
+          .resideInAPackage("..adapter..")
+          .should()
+          .resideInAnyPackage(
+              "vt.voyager.media_worker.adapter.configuration",
+              "vt.voyager.media_worker.adapter.inbound.facade",
+              "vt.voyager.media_worker.adapter.inbound.messaging",
+              "vt.voyager.media_worker.adapter.inbound.restful",
+              "vt.voyager.media_worker.adapter.inbound.restful.controller",
+              "vt.voyager.media_worker.adapter.inbound.restful.dto.request",
+              "vt.voyager.media_worker.adapter.inbound.restful.dto.response",
+              "vt.voyager.media_worker.adapter.inbound.restful.filter",
+              "vt.voyager.media_worker.adapter.inbound.scheduler",
+              "vt.voyager.media_worker.adapter.inbound.websocket",
+              "vt.voyager.media_worker.adapter.outbound.client",
+              "vt.voyager.media_worker.adapter.outbound.messaging",
+              "vt.voyager.media_worker.adapter.outbound.persistence",
+              "vt.voyager.media_worker.adapter.outbound.persistence.jpa.entity",
+              "vt.voyager.media_worker.adapter.outbound.persistence.jpa.repository",
+              "vt.voyager.media_worker.adapter.outbound.persistence.repository",
+              "vt.voyager.media_worker.adapter.outbound.persistence.mapper",
+              "vt.voyager.media_worker.adapter.outbound.persistence.converter");
+
+  /** Spring AMQP chỉ nằm ở messaging và cấu hình. */
+  @ArchTest
+  static final ArchRule amqp_is_confined_to_messaging =
+      noClasses()
+          .that()
+          .resideOutsideOfPackages(
+              "vt.voyager.media_worker.adapter.inbound.messaging",
+              "vt.voyager.media_worker.adapter.outbound.messaging",
+              "vt.voyager.media_worker.adapter.configuration")
+          .should()
+          .dependOnClassesThat()
+          .resideInAPackage("org.springframework.amqp..");
 }

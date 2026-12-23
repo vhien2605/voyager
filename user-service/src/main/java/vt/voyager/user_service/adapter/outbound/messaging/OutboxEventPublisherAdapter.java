@@ -1,4 +1,4 @@
-package vt.voyager.user_service.adapter.outbound.client;
+package vt.voyager.user_service.adapter.outbound.messaging;
 
 import java.time.Clock;
 import java.util.UUID;
