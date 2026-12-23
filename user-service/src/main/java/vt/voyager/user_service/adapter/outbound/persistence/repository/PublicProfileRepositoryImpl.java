@@ -18,7 +18,7 @@ import vt.voyager.user_service.domain.value.UserId;
 @Repository
 @RequiredArgsConstructor
 public class PublicProfileRepositoryImpl implements PublicProfileRepository {
-  /** Luôn đi kèm điều kiện ở VISIBLE: người bị khoá không tồn tại với User khác. */
+  /** Luôn đi kèm SHOWN, trừ danh sách người mình chặn. */
   private static final String PEOPLE =
       "select u.user_id, n.display, u.display_name, a.url512, a.url128, u.bio, u.location,"
           + " u.visibility, case when u.user_id = :viewer then 'SELF'"
@@ -35,7 +35,21 @@ public class PublicProfileRepositoryImpl implements PublicProfileRepository {
           + " from friendships where user_low = :viewer or user_high = :viewer) f"
           + " on f.user_id = u.user_id";
 
-  private static final String VISIBLE = PEOPLE + " where not u.locked";
+  /**
+   * Người bị khoá, hay đang chặn nhau theo chiều nào, đều như không tồn tại. Dùng "not in" để danh
+   * sách chặn chỉ đọc một lần cho cả câu, không đọc lại theo từng người khớp từ khoá.
+   */
+  private static final String SHOWN =
+      " where not u.locked and u.user_id not in ("
+          + "select blocked_id from user_blocks where blocker_id = :viewer"
+          + " union all select blocker_id from user_blocks where blocked_id = :viewer)";
+
+  private static final String VISIBLE = PEOPLE + SHOWN;
+
+  private static final String BLOCKED =
+      PEOPLE
+          + " join user_blocks b on b.blocker_id = :viewer and b.blocked_id = u.user_id"
+          + " where not u.locked";
 
   /** Hai nhánh union để mỗi nhánh dùng được chỉ mục của mình. */
   private static final String MATCHES =
@@ -122,6 +136,28 @@ public class PublicProfileRepositoryImpl implements PublicProfileRepository {
         Long.class);
   }
 
+  @Override
+  public boolean exists(UserId user) {
+    return jdbc.queryForObject(
+        "select exists (select 1 from users where user_id = :user and not locked)",
+        Map.of("user", user.value()),
+        Boolean.class);
+  }
+
+  @Override
+  public List<PublicProfile> blockedBy(UserId blocker, long offset, int limit) {
+    return jdbc.query(
+        BLOCKED + " order by b.created_at desc, u.user_id limit :limit offset :offset",
+        Map.of("viewer", blocker.value(), "offset", offset, "limit", limit),
+        PROFILE);
+  }
+
+  @Override
+  public long countBlockedBy(UserId blocker) {
+    return jdbc.queryForObject(
+        "select count(*) from (" + BLOCKED + ") x", Map.of("viewer", blocker.value()), Long.class);
+  }
+
   private static String connected(Connection kind) {
     String members =
         switch (kind) {
@@ -136,7 +172,7 @@ public class PublicProfileRepositoryImpl implements PublicProfileRepository {
               "select followee_id user_id, created_at since from user_follows"
                   + " where follower_id = :owner";
         };
-    return PEOPLE + " join (" + members + ") c on c.user_id = u.user_id where not u.locked";
+    return PEOPLE + " join (" + members + ") c on c.user_id = u.user_id" + SHOWN;
   }
 
   private Optional<PublicProfile> one(String condition, UserId viewer, Object target) {

@@ -14,6 +14,7 @@ import vt.voyager.user_service.domain.event.FriendAccepted;
 import vt.voyager.user_service.domain.event.FriendRemoved;
 import vt.voyager.user_service.domain.event.FriendRequestClosed;
 import vt.voyager.user_service.domain.event.FriendRequested;
+import vt.voyager.user_service.domain.event.UserBlocked;
 import vt.voyager.user_service.domain.event.UserFollowed;
 import vt.voyager.user_service.domain.exception.FriendRequestGoneException;
 import vt.voyager.user_service.domain.exception.InvalidFieldException;
@@ -162,6 +163,42 @@ public class SocialGraphUseCase implements SocialGraphPort {
             .map(PublicProfileResult::summary)
             .toList(),
         people.countConnections(viewer, owner, query.kind()));
+  }
+
+  @Override
+  public void block(UUID me, UUID other) {
+    if (other.equals(me)) {
+      throw new InvalidFieldException("userId");
+    }
+    var blocker = new UserId(me);
+    var blocked = new UserId(other);
+    pairs.lock(blocker, blocked);
+    // Không dùng findById: người đang chặn mình thì mình vẫn chặn lại được.
+    if (!people.exists(blocked)) {
+      throw new UserNotFoundException();
+    }
+    if (graph.block(blocker, blocked, clock.instant())) {
+      graph.find(blocker, blocked).ifPresent(graph::delete);
+      graph.unfollowBothWays(blocker, blocked);
+      events.publish(new UserBlocked(me, other));
+    }
+  }
+
+  @Override
+  public void unblock(UUID me, UUID other) {
+    pairs.lock(new UserId(me), new UserId(other));
+    graph.unblock(new UserId(me), new UserId(other));
+  }
+
+  @Override
+  public PeopleListResult blocked(UUID me, int page, int size) {
+    requirePage(page, size);
+    var blocker = new UserId(me);
+    return new PeopleListResult(
+        people.blockedBy(blocker, (long) page * size, size).stream()
+            .map(PublicProfileResult::summary)
+            .toList(),
+        people.countBlockedBy(blocker));
   }
 
   private static void requirePage(int page, int size) {

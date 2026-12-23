@@ -24,4 +24,11 @@ public interface SocialGraphPort {
 
   /** Ai xem được hồ sơ đầy đủ mới xem được danh sách. */
   PeopleListResult connections(ConnectionsQuery query);
+
+  /** Xoá luôn lời mời, bạn bè và theo dõi giữa hai người. */
+  void block(UUID me, UUID other);
+
+  void unblock(UUID me, UUID other);
+
+  PeopleListResult blocked(UUID me, int page, int size);
 }

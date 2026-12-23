@@ -29,6 +29,12 @@ public interface SocialGraphRepository {
 
   void unfollowBothWays(UserId one, UserId other);
 
+  /** Trả false nếu đã chặn sẵn. */
+  boolean block(UserId blocker, UserId blocked, Instant at);
+
+  /** Chỉ bỏ chiều chặn của {@code blocker}. */
+  void unblock(UserId blocker, UserId blocked);
+
   /** Đọc mức riêng tư và giữ nó không đổi tới hết giao dịch. */
   ProfileVisibility lockVisibility(UserId user);
 

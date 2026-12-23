@@ -70,6 +70,26 @@ public class SocialGraphController {
     facade.unfollow(me(jwt), userId);
   }
 
+  @GetMapping("/blocks")
+  public PeopleListResponse blocked(
+      @AuthenticationPrincipal Jwt jwt,
+      @RequestParam(defaultValue = "0") int page,
+      @RequestParam(defaultValue = "20") int size) {
+    return facade.blocked(me(jwt), page, size);
+  }
+
+  @PutMapping("/blocks/{userId}")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  public void block(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID userId) {
+    facade.block(me(jwt), userId);
+  }
+
+  @DeleteMapping("/blocks/{userId}")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  public void unblock(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID userId) {
+    facade.unblock(me(jwt), userId);
+  }
+
   private static UUID me(Jwt jwt) {
     return UUID.fromString(jwt.getSubject());
   }

@@ -116,6 +116,22 @@ public class SocialGraphRepositoryImpl implements SocialGraphRepository {
   }
 
   @Override
+  public boolean block(UserId blocker, UserId blocked, Instant at) {
+    return jdbc.update(
+            "insert into user_blocks (blocker_id, blocked_id, created_at)"
+                + " values (:one, :other, :at) on conflict do nothing",
+            Map.of("one", blocker.value(), "other", blocked.value(), "at", Timestamp.from(at)))
+        == 1;
+  }
+
+  @Override
+  public void unblock(UserId blocker, UserId blocked) {
+    jdbc.update(
+        "delete from user_blocks where blocker_id = :one and blocked_id = :other",
+        pair(blocker, blocked));
+  }
+
+  @Override
   public ProfileVisibility lockVisibility(UserId user) {
     return ProfileVisibility.valueOf(
         jdbc.queryForObject(

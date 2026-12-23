@@ -63,6 +63,21 @@ public class SocialGraphFacade {
                 viewer, owner, Connection.valueOf(kind.toUpperCase(Locale.ROOT)), page, size)));
   }
 
+  @Transactional
+  public void block(UUID me, UUID other) {
+    graph.block(me, other);
+  }
+
+  @Transactional
+  public void unblock(UUID me, UUID other) {
+    graph.unblock(me, other);
+  }
+
+  @Transactional(readOnly = true)
+  public PeopleListResponse blocked(UUID me, int page, int size) {
+    return toResponse(graph.blocked(me, page, size));
+  }
+
   private static PeopleListResponse toResponse(PeopleListResult found) {
     return new PeopleListResponse(
         found.items().stream().map(PublicProfileFacade::toPerson).toList(), found.total());

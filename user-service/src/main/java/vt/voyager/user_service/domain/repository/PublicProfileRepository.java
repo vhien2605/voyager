@@ -30,4 +30,12 @@ public interface PublicProfileRepository {
       UserId viewer, UserId owner, Connection kind, long offset, int limit);
 
   long countConnections(UserId viewer, UserId owner, Connection kind);
+
+  /** Có tài khoản này và không bị khoá, kể cả khi hai bên đang chặn nhau. */
+  boolean exists(UserId user);
+
+  /** Những người {@code blocker} đang chặn, mới nhất trước. */
+  List<PublicProfile> blockedBy(UserId blocker, long offset, int limit);
+
+  long countBlockedBy(UserId blocker);
 }
