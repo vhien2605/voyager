@@ -7,6 +7,7 @@ import { AdminUsersPage } from '@/pages/AdminUsers/AdminUsersPage'
 import { AiConsentPage } from '@/pages/AiConsent/AiConsentPage'
 import { PreferencesPage } from '@/pages/Preferences/PreferencesPage'
 import { ProfilePage } from '@/pages/Profile/ProfilePage'
+import { PublicProfilePage } from '@/pages/PublicProfile/PublicProfilePage'
 import { RequireAuth } from '@/routes/RequireAuth'
 import { HomePage } from '@/pages/HomePage/HomePage'
 import { NotFoundPage } from '@/pages/NotFoundPage/NotFoundPage'
@@ -24,6 +25,7 @@ export const router = createBrowserRouter([
           { path: PATHS.preferences, element: <PreferencesPage /> },
           { path: PATHS.aiConsent, element: <AiConsentPage /> },
           { path: PATHS.activity, element: <ActivityPage /> },
+          { path: PATHS.publicProfile, element: <PublicProfilePage /> },
           { path: PATHS.adminUsers, element: <AdminUsersPage /> },
         ],
       },

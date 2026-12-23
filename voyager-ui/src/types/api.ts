@@ -30,6 +30,23 @@ export interface UserProfile {
   avatar: Avatar
 }
 
+export type Relationship = 'SELF' | 'NONE' | 'OUTGOING' | 'INCOMING' | 'FRIENDS'
+
+/** Hồ sơ của một User theo quyền của người xem. */
+export interface PublicProfile {
+  userId: string
+  username: string
+  displayName: string
+  avatar: Pick<Avatar, 'url512' | 'url128'>
+  relationship: Relationship
+  following: boolean
+  bio?: string
+  location?: string
+  /** Vắng mặt nghĩa là chủ hồ sơ không cho người xem thấy phần chi tiết. */
+  styles?: string[]
+  interests?: string[]
+}
+
 export interface Avatar {
   status: 'NONE' | 'PROCESSING' | 'READY' | 'FAILED'
   url512: string | null
@@ -70,5 +87,5 @@ export interface Preferences {
 
 export type ProfileUpdate = Pick<
   UserProfile,
-  'displayName' | 'bio' | 'location' | 'phone' | 'birthDate' | 'language' | 'currency'
+  'displayName' | 'bio' | 'location' | 'phone' | 'birthDate' | 'language' | 'currency' | 'version'
 >

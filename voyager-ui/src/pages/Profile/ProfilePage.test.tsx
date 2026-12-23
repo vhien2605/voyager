@@ -5,7 +5,9 @@ import { ProfilePage } from '@/pages/Profile/ProfilePage'
 import { userService } from '@/services/userService'
 
 vi.mock('@/services/authService', () => ({ authService: { changePassword: vi.fn() } }))
-vi.mock('@/services/userService', () => ({ userService: { getMe: vi.fn(), updateMe: vi.fn() } }))
+vi.mock('@/services/userService', () => ({
+  userService: { getMe: vi.fn(), updateMe: vi.fn(), changeVisibility: vi.fn() },
+}))
 
 const users = vi.mocked(userService)
 const profile = {
@@ -64,7 +66,49 @@ describe('ProfilePage', () => {
       birthDate: null,
       language: 'vi',
       currency: 'USD',
+      version: 0,
     })
+  })
+
+  it('does not overwrite a profile that was changed elsewhere', async () => {
+    await open()
+    users.updateMe.mockRejectedValueOnce({ status: 409, message: 'x', code: 'VERSION_CONFLICT' })
+    type('Tên hiển thị', 'Tab cũ')
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu hồ sơ' }))
+    expect((await screen.findByRole('alert')).textContent).toContain('sửa ở nơi khác')
+
+    users.getMe.mockResolvedValue({ ...profile, displayName: 'Tab mới', version: 4 })
+    fireEvent.click(screen.getByRole('button', { name: 'Tải bản mới' }))
+
+    expect(await screen.findByRole('heading', { name: 'Tab mới' })).toBeTruthy()
+    expect((screen.getByLabelText('Tên hiển thị') as HTMLInputElement).value).toBe('Tab mới')
+    users.updateMe.mockResolvedValue({ ...profile, version: 5 })
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu hồ sơ' }))
+    await screen.findByText('Đã lưu hồ sơ.')
+    expect(users.updateMe).toHaveBeenLastCalledWith(expect.objectContaining({ version: 4 }))
+  })
+
+  it('changes who can see the profile at once and keeps what is being typed', async () => {
+    await open()
+    type('Giới thiệu', 'đang gõ dở')
+    users.changeVisibility.mockResolvedValue({ ...profile, visibility: 'FRIENDS' })
+
+    type('Ai xem được hồ sơ', 'FRIENDS')
+
+    expect(await screen.findByText('Đã đổi.')).toBeTruthy()
+    expect(users.changeVisibility).toHaveBeenCalledWith('FRIENDS')
+    expect((screen.getByLabelText('Ai xem được hồ sơ') as HTMLSelectElement).value).toBe('FRIENDS')
+    expect((screen.getByLabelText('Giới thiệu') as HTMLTextAreaElement).value).toBe('đang gõ dở')
+  })
+
+  it('goes back to the old level when the change fails', async () => {
+    await open()
+    users.changeVisibility.mockRejectedValue({ status: 500, message: 'x' })
+
+    type('Ai xem được hồ sơ', 'ONLY_ME')
+
+    expect((await screen.findByRole('alert')).textContent).toContain('Chưa đổi được')
+    expect((screen.getByLabelText('Ai xem được hồ sơ') as HTMLSelectElement).value).toBe('MEMBERS')
   })
 
   it('names the field the server rejected', async () => {

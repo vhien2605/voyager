@@ -1,26 +1,9 @@
 import { useState, type FormEvent } from 'react'
 import { Button } from '@/components/common/Button'
 import { Field, inputClass } from '@/components/common/Field'
+import { INTERESTS, STYLES } from '@/constants/travel'
 import { userService } from '@/services/userService'
 import type { Preferences } from '@/types/api'
-
-const STYLES = {
-  RELAXATION: 'Nghỉ dưỡng',
-  ADVENTURE: 'Khám phá mạo hiểm',
-  CULTURE: 'Văn hoá',
-  FOOD: 'Ẩm thực',
-  NATURE: 'Thiên nhiên',
-}
-const INTERESTS = {
-  BEACH: 'Biển',
-  MOUNTAIN: 'Núi',
-  HISTORY: 'Lịch sử',
-  FOOD: 'Ẩm thực',
-  CAFE: 'Cà phê',
-  NIGHTLIFE: 'Cuộc sống về đêm',
-  SHOPPING: 'Mua sắm',
-  PHOTOGRAPHY: 'Chụp ảnh',
-}
 
 /** 10 mũ số chữ số lẻ của loại tiền: VND là 1, USD là 100. */
 function minorPerUnit(currency: string) {

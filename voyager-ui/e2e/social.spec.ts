@@ -68,3 +68,54 @@ test('TC-001 tên người khác đang dùng thì báo rõ', async ({ page, brow
   await other.getByRole('button', { name: 'Lưu tên' }).click()
   await expect(other.getByRole('alert')).toContainText('đã có người dùng')
 })
+
+test('TC-003 người lạ xem hồ sơ theo mức chủ hồ sơ chọn', async ({ page, browser }) => {
+  await register(page, 'Dung')
+  await page.getByLabel('Giới thiệu').fill('Thích đi biển')
+  await page.getByRole('button', { name: 'Lưu hồ sơ' }).click()
+  await expect(page.getByText('Đã lưu hồ sơ.')).toBeVisible()
+  const name = (await page.getByText(/^@user_/).textContent())!.trim().slice(1)
+
+  const other = await (await browser.newContext()).newPage()
+  await register(other, 'Em')
+  await other.goto(`/u/${name}`)
+  await expect(other.getByRole('heading', { name: 'Dung Nguyen' })).toBeVisible()
+  await expect(other.getByText('Thích đi biển')).toBeVisible()
+
+  await page.getByLabel('Ai xem được hồ sơ').selectOption('ONLY_ME')
+  await expect(page.getByText('Đã đổi.')).toBeVisible()
+  await other.reload()
+  await expect(other.getByText(/giới hạn ai xem/)).toBeVisible()
+  await expect(other.getByText('Thích đi biển')).toHaveCount(0)
+  for (const width of [390, 900, 1366, 1920, 2560]) {
+    await other.setViewportSize({ width, height: 844 })
+    const over = await other.evaluate(() => document.documentElement.scrollWidth - innerWidth)
+    expect(over, `cuộn ngang ở ${width}`).toBeLessThanOrEqual(0)
+  }
+
+  await other.goto('/u/khong.co.ai')
+  await expect(other.getByRole('alert')).toHaveText('Không tìm thấy người dùng này.')
+})
+
+test('TC-004 hai tab cùng sửa hồ sơ thì tab cũ được báo, không ghi đè', async ({ page }) => {
+  await register(page, 'Giang')
+  const second = await page.context().newPage()
+  await second.goto('/profile')
+  await expect(second.getByLabel('Giới thiệu')).toBeVisible()
+
+  await page.getByLabel('Giới thiệu').fill('từ tab một')
+  await page.getByRole('button', { name: 'Lưu hồ sơ' }).click()
+  await expect(page.getByText('Đã lưu hồ sơ.')).toBeVisible()
+
+  await second.getByLabel('Giới thiệu').fill('từ tab hai')
+  await second.getByRole('button', { name: 'Lưu hồ sơ' }).click()
+  await expect(second.getByRole('alert')).toContainText('sửa ở nơi khác')
+  await second.setViewportSize({ width: 1280, height: 600 })
+  const over = await second.evaluate(
+    () => document.documentElement.scrollHeight - document.documentElement.clientHeight,
+  )
+  expect(over, 'cuộn dọc khi có thông báo').toBeLessThanOrEqual(0)
+
+  await second.getByRole('button', { name: 'Tải bản mới' }).click()
+  await expect(second.getByLabel('Giới thiệu')).toHaveValue('từ tab một')
+})

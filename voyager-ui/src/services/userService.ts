@@ -1,5 +1,13 @@
 import { http } from './http'
-import type { ActivityList, Avatar, Preferences, ProfileUpdate, UserProfile } from '@/types/api'
+import type {
+  ActivityList,
+  Avatar,
+  Preferences,
+  ProfileUpdate,
+  PublicProfile,
+  UserProfile,
+  Visibility,
+} from '@/types/api'
 
 export const userService = {
   getMe: async () => (await http.get<UserProfile>('/users/me')).data,
@@ -7,6 +15,10 @@ export const userService = {
     (await http.put<UserProfile>('/users/me', changes)).data,
   changeUsername: async (username: string) =>
     (await http.put<UserProfile>('/users/me/username', { username })).data,
+  changeVisibility: async (visibility: Visibility) =>
+    (await http.put<UserProfile>('/users/me/visibility', { visibility })).data,
+  getByUsername: async (username: string) =>
+    (await http.get<PublicProfile>(`/users/by-username/${encodeURIComponent(username)}`)).data,
   putPreferences: async (preferences: Preferences) =>
     (await http.put<Preferences>('/users/me/preferences', preferences)).data,
   /** File đi thẳng tới kho ảnh bằng link ký sẵn, không qua service và không kèm token. */

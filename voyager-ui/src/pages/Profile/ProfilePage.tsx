@@ -6,6 +6,7 @@ import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { AvatarPicker } from '@/pages/Profile/AvatarPicker'
 import { ProfileForm } from '@/pages/Profile/ProfileForm'
 import { UsernameEditor } from '@/pages/Profile/UsernameEditor'
+import { VisibilityPicker } from '@/pages/Profile/VisibilityPicker'
 import { authService } from '@/services/authService'
 import { userService } from '@/services/userService'
 import type { UserProfile } from '@/types/api'
@@ -65,7 +66,9 @@ export function ProfilePage() {
           </Button>
         </nav>
       </div>
-      <ProfileForm profile={profile} onSaved={setProfile} />
+      <ProfileForm profile={profile} onSaved={setProfile}>
+        <VisibilityPicker profile={profile} onChange={setProfile} />
+      </ProfileForm>
     </section>
   )
 }

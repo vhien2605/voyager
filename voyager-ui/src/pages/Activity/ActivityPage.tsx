@@ -14,6 +14,7 @@ const LABELS: Record<string, string> = {
   PASSWORD_RESET: 'Đặt lại mật khẩu',
   PROFILE_UPDATED: 'Sửa hồ sơ',
   USERNAME_CHANGED: 'Đổi @username',
+  VISIBILITY_CHANGED: 'Đổi mức riêng tư',
   PREFERENCE_UPDATED: 'Sửa sở thích và ngân sách',
   CONSENT_CHANGED: 'Đổi quyền dữ liệu cho AI',
   AVATAR_CHANGED: 'Đổi ảnh đại diện',

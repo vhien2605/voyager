@@ -1,4 +1,6 @@
 import { useState, type FormEvent } from 'react'
+import { Link } from 'react-router'
+import { publicProfilePath } from '@/constants/paths'
 import { userService } from '@/services/userService'
 import type { ApiError, UserProfile } from '@/types/api'
 
@@ -46,7 +48,13 @@ export function UsernameEditor({
   if (draft === undefined) {
     return (
       <p className="flex flex-wrap items-baseline gap-x-2 text-sm">
-        <span className="font-semibold break-all text-primary">@{profile.username}</span>
+        <Link
+          to={publicProfilePath(profile.username)}
+          title="Xem hồ sơ công khai của bạn"
+          className="font-semibold break-all text-primary hover:underline"
+        >
+          @{profile.username}
+        </Link>
         {profile.usernameChangeableAt ? (
           <span className="text-xs text-ink-2">
             Đổi được từ {day.format(new Date(profile.usernameChangeableAt))}

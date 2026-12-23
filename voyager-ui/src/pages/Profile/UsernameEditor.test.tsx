@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useState } from 'react'
+import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { UsernameEditor } from '@/pages/Profile/UsernameEditor'
 import { userService } from '@/services/userService'
@@ -12,7 +13,11 @@ const profile = { username: 'user_abc123', usernameChangeableAt: null } as UserP
 
 function Harness({ initial = profile }: { initial?: UserProfile }) {
   const [value, setValue] = useState(initial)
-  return <UsernameEditor profile={value} onChange={setValue} />
+  return (
+    <MemoryRouter>
+      <UsernameEditor profile={value} onChange={setValue} />
+    </MemoryRouter>
+  )
 }
 
 function submit(name: string) {
