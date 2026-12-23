@@ -14,6 +14,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.security.interfaces.RSAPublicKey;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Date;
@@ -51,7 +52,9 @@ import org.springframework.test.context.DynamicPropertySource;
       "eureka.client.enabled=false",
       "voyager.keycloak.client-secret=test-secret",
       // Ngắn để test thấy tab chết bị gỡ.
-      "voyager.realtime.ping-interval=2s"
+      "voyager.realtime.ping-interval=2s",
+      // Ngắn để test chỉnh giờ xong thấy kết quả ngay.
+      "voyager.realtime.presence-interval=200ms"
     })
 @Import(ApiTestSupport.TestKeys.class)
 abstract class ApiTestSupport {
@@ -83,8 +86,17 @@ abstract class ApiTestSupport {
         "spring.cloud.discovery.client.simple.instances.user-service[0].uri", USERS::url);
   }
 
+  /** Giờ của service: chạy như thật, test chỉnh tiến lùi được. */
+  static final MutableClock CLOCK = new MutableClock();
+
   @TestConfiguration
   static class TestKeys {
+    @Bean
+    @Primary
+    Clock testClock() {
+      return CLOCK;
+    }
+
     @Bean
     @Primary
     JwtDecoder testJwtDecoder() throws JOSEException {

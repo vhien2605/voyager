@@ -3,6 +3,7 @@ package vt.voyager.notification_service.adapter.inbound.facade;
 import vt.voyager.notification_service.adapter.inbound.restful.dto.response.TicketResponse;
 import vt.voyager.notification_service.adapter.inbound.restful.dto.response.UnreadCountResponse;
 import vt.voyager.notification_service.application.port.inbound.BellPort;
+import vt.voyager.notification_service.application.port.inbound.PresencePort;
 import vt.voyager.notification_service.application.port.inbound.RealtimePort;
 import vt.voyager.notification_service.domain.port.ClientChannel;
 import vt.voyager.notification_service.domain.value.BellChange;
@@ -28,6 +29,7 @@ public class RealtimeFacade {
 
   private final RealtimePort realtime;
   private final BellPort bell;
+  private final PresencePort presence;
 
   private record Removed(long id) {}
 
@@ -41,15 +43,18 @@ public class RealtimeFacade {
   }
 
   public void connect(LoginSession session, ClientChannel channel) {
-    realtime.connect(session, channel);
+    if (realtime.connect(session, channel)) {
+      presence.connected(session.userId(), channel.id());
+    }
   }
 
   public void disconnect(LoginSession session, String channelId) {
     realtime.disconnect(session.userId(), channelId);
+    presence.disconnected(session.userId());
   }
 
   public void closeRevoked() {
-    realtime.closeRevoked();
+    realtime.closeRevoked().forEach(presence::sessionRevoked);
   }
 
   public void ping() {

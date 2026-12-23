@@ -17,8 +17,10 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 public class RealtimeUseCase implements RealtimePort {
@@ -60,10 +62,12 @@ public class RealtimeUseCase implements RealtimePort {
   }
 
   @Override
-  public void connect(LoginSession session, ClientChannel channel) {
-    if (!push.add(session, channel)) {
+  public boolean connect(LoginSession session, ClientChannel channel) {
+    boolean added = push.add(session, channel);
+    if (!added) {
       channel.close(CloseReason.TOO_MANY);
     }
+    return added;
   }
 
   @Override
@@ -82,23 +86,29 @@ public class RealtimeUseCase implements RealtimePort {
   }
 
   @Override
-  public void closeRevoked() {
+  public Set<UserId> closeRevoked() {
+    var closed = new HashSet<UserId>();
     var connections = push.connections();
     if (connections.isEmpty()) {
       checkedAt = clock.instant();
-      return;
+      return closed;
     }
     try {
       var revoked = revocations.revoked(connections.stream().map(ConnectionRef::session).toList());
       checkedAt = clock.instant();
       connections.stream()
           .filter(it -> revoked.contains(it.session()))
-          .forEach(it -> push.close(it, CloseReason.REVOKED));
+          .forEach(
+              it -> {
+                push.close(it, CloseReason.REVOKED);
+                closed.add(it.session().userId());
+              });
     } catch (RevocationUnavailableException e) {
       if (Duration.between(checkedAt, clock.instant()).compareTo(MAX_UNCHECKED) > 0) {
         connections.forEach(it -> push.close(it, CloseReason.UNVERIFIABLE));
       }
     }
+    return closed;
   }
 
   @Override

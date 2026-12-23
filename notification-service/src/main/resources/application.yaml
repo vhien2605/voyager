@@ -46,6 +46,7 @@ voyager:
   web-origin: ${WEB_ORIGIN:http://localhost:5173}
   realtime:
     ping-interval: 10s
+    presence-interval: 1s
   keycloak:
     base-url: ${KEYCLOAK_URL:http://localhost:8180}
     realm: voyager

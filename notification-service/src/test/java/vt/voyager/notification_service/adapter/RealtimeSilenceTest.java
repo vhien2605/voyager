@@ -30,5 +30,7 @@ class RealtimeSilenceTest extends RealtimeTestSupport {
     deliver(followed(member("Chi"), an, Instant.now()));
     await(() -> !blocked.unreadCounts().isEmpty());
     assertThat(blocked.messages).hasSize(2);
+    // Chặn người lạ cũng không được lộ qua tin trạng thái.
+    assertThat(blocked.changes()).isEmpty();
   }
 }

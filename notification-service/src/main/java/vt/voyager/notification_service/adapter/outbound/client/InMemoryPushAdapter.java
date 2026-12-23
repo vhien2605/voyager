@@ -69,10 +69,21 @@ public class InMemoryPushAdapter implements PushPort {
       return;
     }
     // Mã hoá một lần cho mọi tab.
-    String text =
-        json.writeValueAsString(
-            new Envelope(1, message.type(), message.id(), message.at(), message.data()));
+    String text = encode(message);
     channels.forEach(it -> it.channel().send(text));
+  }
+
+  @Override
+  public void send(UserId user, String channelId, PushMessage message) {
+    var entry = users.getOrDefault(user, Map.of()).get(channelId);
+    if (entry != null) {
+      entry.channel().send(encode(message));
+    }
+  }
+
+  private String encode(PushMessage message) {
+    return json.writeValueAsString(
+        new Envelope(1, message.type(), message.id(), message.at(), message.data()));
   }
 
   @Override

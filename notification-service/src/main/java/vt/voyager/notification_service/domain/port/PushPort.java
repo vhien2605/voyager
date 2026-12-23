@@ -18,6 +18,9 @@ public interface PushPort {
 
   void send(UserId user, PushMessage message);
 
+  /** Chỉ gửi cho một tab. */
+  void send(UserId user, String channelId, PushMessage message);
+
   List<ConnectionRef> connections();
 
   /** Trả false nếu kết nối không trả lời lần ping trước. */

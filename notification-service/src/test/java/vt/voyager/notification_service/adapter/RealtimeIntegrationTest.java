@@ -72,6 +72,7 @@ class RealtimeIntegrationTest extends RealtimeTestSupport {
     assertThat(tabs.get(0).messages.getFirst().get("id"))
         .isEqualTo(tabs.get(1).messages.getFirst().get("id"));
     assertThat(stranger.messages).isEmpty();
+    assertThat(stranger.changes()).isEmpty();
   }
 
   @Test

@@ -1,6 +1,10 @@
 package vt.voyager.notification_service.adapter.configuration;
 
 import java.time.Clock;
+import vt.voyager.notification_service.application.port.inbound.PresencePort;
+import vt.voyager.notification_service.application.usecase.PresenceUseCase;
+import vt.voyager.notification_service.domain.port.FriendsPort;
+import vt.voyager.notification_service.domain.repository.PresenceSettingRepository;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -53,6 +57,13 @@ public class UseCaseConfig {
   RealtimePort realtimePort(
       TicketPort tickets, TokenRevocationPort revocations, PushPort push, Clock clock) {
     return new RealtimeUseCase(tickets, revocations, push, clock);
+  }
+
+  /** Mỗi việc đẩy trạng thái một virtual thread, để luồng nhận event không phải chờ. */
+  @Bean
+  PresencePort presencePort(
+      FriendsPort friends, PresenceSettingRepository settings, PushPort push, Clock clock) {
+    return new PresenceUseCase(friends, settings, push, clock, Thread::startVirtualThread);
   }
 
   @Bean

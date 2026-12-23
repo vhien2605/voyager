@@ -5,7 +5,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.net.URI;
 import java.net.http.WebSocket;
 import java.net.http.WebSocketHandshakeException;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -80,6 +82,8 @@ abstract class RealtimeTestSupport extends NotificationTestSupport {
     WebSocket socket;
     boolean reading = true;
     final List<JsonNode> messages = new CopyOnWriteArrayList<>();
+    /** Tin presence.* giữ riêng, để test chuông chỉ đếm tin chuông. */
+    final List<JsonNode> presence = new CopyOnWriteArrayList<>();
     final CompletableFuture<Integer> closed = new CompletableFuture<>();
     private final StringBuilder part = new StringBuilder();
 
@@ -94,7 +98,8 @@ abstract class RealtimeTestSupport extends NotificationTestSupport {
     public CompletionStage<?> onText(WebSocket socket, CharSequence data, boolean last) {
       part.append(data);
       if (last) {
-        messages.add(json.readTree(part.toString()));
+        JsonNode message = json.readTree(part.toString());
+        (message.get("type").asString().startsWith("presence.") ? presence : messages).add(message);
         part.setLength(0);
       }
       socket.request(1);
@@ -119,6 +124,35 @@ abstract class RealtimeTestSupport extends NotificationTestSupport {
     List<Integer> unreadCounts() {
       return of("notification.unread").stream()
           .map(it -> it.get("data").get("count").asInt())
+          .toList();
+    }
+
+    /** Ai đang hiện chấm xanh trên tab này, đúng như cách giao diện áp tin theo thứ tự. */
+    Set<UUID> online() {
+      var online = new HashSet<UUID>();
+      for (var message : presence) {
+        var data = message.get("data");
+        if (message.get("type").asString().equals("presence.snapshot")) {
+          online.clear();
+          data.get("online").forEach(it -> online.add(UUID.fromString(it.asString())));
+        } else if (data.get("online").asBoolean()) {
+          online.add(UUID.fromString(data.get("userId").asString()));
+        } else {
+          online.remove(UUID.fromString(data.get("userId").asString()));
+        }
+      }
+      return online;
+    }
+
+    List<JsonNode> snapshots() {
+      return presence.stream()
+          .filter(it -> it.get("type").asString().equals("presence.snapshot"))
+          .toList();
+    }
+
+    List<JsonNode> changes() {
+      return presence.stream()
+          .filter(it -> it.get("type").asString().equals("presence.changed"))
           .toList();
     }
 

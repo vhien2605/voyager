@@ -9,10 +9,14 @@ import java.net.InetSocketAddress;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Collectors;
 
 /** API nội bộ của user-service và điểm cấp token của Keycloak, cùng một cổng. */
 class FakeUserService {
@@ -21,6 +25,15 @@ class FakeUserService {
   final AtomicInteger calls = new AtomicInteger();
   final AtomicInteger tokens = new AtomicInteger();
   volatile boolean down;
+  final Map<String, Set<String>> friends = new ConcurrentHashMap<>();
+  final AtomicInteger friendCalls = new AtomicInteger();
+  final AtomicInteger inFlight = new AtomicInteger();
+  final AtomicInteger maxInFlight = new AtomicInteger();
+  volatile long friendDelayMillis;
+  private final Map<String, Gate> gates = new ConcurrentHashMap<>();
+
+  /** Giữ đúng một câu trả lời friend-ids: nội dung chốt lúc hỏi, gửi về khi được thả. */
+  record Gate(CountDownLatch asked, CountDownLatch release) {}
   private final HttpServer server;
 
   FakeUserService() {
@@ -37,6 +50,7 @@ class FakeUserService {
           reply(exchange, 200, "{\"access_token\":\"service-token\",\"expires_in\":300}");
         });
     server.createContext("/internal/users/summaries", this::summaries);
+    server.createContext("/internal/social/users/", this::friendIds);
     server.start();
   }
 
@@ -46,6 +60,54 @@ class FakeUserService {
 
   void name(UUID user, String displayName) {
     names.put(user.toString(), displayName);
+  }
+
+  void befriend(UUID one, UUID other) {
+    friendsOf(one.toString()).add(other.toString());
+    friendsOf(other.toString()).add(one.toString());
+  }
+
+  void unfriend(UUID one, UUID other) {
+    friendsOf(one.toString()).remove(other.toString());
+    friendsOf(other.toString()).remove(one.toString());
+  }
+
+  Gate hold(UUID user) {
+    var gate = new Gate(new CountDownLatch(1), new CountDownLatch(1));
+    gates.put(user.toString(), gate);
+    return gate;
+  }
+
+  private Set<String> friendsOf(String user) {
+    return friends.computeIfAbsent(user, key -> ConcurrentHashMap.newKeySet());
+  }
+
+  private void friendIds(HttpExchange exchange) throws IOException {
+    friendCalls.incrementAndGet();
+    authorizations.add(String.valueOf(exchange.getRequestHeaders().getFirst("Authorization")));
+    maxInFlight.accumulateAndGet(inFlight.incrementAndGet(), Math::max);
+    try {
+      String user = exchange.getRequestURI().getPath().split("/")[4];
+      if (down) {
+        reply(exchange, 503, "{}");
+        return;
+      }
+      String answer =
+          friendsOf(user).stream()
+              .map(it -> "\"" + it + "\"")
+              .collect(Collectors.joining(",", "[", "]"));
+      var gate = gates.remove(user);
+      if (gate != null) {
+        gate.asked().countDown();
+        gate.release().await(10, TimeUnit.SECONDS);
+      }
+      Thread.sleep(friendDelayMillis);
+      reply(exchange, 200, answer);
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+    } finally {
+      inFlight.decrementAndGet();
+    }
   }
 
   private void summaries(HttpExchange exchange) throws IOException {
