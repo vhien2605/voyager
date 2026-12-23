@@ -65,6 +65,15 @@ describe('authService', () => {
     expect(manager.signinRedirect).toHaveBeenNthCalledWith(2, { state: '/profile' })
   })
 
+  it('sends a password change to Keycloak and comes back to the profile', async () => {
+    await authService.changePassword()
+
+    expect(manager.signinRedirect).toHaveBeenCalledWith({
+      state: '/profile',
+      extraQueryParams: { kc_action: 'UPDATE_PASSWORD' },
+    })
+  })
+
   it('completes the redirect once even when called twice', async () => {
     manager.signinRedirectCallback.mockResolvedValue({ state: '/profile' })
 

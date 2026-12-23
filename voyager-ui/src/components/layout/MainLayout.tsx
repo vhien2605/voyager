@@ -3,10 +3,12 @@ import { Link, Outlet } from 'react-router'
 import { Button } from '@/components/common/Button'
 import { PATHS } from '@/constants/paths'
 import { useAuth } from '@/hooks/useAuth'
+import { useRoleLevel } from '@/hooks/useRoleLevel'
 import { authService } from '@/services/authService'
 
 export function MainLayout() {
   const { user, loading } = useAuth()
+  const level = useRoleLevel()
   const [logoutFailed, setLogoutFailed] = useState(false)
 
   const logout = () => {
@@ -16,11 +18,11 @@ export function MainLayout() {
 
   return (
     <div className="min-h-screen">
-      <header className="sticky top-0 z-40 border-b border-line bg-white/95 backdrop-blur">
+      <header className="sticky top-0 z-40 bg-white/90 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-6">
           <Link to={PATHS.home} className="flex items-center gap-2">
             {/* CSS của Material Symbols đè display, nên khung canh giữa nằm ở span ngoài. */}
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary text-white">
+            <span className="flex h-9 w-9 items-center justify-center rounded-full bg-primary text-white shadow-raised">
               <span className="material-symbols-outlined">explore</span>
             </span>
             <span className="font-display text-xl font-extrabold">Voyager</span>
@@ -29,9 +31,17 @@ export function MainLayout() {
             <nav className="flex items-center gap-2">
               {user ? (
                 <>
+                  {(level === 'ADMIN' || level === 'SUPER_ADMIN') && (
+                    <Link
+                      to={PATHS.adminUsers}
+                      className="rounded-full px-4 py-2 font-display text-sm font-semibold text-primary hover:bg-pc"
+                    >
+                      Quản trị
+                    </Link>
+                  )}
                   <Link
                     to={PATHS.profile}
-                    className="px-3 font-display text-sm font-semibold text-ink-2 hover:text-primary"
+                    className="rounded-full bg-white px-4 py-2 font-display text-sm font-semibold text-ink shadow-soft hover:bg-pc"
                   >
                     {user.profile.name ?? 'Hồ sơ'}
                   </Link>
@@ -53,7 +63,7 @@ export function MainLayout() {
       </header>
       <main className="mx-auto max-w-6xl p-6">
         {logoutFailed && (
-          <p role="alert" className="mb-4 rounded-lg bg-danger-c p-3 text-sm text-danger">
+          <p role="alert" className="mb-4 rounded-2xl bg-danger-c p-3 text-sm text-danger">
             Chưa đăng xuất được. Vui lòng thử lại sau ít phút.
           </p>
         )}

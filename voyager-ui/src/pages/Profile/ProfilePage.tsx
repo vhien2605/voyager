@@ -1,5 +1,11 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router'
+import { Button } from '@/components/common/Button'
+import { PATHS } from '@/constants/paths'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
+import { AvatarPicker } from '@/pages/Profile/AvatarPicker'
+import { ProfileForm } from '@/pages/Profile/ProfileForm'
+import { authService } from '@/services/authService'
 import { userService } from '@/services/userService'
 import type { UserProfile } from '@/types/api'
 
@@ -25,16 +31,39 @@ export function ProfilePage() {
   if (!profile) return <p className="text-ink-2">Đang tải hồ sơ…</p>
 
   return (
-    <section className="max-w-xl rounded-2xl border border-line bg-white p-6">
-      <h1 className="font-display text-2xl font-bold">{profile.displayName}</h1>
-      <dl className="mt-4 grid grid-cols-[8rem_1fr] gap-y-2 text-sm">
-        <dt className="text-ink-2">Email</dt>
-        <dd>{profile.email}</dd>
-        <dt className="text-ink-2">Ngôn ngữ</dt>
-        <dd>{profile.language === 'vi' ? 'Tiếng Việt' : profile.language}</dd>
-        <dt className="text-ink-2">Đơn vị tiền tệ</dt>
-        <dd>{profile.currency}</dd>
-      </dl>
+    <section className="mx-auto max-w-4xl rounded-3xl bg-white p-6 shadow-card">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <AvatarPicker profile={profile} onChange={setProfile}>
+          <h1 className="font-display text-2xl font-extrabold tracking-tight">
+            {profile.displayName}
+          </h1>
+          <p className="text-sm text-ink-2">{profile.email}</p>
+        </AvatarPicker>
+        <nav className="flex flex-wrap gap-2">
+          <Link
+            to={PATHS.preferences}
+            className="rounded-full border border-line bg-white px-4 py-2 text-sm font-semibold shadow-soft hover:bg-pc"
+          >
+            Sở thích và ngân sách
+          </Link>
+          <Link
+            to={PATHS.aiConsent}
+            className="rounded-full border border-line bg-white px-4 py-2 text-sm font-semibold shadow-soft hover:bg-pc"
+          >
+            Quyền dữ liệu cho AI
+          </Link>
+          <Link
+            to={PATHS.activity}
+            className="rounded-full border border-line bg-white px-4 py-2 text-sm font-semibold shadow-soft hover:bg-pc"
+          >
+            Lịch sử
+          </Link>
+          <Button variant="outline" onClick={() => void authService.changePassword()}>
+            Đổi mật khẩu
+          </Button>
+        </nav>
+      </div>
+      <ProfileForm profile={profile} onSaved={setProfile} />
     </section>
   )
 }

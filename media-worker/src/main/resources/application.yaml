@@ -1,0 +1,40 @@
+# Không có API công khai; cổng chỉ để đăng ký với eureka.
+server:
+  port: 8083
+  address: 127.0.0.1
+
+spring:
+  application:
+    name: media-worker
+  datasource:
+    url: ${MEDIA_DB_URL:jdbc:postgresql://localhost:5434/voyager_media}
+    username: ${MEDIA_DB_USER:voyager}
+    password: ${MEDIA_DB_PASSWORD:}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:voyager}
+    password: ${RABBITMQ_PASSWORD:}
+    publisher-confirm-type: simple
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka}
+  instance:
+    hostname: localhost
+
+voyager:
+  storage:
+    endpoint: ${STORAGE_ENDPOINT:http://localhost:9000}
+    public-url: ${STORAGE_PUBLIC_URL:http://localhost:9000}
+    access-key: ${STORAGE_ACCESS_KEY:voyager}
+    secret-key: ${STORAGE_SECRET_KEY:}
+    upload-bucket: voyager-uploads
+    media-bucket: voyager-media
+  outbox:
+    poll-interval: 1s

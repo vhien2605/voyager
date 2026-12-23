@@ -34,7 +34,12 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 /** HTTP thật, PostgreSQL thật; JWT do test ký. */
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-    properties = "eureka.client.enabled=false")
+    properties = {
+      "eureka.client.enabled=false",
+      // Chỉ test messaging mới cần RabbitMQ.
+      "spring.rabbitmq.listener.simple.auto-startup=false",
+      "voyager.outbox.poll-interval=1h"
+    })
 @Import(ApiTestSupport.TestKeys.class)
 abstract class ApiTestSupport {
 
@@ -78,6 +83,19 @@ abstract class ApiTestSupport {
     }
   }
 
+  HttpResponse<String> send(String method, String path, String token, String json) {
+    var request =
+        HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
+            .header("Authorization", "Bearer " + token)
+            .header("Content-Type", "application/json")
+            .method(method, HttpRequest.BodyPublishers.ofString(json));
+    try {
+      return http.send(request.build(), HttpResponse.BodyHandlers.ofString());
+    } catch (IOException | InterruptedException e) {
+      throw new IllegalStateException(e);
+    }
+  }
+
   static String token(UUID user, RSAKey key, List<String> roles, int ttlSeconds) {
     return token(user, user + "@example.test", key, roles, ttlSeconds);
   }
@@ -91,6 +109,15 @@ abstract class ApiTestSupport {
     return sign(
         KEY,
         claims(user, user + "@example.test", List.of("USER"), 300).claim("sid", sessionId).build());
+  }
+
+  /** Token client credentials: không có role User, chỉ có scope. */
+  static String serviceToken(String scope) {
+    return sign(
+        KEY,
+        claims(UUID.randomUUID(), "ai@example.test", List.of(), 300)
+            .claim("scope", scope)
+            .build());
   }
 
   private static JWTClaimsSet.Builder claims(

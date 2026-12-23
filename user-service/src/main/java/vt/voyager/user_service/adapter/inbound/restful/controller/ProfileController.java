@@ -1,13 +1,23 @@
 package vt.voyager.user_service.adapter.inbound.restful.controller;
 
+import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import vt.voyager.user_service.adapter.inbound.facade.AdminFacade;
 import vt.voyager.user_service.adapter.inbound.facade.ProfileFacade;
+import vt.voyager.user_service.adapter.inbound.restful.RealmRoles;
+import vt.voyager.user_service.adapter.inbound.restful.dto.request.ConsentRequest;
+import vt.voyager.user_service.adapter.inbound.restful.dto.request.PreferenceRequest;
+import vt.voyager.user_service.adapter.inbound.restful.dto.request.UpdateProfileRequest;
+import vt.voyager.user_service.adapter.inbound.restful.dto.response.PreferenceResponse;
 import vt.voyager.user_service.adapter.inbound.restful.dto.response.ProfileResponse;
 
 @RestController
@@ -15,12 +25,36 @@ import vt.voyager.user_service.adapter.inbound.restful.dto.response.ProfileRespo
 @RequiredArgsConstructor
 public class ProfileController {
   private final ProfileFacade facade;
+  private final AdminFacade administration;
 
   @GetMapping
   public ProfileResponse me(@AuthenticationPrincipal Jwt jwt) {
-    return facade.getMyProfile(
-        UUID.fromString(jwt.getSubject()),
-        jwt.getClaimAsString("email"),
-        jwt.getClaimAsString("name"));
+    UUID userId = UUID.fromString(jwt.getSubject());
+    var profile =
+        facade.getMyProfile(userId, jwt.getClaimAsString("email"), jwt.getClaimAsString("name"));
+    // Sau khi hồ sơ chắc chắn đã có.
+    administration.recordRoleLevel(userId, RealmRoles.of(jwt));
+    return profile;
+  }
+
+  @PutMapping
+  public ProfileResponse update(
+      @AuthenticationPrincipal Jwt jwt, @RequestBody UpdateProfileRequest request) {
+    return facade.updateMyProfile(UUID.fromString(jwt.getSubject()), request);
+  }
+
+  @PutMapping("/consents/{dataGroup}")
+  public Map<String, Boolean> putConsent(
+      @AuthenticationPrincipal Jwt jwt,
+      @PathVariable String dataGroup,
+      @RequestBody ConsentRequest request) {
+    return facade.putMyConsent(
+        UUID.fromString(jwt.getSubject()), dataGroup, request.enabled());
+  }
+
+  @PutMapping("/preferences")
+  public PreferenceResponse putPreferences(
+      @AuthenticationPrincipal Jwt jwt, @RequestBody PreferenceRequest request) {
+    return facade.putMyPreferences(UUID.fromString(jwt.getSubject()), request);
   }
 }

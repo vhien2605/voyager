@@ -12,11 +12,14 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.MapKeyColumn;
 import jakarta.persistence.MapKeyEnumerated;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
+import java.time.LocalDate;
 import java.util.Map;
 import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import vt.voyager.user_service.domain.aggregate.Profile;
 import vt.voyager.user_service.domain.value.DataGroup;
 
 @Entity
@@ -42,4 +45,24 @@ public class JpaProfile {
   @MapKeyEnumerated(EnumType.STRING)
   @Column(name = "enabled")
   private Map<DataGroup, Boolean> consents;
+
+  private String bio;
+  private String location;
+  private String phone;
+
+  @Column(name = "birth_date")
+  private LocalDate birthDate;
+
+  @Version private long version;
+
+  public void apply(Profile profile) {
+    displayName = profile.displayName();
+    language = profile.language();
+    currency = profile.currency();
+    bio = profile.bio();
+    location = profile.location();
+    phone = profile.phone();
+    birthDate = profile.birthDate();
+    consents.putAll(profile.consents());
+  }
 }

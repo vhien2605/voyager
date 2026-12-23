@@ -8,4 +8,7 @@ public interface TokenRevocationPort {
   boolean isRevoked(String sessionId, UserId userId, Instant issuedAt);
 
   void revokeSession(String sessionId);
+
+  /** Chặn mọi token của User được cấp trước {@code issuedBefore}. */
+  void revokeUser(UserId userId, Instant issuedBefore);
 }

@@ -84,6 +84,22 @@
         "pkce.code.challenge.method": "S256",
         "post.logout.redirect.uris": "http://localhost:5173/*"
       }
+    },
+    {
+      "clientId": "user-service-admin",
+      "publicClient": false,
+      "serviceAccountsEnabled": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "secret": "${KEYCLOAK_ADMIN_CLIENT_SECRET}"
+    },
+    {
+      "clientId": "ai-test",
+      "publicClient": false,
+      "serviceAccountsEnabled": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "secret": "${KEYCLOAK_AI_TEST_CLIENT_SECRET}"
     }
   ],
   "loginTheme": "voyager",
@@ -169,6 +185,88 @@
       "realmRoles": [
         "SUPER_ADMIN"
       ]
+    },
+    {
+      "username": "service-account-user-service-admin",
+      "enabled": true,
+      "serviceAccountClientId": "user-service-admin",
+      "clientRoles": {
+        "realm-management": [
+          "view-events",
+          "view-users",
+          "manage-users"
+        ]
+      }
+    }
+  ],
+  "smtpServer": {
+    "host": "mail",
+    "port": "1025",
+    "from": "no-reply@voyager.test",
+    "fromDisplayName": "Voyager"
+  },
+  "eventsEnabled": true,
+  "eventsExpiration": 2592000,
+  "authenticationFlows": [
+    {
+      "alias": "voyager first broker login",
+      "description": "Gắn Google vào tài khoản có sẵn chỉ sau khi nhập mật khẩu (ADR-005).",
+      "providerId": "basic-flow",
+      "topLevel": true,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "requirement": "ALTERNATIVE",
+          "priority": 10,
+          "userSetupAllowed": false,
+          "authenticator": "idp-create-user-if-unique",
+          "authenticatorFlow": false
+        },
+        {
+          "requirement": "ALTERNATIVE",
+          "priority": 20,
+          "userSetupAllowed": false,
+          "flowAlias": "voyager link existing account",
+          "authenticatorFlow": true
+        }
+      ]
+    },
+    {
+      "alias": "voyager link existing account",
+      "providerId": "basic-flow",
+      "topLevel": false,
+      "builtIn": false,
+      "authenticationExecutions": [
+        {
+          "requirement": "REQUIRED",
+          "priority": 10,
+          "userSetupAllowed": false,
+          "authenticator": "idp-confirm-link",
+          "authenticatorFlow": false
+        },
+        {
+          "requirement": "REQUIRED",
+          "priority": 20,
+          "userSetupAllowed": false,
+          "authenticator": "idp-username-password-form",
+          "authenticatorFlow": false
+        }
+      ]
+    }
+  ],
+  "identityProviders": [
+    {
+      "alias": "google",
+      "providerId": "google",
+      "enabled": "${GOOGLE_LOGIN_ENABLED}",
+      "trustEmail": false,
+      "storeToken": false,
+      "firstBrokerLoginFlowAlias": "voyager first broker login",
+      "config": {
+        "clientId": "${GOOGLE_CLIENT_ID}",
+        "clientSecret": "${GOOGLE_CLIENT_SECRET}",
+        "syncMode": "IMPORT"
+      }
     }
   ]
 }

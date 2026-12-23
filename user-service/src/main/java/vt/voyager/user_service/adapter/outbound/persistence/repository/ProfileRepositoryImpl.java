@@ -21,6 +21,11 @@ public class ProfileRepositoryImpl implements ProfileRepository {
   }
 
   @Override
+  public void update(Profile profile) {
+    jpa.findById(profile.userId().value()).orElseThrow().apply(profile);
+  }
+
+  @Override
   public void createIfAbsent(Profile profile) {
     var id = profile.userId().value();
     int inserted =

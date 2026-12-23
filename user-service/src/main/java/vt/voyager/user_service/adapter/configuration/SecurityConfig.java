@@ -1,6 +1,7 @@
 package vt.voyager.user_service.adapter.configuration;
 
 import jakarta.servlet.DispatcherType;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.springframework.context.annotation.Bean;
@@ -24,13 +25,15 @@ public class SecurityConfig {
   @Bean
   SecurityFilterChain apiSecurity(HttpSecurity http, SessionFacade sessions) throws Exception {
     var converter = new JwtAuthenticationConverter();
-    converter.setJwtGrantedAuthoritiesConverter(SecurityConfig::realmRoles);
+    converter.setJwtGrantedAuthoritiesConverter(SecurityConfig::authorities);
     return http.csrf(csrf -> csrf.disable())
         .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
         .authorizeHttpRequests(
             auth ->
                 auth.dispatcherTypeMatchers(DispatcherType.ERROR)
                     .permitAll()
+                    .requestMatchers("/api/ai/**")
+                    .hasAuthority("SCOPE_profile.ai.read")
                     .requestMatchers("/api/**")
                     .hasRole("USER")
                     .anyRequest()
@@ -51,6 +54,18 @@ public class SecurityConfig {
 
   private static AuthenticationEntryPoint problem(int status, String code) {
     return (request, response, exception) -> ProblemWriter.write(response, status, code);
+  }
+
+  /** Role của realm cho User, scope cho bên gọi bằng client credentials. */
+  private static List<GrantedAuthority> authorities(Jwt jwt) {
+    var authorities = new ArrayList<GrantedAuthority>(realmRoles(jwt));
+    String scope = jwt.getClaimAsString("scope");
+    if (scope != null) {
+      for (String name : scope.split(" ")) {
+        authorities.add(new SimpleGrantedAuthority("SCOPE_" + name));
+      }
+    }
+    return authorities;
   }
 
   private static List<GrantedAuthority> realmRoles(Jwt jwt) {
