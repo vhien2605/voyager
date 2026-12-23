@@ -74,7 +74,7 @@ export function PublicProfilePage() {
   return (
     <section className="mx-auto max-w-3xl overflow-hidden rounded-3xl bg-white shadow-card">
       <div className="relative isolate h-40 bg-primary-dark">
-        <HeroScene />
+        <HeroScene band />
       </div>
       <div className="p-6 pt-0">
         <PersonAvatar

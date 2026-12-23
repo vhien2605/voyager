@@ -1,9 +1,12 @@
-/** Vịnh đá vôi lúc mặt trời mọc. Chỉ để trang trí; neo đáy và tự cắt theo khung. */
-export function HeroScene() {
+/**
+ * Vịnh đá vôi lúc mặt trời mọc. Chỉ để trang trí; neo đáy và tự cắt theo khung.
+ * `band`: khung thấp và ngang, chỉ lấy dải quanh đường chân trời.
+ */
+export function HeroScene({ band = false }: { band?: boolean }) {
   return (
     <svg
       aria-hidden
-      viewBox="0 0 1600 900"
+      viewBox={band ? '0 330 1600 380' : '0 0 1600 900'}
       preserveAspectRatio="xMidYMax slice"
       className="absolute inset-0 -z-10 size-full"
     >

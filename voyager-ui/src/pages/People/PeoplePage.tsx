@@ -73,8 +73,11 @@ export function PeoplePage() {
   return (
     <div className="space-y-6">
       <section className="relative isolate overflow-hidden rounded-[32px] bg-primary-dark p-6 pb-10 text-white shadow-card sm:p-10">
-        <HeroScene />
-        <div aria-hidden className="absolute inset-0 -z-10 bg-primary-dark/55" />
+        <HeroScene band />
+        <div
+          aria-hidden
+          className="absolute inset-0 -z-10 bg-gradient-to-r from-primary-dark/85 via-primary-dark/55 to-transparent"
+        />
         <h1 className="font-display text-3xl font-extrabold tracking-tight">Tìm người quen</h1>
         <p className="mt-2 text-pretty">Xem hồ sơ của những người đang dùng Voyager.</p>
         <label className="mt-5 flex h-14 max-w-xl items-center gap-3 rounded-full bg-white px-5 text-ink shadow-raised focus-within:shadow-focus">

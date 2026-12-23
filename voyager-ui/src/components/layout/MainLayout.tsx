@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, Outlet, useLocation } from 'react-router'
 import { Button } from '@/components/common/Button'
+import { HeroScene } from '@/components/common/HeroScene'
 import { PATHS } from '@/constants/paths'
 import { useAuth } from '@/hooks/useAuth'
 import { useRoleLevel } from '@/hooks/useRoleLevel'
@@ -18,7 +19,16 @@ export function MainLayout() {
   }
 
   return (
-    <div className="min-h-screen">
+    <div className="relative isolate min-h-screen">
+      {/* Cảnh mờ ở đáy cửa sổ để trang ít nội dung không trống. */}
+      {!atHome && (
+        <div
+          aria-hidden
+          className="pointer-events-none fixed inset-x-0 bottom-0 -z-10 h-[45vh] mask-t-from-40% opacity-40"
+        >
+          <HeroScene band />
+        </div>
+      )}
       <header className="sticky top-0 z-40 bg-white/90 backdrop-blur">
         <div className="flex h-16 items-center justify-between px-6">
           <Link to={PATHS.home} className="flex items-center gap-2">
