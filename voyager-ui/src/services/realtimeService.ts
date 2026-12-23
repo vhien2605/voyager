@@ -7,6 +7,8 @@ export interface RealtimeHandlers {
   /** Mỗi lần nối được: lúc này có thể đã lỡ tin, nơi gọi tải lại. */
   onOpen: () => void
   onEvent: (event: RealtimeEvent) => void
+  /** Mất kết nối ngoài ý muốn: điều chỉ biết qua tin đẩy không còn tin được. */
+  onLost: () => void
 }
 
 const SESSION_REFUSED = 4401
@@ -15,7 +17,13 @@ const FIRST_DELAY = 10_000
 const MAX_DELAY = 30_000
 /** Vẫn bị từ chối trong khoảng này sau khi đổi token thì coi như hết phiên. */
 const REFRESH_AGAIN_AFTER = 60_000
-const TYPES = ['notification.created', 'notification.removed', 'notification.unread']
+const TYPES = [
+  'notification.created',
+  'notification.removed',
+  'notification.unread',
+  'presence.snapshot',
+  'presence.changed',
+]
 const REMEMBERED = 200
 
 function parse(text: string): RealtimeEvent | undefined {
@@ -29,7 +37,7 @@ function parse(text: string): RealtimeEvent | undefined {
 
 export const realtimeService = {
   /** Giữ một kết nối, tự nối lại; trả về hàm dừng hẳn. */
-  connect({ onOpen, onEvent }: RealtimeHandlers): () => void {
+  connect({ onOpen, onEvent, onLost }: RealtimeHandlers): () => void {
     let socket: WebSocket | undefined
     let timer: ReturnType<typeof setTimeout> | undefined
     /** Tăng mỗi khi bỏ kết nối, để việc đang chờ của kết nối cũ tự thôi. */
@@ -97,6 +105,7 @@ export const realtimeService = {
       socket.onmessage = ({ data }) => receive(data as string)
       socket.onclose = ({ code }) => {
         socket = undefined
+        onLost()
         if (code === SESSION_REFUSED) void renew()
         else retry(code === TOO_MANY ? MAX_DELAY : undefined)
       }
@@ -104,7 +113,9 @@ export const realtimeService = {
 
     const goOffline = () => {
       offline = true
+      const connected = !!socket
       drop()
+      if (connected) onLost()
     }
     const goOnline = () => {
       if (!offline) return

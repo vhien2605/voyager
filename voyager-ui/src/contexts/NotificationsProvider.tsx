@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { NotificationsContext, type NotificationsState } from '@/contexts/notificationsContext'
+import { PresenceFeedContext } from '@/contexts/presenceContext'
 import { useAuth } from '@/hooks/useAuth'
 import { notificationService } from '@/services/notificationService'
 import { realtimeService } from '@/services/realtimeService'
@@ -21,6 +22,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   const dismissNotice = useCallback(() => setNotice(undefined), [])
   /** Đếm số lần được đẩy, để câu trả lời REST chậm hơn không đè số mới. */
   const pushes = useRef(0)
+  const presence = useContext(PresenceFeedContext)
 
   const keep = useCallback(
     (of: string, part: { unread?: number; invitations?: number }) =>
@@ -59,10 +61,13 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!myId) return
-    return realtimeService.connect({
+    const stop = realtimeService.connect({
       onOpen: refresh,
+      onLost: () => presence(myId),
       onEvent: (event) => {
-        if (event.type === 'notification.unread') {
+        if (event.type === 'presence.snapshot' || event.type === 'presence.changed') {
+          presence(myId, event)
+        } else if (event.type === 'notification.unread') {
           pushes.current++
           keep(myId, { unread: event.data.count })
           setPushed((it) => it + 1)
@@ -73,7 +78,12 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
         }
       },
     })
-  }, [myId, refresh, keep])
+    // Đăng xuất hay đổi người thì không giữ lại trạng thái.
+    return () => {
+      stop()
+      presence(myId)
+    }
+  }, [myId, refresh, keep, presence])
 
   // Quay lại tab thì lấy số mới.
   useEffect(() => {

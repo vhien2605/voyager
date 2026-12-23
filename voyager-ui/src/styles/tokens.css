@@ -11,6 +11,8 @@
   --color-page: #ffffff;
   /* Nền các màn cộng đồng, để thẻ trắng nổi lên. */
   --color-canvas: #eef2f6;
+  /* Chấm đang online. */
+  --color-online: #31a24c;
   --color-danger: #ba1a1a;
   --color-danger-c: #ffdad6;
   --font-display: 'Plus Jakarta Sans', sans-serif;

@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { PresenceContext } from '@/contexts/presenceContext'
 import { PublicProfilePage } from '@/pages/PublicProfile/PublicProfilePage'
 import { socialService } from '@/services/socialService'
 import { userService } from '@/services/userService'
@@ -20,14 +21,16 @@ const summary = {
   following: false,
 }
 
-function open(path = '/u/binh') {
+function open(path = '/u/binh', online: string[] = []) {
   render(
-    <MemoryRouter initialEntries={[path]}>
-      <Routes>
-        <Route path="/u/:username" element={<PublicProfilePage />} />
-        <Route path="/u/:username/:tab" element={<PublicProfilePage />} />
-      </Routes>
-    </MemoryRouter>,
+    <PresenceContext value={new Set(online)}>
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route path="/u/:username" element={<PublicProfilePage />} />
+          <Route path="/u/:username/:tab" element={<PublicProfilePage />} />
+        </Routes>
+      </MemoryRouter>
+    </PresenceContext>,
   )
 }
 
@@ -116,6 +119,28 @@ describe('PublicProfilePage', () => {
     expect(await screen.findByText(/giới hạn ai xem/)).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Theo dõi' })).toBeNull()
     expect(socialService.getConnections).not.toHaveBeenCalled()
+  })
+
+  it('marks an online friend on their profile, in the preview and in the list', async () => {
+    const chi = { ...summary, userId: '2', username: 'chi', displayName: 'Chi Lê' }
+    users.getByUsername.mockResolvedValue({ ...summary, styles: [], interests: [] })
+    vi.mocked(socialService.getConnections).mockResolvedValue({ items: [chi], total: 1 })
+    open('/u/binh', ['1', '2'])
+
+    await screen.findByRole('link', { name: /Chi Lê/ })
+    // Ảnh đại diện của hồ sơ và ô trong thẻ Bạn bè.
+    expect(screen.getAllByRole('img', { name: 'Đang online' })).toHaveLength(2)
+    fireEvent.click(screen.getByRole('link', { name: 'Người theo dõi' }))
+    await screen.findByText('@chi')
+    expect(screen.getAllByRole('img', { name: 'Đang online' })).toHaveLength(2)
+  })
+
+  it('shows no dot for someone the server did not name', async () => {
+    users.getByUsername.mockResolvedValue(summary)
+    open('/u/binh', ['2'])
+
+    await screen.findByRole('heading', { name: 'Bình Trần' })
+    expect(screen.queryByRole('img', { name: 'Đang online' })).toBeNull()
   })
 
   it.each([

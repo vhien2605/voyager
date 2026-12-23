@@ -1,4 +1,5 @@
 import { Link } from 'react-router'
+import { OnlineBadge } from '@/components/social/OnlineBadge'
 import { publicProfilePath } from '@/constants/paths'
 import type { PeopleList } from '@/types/api'
 
@@ -25,13 +26,15 @@ export function FriendsPreview({ username, friends }: { username: string; friend
         {friends.items.slice(0, 9).map((person) => (
           <li key={person.userId} className="min-w-0">
             <Link to={publicProfilePath(person.username)} className="group block">
-              <span className="grid aspect-square place-items-center overflow-hidden rounded-xl bg-pc font-display text-2xl font-bold text-primary">
-                {person.avatar.url128 ? (
-                  <img src={person.avatar.url128} alt="" className="size-full object-cover" />
-                ) : (
-                  <span aria-hidden>{person.displayName.trim().charAt(0).toUpperCase()}</span>
-                )}
-              </span>
+              <OnlineBadge userId={person.userId} shape="square">
+                <span className="grid aspect-square place-items-center overflow-hidden rounded-xl bg-pc font-display text-2xl font-bold text-primary">
+                  {person.avatar.url128 ? (
+                    <img src={person.avatar.url128} alt="" className="size-full object-cover" />
+                  ) : (
+                    <span aria-hidden>{person.displayName.trim().charAt(0).toUpperCase()}</span>
+                  )}
+                </span>
+              </OnlineBadge>
               <span className="mt-1 block truncate text-sm font-semibold group-hover:underline">
                 {person.displayName}
               </span>

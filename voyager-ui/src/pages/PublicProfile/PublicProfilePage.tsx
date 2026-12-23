@@ -6,6 +6,7 @@ import { EmptyState } from '@/components/social/EmptyState'
 import { BlockMenu } from '@/components/social/BlockMenu'
 import { FollowButton } from '@/components/social/FollowButton'
 import { FriendActions } from '@/components/social/FriendActions'
+import { OnlineBadge } from '@/components/social/OnlineBadge'
 import { PATHS, publicProfilePath } from '@/constants/paths'
 import { INTERESTS, STYLES } from '@/constants/travel'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
@@ -146,10 +147,9 @@ export function PublicProfilePage() {
             <HeroScene band />
           </div>
           <div className="flex flex-col items-center gap-3 px-4 pb-5 text-center md:flex-row md:items-end md:px-10 md:text-left">
-            <PersonAvatar
-              person={profile}
-              className="relative -mt-14 size-36 border-4 border-white text-5xl md:-mt-10"
-            />
+            <OnlineBadge userId={profile.userId} size="size-7" className="-mt-14 md:-mt-10">
+              <PersonAvatar person={profile} className="size-36 border-4 border-white text-5xl" />
+            </OnlineBadge>
             <div className="min-w-0 flex-1 md:pb-3">
               <h1 className="font-display text-3xl font-extrabold tracking-tight break-words">
                 {profile.displayName}

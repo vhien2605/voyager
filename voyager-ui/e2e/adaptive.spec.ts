@@ -73,7 +73,12 @@ test('mọi màn hình thích ứng theo cửa sổ', async ({ page }) => {
 
   await page.getByRole('link', { name: 'Bạn bè' }).click()
   await expect(page.getByText('Chưa có lời mời nào')).toBeVisible()
+  // Công tắc trạng thái online nằm trong menu trái, hàng chip ở màn hẹp.
+  const presence = page.getByRole('switch', { name: 'Hiện khi tôi đang online' })
+  await expect(presence).toBeVisible()
   await expectAdaptive(page, 'lời mời kết bạn')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(presence).toBeInViewport({ ratio: 1 })
 
   for (const list of ['Tất cả bạn bè', 'Đang theo dõi', 'Người theo dõi']) {
     await page.getByRole('link', { name: list }).click()

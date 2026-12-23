@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import { Button } from '@/components/common/Button'
 import { PersonAvatar } from '@/components/common/PersonAvatar'
 import { FriendActions } from '@/components/social/FriendActions'
+import { OnlineBadge } from '@/components/social/OnlineBadge'
 import { publicProfilePath } from '@/constants/paths'
 import { usePeopleList } from '@/hooks/usePeopleList'
 import { socialService } from '@/services/socialService'
@@ -45,7 +46,9 @@ export function ConnectionList({ userId, kind }: { userId: string; kind: Connect
                 to={publicProfilePath(person.username)}
                 className="group flex min-w-0 flex-1 items-center gap-3"
               >
-                <PersonAvatar person={person} className="size-16 text-2xl" />
+                <OnlineBadge userId={person.userId}>
+                  <PersonAvatar person={person} className="size-16 text-2xl" />
+                </OnlineBadge>
                 <span className="min-w-0">
                   <span className="block truncate font-display font-bold group-hover:underline">
                     {person.displayName}

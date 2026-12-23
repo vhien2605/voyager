@@ -44,11 +44,12 @@ const unread = (id: string, count = 1) => ({
 describe('realtimeService', () => {
   const onOpen = vi.fn()
   const onEvent = vi.fn()
+  const onLost = vi.fn()
   const refresh = vi.fn()
   const expire = vi.fn()
   let stop = () => {}
   const start = async () => {
-    stop = realtimeService.connect({ onOpen, onEvent })
+    stop = realtimeService.connect({ onOpen, onEvent, onLost })
     await wait(0)
   }
 
@@ -167,7 +168,7 @@ describe('realtimeService', () => {
 
     last().send(unread('a'))
     last().send(unread('a'))
-    last().send({ v: 1, type: 'presence.changed', id: 'b', data: {} })
+    last().send({ v: 1, type: 'chat.message', id: 'b', data: {} })
     last().send({ v: 2, type: 'notification.unread', id: 'c', data: { count: 9 } })
     last().send('not json')
     last().send('null')
@@ -177,6 +178,36 @@ describe('realtimeService', () => {
     last().send(unread('d', 2))
 
     expect(onEvent.mock.calls.map(([event]) => event.id)).toEqual(['a', 'd'])
+  })
+
+  it('passes on the presence messages', async () => {
+    await start()
+    last().open()
+
+    last().send({ v: 1, type: 'presence.snapshot', id: 'p1', data: { known: true, online: ['2'] } })
+    last().send({ v: 1, type: 'presence.changed', id: 'p2', data: { userId: '2', online: false } })
+
+    expect(onEvent.mock.calls.map(([event]) => event.type)).toEqual([
+      'presence.snapshot',
+      'presence.changed',
+    ])
+  })
+
+  it('says when the connection is lost, but not when stopped', async () => {
+    await start()
+    last().open()
+
+    last().drop()
+    expect(onLost).toHaveBeenCalledTimes(1)
+    await wait(5_000)
+    last().open()
+    window.dispatchEvent(new Event('offline'))
+    expect(onLost).toHaveBeenCalledTimes(2)
+    window.dispatchEvent(new Event('online'))
+    await wait(5_000)
+    stop()
+
+    expect(onLost).toHaveBeenCalledTimes(2)
   })
 
   it('never reconnects once stopped', async () => {
@@ -192,7 +223,7 @@ describe('realtimeService', () => {
   })
 
   it('opens nothing when stopped while the ticket is on its way', async () => {
-    stop = realtimeService.connect({ onOpen, onEvent })
+    stop = realtimeService.connect({ onOpen, onEvent, onLost })
     stop()
     await wait(0)
 

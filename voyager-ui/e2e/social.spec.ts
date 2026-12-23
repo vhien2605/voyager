@@ -383,3 +383,72 @@ test('TC-020 đăng xuất thì kết nối của phiên đó bị cắt, phiên
   expect(elsewhereSockets.size).toBe(1)
   expect(sameSockets.size).toBe(0)
 })
+
+test('TC-028 bạn bè thấy nhau online, người lạ thì không, tắt hoặc huỷ kết bạn là hết', async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(150_000)
+  const username = async (tab: Page) =>
+    (await tab.getByText(/^@user_/).textContent())!.trim().slice(1)
+  await register(page, 'Bao')
+  const bao = await username(page)
+  const friend = await (await browser.newContext()).newPage()
+  await register(friend, 'Cuc')
+  const cuc = await username(friend)
+  const stranger = await (await browser.newContext()).newPage()
+  await register(stranger, 'Dao')
+
+  await invite(page, cuc)
+  await friend.goto('/friends')
+  await friend.getByRole('button', { name: 'Chấp nhận' }).click()
+  await expect(friend.getByRole('button', { name: 'Bạn bè' })).toBeVisible()
+
+  const dot = (tab: Page) => tab.getByRole('img', { name: 'Đang online' })
+  await page.goto('/friends/all')
+  await friend.goto(`/u/${bao}`)
+  // Máy chủ báo "không biết" trong 30 giây đầu sau khi khởi động.
+  await expect(async () => {
+    await page.reload()
+    await expect(dot(page)).toHaveCount(1, { timeout: 3_000 })
+  }).toPass({ timeout: 45_000 })
+  await expect(dot(friend).first()).toBeVisible()
+  await page.screenshot({ path: 'test-results/online-ban-be.png' })
+
+  await stranger.goto(`/u/${cuc}`)
+  await expect(stranger.getByRole('heading', { name: 'Cuc Nguyen' })).toBeVisible()
+  // Chờ kết nối của người lạ nhận xong ảnh chụp đầu tiên rồi mới khẳng định là không có chấm.
+  await stranger.waitForTimeout(2_000)
+  await expect(dot(stranger)).toHaveCount(0)
+
+  // Tắt trạng thái thì cả hai phía đều hết thấy; bật lại thì thấy lại.
+  const toggle = page.getByRole('switch', { name: 'Hiện khi tôi đang online' })
+  await expect(toggle).toBeChecked()
+  await toggle.focus()
+  await page.keyboard.press('Space')
+  await expect(toggle).not.toBeChecked()
+  await expect(dot(page)).toHaveCount(0, { timeout: 5_000 })
+  await expect(dot(friend)).toHaveCount(0, { timeout: 5_000 })
+  await page.keyboard.press('Space')
+  await expect(toggle).toBeChecked()
+  await expect(dot(page)).toHaveCount(1, { timeout: 5_000 })
+  await expect(dot(friend).first()).toBeVisible()
+
+  // Một bên tải lại trang: bên kia không thấy chấm tắt lúc nào.
+  await friend.evaluate(() => {
+    new MutationObserver(() => {
+      if (!document.querySelector('[aria-label="Đang online"]')) document.body.dataset.gone = 'yes'
+    }).observe(document.body, { subtree: true, childList: true })
+  })
+  await page.reload()
+  await expect(dot(page)).toHaveCount(1)
+  await friend.waitForTimeout(3_000)
+  await expect(friend.locator('body')).not.toHaveAttribute('data-gone', 'yes')
+
+  await friend.getByRole('button', { name: 'Bạn bè' }).click()
+  await friend.getByRole('button', { name: 'Huỷ kết bạn' }).click()
+  // Trang của page không tải lại danh sách: chấm mất là do máy chủ đẩy.
+  await Promise.all(
+    [page, friend].map((tab) => expect(dot(tab)).toHaveCount(0, { timeout: 5_000 })),
+  )
+})

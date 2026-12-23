@@ -130,7 +130,11 @@ export type RealtimeEvent = { id: string } & (
   | { type: 'notification.created'; data: NotificationItem }
   | { type: 'notification.removed'; data: { id: number } }
   | { type: 'notification.unread'; data: { count: number } }
+  | { type: 'presence.snapshot'; data: { known: boolean; online: string[] } }
+  | { type: 'presence.changed'; data: { userId: string; online: boolean } }
 )
+
+export type PresenceEvent = Extract<RealtimeEvent, { type: `presence.${string}` }>
 
 export interface NotificationPage {
   items: NotificationItem[]

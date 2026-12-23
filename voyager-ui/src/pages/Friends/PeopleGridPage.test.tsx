@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { PresenceContext } from '@/contexts/presenceContext'
 import { PeopleGridPage } from '@/pages/Friends/PeopleGridPage'
 import { socialService } from '@/services/socialService'
 
@@ -61,6 +62,21 @@ describe('PeopleGridPage', () => {
 
     expect(await screen.findByRole('heading', { name: 'Tất cả bạn bè (1)' })).toBeTruthy()
     expect(social.getConnections).toHaveBeenCalledWith('me', 'friends', 0)
+  })
+
+  it('marks only the friends who are online', async () => {
+    social.getConnections.mockResolvedValue({ items: [person('an'), person('chi')], total: 2 })
+    render(
+      <PresenceContext value={new Set(['an'])}>
+        <MemoryRouter>
+          <PeopleGridPage source="friends" />
+        </MemoryRouter>
+      </PresenceContext>,
+    )
+
+    const dot = await screen.findByRole('img', { name: 'Đang online' })
+    expect(screen.getAllByRole('img', { name: 'Đang online' })).toHaveLength(1)
+    expect(dot.closest('li')!.textContent).toContain('@an')
   })
 
   it('reports a failure', async () => {

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router'
+import { PresenceToggle } from '@/components/social/PresenceToggle'
 import { PATHS } from '@/constants/paths'
 import { cn } from '@/utils/cn'
 
@@ -62,6 +63,7 @@ export function CommunityLayout() {
             </NavLink>
           ))}
         </nav>
+        <PresenceToggle />
       </aside>
       <div className="p-4 md:p-6">
         <Outlet />
