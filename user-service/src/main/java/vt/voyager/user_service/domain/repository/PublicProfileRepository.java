@@ -1,5 +1,6 @@
 package vt.voyager.user_service.domain.repository;
 
+import java.util.List;
 import java.util.Optional;
 import vt.voyager.user_service.domain.value.PublicProfile;
 import vt.voyager.user_service.domain.value.UserId;
@@ -10,4 +11,10 @@ public interface PublicProfileRepository {
 
   /** {@code key} là tên đang dùng, viết thường. */
   Optional<PublicProfile> findByUsername(UserId viewer, String key);
+
+  /**
+   * Tên hiển thị chứa {@code text} hoặc username bắt đầu bằng {@code text}, không phân biệt hoa
+   * thường và dấu; không có chính {@code viewer}. Username trùng hẳn đứng đầu, rồi theo tên.
+   */
+  List<PublicProfile> search(UserId viewer, String text, long offset, int limit);
 }

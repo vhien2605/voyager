@@ -1,5 +1,6 @@
 package vt.voyager.user_service.adapter.outbound.persistence.repository;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -25,6 +26,16 @@ public class PublicProfileRepositoryImpl implements PublicProfileRepository {
           + " left join user_avatars a on a.user_id = u.user_id"
           + " where not u.locked";
 
+  /** Hai nhánh union để mỗi nhánh dùng được chỉ mục của mình. */
+  private static final String MATCHES =
+      " and u.user_id <> :viewer and u.user_id in ("
+          + "select user_id from users"
+          + " where name_key like '%' || like_literal(fold_text(:text)) || '%'"
+          + " union select user_id from usernames"
+          + " where held_until is null and username_key like like_literal(fold_text(:text)) || '%')"
+          + " order by (n.username_key = fold_text(:text)) desc, u.name_key, u.user_id"
+          + " limit :limit offset :offset";
+
   private static final RowMapper<PublicProfile> PROFILE =
       (row, number) ->
           new PublicProfile(
@@ -49,6 +60,14 @@ public class PublicProfileRepositoryImpl implements PublicProfileRepository {
   @Override
   public Optional<PublicProfile> findByUsername(UserId viewer, String key) {
     return one(" and n.username_key = :target", viewer, key);
+  }
+
+  @Override
+  public List<PublicProfile> search(UserId viewer, String text, long offset, int limit) {
+    return jdbc.query(
+        VISIBLE + MATCHES,
+        Map.of("viewer", viewer.value(), "text", text, "offset", offset, "limit", limit),
+        PROFILE);
   }
 
   private Optional<PublicProfile> one(String condition, UserId viewer, Object target) {

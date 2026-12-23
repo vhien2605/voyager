@@ -4,8 +4,11 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import vt.voyager.user_service.application.dto.PeoplePageResult;
 import vt.voyager.user_service.application.dto.PublicProfileResult;
+import vt.voyager.user_service.application.dto.SearchPeopleQuery;
 import vt.voyager.user_service.application.port.inbound.PublicProfilePort;
+import vt.voyager.user_service.domain.exception.InvalidFieldException;
 import vt.voyager.user_service.domain.exception.UserNotFoundException;
 import vt.voyager.user_service.domain.repository.PreferenceRepository;
 import vt.voyager.user_service.domain.repository.PublicProfileRepository;
@@ -15,6 +18,9 @@ import vt.voyager.user_service.domain.value.UserId;
 
 @RequiredArgsConstructor
 public class PublicProfileUseCase implements PublicProfilePort {
+  private static final int MIN_TEXT = 2;
+  private static final int MAX_SIZE = 20;
+
   private final PublicProfileRepository people;
   private final PreferenceRepository preferences;
 
@@ -26,6 +32,31 @@ public class PublicProfileUseCase implements PublicProfilePort {
   @Override
   public PublicProfileResult viewByUsername(UUID viewer, String username) {
     return show(people.findByUsername(new UserId(viewer), username.toLowerCase(Locale.ROOT)));
+  }
+
+  @Override
+  public PeoplePageResult search(SearchPeopleQuery query) {
+    String text = query.text() == null ? "" : query.text().strip();
+    text = text.startsWith("@") ? text.substring(1).strip() : text;
+    require(text.codePointCount(0, text.length()) >= MIN_TEXT, "q");
+    require(query.page() >= 0, "page");
+    require(query.size() >= 1 && query.size() <= MAX_SIZE, "size");
+    // Lấy thừa một người để biết còn trang sau không.
+    var found =
+        people.search(
+            new UserId(query.viewer()),
+            text,
+            (long) query.page() * query.size(),
+            query.size() + 1);
+    return new PeoplePageResult(
+        found.stream().limit(query.size()).map(PublicProfileResult::summary).toList(),
+        found.size() > query.size());
+  }
+
+  private static void require(boolean valid, String field) {
+    if (!valid) {
+      throw new InvalidFieldException(field);
+    }
   }
 
   private PublicProfileResult show(Optional<PublicProfile> found) {
