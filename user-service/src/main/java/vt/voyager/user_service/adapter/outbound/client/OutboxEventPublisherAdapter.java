@@ -4,6 +4,8 @@ import java.time.Clock;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import tools.jackson.databind.json.JsonMapper;
 import vt.voyager.user_service.adapter.outbound.persistence.jpa.entity.JpaOutboxEvent;
 import vt.voyager.user_service.adapter.outbound.persistence.jpa.repository.SpringDataOutboxRepository;
@@ -24,6 +26,7 @@ public class OutboxEventPublisherAdapter implements EventPublisherPort {
   private final SpringDataOutboxRepository outbox;
   private final JsonMapper json;
   private final Clock clock;
+  private final RabbitOutboxRelay relay;
 
   @Override
   public void publish(DomainEvent event) {
@@ -41,5 +44,12 @@ public class OutboxEventPublisherAdapter implements EventPublisherPort {
     outbox.save(
         new JpaOutboxEvent(
             UUID.randomUUID(), type, json.writeValueAsString(event), clock.instant(), null));
+    TransactionSynchronizationManager.registerSynchronization(
+        new TransactionSynchronization() {
+          @Override
+          public void afterCommit() {
+            relay.wake();
+          }
+        });
   }
 }
