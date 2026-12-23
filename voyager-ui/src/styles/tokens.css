@@ -9,6 +9,8 @@
   --color-ink-2: #4a5a69;
   --color-line: #dbe5ee;
   --color-page: #ffffff;
+  /* Nền các màn cộng đồng, để thẻ trắng nổi lên. */
+  --color-canvas: #eef2f6;
   --color-danger: #ba1a1a;
   --color-danger-c: #ffdad6;
   --font-display: 'Plus Jakarta Sans', sans-serif;

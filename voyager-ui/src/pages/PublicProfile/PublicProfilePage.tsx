@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { HeroScene } from '@/components/common/HeroScene'
 import { PersonAvatar } from '@/components/common/PersonAvatar'
+import { EmptyState } from '@/components/social/EmptyState'
+import { FriendActions } from '@/components/social/FriendActions'
 import { PATHS } from '@/constants/paths'
 import { INTERESTS, STYLES } from '@/constants/travel'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
@@ -11,8 +13,8 @@ import type { ApiError, PublicProfile } from '@/types/api'
 function Tags({ title, codes, names }: { title: string; codes: string[]; names: typeof STYLES }) {
   if (codes.length === 0) return null
   return (
-    <div>
-      <h2 className="text-xs font-semibold text-ink-2">{title}</h2>
+    <div className="mt-4">
+      <h3 className="text-sm font-semibold text-ink-2">{title}</h3>
       <ul className="mt-2 flex flex-wrap gap-2">
         {codes.map((code) => (
           <li key={code} className="rounded-full bg-pc px-3 py-1 text-sm text-primary">
@@ -20,6 +22,39 @@ function Tags({ title, codes, names }: { title: string; codes: string[]; names: 
           </li>
         ))}
       </ul>
+    </div>
+  )
+}
+
+function Details({ profile }: { profile: PublicProfile }) {
+  const styles = profile.styles ?? []
+  const interests = profile.interests ?? []
+  return (
+    <div className="grid items-start gap-4 md:grid-cols-[2fr_3fr]">
+      <section className="rounded-3xl bg-white p-5 shadow-card">
+        <h2 className="font-display text-lg font-bold">Giới thiệu</h2>
+        <p className="mt-2 break-words whitespace-pre-line">
+          {profile.bio || <span className="text-ink-2">Chưa có lời giới thiệu.</span>}
+        </p>
+        {profile.location && (
+          <p className="mt-3 flex items-center gap-2">
+            <span aria-hidden className="material-symbols-outlined text-ink-2">
+              location_on
+            </span>
+            <span>
+              Sống tại <strong>{profile.location}</strong>
+            </span>
+          </p>
+        )}
+      </section>
+      <section className="rounded-3xl bg-white p-5 shadow-card">
+        <h2 className="font-display text-lg font-bold">Gu du lịch</h2>
+        {styles.length + interests.length === 0 && (
+          <p className="mt-2 text-ink-2">Chưa chia sẻ phong cách hay sở thích.</p>
+        )}
+        <Tags title="Phong cách du lịch" codes={styles} names={STYLES} />
+        <Tags title="Sở thích" codes={interests} names={INTERESTS} />
+      </section>
     </div>
   )
 }
@@ -32,6 +67,8 @@ export function PublicProfilePage() {
     profile?: PublicProfile
     status?: number
   }>()
+  // Đổi quan hệ có thể mở hoặc đóng phần chi tiết, nên tải lại cả hồ sơ.
+  const [version, setVersion] = useState(0)
   const current = answer?.asked === username ? answer : undefined
   const profile = current?.profile
   useDocumentTitle(profile ? profile.displayName : 'Hồ sơ')
@@ -45,61 +82,82 @@ export function PublicProfilePage() {
     return () => {
       active = false
     }
-  }, [username])
+  }, [username, version])
 
-  if (!current) return <p className="text-ink-2">Đang tải hồ sơ…</p>
+  if (!current) return <p className="p-6 text-ink-2">Đang tải hồ sơ…</p>
   if (!profile) {
     return (
-      <section className="mx-auto max-w-3xl rounded-3xl bg-pc p-10 text-center">
-        <span aria-hidden className="material-symbols-outlined text-primary">
-          person_search
-        </span>
-        <p role="alert" className="mt-2 font-display text-lg font-bold">
-          {current.status === 404
-            ? 'Không tìm thấy người dùng này.'
-            : 'Không tải được hồ sơ. Vui lòng thử lại.'}
-        </p>
-        <Link to={PATHS.people} className="mt-3 inline-block font-semibold text-primary">
-          Tìm người khác
-        </Link>
-      </section>
+      <div className="p-6">
+        <EmptyState icon="person_off" title="Không mở được hồ sơ">
+          <p role="alert">
+            {current.status === 404
+              ? 'Không tìm thấy người dùng này.'
+              : 'Không tải được hồ sơ. Vui lòng thử lại.'}
+          </p>
+          <Link to={PATHS.people} className="mt-3 inline-block font-semibold text-primary">
+            Tìm người khác
+          </Link>
+        </EmptyState>
+      </div>
     )
   }
 
-  const shared = profile.bio || profile.styles?.length || profile.interests?.length
-  const note = !profile.styles
-    ? 'Người này giới hạn ai xem được phần còn lại của hồ sơ.'
-    : !shared && 'Chưa chia sẻ lời giới thiệu, phong cách hay sở thích.'
-
   return (
-    <section className="mx-auto max-w-3xl overflow-hidden rounded-3xl bg-white shadow-card">
-      <div className="relative isolate h-40 bg-primary-dark">
-        <HeroScene band />
-      </div>
-      <div className="p-6 pt-0">
-        <PersonAvatar
-          person={profile}
-          className="relative -mt-12 size-24 border-4 border-white text-3xl"
-        />
-        <h1 className="mt-3 font-display text-2xl font-extrabold tracking-tight break-words">
-          {profile.displayName}
-        </h1>
-        <p className="text-sm font-semibold break-all text-primary">@{profile.username}</p>
-        {profile.location && <p className="text-sm text-ink-2">{profile.location}</p>}
-        <div className="mt-5 space-y-4">
-          {profile.bio && <p className="break-words whitespace-pre-line">{profile.bio}</p>}
-          <Tags title="Phong cách du lịch" codes={profile.styles ?? []} names={STYLES} />
-          <Tags title="Sở thích" codes={profile.interests ?? []} names={INTERESTS} />
-          {note && (
-            <p className="flex items-center gap-3 rounded-2xl bg-pc p-4 text-ink-2">
-              <span aria-hidden className="material-symbols-outlined text-primary">
-                {profile.styles ? 'luggage' : 'lock'}
-              </span>
-              {note}
-            </p>
-          )}
+    <>
+      <div className="bg-white shadow-soft">
+        <div className="mx-auto max-w-5xl">
+          <div className="relative isolate h-[clamp(9rem,26vh,20rem)] overflow-hidden bg-primary-dark md:mx-4 md:rounded-b-3xl">
+            <HeroScene band />
+          </div>
+          <div className="flex flex-col items-center gap-3 px-4 pb-5 text-center md:flex-row md:items-end md:px-10 md:text-left">
+            <PersonAvatar
+              person={profile}
+              className="relative -mt-14 size-36 border-4 border-white text-5xl md:-mt-10"
+            />
+            <div className="min-w-0 flex-1 md:pb-3">
+              <h1 className="font-display text-3xl font-extrabold tracking-tight break-words">
+                {profile.displayName}
+              </h1>
+              <p className="font-semibold break-all text-ink-2">@{profile.username}</p>
+            </div>
+            <div className="md:pb-3">
+              {profile.relationship === 'SELF' ? (
+                <Link
+                  to={PATHS.profile}
+                  className="inline-flex h-10 items-center gap-2 rounded-full bg-canvas px-5 font-display text-sm font-semibold hover:bg-line"
+                >
+                  <span aria-hidden className="material-symbols-outlined">
+                    edit
+                  </span>
+                  Sửa hồ sơ
+                </Link>
+              ) : (
+                <FriendActions person={profile} onChange={() => setVersion((it) => it + 1)} />
+              )}
+            </div>
+          </div>
         </div>
       </div>
-    </section>
+      <div className="mx-auto max-w-5xl p-4">
+        {profile.styles ? (
+          <Details profile={profile} />
+        ) : (
+          <section className="flex items-center gap-4 rounded-3xl bg-white p-5 shadow-card">
+            <span
+              aria-hidden
+              className="grid size-12 shrink-0 place-items-center rounded-full bg-pc text-primary"
+            >
+              <span className="material-symbols-outlined">lock</span>
+            </span>
+            <div>
+              <h2 className="font-display font-bold">
+                {profile.displayName} giới hạn ai xem được hồ sơ
+              </h2>
+              <p className="text-ink-2">Bạn chỉ thấy tên, @username và ảnh đại diện.</p>
+            </div>
+          </section>
+        )}
+      </div>
+    </>
   )
 }

@@ -7,6 +7,7 @@ export interface ApiError {
   code?: string
   /** Thời điểm thử lại được, ISO 8601. */
   availableAt?: string
+  retryAt?: string
 }
 
 export type Visibility = 'MEMBERS' | 'FRIENDS' | 'ONLY_ME'
@@ -51,6 +52,11 @@ export type Person = Pick<
   PublicProfile,
   'userId' | 'username' | 'displayName' | 'avatar' | 'relationship'
 >
+
+export interface FriendRequests {
+  items: Person[]
+  total: number
+}
 
 export interface PeoplePage {
   items: Person[]

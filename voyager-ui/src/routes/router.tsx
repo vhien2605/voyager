@@ -1,10 +1,12 @@
 import { createBrowserRouter } from 'react-router'
 import { MainLayout } from '@/components/layout/MainLayout'
+import { CommunityLayout } from '@/components/social/CommunityLayout'
 import { PATHS } from '@/constants/paths'
 import { AuthCallbackPage } from '@/pages/AuthCallback/AuthCallbackPage'
 import { ActivityPage } from '@/pages/Activity/ActivityPage'
 import { AdminUsersPage } from '@/pages/AdminUsers/AdminUsersPage'
 import { AiConsentPage } from '@/pages/AiConsent/AiConsentPage'
+import { RequestsPage } from '@/pages/Friends/RequestsPage'
 import { PeoplePage } from '@/pages/People/PeoplePage'
 import { PreferencesPage } from '@/pages/Preferences/PreferencesPage'
 import { ProfilePage } from '@/pages/Profile/ProfilePage'
@@ -26,7 +28,17 @@ export const router = createBrowserRouter([
           { path: PATHS.preferences, element: <PreferencesPage /> },
           { path: PATHS.aiConsent, element: <AiConsentPage /> },
           { path: PATHS.activity, element: <ActivityPage /> },
-          { path: PATHS.people, element: <PeoplePage /> },
+          {
+            element: <CommunityLayout />,
+            children: [
+              { path: PATHS.friends, element: <RequestsPage key="in" direction="INCOMING" /> },
+              {
+                path: PATHS.sentRequests,
+                element: <RequestsPage key="out" direction="OUTGOING" />,
+              },
+              { path: PATHS.people, element: <PeoplePage /> },
+            ],
+          },
           { path: PATHS.publicProfile, element: <PublicProfilePage /> },
           { path: PATHS.adminUsers, element: <AdminUsersPage /> },
         ],

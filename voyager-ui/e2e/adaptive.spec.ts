@@ -71,8 +71,12 @@ test('mọi màn hình thích ứng theo cửa sổ', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Lịch sử hoạt động' })).toBeVisible()
   await expectAdaptive(page, 'lịch sử')
 
-  await page.getByRole('link', { name: 'Tìm người' }).click()
-  await expect(page.getByRole('searchbox')).toBeVisible()
+  await page.getByRole('link', { name: 'Bạn bè' }).click()
+  await expect(page.getByText('Chưa có lời mời nào')).toBeVisible()
+  await expectAdaptive(page, 'lời mời kết bạn')
+
+  await page.getByRole('link', { name: 'Tìm người quen' }).click()
+  await expect(page.getByText('Bạn muốn tìm ai?')).toBeVisible()
   await expectAdaptive(page, 'tìm người')
 
   await page.getByRole('link', { name: 'Voyager' }).click()
@@ -90,4 +94,6 @@ test('màn quản trị thích ứng theo cửa sổ', async ({ page }) => {
   await page.getByRole('link', { name: 'Quản trị', exact: true }).click()
   await expect(page.getByRole('listitem').first()).toBeVisible()
   await expectAdaptive(page, 'quản trị')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.screenshot({ path: 'test-results/quan-tri-390.png' })
 })

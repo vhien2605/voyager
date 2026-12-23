@@ -1,47 +1,27 @@
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { Button } from '@/components/common/Button'
-import { HeroScene } from '@/components/common/HeroScene'
 import { PersonAvatar } from '@/components/common/PersonAvatar'
-import { PATHS, publicProfilePath } from '@/constants/paths'
+import { EmptyState } from '@/components/social/EmptyState'
+import { FriendActions } from '@/components/social/FriendActions'
+import { SearchBox } from '@/components/social/SearchBox'
+import { publicProfilePath } from '@/constants/paths'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { userService } from '@/services/userService'
-import type { PeoplePage as Found } from '@/types/api'
-
-const DELAY_MS = 300
-
-const TIPS = [
-  { icon: 'badge', title: 'Theo tên', text: 'Gõ một phần tên, không cần dấu: “anh” ra cả Ánh.' },
-  { icon: 'alternate_email', title: 'Theo @username', text: 'Gõ vài ký tự đầu, ví dụ @minh.' },
-  {
-    icon: 'mail_lock',
-    title: 'Không theo email',
-    text: 'Email của mọi người luôn được giữ kín.',
-  },
-]
-
-const usable = (text: string) => [...text.trim().replace(/^@/, '').trim()].length >= 2
+import { searchable } from '@/utils/searchable'
+import type { PeoplePage as Found, Relationship } from '@/types/api'
 
 export function PeoplePage() {
-  useDocumentTitle('Tìm người')
-  const [params, setParams] = useSearchParams()
+  useDocumentTitle('Tìm người quen')
+  const [params] = useSearchParams()
   const asked = params.get('q') ?? ''
-  const [text, setText] = useState(asked)
   // Kết quả đi kèm từ khoá đã hỏi, trả lời đến muộn của từ khoá cũ bị bỏ qua.
   const [answer, setAnswer] = useState<Found & { q: string; page: number }>()
   const [failed, setFailed] = useState<string>()
   const current = answer?.q === asked ? answer : undefined
 
   useEffect(() => {
-    const timer = setTimeout(() => {
-      const q = usable(text) ? text.trim() : ''
-      if (q !== asked) setParams(q ? { q } : {}, { replace: true })
-    }, DELAY_MS)
-    return () => clearTimeout(timer)
-  }, [text, asked, setParams])
-
-  useEffect(() => {
-    if (!usable(asked)) return
+    if (!searchable(asked)) return
     let active = true
     userService.searchPeople(asked, 0).then(
       (found) => {
@@ -61,7 +41,7 @@ export function PeoplePage() {
     try {
       const next = await userService.searchPeople(current.q, current.page + 1)
       setAnswer((shown) =>
-        shown === current
+        shown?.q === current.q && shown.page === current.page
           ? { ...next, q: shown.q, page: shown.page + 1, items: [...shown.items, ...next.items] }
           : shown,
       )
@@ -70,97 +50,79 @@ export function PeoplePage() {
     }
   }
 
+  const update = (userId: string, relationship: Relationship) =>
+    setAnswer(
+      (shown) =>
+        shown && {
+          ...shown,
+          items: shown.items.map((it) => (it.userId === userId ? { ...it, relationship } : it)),
+        },
+    )
+
   return (
-    <div className="space-y-6">
-      <section className="relative isolate overflow-hidden rounded-[32px] bg-primary-dark p-6 pb-10 text-white shadow-card sm:p-10">
-        <HeroScene band />
-        <div
-          aria-hidden
-          className="absolute inset-0 -z-10 bg-gradient-to-r from-primary-dark/85 via-primary-dark/55 to-transparent"
-        />
-        <h1 className="font-display text-3xl font-extrabold tracking-tight">Tìm người quen</h1>
-        <p className="mt-2 text-pretty">Xem hồ sơ của những người đang dùng Voyager.</p>
-        <label className="mt-5 flex h-14 max-w-xl items-center gap-3 rounded-full bg-white px-5 text-ink shadow-raised focus-within:shadow-focus">
-          <span aria-hidden className="material-symbols-outlined text-primary">
-            search
-          </span>
-          <input
-            type="search"
-            aria-label="Tên hoặc @username"
-            placeholder="Tên hoặc @username"
-            autoFocus
-            value={text}
-            onChange={(event) => setText(event.target.value)}
-            className="min-w-0 flex-1 bg-transparent text-base outline-none"
-          />
-        </label>
-      </section>
+    <div className="mx-auto max-w-2xl">
+      {/* Từ md trở lên ô tìm nằm trên thanh đầu trang. */}
+      <SearchBox autoFocus className="mb-4 flex bg-white shadow-soft md:hidden" />
+      <h1 className="font-display text-xl font-bold">
+        {asked ? `Kết quả cho “${asked}”` : 'Tìm người quen'}
+      </h1>
 
       {failed === asked && asked && (
-        <p role="alert" className="rounded-2xl bg-danger-c p-3 text-sm text-danger">
+        <p role="alert" className="mt-3 rounded-2xl bg-danger-c p-3 text-sm text-danger">
           Chưa tìm được. Vui lòng thử lại.
         </p>
       )}
 
       {current && current.items.length > 0 && (
-        <>
-          <ul
-            aria-label="Kết quả"
-            className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,18rem),1fr))] gap-3"
-          >
-            {current.items.map((person) => (
-              <li key={person.userId}>
-                <Link
-                  to={publicProfilePath(person.username)}
-                  className="flex items-center gap-3 rounded-3xl bg-white p-4 shadow-card transition hover:bg-pc focus-visible:shadow-focus"
-                >
-                  <PersonAvatar person={person} className="size-12 text-lg" />
-                  <span className="min-w-0">
-                    <span className="block truncate font-display font-bold">
-                      {person.displayName}
-                    </span>
-                    <span className="block truncate text-sm text-primary">@{person.username}</span>
+        <ul
+          aria-label="Kết quả"
+          className="mt-4 divide-y divide-line rounded-3xl bg-white px-4 shadow-card"
+        >
+          {current.items.map((person) => (
+            <li
+              key={person.userId}
+              className="flex flex-wrap items-center justify-between gap-3 py-4"
+            >
+              <Link
+                to={publicProfilePath(person.username)}
+                className="group flex min-w-0 flex-1 items-center gap-3"
+              >
+                <PersonAvatar person={person} className="size-15 text-xl" />
+                <span className="min-w-0">
+                  <span className="block truncate font-display font-bold group-hover:underline">
+                    {person.displayName}
                   </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-          {current.hasNext && (
-            <div className="text-center">
-              <Button variant="outline" onClick={() => void more()}>
-                Xem thêm
-              </Button>
-            </div>
-          )}
-        </>
+                  <span className="block truncate text-sm text-ink-2">@{person.username}</span>
+                </span>
+              </Link>
+              <FriendActions
+                person={person}
+                onChange={(relationship) => update(person.userId, relationship)}
+              />
+            </li>
+          ))}
+        </ul>
+      )}
+      {current?.hasNext && (
+        <Button variant="outline" className="mt-3 w-full" onClick={() => void more()}>
+          Xem thêm
+        </Button>
       )}
 
       {current && current.items.length === 0 && (
-        <p role="status" className="text-lg font-semibold">
-          Không có ai khớp với “{asked}”.
-        </p>
+        <div role="status" className="mt-6">
+          <EmptyState icon="search_off" title="Không tìm thấy ai">
+            Kiểm tra lại chính tả, hoặc gõ vài ký tự đầu của @username.
+          </EmptyState>
+        </div>
       )}
-
-      {(!asked || current?.items.length === 0) && (
-        <>
-          <ul className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,14rem),1fr))] gap-3">
-            {TIPS.map(({ icon, title, text: tip }) => (
-              <li key={icon} className="rounded-3xl bg-pc p-5">
-                <span aria-hidden className="material-symbols-outlined text-primary">
-                  {icon}
-                </span>
-                <h2 className="mt-1 font-display font-bold">{title}</h2>
-                <p className="text-sm text-ink-2">{tip}</p>
-              </li>
-            ))}
-          </ul>
-          <p className="text-sm text-ink-2">
-            Muốn người khác dễ tìm ra bạn?{' '}
-            <Link to={PATHS.profile} className="font-semibold text-primary hover:underline">
-              Đặt @username dễ nhớ
-            </Link>
-          </p>
-        </>
+      {!asked && (
+        <div className="mt-6">
+          <EmptyState icon="person_search" title="Bạn muốn tìm ai?">
+            Gõ một phần tên, không cần dấu, hoặc vài ký tự đầu của @username. Không tìm được bằng
+            email vì email luôn được giữ kín.
+          </EmptyState>
+        </div>
       )}
     </div>
   )

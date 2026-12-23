@@ -2,8 +2,10 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { PeoplePage } from '@/pages/People/PeoplePage'
+import { socialService } from '@/services/socialService'
 import { userService } from '@/services/userService'
 
+vi.mock('@/services/socialService', () => ({ socialService: { invite: vi.fn() } }))
 vi.mock('@/services/userService', () => ({ userService: { searchPeople: vi.fn() } }))
 
 const search = vi.mocked(userService.searchPeople)
@@ -32,7 +34,7 @@ describe('PeoplePage', () => {
   it('explains how to search before anything is typed', () => {
     open()
 
-    expect(screen.getByText('Theo @username')).toBeTruthy()
+    expect(screen.getByText('Bạn muốn tìm ai?')).toBeTruthy()
     expect(search).not.toHaveBeenCalled()
   })
 
@@ -46,7 +48,7 @@ describe('PeoplePage', () => {
     const link = await screen.findByRole('link', { name: /Tên an/ })
     expect(link.getAttribute('href')).toBe('/u/an')
     expect(search.mock.calls).toEqual([['@an', 0]])
-    expect(screen.queryByText('Theo @username')).toBeNull()
+    expect(screen.queryByText('Bạn muốn tìm ai?')).toBeNull()
   })
 
   it('adds the next page below', async () => {
@@ -80,8 +82,19 @@ describe('PeoplePage', () => {
     search.mockResolvedValue({ items: [], hasNext: false })
     open('/people?q=zz')
 
-    expect((await screen.findByRole('status')).textContent).toContain('Không có ai khớp')
-    expect(screen.getByText('Theo tên')).toBeTruthy()
+    expect((await screen.findByRole('status')).textContent).toContain('Không tìm thấy ai')
+  })
+
+  it('invites from the results without leaving them', async () => {
+    search.mockResolvedValue({ items: [person('an'), person('binh')], hasNext: false })
+    vi.mocked(socialService.invite).mockResolvedValue('OUTGOING')
+    open('/people?q=ten')
+
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Kết bạn' }))[0])
+
+    expect(await screen.findByRole('button', { name: 'Huỷ lời mời' })).toBeTruthy()
+    expect(screen.getAllByRole('button', { name: 'Kết bạn' })).toHaveLength(1)
+    expect(socialService.invite).toHaveBeenCalledWith('an')
   })
 
   it('reports a failure', async () => {

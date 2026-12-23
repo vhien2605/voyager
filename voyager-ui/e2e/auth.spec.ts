@@ -458,7 +458,7 @@ test('TC-019 admin cấp quyền, khoá và mở khoá trên Keycloak thật', a
 
   const admin = await signInAs(browser, 'superadmin@voyager.test', process.env.SEED_PASSWORD!)
   await admin.getByRole('link', { name: 'Quản trị', exact: true }).click()
-  await admin.getByRole('searchbox').fill(email)
+  await admin.getByRole('main').getByRole('searchbox').fill(email)
   await admin.getByRole('button', { name: 'Tìm' }).click()
   const row = admin.getByRole('listitem')
   await expect(row).toHaveCount(1)

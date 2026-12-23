@@ -1,9 +1,11 @@
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { PublicProfilePage } from '@/pages/PublicProfile/PublicProfilePage'
+import { socialService } from '@/services/socialService'
 import { userService } from '@/services/userService'
 
+vi.mock('@/services/socialService', () => ({ socialService: { invite: vi.fn() } }))
 vi.mock('@/services/userService', () => ({ userService: { getByUsername: vi.fn() } }))
 
 const users = vi.mocked(userService)
@@ -54,7 +56,18 @@ describe('PublicProfilePage', () => {
     open()
 
     expect(await screen.findByText(/giới hạn ai xem/)).toBeTruthy()
-    expect(screen.queryByText('Phong cách du lịch')).toBeNull()
+    expect(screen.queryByText('Giới thiệu')).toBeNull()
+  })
+
+  it('reloads the profile after the relationship changes', async () => {
+    users.getByUsername.mockResolvedValueOnce(summary)
+    users.getByUsername.mockResolvedValueOnce({ ...summary, relationship: 'OUTGOING' })
+    vi.mocked(socialService.invite).mockResolvedValue('OUTGOING')
+    open()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Kết bạn' }))
+
+    expect(await screen.findByRole('button', { name: 'Huỷ lời mời' })).toBeTruthy()
   })
 
   it.each([

@@ -4,6 +4,8 @@ export const PATHS = {
   preferences: '/preferences',
   aiConsent: '/ai-consent',
   activity: '/activity',
+  friends: '/friends',
+  sentRequests: '/friends/sent',
   people: '/people',
   publicProfile: '/u/:username',
   adminUsers: '/admin/users',
