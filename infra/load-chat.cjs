@@ -289,7 +289,8 @@ async function prepareSteady() {
   const [old, size] = community(`select count(*), pg_database_size(current_database()) from messages
     where conversation_id in (${[...new Set(conversationOf)].map((id) => `'${id}'`).join(',')});`).split('|').map(Number)
   console.log(`  xong trong ${((performance.now() - started) / 1000).toFixed(0)} giây, database ${(size / 1e6).toFixed(0)} MB`)
-  if (old < total) throw new Error(`chỉ có ${old}/${total} tin cũ: cần stack mới`)
+  // Thiếu là chèn hỏng, thừa là stack này đã chạy steady: cả hai đều làm sai số seq mà máy đo giả định.
+  if (old !== total) throw new Error(`có ${old} tin trong các cuộc trò chuyện, cần đúng ${total} tin cũ: cần stack mới`)
   return conversationOf
 }
 
@@ -314,6 +315,10 @@ async function steady(conversationOf) {
   let fetches = 0
   let measureFrom = Infinity
   let calls = {}
+  // Những lượt lấy tin và báo đã xem còn dở.
+  const busy = new Set()
+  // Đã xem tới muộn quá nửa khoảng giữa hai lần đọc của một người là của tin sau: tín hiệu của tin này đã mất.
+  const LOST_MS = ((USERS / RATE) * 1000) / 2
 
   // Mọi lời gọi bắt đầu sau phần làm nóng đều được tính.
   async function timed(name, expected, user, method, path, body) {
@@ -365,7 +370,8 @@ async function steady(conversationOf) {
         if (data.conversationId !== conversationOf[u]) return void strangers++
         if (type === 'chat.message') {
           signalled[u].add(data.seq)
-          void heard(u, data.seq)
+          const work = heard(u, data.seq).finally(() => busy.delete(work))
+          busy.add(work)
         }
         if (type === 'chat.receipts') {
           for (const it of data.receipts) if (it.userId === ids[peer(u)]) receipts[u].push({ seq: it.readSeq, at })
@@ -431,6 +437,11 @@ async function steady(conversationOf) {
     for (const end = Date.now() + 10_000; Date.now() < end && !stored201.every(arrived); ) await sleep(50)
     // Chờ thêm để tín hiệu lặp hoặc đi lạc kịp tới.
     await sleep(2000)
+    // Lời gọi còn dở (call bỏ sau 15 giây) cũng phải vào p95 và tỷ lệ lỗi của lượt; chờ thêm cho Đã xem của nó kịp tới.
+    while (busy.size) {
+      await Promise.all(busy)
+      await sleep(2000)
+    }
 
     const rate = (late.length - 1) / ((last - first) / 1000)
     const kept = rate >= RATE * 0.99 && p95(late) <= OWN_LAG_MS
@@ -454,11 +465,11 @@ async function steady(conversationOf) {
       console.log(`  ${ok ? 'ĐẠT ' : 'KHÔNG ĐẠT'} ${label}: n=${times.length} ${quantiles(times)} (ngưỡng p95 ≤ ${NOTIFY_LIMIT_MS}ms)`)
     }
     const noText = stored201.filter((m) => m.textAt === undefined).length
-    const noReceipt = stored201.filter((m) => readAt(m) !== undefined && receiptAt(m) === undefined).length
+    const noReceipt = stored201.filter((m) => readAt(m) !== undefined && !(receiptAt(m) - readAt(m) <= LOST_MS)).length
     const noSignal = stored201.filter((m) => !signalled[m.to].has(m.seq)).length
     const all = noSignal === 0 && noText === 0 && noReceipt === 0
     passed &&= all
-    console.log(`  ${all ? 'ĐẠT ' : 'KHÔNG ĐẠT'} ${stored201.length}/${messages.length} tin được lưu (kể cả làm nóng): người nhận không có tín hiệu ${noSignal}, không có nội dung ${noText}, người gửi không có Đã xem ${noReceipt}`)
+    console.log(`  ${all ? 'ĐẠT ' : 'KHÔNG ĐẠT'} ${stored201.length}/${messages.length} tin được lưu (kể cả làm nóng): người nhận không có tín hiệu ${noSignal}, không có nội dung ${noText}, người gửi mất Đã xem (không tới, hoặc tới sau PUT read trả lời quá ${LOST_MS / 1000} giây) ${noReceipt}`)
   }
   clearInterval(memory)
   disconnectAll()
