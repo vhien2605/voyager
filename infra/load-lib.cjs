@@ -4,8 +4,14 @@ const { loadavg } = require('node:os')
 const { monitorEventLoopDelay } = require('node:perf_hooks')
 const { ADMIN_PASSWORD, USER_DB_CONTAINER } = process.env
 
-const KC = 'http://localhost:8180'
-const API = 'http://localhost:8080'
+// TRIAL_KC_URL, TRIAL_API_URL chỉ để chạy thử script với máy chủ giả: phải có đủ cả hai và TRIAL=yes.
+const { TRIAL, TRIAL_KC_URL, TRIAL_API_URL } = process.env
+if ((TRIAL_KC_URL || TRIAL_API_URL) && !(TRIAL === 'yes' && TRIAL_KC_URL && TRIAL_API_URL)) {
+  console.error('TRIAL_KC_URL và TRIAL_API_URL phải đi cùng nhau và chỉ dùng với TRIAL=yes.')
+  process.exit(2)
+}
+const KC = TRIAL_KC_URL || 'http://localhost:8180'
+const API = TRIAL_API_URL || 'http://localhost:8080'
 const WEB = 'http://localhost:5173'
 // Trễ vòng lặp của chính máy đo: quá mức này thì số đo không đáng tin.
 const LOOP_LIMIT_MS = 50
@@ -136,14 +142,14 @@ async function measure(label, seconds, { active, nextAction, done, apart, limitM
 }
 
 // Đo trễ vòng lặp của máy đo trong đúng khoảng chạy work.
-async function watched(work) {
+async function watched(work, limitMs = LOOP_LIMIT_MS) {
   const loop = monitorEventLoopDelay({ resolution: 10 })
   loop.enable()
   const result = await work()
   loop.disable()
   const late = loop.percentile(99) / 1e6
-  console.log(`  máy đo: trễ vòng lặp p99=${late.toFixed(1)}ms max=${(loop.max / 1e6).toFixed(1)}ms, load máy 1 phút=${loadavg()[0].toFixed(1)}${late > LOOP_LIMIT_MS ? ' — SỐ ĐO KHÔNG ĐÁNG TIN' : ''}`)
-  return { ...result, reliable: late <= LOOP_LIMIT_MS }
+  console.log(`  máy đo: trễ vòng lặp p99=${late.toFixed(1)}ms max=${(loop.max / 1e6).toFixed(1)}ms, load máy 1 phút=${loadavg()[0].toFixed(1)}${late > limitMs ? ' — SỐ ĐO KHÔNG ĐÁNG TIN' : ''}`)
+  return { ...result, reliable: late <= limitMs }
 }
 
 module.exports = { sleep, sql, pool, tokens, call, accounts, measure, watched, openSocket, quantiles, p95 }

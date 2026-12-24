@@ -2,27 +2,34 @@
 //   api: 500 người nhắn riêng, mỗi người thao tác cách 3 đến 7 giây trong 60 giây; đạt khi mọi lời gọi p95 ≤ 1 giây, lỗi < 1% (TC-039).
 //   latency: 10 cặp bạn, mỗi người 2 kết nối WebSocket, 200 tin lần lượt; đo từ lúc POST trả lời tới lúc người nhận có nội dung;
 //            đạt khi p95 ≤ 2 giây, không thiếu tín hiệu, người ngoài không nhận gì (TC-010, NFR-005 a).
+//   steady: 1000 người (500 cặp bạn), mỗi người 1 kết nối WebSocket, 1 triệu tin cũ; 50 tin riêng một giây, hai lượt, mỗi lượt
+//           15 giây làm nóng rồi 60 giây đo; người nhận lấy tin (after hoặc size=1) và báo Đã xem như app. Đạt khi mọi lời gọi
+//           p95 ≤ 1 giây, lỗi < 1%, tin và Đã xem tới nơi p95 ≤ 2 giây, không mất, không lặp, không lạc người, con trỏ đúng
+//           (TC-031, TC-039, NFR-003, NFR-005 b; tin nhóm chưa có). Máy đo không giữ được nhịp hoặc trễ quá 100 ms thì
+//           KHÔNG HỢP LỆ, mã thoát 3 (0 đạt, 1 không đạt, 2 gọi sai).
 // Tuỳ chọn: TRIAL=yes chạy số nhỏ để thử script (không phải bằng chứng); API_LIMIT_MS chỉ cho phép siết ngưỡng 1000 ms,
-// NOTIFY_LIMIT_MS chỉ cho phép siết ngưỡng 2000 ms.
+// NOTIFY_LIMIT_MS chỉ cho phép siết ngưỡng 2000 ms. TRIAL_KC_URL, TRIAL_API_URL (chỉ cùng TRIAL=yes): máy chủ giả.
 // Script tạo tài khoản, quan hệ bạn bè và tin giả thẳng vào database:
 // CHỈ chạy trên stack dùng xong bỏ (compose project riêng, xong thì `docker compose down -v`).
 //   LOADTEST_DISPOSABLE=yes ADMIN_PASSWORD=<mật khẩu admin Keycloak> \
 //   USER_DB_CONTAINER=<container postgres của user-service> \
-//   COMMUNITY_DB_CONTAINER=<container postgres của community-service> node infra/load-chat.cjs <api|latency>
+//   COMMUNITY_DB_CONTAINER=<container postgres của community-service> node infra/load-chat.cjs <api|latency|steady>
 const { randomUUID } = require('node:crypto')
+const { readFileSync } = require('node:fs')
+const { cpus, totalmem } = require('node:os')
 const { sleep, sql, pool, tokens, call, accounts, measure, watched, openSocket, quantiles, p95 } = require('./load-lib.cjs')
 const { ADMIN_PASSWORD, USER_DB_CONTAINER, COMMUNITY_DB_CONTAINER, LOADTEST_DISPOSABLE } = process.env
 const MODE = process.argv[2]
 const TRIAL = process.env.TRIAL === 'yes'
-if (LOADTEST_DISPOSABLE !== 'yes' || !ADMIN_PASSWORD || !USER_DB_CONTAINER || !COMMUNITY_DB_CONTAINER || !['api', 'latency'].includes(MODE)) {
-  console.error('Đặt LOADTEST_DISPOSABLE=yes, ADMIN_PASSWORD, USER_DB_CONTAINER, COMMUNITY_DB_CONTAINER và chọn lệnh: api, latency.')
+if (LOADTEST_DISPOSABLE !== 'yes' || !ADMIN_PASSWORD || !USER_DB_CONTAINER || !COMMUNITY_DB_CONTAINER || !['api', 'latency', 'steady'].includes(MODE)) {
+  console.error('Đặt LOADTEST_DISPOSABLE=yes, ADMIN_PASSWORD, USER_DB_CONTAINER, COMMUNITY_DB_CONTAINER và chọn lệnh: api, latency, steady.')
   process.exit(2)
 }
 // latency: người i và i + PAIRS là một cặp. 200 tin chia 10 người gửi, dưới hạn 60 tin một phút (FR-005).
 const PAIRS = TRIAL ? 3 : 10
 const SAMPLES = TRIAL ? 12 : 200
 // api: vòng bạn bè cần hơn 10 người.
-const USERS = MODE === 'latency' ? PAIRS * 2 : TRIAL ? 20 : 500
+const USERS = MODE === 'steady' ? (TRIAL ? 20 : 1000) : MODE === 'latency' ? PAIRS * 2 : TRIAL ? 20 : 500
 const SECONDS = TRIAL ? 20 : 60
 const OLD_MESSAGES = 200
 const LIMIT_MS = Math.min(Number(process.env.API_LIMIT_MS ?? 1000), 1000)
@@ -48,6 +55,27 @@ async function signIn() {
 }
 const uuids = () => ids.map((id) => `'${id}'::uuid`).join(',')
 
+// Tin cũ: hai người gửi xen kẽ, con trỏ của mỗi người ít nhất tới tin cuối của chính họ.
+const oldMessages = (per) => `with fresh as (
+         update conversations set last_seq = ${per}, last_message_at = now() - interval '1 minute'
+         where last_seq = 0 returning id, direct_low, direct_high),
+       old as (
+         insert into messages (conversation_id, seq, sender_id, client_message_id, kind, body, sent_at)
+         select f.id, n, case when n % 2 = 0 then f.direct_low else f.direct_high end, gen_random_uuid(), 'TEXT',
+           'tin cu so ' || n, now() - make_interval(mins => ${per + 1} - n)
+         from fresh f, generate_series(1, ${per}) n)
+       update conversation_members m set delivered_seq = ${per},
+         read_seq = case when m.user_id = f.direct_low then ${per} else ${per - 1} end
+       from fresh f where m.conversation_id = f.id;
+       analyze;`
+// Người i và i + half là một cặp bạn.
+const befriendPairs = (half) =>
+  sql(`with p as (select a, row_number() over () - 1 as i from unnest(array[${uuids()}]) a)
+       insert into friendships (user_low, user_high, status, requested_by, request_id, created_at, accepted_at)
+       select least(p.a, q.a), greatest(p.a, q.a), 'ACCEPTED', p.a, gen_random_uuid(), now(), now()
+       from p join p q on q.i = p.i + ${half}
+       on conflict do nothing;`)
+
 async function prepare() {
   await signIn()
   // Vòng tròn: ai cũng là bạn của năm người kế tiếp.
@@ -66,19 +94,7 @@ async function prepare() {
     mine[from].push({ ...conversation, other: ids[to] })
     mine[to].push({ ...conversation, other: ids[from] })
   })
-  // Tin cũ: hai người gửi xen kẽ, con trỏ của mỗi người ít nhất tới tin cuối của chính họ.
-  community(`with fresh as (
-         update conversations set last_seq = ${OLD_MESSAGES}, last_message_at = now() - interval '1 minute'
-         where last_seq = 0 returning id, direct_low, direct_high),
-       old as (
-         insert into messages (conversation_id, seq, sender_id, client_message_id, kind, body, sent_at)
-         select f.id, n, case when n % 2 = 0 then f.direct_low else f.direct_high end, gen_random_uuid(), 'TEXT',
-           'tin cu so ' || n, now() - make_interval(mins => ${OLD_MESSAGES + 1} - n)
-         from fresh f, generate_series(1, ${OLD_MESSAGES}) n)
-       update conversation_members m set delivered_seq = ${OLD_MESSAGES},
-         read_seq = case when m.user_id = f.direct_low then ${OLD_MESSAGES} else ${OLD_MESSAGES - 1} end
-       from fresh f where m.conversation_id = f.id;
-       analyze;`)
+  community(oldMessages(OLD_MESSAGES))
   console.log(`chuẩn bị: ${USERS} người đăng nhập, ${community('select count(*) from conversations')} cuộc trò chuyện, ${community('select count(*) from messages')} tin cũ`)
 }
 
@@ -172,11 +188,7 @@ function disconnectAll() {
 }
 
 async function latency() {
-  sql(`with p as (select a, row_number() over () - 1 as i from unnest(array[${uuids()}]) a)
-       insert into friendships (user_low, user_high, status, requested_by, request_id, created_at, accepted_at)
-       select least(p.a, q.a), greatest(p.a, q.a), 'ACCEPTED', p.a, gen_random_uuid(), now(), now()
-       from p join p q on q.i = p.i + ${PAIRS}
-       on conflict do nothing;`)
+  befriendPairs(PAIRS)
   // Người nhận: tab nhận tín hiệu thì lấy tin như client thật (trang after, đồng thời là Đã nhận).
   const texts = new Map()
   let failedFetches = 0
@@ -242,6 +254,236 @@ async function latency() {
   return ok
 }
 
+// ---- steady (TC-031, NFR-003, NFR-005 b) ----
+
+const RATE = TRIAL ? 5 : 50
+const WARMUP = TRIAL ? 3 : 15
+const STEADY = TRIAL ? 10 : 60
+const OLD_PER_PAIR = TRIAL ? 200 : 2000
+// Máy đo chậm quá mức này (vòng lặp, hoặc gửi trễ nhịp) thì số đo không dùng được.
+const OWN_LAG_MS = 100
+// Báo đã xem sau khi có tin, như READ_DELAY của chatStore.
+const READ_DELAY = 300
+// Đo trên PostgreSQL 16 với migration hiện tại: dòng messages cùng hai chỉ mục, sau khi chèn.
+const BYTES_PER_MESSAGE = 280
+const RUN = `tai ${Date.now()}`
+const freeMB = () => Number(/MemAvailable:\s+(\d+)/.exec(readFileSync('/proc/meminfo', 'utf8'))[1]) / 1024
+const powerProfile = () => {
+  try { return readFileSync('/sys/firmware/acpi/platform_profile', 'utf8').trim() } catch { return 'không đọc được' }
+}
+
+async function prepareSteady() {
+  await signIn()
+  const half = USERS / 2
+  befriendPairs(half)
+  const conversationOf = []
+  await pool(half, 10, async (n) => {
+    const { status, data } = await call(n, 'POST', '/api/conversations/direct', { userId: ids[n + half] })
+    if (status !== 200) throw new Error(`mở cuộc trò chuyện lỗi ${status}`)
+    conversationOf[n] = conversationOf[n + half] = data.id
+  })
+  const total = half * OLD_PER_PAIR
+  console.log(`chèn ${total} tin cũ: cần khoảng ${Math.ceil((total * BYTES_PER_MESSAGE) / 1e6)} MB đĩa cho database, thêm tới 1 GB WAL`)
+  const started = performance.now()
+  community(oldMessages(OLD_PER_PAIR))
+  const [old, size] = community(`select count(*), pg_database_size(current_database()) from messages
+    where conversation_id in (${[...new Set(conversationOf)].map((id) => `'${id}'`).join(',')});`).split('|').map(Number)
+  console.log(`  xong trong ${((performance.now() - started) / 1000).toFixed(0)} giây, database ${(size / 1e6).toFixed(0)} MB`)
+  if (old < total) throw new Error(`chỉ có ${old}/${total} tin cũ: cần stack mới`)
+  return conversationOf
+}
+
+async function steady(conversationOf) {
+  const half = USERS / 2
+  const peer = (u) => (u + half) % USERS
+  // Chỗ chọn người gửi và cuộc trò chuyện cho tin thứ n: quay vòng, nên không ai tới 60 tin một phút (FR-005).
+  const pick = (n) => ({ from: n % USERS, to: peer(n % USERS), id: conversationOf[n % USERS] })
+
+  const known = Array(USERS).fill(OLD_PER_PAIR)
+  const asked = Array.from({ length: USERS }, () => new Set())
+  // Những lần PUT read được trả 204 và những Đã xem tới nơi, theo người.
+  const reads = Array.from({ length: USERS }, () => [])
+  const receipts = Array.from({ length: USERS }, () => [])
+  const byText = new Map()
+  // Mọi tin đã được báo tới từng người; client tự lấy bù được tin mất tín hiệu nên phải đếm riêng.
+  const signalled = Array.from({ length: USERS }, () => new Set())
+  const doubled = new Set()
+  let strangers = 0
+  let repeated = 0
+  let lost = 0
+  let fetches = 0
+  let measureFrom = Infinity
+  let calls = {}
+
+  // Mọi lời gọi bắt đầu sau phần làm nóng đều được tính.
+  async function timed(name, expected, user, method, path, body) {
+    const counted = performance.now() >= measureFrom
+    const into = calls
+    const answer = await call(user, method, path, body)
+    if (counted) {
+      const row = (into[name] ??= { times: [], bad: {} })
+      row.times.push(answer.ms)
+      if (answer.status !== expected) row.bad[answer.status] = (row.bad[answer.status] ?? 0) + 1
+    }
+    return answer
+  }
+
+  // Tab của người u, đang mở cuộc trò chuyện của họ và đứng ở cuối.
+  async function heard(u, seq) {
+    if (seq <= known[u]) return
+    if (asked[u].has(seq)) return void repeated++
+    asked[u].add(seq)
+    const path = `/api/conversations/${conversationOf[u]}`
+    const newest = fetches++ % 2 === 1
+    const { status, data } = await timed(newest ? 'GET size=1' : 'GET after', 200, u, 'GET', `${path}/messages?${newest ? 'size=1' : `after=${known[u]}`}`)
+    if (status !== 200) return void asked[u].delete(seq)
+    const at = performance.now()
+    let top = 0
+    for (const item of data.items) {
+      known[u] = Math.max(known[u], item.seq)
+      if (item.senderId === ids[u]) continue
+      top = Math.max(top, item.seq)
+      const message = byText.get(item.text)
+      if (!message) continue
+      if (message.textSeq === undefined) Object.assign(message, { textSeq: item.seq, textAt: at })
+      else if (message.textSeq !== item.seq) doubled.add(item.text)
+    }
+    if (!top) return
+    await sleep(READ_DELAY)
+    const put = await timed('PUT đã xem', 204, u, 'PUT', `${path}/read`, { seq: top })
+    if (put.status === 204) reads[u].push({ seq: top, at: performance.now() })
+  }
+
+  const connectStart = performance.now()
+  await pool(USERS, 50, async (u) => {
+    // Vé sống 30 giây, nên xin xong là mở ngay.
+    const { status, data } = await call(u, 'POST', '/api/notifications/ws-tickets')
+    if (status !== 201) throw new Error(`xin vé ${status}`)
+    const { socket, opened } = openSocket(data.ticket, {
+      message({ type, data }, at) {
+        if (!type.startsWith('chat.')) return
+        if (data.conversationId !== conversationOf[u]) return void strangers++
+        if (type === 'chat.message') {
+          signalled[u].add(data.seq)
+          void heard(u, data.seq)
+        }
+        if (type === 'chat.receipts') {
+          for (const it of data.receipts) if (it.userId === ids[peer(u)]) receipts[u].push({ seq: it.readSeq, at })
+        }
+      },
+      close() { if (!stopping) lost++ },
+    })
+    sockets.push(socket)
+    await opened
+  })
+  console.log(`mở ${USERS} kết nối trong ${((performance.now() - connectStart) / 1000).toFixed(1)} giây`)
+  await sleep(1000)
+
+  const readAt = (m) => reads[m.to].find((it) => it.seq >= m.seq)?.at
+  const receiptAt = (m) => receipts[m.from].find((it) => it.seq >= m.seq)?.at
+  const arrived = (m) => m.textAt !== undefined && receiptAt(m) !== undefined
+
+  let lowest = freeMB()
+  const memory = setInterval(() => (lowest = Math.min(lowest, freeMB())), 1000)
+  const sentAt = Array.from({ length: USERS }, () => [])
+  let passed = true
+  let valid = true
+  let n = 0
+
+  async function send(message, at) {
+    const clientMessageId = randomUUID()
+    sentAt[message.from].push(at)
+    const { status, data } = await timed('POST gửi tin', 201, message.from, 'POST', `/api/conversations/${message.id}/messages`, { clientMessageId, text: message.text })
+    if (status !== 201) return
+    message.answered = performance.now()
+    message.seq = data.seq
+    known[message.from] = Math.max(known[message.from], data.seq)
+    sent.push(`('${message.id}'::uuid, '${ids[message.from]}'::uuid, '${clientMessageId}'::uuid, ${Number(data.seq)}::bigint)`)
+  }
+
+  for (const round of [1, 2]) {
+    calls = {}
+    const messages = []
+    const posts = []
+    const late = []
+    const start = performance.now()
+    measureFrom = start + WARMUP * 1000
+    let first
+    let last
+    for (let k = 0; k < (WARMUP + STEADY) * RATE; k++) {
+      const due = start + (k * 1000) / RATE
+      const wait = due - performance.now()
+      if (wait > 0) await sleep(wait)
+      const at = performance.now()
+      const message = { ...pick(n), text: `${RUN} ${n}`, counted: k >= WARMUP * RATE }
+      n++
+      if (message.counted) {
+        first ??= at
+        last = at
+        late.push(at - due)
+      }
+      byText.set(message.text, message)
+      messages.push(message)
+      posts.push(send(message, at))
+    }
+    await Promise.all(posts)
+    const stored201 = messages.filter((m) => m.seq !== undefined)
+    for (const end = Date.now() + 10_000; Date.now() < end && !stored201.every(arrived); ) await sleep(50)
+    // Chờ thêm để tín hiệu lặp hoặc đi lạc kịp tới.
+    await sleep(2000)
+
+    const rate = (late.length - 1) / ((last - first) / 1000)
+    const kept = rate >= RATE * 0.99 && p95(late) <= OWN_LAG_MS
+    valid &&= kept
+    console.log(`lượt ${round}: nhịp gửi đạt ${rate.toFixed(1)}/${RATE} tin mỗi giây trong ${STEADY} giây, gửi trễ nhịp p95=${p95(late).toFixed(0)}ms max=${Math.max(...late).toFixed(0)}ms${kept ? '' : ' — MÁY ĐO KHÔNG GIỮ ĐƯỢC NHỊP'}`)
+    for (const name of ['POST gửi tin', 'GET after', 'GET size=1', 'PUT đã xem']) {
+      const { times, bad } = calls[name] ?? { times: [], bad: {} }
+      const errors = Object.values(bad).reduce((a, b) => a + b, 0) / times.length
+      const ok = times.length > 0 && p95(times) <= LIMIT_MS && errors < 0.01
+      passed &&= ok
+      console.log(`  ${ok ? 'ĐẠT ' : 'KHÔNG ĐẠT'} ${name}: n=${times.length} ${quantiles(times)} lỗi=${(errors * 100).toFixed(2)}% ${JSON.stringify(bad)} (ngưỡng p95 ≤ ${LIMIT_MS}ms, lỗi < 1%)`)
+    }
+    const measured = stored201.filter((m) => m.counted)
+    const arrivals = [
+      ['từ lúc POST trả lời tới lúc người nhận có nội dung', measured.filter((m) => m.textAt !== undefined).map((m) => m.textAt - m.answered)],
+      ['từ lúc PUT read trả lời tới lúc người gửi có Đã xem', measured.filter((m) => readAt(m) !== undefined && receiptAt(m) !== undefined).map((m) => receiptAt(m) - readAt(m))],
+    ]
+    for (const [label, times] of arrivals) {
+      const ok = times.length > 0 && p95(times) <= NOTIFY_LIMIT_MS
+      passed &&= ok
+      console.log(`  ${ok ? 'ĐẠT ' : 'KHÔNG ĐẠT'} ${label}: n=${times.length} ${quantiles(times)} (ngưỡng p95 ≤ ${NOTIFY_LIMIT_MS}ms)`)
+    }
+    const noText = stored201.filter((m) => m.textAt === undefined).length
+    const noReceipt = stored201.filter((m) => readAt(m) !== undefined && receiptAt(m) === undefined).length
+    const noSignal = stored201.filter((m) => !signalled[m.to].has(m.seq)).length
+    const all = noSignal === 0 && noText === 0 && noReceipt === 0
+    passed &&= all
+    console.log(`  ${all ? 'ĐẠT ' : 'KHÔNG ĐẠT'} ${stored201.length}/${messages.length} tin được lưu (kể cả làm nóng): người nhận không có tín hiệu ${noSignal}, không có nội dung ${noText}, người gửi không có Đã xem ${noReceipt}`)
+  }
+  clearInterval(memory)
+  disconnectAll()
+
+  // Số tin nhiều nhất một tài khoản gửi trong 60 giây bất kỳ.
+  const perMinute = Math.max(...sentAt.map((times) => Math.max(0, ...times.map((from, i) => times.filter((t, j) => j >= i && t - from < 60_000).length))))
+  valid &&= perMinute <= 60
+  const machine = `RAM còn trống thấp nhất ${lowest.toFixed(0)} MB trên ${(totalmem() / 2 ** 20).toFixed(0)} MB, ${cpus().length} CPU; máy đo dùng ${(process.memoryUsage().rss / 2 ** 20).toFixed(0)} MB; chế độ nguồn ${powerProfile()}`
+  // Đối chiếu database gọi psql đồng bộ, chặn vòng lặp: chạy sau khi đã thôi đo trễ của máy đo.
+  const verify = () => {
+    const twice = Number(community(`select count(*) from (select 1 from messages where body like '${RUN} %' group by conversation_id, body having count(*) > 1) t;`))
+    const top = conversationOf.flatMap((id, u) => (reads[u].length ? [`('${id}'::uuid, '${ids[u]}'::uuid, ${Math.max(...reads[u].map((it) => it.seq))}::bigint)`] : []))
+    const behind = top.length
+      ? Number(community(`select count(*) from (values ${top.join(',')}) t (c, u, n)
+          left join conversation_members m on m.conversation_id = t.c and m.user_id = t.u where m.read_seq is null or m.read_seq < t.n;`))
+      : 0
+    const clean = doubled.size === 0 && twice === 0 && strangers === 0 && lost === 0 && behind === 0
+    console.log(`  ${clean ? 'ĐẠT ' : 'KHÔNG ĐẠT'} tin lặp: ở người nhận ${doubled.size}, trong database ${twice}; tín hiệu tới sai người ${strangers}; kết nối bị mất ${lost}/${USERS}; con trỏ đã xem thấp hơn số đã được trả 204: ${behind}; tín hiệu chat.message lặp (được phép) ${repeated}`)
+    const database = stored()
+    console.log(`  một tài khoản gửi nhiều nhất ${perMinute} tin trong 60 giây (hạn 60); ${machine}`)
+    return passed && clean && database
+  }
+  return { verify, valid }
+}
+
 async function api() {
   const load = await watched(async () => ({
     ok: await measure(`${USERS} người, nghỉ 3-7 giây, ${SECONDS} giây (ngưỡng p95 ≤ ${LIMIT_MS}ms)`, SECONDS, { active: USERS, nextAction, done, limitMs: LIMIT_MS }),
@@ -252,10 +494,21 @@ async function api() {
 ;(async () => {
   if (TRIAL) console.log('CHẠY THỬ với số nhỏ: không phải bằng chứng')
   const started = performance.now()
-  await (MODE === 'api' ? prepare() : signIn())
+  let conversationOf
+  if (MODE === 'steady') conversationOf = await prepareSteady()
+  else await (MODE === 'api' ? prepare() : signIn())
   console.log(`chuẩn bị mất ${((performance.now() - started) / 1000).toFixed(0)} giây`)
   let passed
-  if (MODE === 'api') passed = await api()
+  if (MODE === 'steady') {
+    const result = await watched(() => steady(conversationOf), OWN_LAG_MS)
+    const ok = result.verify()
+    if (!result.valid || !result.reliable) {
+      console.log('KẾT QUẢ steady: KHÔNG HỢP LỆ (máy đo), không tính đạt hay không đạt')
+      process.exitCode = 3
+      return
+    }
+    passed = ok
+  } else if (MODE === 'api') passed = await api()
   else {
     const result = await watched(async () => ({ ok: await latency() }))
     passed = result.ok && result.reliable
