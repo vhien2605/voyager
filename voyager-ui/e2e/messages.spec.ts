@@ -874,8 +874,9 @@ test('TC-016 thu hồi: huỷ, người kia thấy trong 2 giây, trích dẫn, 
   await expect(recallDialog(an.page)).toHaveCount(0)
   await expect(bubble(an.page, last)).toBeFocused()
 
-  await recall(an.page, last)
+  // Bấm giờ từ trước khi mở nút, để số đo không ngắn hơn thật.
   const start = Date.now()
+  await recall(an.page, last)
   await expect(bubbles(binh.page).last()).toHaveText(RECALLED)
   const took = Date.now() - start
   console.log(`TC-016: người kia thấy đã thu hồi sau ${took} ms`)
@@ -901,9 +902,14 @@ test('TC-016 thu hồi: huỷ, người kia thấy trong 2 giây, trích dẫn, 
   // Thu hồi trước khi ứng dụng của Bình kịp lấy tin.
   const unseen = random()
   await binh.page.goto('/')
-  await binh.page.route(/\/api\/conversations\/[^/]+\/messages/, (route) => route.abort())
+  let blocked = 0
+  await binh.page.route(/\/api\/conversations\/[^/]+\/messages/, (route) => {
+    blocked++
+    return route.abort()
+  })
   await write(an.page, unseen)
   await expect(an.page.getByText('Đang gửi…')).toHaveCount(0)
+  await expect.poll(() => blocked, { message: 'tín hiệu tin mới đã tới' }).toBeGreaterThan(0)
   await recall(an.page, unseen)
   await expect(toast(binh.page)).toHaveCount(0)
   await binh.page.unroute(/\/api\/conversations\/[^/]+\/messages/)
