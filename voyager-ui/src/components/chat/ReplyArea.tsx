@@ -10,11 +10,18 @@ export const ReplyArea = memo(function ReplyArea({
   blockedByMe,
   onSend,
   inputRef,
+  replyName,
+  replyText,
+  onCancelReply,
 }: {
   canSend: boolean
   blockedByMe: boolean
   onSend: (text: string) => void
   inputRef: RefObject<HTMLTextAreaElement | null>
+  /** Đang trả lời ai ("chính mình" với tin của mình); không có là tin thường. */
+  replyName?: string
+  replyText?: string
+  onCancelReply: () => void
 }) {
   const [draft, setDraft] = useState('')
   const opened = useRef(false)
@@ -28,7 +35,43 @@ export const ReplyArea = memo(function ReplyArea({
   }, [])
 
   if (canSend) {
-    return <Composer value={draft} onChange={setDraft} onSend={onSend} inputRef={inputRef} />
+    return (
+      <>
+        {replyName && (
+          <div
+            role="group"
+            aria-label={`Đang trả lời ${replyName}`}
+            className="flex items-center gap-2 border-t border-line px-3 pt-2"
+          >
+            <div className="min-w-0 flex-1 border-l-4 border-primary pl-3 text-sm">
+              <p className="truncate font-bold">
+                Đang trả lời <bdi>{replyName}</bdi>
+              </p>
+              <p dir="auto" className="truncate text-ink-2">
+                {replyText}
+              </p>
+            </div>
+            <button
+              type="button"
+              aria-label="Bỏ trả lời"
+              onClick={onCancelReply}
+              className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-full text-ink-2 hover:bg-canvas focus-visible:shadow-focus focus-visible:outline-none"
+            >
+              <span aria-hidden className="material-symbols-outlined">
+                close
+              </span>
+            </button>
+          </div>
+        )}
+        <Composer
+          value={draft}
+          onChange={setDraft}
+          onSend={onSend}
+          onEscape={replyName ? onCancelReply : undefined}
+          inputRef={inputRef}
+        />
+      </>
+    )
   }
   return (
     <div

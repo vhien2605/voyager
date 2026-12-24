@@ -7,6 +7,8 @@
  * - số ở tab: câu trả lời được hỏi muộn nhất; đang chờ hoặc đang báo đọc thì hỏi sau.
  * - muted: điều biết muộn nhất (câu trả lời hay lần bấm).
  * - tin chưa gửi: chỉ ở bộ nhớ này.
+ * - đã thu hồi là vĩnh viễn: `seq` đã biết là thu hồi ở `recalled`; mọi tin, trích dẫn, dòng danh
+ *   sách đi qua `clean` hay `admit` trước khi hiện, nên câu trả lời cũ về muộn không đem chữ lại.
  * Thứ tự "sớm, muộn" đo bằng `ticket()`.
  */
 import { messageService } from '@/services/messageService'
@@ -15,17 +17,19 @@ import type {
   ChatEvent,
   ChatMessage,
   ChatPerson,
+  ChatQuote,
   ChatReceipt,
   Conversation,
   ConversationSummary,
   MessagePage,
 } from '@/types/api'
-import { personName } from '@/utils/chat'
+import { head, personName } from '@/utils/chat'
 
 export interface PendingMessage {
   clientMessageId: string
   text: string
   createdAt: string
+  replyTo?: ChatQuote
   /** `sent`: máy chủ đã lưu nhưng cửa sổ tin chưa nối tới. */
   status: 'sending' | 'failed' | 'limited' | 'sent'
   retryAt?: string
@@ -49,6 +53,8 @@ export interface OpenChat {
   ask: () => void
   stored: (message: ChatMessage) => void
   changed: (message: ChatMessage) => void
+  /** Vừa biết thêm tin đã thu hồi: lọc lại những gì đang hiện. */
+  recalled: () => void
   refused: (error: ApiError) => void
   gone: () => void
   /** Con trỏ của những người khác trong cuộc này vừa đổi. */
@@ -62,6 +68,7 @@ export interface ConversationListState {
 }
 
 export interface ChatNoticeItem {
+  seq: number
   key: string
   conversationId: string
   name: string
@@ -97,6 +104,9 @@ export function createChatStore(me: string | undefined) {
 
   /** `seq` lớn nhất đã có trong tay: tín hiệu tới đó trở xuống thì không hỏi nữa. */
   const known = new Map<string, number>()
+  const recalled = new Map<string, Set<number>>()
+  /** Số lần hỏi danh sách đang bay: tín hiệu đổi tin lúc này có thể thuộc dòng chưa tới. */
+  let listing = 0
   const read = new Map<string, number>()
   const due = new Map<string, number>()
   const reporting = new Map<string, number>()
@@ -111,6 +121,27 @@ export function createChatStore(me: string | undefined) {
   /** Cuộc đang được hỏi; true là có tín hiệu tới trong lúc chờ. */
   const pumps = new Map<string, boolean>()
 
+  const isRecalled = (id: string, seq: number) => recalled.get(id)?.has(seq) ?? false
+
+  const cleanQuote = (id: string, quote: ChatQuote): ChatQuote =>
+    isRecalled(id, quote.seq) && (quote.text || !quote.recalled)
+      ? { ...quote, text: '', recalled: true }
+      : quote
+
+  /** Tin (hay dòng cuối) như nó được phép hiện; không đổi gì thì trả đúng `it`. */
+  const clean = <T extends Omit<ChatMessage, 'replyTo'> & { replyTo?: ChatQuote | null }>(
+    id: string,
+    it: T,
+  ): T => {
+    if (isRecalled(id, it.seq)) {
+      if (it.recalled && !it.text && !it.replyTo) return it
+      return { ...it, text: '', recalled: true, ...(it.replyTo && { replyTo: null }) }
+    }
+    if (!it.replyTo) return it
+    const replyTo = cleanQuote(id, it.replyTo)
+    return replyTo === it.replyTo ? it : { ...it, replyTo }
+  }
+
   const publish = () => {
     const sorted = [...rows.values()]
       .map((it) => it.row)
@@ -121,6 +152,42 @@ export function createChatStore(me: string | undefined) {
       )
     list = { rows: sorted, status, more: cursor ? more : 'none' }
     emit()
+  }
+
+  /** Ghi nhận tin đã thu hồi và gỡ chữ của chúng khỏi mọi thứ kho đang giữ. */
+  const forget = (id: string, seqs: number[]) => {
+    const set = recalled.get(id) ?? new Set<number>()
+    const fresh = seqs.filter((seq) => !set.has(seq))
+    if (!fresh.length) return
+    fresh.forEach((seq) => set.add(seq))
+    recalled.set(id, set)
+    const found = rows.get(id)
+    if (found) {
+      const lastMessage = clean(id, found.row.lastMessage)
+      rows.set(id, { ...found, row: { ...found.row, lastMessage } })
+    }
+    if (notice?.conversationId === id && set.has(notice.seq)) notice = undefined
+    const waiting = outbox.get(id)
+    if (waiting) {
+      outbox.set(
+        id,
+        waiting.map((it) => (it.replyTo ? { ...it, replyTo: cleanQuote(id, it.replyTo) } : it)),
+      )
+    }
+    publish()
+    if (open?.id === id) open.recalled()
+  }
+
+  /** Cửa vào của mọi tin lấy được: học những gì đã thu hồi rồi trả bản được phép hiện. */
+  const admit = (id: string, messages: ChatMessage[]) => {
+    forget(
+      id,
+      messages.flatMap((it) => [
+        ...(it.recalled ? [it.seq] : []),
+        ...(it.replyTo?.recalled ? [it.replyTo.seq] : []),
+      ]),
+    )
+    return messages.map((it) => clean(id, it))
   }
 
   const readUpTo = (id: string) =>
@@ -151,6 +218,7 @@ export function createChatStore(me: string | undefined) {
   }
 
   const upsert = (next: ConversationSummary, at: number) => {
+    if (next.lastMessage.recalled) forget(next.id, [next.lastMessage.seq])
     const old = rows.get(next.id)
     const { seq } = next.lastMessage
     const keep =
@@ -158,14 +226,20 @@ export function createChatStore(me: string | undefined) {
     const lastMessage = keep ? old.row.lastMessage : next.lastMessage
     const unread = (keep ? old.row.unread : next.unread) && stillUnread(next.id, lastMessage.seq)
     rows.set(next.id, {
-      row: { ...next, lastMessage, unread, muted: mutedFact(next.id, next.muted, at) },
+      row: {
+        ...next,
+        lastMessage: clean(next.id, lastMessage),
+        unread,
+        muted: mutedFact(next.id, next.muted, at),
+      },
       at: keep ? old.at : at,
     })
     learn(next.id, lastMessage.seq)
   }
 
   /** Một tin vừa lấy được hoặc vừa gửi: cập nhật dòng nếu nó không cũ hơn tin đang hiện. */
-  const message = (id: string, it: ChatMessage, at: number) => {
+  const message = (id: string, raw: ChatMessage, at: number) => {
+    const [it] = admit(id, [raw])
     const mine = it.senderId === me
     if (mine) markRead(id, it.seq)
     learn(id, it.seq)
@@ -174,10 +248,10 @@ export function createChatStore(me: string | undefined) {
     const last = found.row.lastMessage
     if (it.seq < last.seq || (it.seq === last.seq && at < found.at)) return
     const unread = !mine && (it.seq === last.seq ? found.row.unread : stillUnread(id, it.seq))
-    const { seq, senderId, kind, sentAt } = it
-    const text = [...it.text].slice(0, 200).join('')
+    const { seq, senderId, kind, sentAt, recalled: gone } = it
+    const lastMessage = { seq, senderId, kind, sentAt, recalled: gone, text: head(it.text, 200) }
     rows.set(id, {
-      row: { ...found.row, unread, lastMessage: { seq, senderId, kind, sentAt, text } },
+      row: { ...found.row, unread, lastMessage },
       at,
     })
     publish()
@@ -185,10 +259,11 @@ export function createChatStore(me: string | undefined) {
 
   /** Một trang tin vừa lấy được: chỉ trang chạm tới lastSeq mới đổi được dòng. */
   const page = (id: string, found: MessagePage, at: number) => {
-    const newest = found.items.at(-1)
+    const items = admit(id, found.items)
+    const newest = items.at(-1)
     if (!newest || newest.seq !== found.lastSeq) return
     message(id, newest, at)
-    const other = found.items.findLast((it) => it.senderId !== me)
+    const other = items.findLast((it) => it.senderId !== me)
     if (other && open?.id === id) open.hear(other)
   }
 
@@ -281,6 +356,17 @@ export function createChatStore(me: string | undefined) {
     }
   }
 
+  const askList = async (cursor?: string) => {
+    listing++
+    try {
+      return await (cursor
+        ? messageService.getConversations(cursor)
+        : messageService.getConversations())
+    } finally {
+      listing--
+    }
+  }
+
   /** Tải lại danh sách, đủ số trang đang có, rồi thay một lượt. */
   const load = async () => {
     const at = ticket()
@@ -292,9 +378,7 @@ export function createChatStore(me: string | undefined) {
       const items: ConversationSummary[] = []
       let next: string | null = null
       for (let i = 0; i < pages; i++) {
-        const found: Awaited<ReturnType<typeof messageService.getConversations>> = await (next
-          ? messageService.getConversations(next)
-          : messageService.getConversations())
+        const found: Awaited<ReturnType<typeof askList>> = await askList(next ?? undefined)
         items.push(...found.items)
         next = found.nextCursor
         if (!next) break
@@ -322,7 +406,7 @@ export function createChatStore(me: string | undefined) {
     more = 'loading'
     publish()
     try {
-      const found = await messageService.getConversations(cursor)
+      const found = await askList(cursor)
       if (stopped) return
       more = 'idle'
       if (at > swappedAt) {
@@ -340,7 +424,7 @@ export function createChatStore(me: string | undefined) {
   const loadHead = async () => {
     const at = ticket()
     try {
-      const found = await messageService.getConversations()
+      const found = await askList()
       if (stopped || at < swappedAt) return
       found.items.forEach((it) => upsert(it, at))
       if (status !== 'ready') cursor = found.nextCursor
@@ -389,16 +473,17 @@ export function createChatStore(me: string | undefined) {
     if (!readPending()) setCount(found.unreadCount, at)
     page(id, found, at)
     if (!rows.has(id)) await loadHead()
-    const newest = found.items.at(-1)
+    const [newest] = admit(id, found.items.slice(-1))
     const row = rows.get(id)?.row
     if (stopped || !newest || !row || newest.seq <= before) return
-    if (newest.senderId === me || open?.id === id || row.muted) return
+    if (newest.senderId === me || open?.id === id || row.muted || newest.recalled) return
     notice = {
+      seq: newest.seq,
       key: `${id}:${newest.seq}`,
       conversationId: id,
       name: row.name ?? personName(row.peer ?? undefined),
       peer: row.peer,
-      text: row.lastMessage.text,
+      text: head(newest.text, 200),
     }
     emit()
   }
@@ -427,27 +512,36 @@ export function createChatStore(me: string | undefined) {
     askCount()
   }
 
+  const lost = (id: string) => (error: ApiError) => {
+    if (error.status !== 404) return
+    remove(id)
+    if (open?.id === id) open.gone()
+  }
+
+  /** Lấy lại đúng một tin: có tín hiệu nó đổi, hay máy chủ không cho thu hồi. */
+  const refetch = (id: string, seq: number) => {
+    const at = ticket()
+    messageService.getMessage(id, seq).then((raw) => {
+      if (stopped) return
+      const [found] = admit(id, [raw])
+      if (open?.id === id) open.changed(found)
+      message(id, found, at)
+    }, lost(id))
+  }
+
   const handle = (event: ChatEvent) => {
     const id = event.data.conversationId
-    const gone = (error: ApiError) => {
-      if (error.status !== 404) return
-      remove(id)
-      if (open?.id === id) open.gone()
-    }
+    const gone = lost(id)
     switch (event.type) {
       case 'chat.message':
         if (event.data.seq > (known.get(id) ?? 0)) void pump(id)
         break
-      case 'chat.changed': {
-        if (!rows.has(id) && open?.id !== id) break
-        const at = ticket()
-        messageService.getMessage(id, event.data.seq).then((found) => {
-          if (stopped) return
-          if (open?.id === id) open.changed(found)
-          message(id, found, at)
-        }, gone)
+      case 'chat.changed':
+        // Dòng chưa có nhưng đang trên đường tới thì vẫn hỏi, kẻo nó mang chữ cũ.
+        if (rows.has(id) || open?.id === id || listing || pumps.has(id)) {
+          refetch(id, event.data.seq)
+        }
         break
-      }
       case 'chat.conversation': {
         askCount()
         if (open?.id === id) open.ask()
@@ -480,13 +574,14 @@ export function createChatStore(me: string | undefined) {
     setPending(id, (all) => all.filter((it) => !gone(it)))
 
   // Nối đuôi theo cuộc để tin đi lần lượt theo thứ tự gõ, cả khi đã rời khung chat.
-  const post = (id: string, clientMessageId: string, text: string) => {
+  const post = (id: string, { clientMessageId, text, replyTo }: PendingMessage) => {
     const next = (queues.get(id) ?? Promise.resolve()).then(async () => {
       // Đã đăng xuất hay đổi người: không gửi bằng token của người khác.
       if (stopped) return
       try {
-        const stored = await messageService.send(id, clientMessageId, text)
+        const answer = await messageService.send(id, clientMessageId, text, replyTo?.seq)
         if (stopped) return
+        const [stored] = admit(id, [answer])
         const wasUnread = rows.get(id)?.row.unread
         if (open?.id === id) {
           mark(id, clientMessageId, { status: 'sent', seq: stored.seq })
@@ -595,17 +690,34 @@ export function createChatStore(me: string | undefined) {
       askCount()
     },
 
-    send: (id: string, text: string) => {
+    send: (id: string, text: string, replyTo?: ChatQuote) => {
       // Một mã cho một tin, gửi lại dùng đúng mã cũ nên máy chủ không lưu hai lần.
       const clientMessageId = crypto.randomUUID()
       const createdAt = new Date().toISOString()
-      setPending(id, (all) => [...all, { clientMessageId, text, createdAt, status: 'sending' }])
-      post(id, clientMessageId, text)
+      const waiting: PendingMessage = {
+        clientMessageId,
+        text,
+        createdAt,
+        status: 'sending',
+        replyTo: replyTo && cleanQuote(id, replyTo),
+      }
+      setPending(id, (all) => [...all, waiting])
+      post(id, waiting)
     },
-    resend: (id: string, { clientMessageId, text }: PendingMessage) => {
-      mark(id, clientMessageId, { status: 'sending' })
-      post(id, clientMessageId, text)
+    resend: (id: string, waiting: PendingMessage) => {
+      mark(id, waiting.clientMessageId, { status: 'sending' })
+      post(id, waiting)
     },
+    /** Máy chủ trả 204 là màn hình đổi ngay, không chờ tín hiệu. */
+    recall: async (id: string, seq: number) => {
+      await messageService.recall(id, seq)
+      if (!stopped) forget(id, [seq])
+    },
+    refetch,
+    admit,
+    clean,
+    cleanQuote,
+    isRecalled,
   }
 }
 

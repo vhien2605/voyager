@@ -190,7 +190,7 @@ export interface ConversationSummary {
   name: string | null
   /** Người kia của cuộc nhắn riêng; null với nhóm. */
   peer: ChatPerson | null
-  lastMessage: Omit<ChatMessage, 'clientMessageId'>
+  lastMessage: Omit<ChatMessage, 'clientMessageId' | 'replyTo'>
   unread: boolean
   muted: boolean
 }
@@ -206,6 +206,14 @@ export interface ChatReceipt {
   readSeq: number
 }
 
+/** Đọc từ tin gốc lúc máy chủ trả lời; chữ trống khi tin gốc đã thu hồi. */
+export interface ChatQuote {
+  seq: number
+  senderId: string
+  text: string
+  recalled: boolean
+}
+
 export interface ChatMessage {
   seq: number
   senderId: string
@@ -214,6 +222,9 @@ export interface ChatMessage {
   sentAt: string
   /** Chỉ có ở tin của chính mình. */
   clientMessageId?: string
+  replyTo: ChatQuote | null
+  /** Đã thu hồi: chữ trống, không còn trích dẫn. */
+  recalled: boolean
 }
 
 export interface MessagePage {

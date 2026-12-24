@@ -20,6 +20,15 @@ describe('messageService', () => {
       clientMessageId: 'k',
       text: ' chào ',
     })
+    await messageService.send('c1', 'k', 'ừ', 4)
+    expect(post).toHaveBeenLastCalledWith('/conversations/c1/messages', {
+      clientMessageId: 'k',
+      text: 'ừ',
+      replyToSeq: 4,
+    })
+    const del = vi.spyOn(http, 'delete').mockResolvedValue({ data: '' })
+    await messageService.recall('c1', 7)
+    expect(del).toHaveBeenLastCalledWith('/conversations/c1/messages/7')
   })
 
   it('calls the list, number, mute, read and single message as agreed', async () => {

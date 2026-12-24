@@ -4,6 +4,10 @@ interface Props {
   /** Tăng mỗi lần người dùng gửi hoặc bấm tới tin mới, khung nhảy xuống đáy. */
   sent: number
   onNearTop: () => void
+  /** `false` khi cửa sổ chưa tới tin mới nhất: nối thêm ở dưới không được kéo người đọc theo. */
+  stick?: boolean
+  /** Người đọc đang ở gần mép dưới. */
+  onNearBottom?: () => void
   /** Người đọc vừa cuộn về tới đáy. */
   onBottom?: () => void
   /** `seq` lớn nhất của các tin đang hiện trong khung. */
@@ -68,6 +72,12 @@ export class ScrollArea extends Component<Props> {
     return seq || undefined
   }
 
+  /** Đưa một tin vào giữa khung. */
+  reveal(row: Element) {
+    row.scrollIntoView?.({ block: 'center' })
+    this.atBottom = this.isAtBottom()
+  }
+
   private toBottom() {
     const box = this.box.current!
     box.scrollTop = box.scrollHeight
@@ -89,7 +99,9 @@ export class ScrollArea extends Component<Props> {
     this.watch()
     // Ô soạn cao lên, phông tải xong, xoay máy: đang ở đáy thì ở lại đáy.
     if (typeof ResizeObserver === 'undefined') return
-    this.resize = new ResizeObserver(() => this.atBottom && this.toBottom())
+    this.resize = new ResizeObserver(
+      () => this.atBottom && this.props.stick !== false && this.toBottom(),
+    )
     this.resize.observe(this.box.current!)
     this.resize.observe(this.content.current!)
   }
@@ -103,7 +115,8 @@ export class ScrollArea extends Component<Props> {
   getSnapshotBeforeUpdate(previous: Props): Snapshot {
     const box = this.box.current!
     const focused = box.contains(document.activeElement)
-    const bottom = previous.sent !== this.props.sent || this.isAtBottom()
+    const bottom =
+      previous.sent !== this.props.sent || (previous.stick !== false && this.isAtBottom())
     const row = bottom ? undefined : this.firstVisible()
     return { focused, bottom, anchor: row && { row, top: row.getBoundingClientRect().top } }
   }
@@ -114,6 +127,7 @@ export class ScrollArea extends Component<Props> {
     else if (anchor?.row.isConnected) {
       box.scrollTop += anchor.row.getBoundingClientRect().top - anchor.top
     }
+    this.atBottom = this.isAtBottom()
     this.watch()
     // Nút vừa biến mất thì tiêu điểm ở lại trong khung.
     if (focused && document.activeElement === document.body) box.focus({ preventScroll: true })
@@ -125,6 +139,9 @@ export class ScrollArea extends Component<Props> {
     this.atBottom = this.isAtBottom()
     if (this.atBottom && !was) this.props.onBottom?.()
     if (box.scrollTop < box.clientHeight / 4) this.props.onNearTop()
+    if (box.scrollHeight - box.scrollTop - box.clientHeight < box.clientHeight / 4) {
+      this.props.onNearBottom?.()
+    }
   }
 
   render() {

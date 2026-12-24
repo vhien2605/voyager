@@ -46,6 +46,8 @@ const message = (seq: number, senderId = 'binh', more: Partial<ChatMessage> = {}
   kind: 'TEXT',
   text: `tin ${seq}`,
   sentAt: new Date(Date.UTC(2026, 11, 24, 3, 0, seq)).toISOString(),
+  replyTo: null,
+  recalled: false,
   ...more,
 })
 const page = (items: ChatMessage[], lastSeq = items.at(-1)?.seq ?? 0): MessagePage => ({

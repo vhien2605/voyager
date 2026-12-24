@@ -14,6 +14,8 @@ const message = (seq: number) => ({
   kind: 'TEXT' as const,
   text: `tin ${seq}`,
   sentAt: '2026-12-24T00:00:00Z',
+  replyTo: null,
+  recalled: false,
 })
 
 describe('text rules', () => {
