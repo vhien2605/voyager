@@ -1,9 +1,11 @@
 package vt.voyager.user_service.domain.repository;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import vt.voyager.user_service.domain.aggregate.Friendship;
+import vt.voyager.user_service.domain.value.Messageable;
 import vt.voyager.user_service.domain.value.ProfileVisibility;
 import vt.voyager.user_service.domain.value.UserId;
 
@@ -29,6 +31,9 @@ public interface SocialGraphRepository {
 
   /** Bạn bè không bị khoá. */
   List<UserId> friendsOf(UserId user);
+
+  /** Một câu trả lời cho mỗi id khác nhau, id lạ cũng có; đọc trong một snapshot. */
+  List<Messageable> messageable(UserId user, Collection<UserId> others);
 
   /** Xoá nhật ký đếm lời mời cũ hơn {@code before} của mọi người. */
   void purgeSentLog(Instant before);
