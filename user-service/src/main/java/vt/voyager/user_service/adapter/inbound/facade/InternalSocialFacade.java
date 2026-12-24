@@ -5,6 +5,7 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
+import vt.voyager.user_service.adapter.inbound.restful.dto.response.MessageableResponse;
 import vt.voyager.user_service.adapter.inbound.restful.dto.response.PublicAvatarResponse;
 import vt.voyager.user_service.adapter.inbound.restful.dto.response.UserSummaryResponse;
 import vt.voyager.user_service.application.port.inbound.InternalSocialPort;
@@ -30,6 +31,13 @@ public class InternalSocialFacade {
   @Transactional(readOnly = true)
   public List<UUID> friendIds(UUID user) {
     return social.friendIds(user);
+  }
+
+  @Transactional(readOnly = true)
+  public List<MessageableResponse> messageable(UUID user, List<UUID> others) {
+    return social.messageable(user, others).stream()
+        .map(it -> new MessageableResponse(it.userId().value(), it.allowed(), it.blockedByMe()))
+        .toList();
   }
 
   @Transactional

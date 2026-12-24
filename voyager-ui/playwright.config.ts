@@ -1,6 +1,6 @@
 import { defineConfig, devices } from '@playwright/test'
 
-/** Cần hạ tầng và ba service backend đang chạy; Vite được bật tự động. */
+/** Cần hạ tầng và các service backend đang chạy; Vite được bật tự động. */
 export default defineConfig({
   testDir: './e2e',
   workers: 1,

@@ -1,0 +1,199 @@
+package vt.voyager.community_service.adapter;
+
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+
+/** API nội bộ của user-service và điểm cấp token của Keycloak, cùng một cổng. */
+class FakeUserService {
+  final Map<String, String> names = new ConcurrentHashMap<>();
+  final List<String> authorizations = Collections.synchronizedList(new ArrayList<>());
+  final AtomicInteger summaryCalls = new AtomicInteger();
+  final AtomicInteger messageableCalls = new AtomicInteger();
+  final AtomicInteger tokens = new AtomicInteger();
+  /** Số lần gọi API nội bộ kế tiếp bị trả 401. */
+  final AtomicInteger rejections = new AtomicInteger();
+
+  volatile boolean down;
+  volatile boolean tokenDown;
+  volatile long tokenDelayMillis;
+  volatile long delayMillis;
+
+  private final Set<String> friends = ConcurrentHashMap.newKeySet();
+  private final Set<String> blocks = ConcurrentHashMap.newKeySet();
+  private final Set<String> locked = ConcurrentHashMap.newKeySet();
+  private final Map<String, Gate> gates = new ConcurrentHashMap<>();
+  private final HttpServer server;
+
+  /** Giữ đúng một câu trả lời messageable: nội dung chốt lúc hỏi, gửi về khi được thả. */
+  record Gate(CountDownLatch asked, CountDownLatch release) {}
+
+  FakeUserService() {
+    try {
+      server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+    } catch (IOException e) {
+      throw new UncheckedIOException(e);
+    }
+    server.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
+    server.createContext("/realms/voyager/protocol/openid-connect/token", this::token);
+    server.createContext("/internal/users/summaries", this::summaries);
+    server.createContext("/internal/social/users/", this::messageable);
+    server.start();
+  }
+
+  String url() {
+    return "http://localhost:" + server.getAddress().getPort();
+  }
+
+  void name(UUID user, String displayName) {
+    names.put(user.toString(), displayName);
+  }
+
+  void befriend(UUID one, UUID other) {
+    blocks.remove(one + ">" + other);
+    blocks.remove(other + ">" + one);
+    friends.add(one + ">" + other);
+    friends.add(other + ">" + one);
+  }
+
+  void unfriend(UUID one, UUID other) {
+    friends.remove(one + ">" + other);
+    friends.remove(other + ">" + one);
+  }
+
+  void block(UUID blocker, UUID blocked) {
+    unfriend(blocker, blocked);
+    blocks.add(blocker + ">" + blocked);
+  }
+
+  void lock(UUID user) {
+    locked.add(user.toString());
+  }
+
+  Gate hold(UUID user) {
+    var gate = new Gate(new CountDownLatch(1), new CountDownLatch(1));
+    gates.put(user.toString(), gate);
+    return gate;
+  }
+
+  void recover() {
+    down = false;
+    tokenDown = false;
+    tokenDelayMillis = 0;
+    delayMillis = 0;
+    rejections.set(0);
+    gates.values().forEach(it -> it.release().countDown());
+    gates.clear();
+  }
+
+  private void token(HttpExchange exchange) throws IOException {
+    tokens.incrementAndGet();
+    sleep(tokenDelayMillis);
+    if (tokenDown) {
+      reply(exchange, 500, "{}");
+      return;
+    }
+    reply(
+        exchange,
+        200,
+        "{\"access_token\":\"service-token\",\"token_type\":\"Bearer\",\"expires_in\":300}");
+  }
+
+  private void messageable(HttpExchange exchange) throws IOException {
+    messageableCalls.incrementAndGet();
+    if (refused(exchange)) {
+      return;
+    }
+    String path = exchange.getRequestURI().getPath();
+    if (!path.endsWith("/messageable")) {
+      reply(exchange, 404, "{}");
+      return;
+    }
+    String user = path.split("/")[4];
+    var entries = new ArrayList<String>();
+    for (String id : ids(exchange)) {
+      boolean allowed =
+          friends.contains(user + ">" + id) && !locked.contains(user) && !locked.contains(id);
+      entries.add(
+          "{\"userId\":\"%s\",\"allowed\":%s,\"blockedByMe\":%s}"
+              .formatted(id, allowed, blocks.contains(user + ">" + id)));
+    }
+    var gate = gates.remove(user);
+    if (gate != null) {
+      gate.asked().countDown();
+      try {
+        gate.release().await(10, TimeUnit.SECONDS);
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+      }
+    }
+    sleep(delayMillis);
+    reply(exchange, 200, "[" + String.join(",", entries) + "]");
+  }
+
+  private void summaries(HttpExchange exchange) throws IOException {
+    summaryCalls.incrementAndGet();
+    if (refused(exchange)) {
+      return;
+    }
+    sleep(delayMillis);
+    var found = new ArrayList<String>();
+    for (String id : ids(exchange)) {
+      if (names.containsKey(id) && !locked.contains(id)) {
+        found.add(
+            ("{\"userId\":\"%s\",\"username\":\"u_%s\",\"displayName\":\"%s\","
+                    + "\"avatar\":{\"url512\":\"/a/512\",\"url128\":\"/a/128\"}}")
+                .formatted(id, id.substring(0, 8), names.get(id)));
+      }
+    }
+    reply(exchange, 200, "[" + String.join(",", found) + "]");
+  }
+
+  private static String[] ids(HttpExchange exchange) {
+    return exchange.getRequestURI().getQuery().replace("ids=", "").split("[,&]");
+  }
+
+  private boolean refused(HttpExchange exchange) throws IOException {
+    authorizations.add(String.valueOf(exchange.getRequestHeaders().getFirst("Authorization")));
+    if (down) {
+      reply(exchange, 503, "{}");
+    } else if (rejections.getAndUpdate(it -> Math.max(0, it - 1)) > 0) {
+      reply(exchange, 401, "{}");
+    } else {
+      return false;
+    }
+    return true;
+  }
+
+  private static void sleep(long millis) {
+    try {
+      Thread.sleep(millis);
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+    }
+  }
+
+  private static void reply(HttpExchange exchange, int status, String body) throws IOException {
+    byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
+    exchange.getResponseHeaders().add("Content-Type", "application/json");
+    exchange.sendResponseHeaders(status, bytes.length);
+    try (var out = exchange.getResponseBody()) {
+      out.write(bytes);
+    }
+  }
+}

@@ -1,5 +1,6 @@
 import { useCallback } from 'react'
 import { Link } from 'react-router'
+import { MessageButton } from '@/components/chat/MessageButton'
 import { Button } from '@/components/common/Button'
 import { AvatarImage } from '@/components/common/PersonAvatar'
 import { EmptyState } from '@/components/social/EmptyState'
@@ -49,8 +50,10 @@ const TEXT = {
 function PersonCard({
   person,
   onChange,
+  message,
 }: {
   person: Person
+  message: boolean
   onChange: (relationship: Relationship) => void
 }) {
   return (
@@ -72,7 +75,10 @@ function PersonCard({
           <span className="block truncate text-sm text-ink-2">@{person.username}</span>
         </span>
       </Link>
-      <div className="mt-auto p-3">
+      <div className="mt-auto flex flex-col gap-2 p-3">
+        {message && person.relationship === 'FRIENDS' && (
+          <MessageButton named userId={person.userId} name={person.displayName} />
+        )}
         <FriendActions stacked named person={person} onChange={onChange} />
       </div>
     </li>
@@ -122,6 +128,7 @@ export function PeopleGridPage({ source }: { source: keyof typeof TEXT }) {
             <PersonCard
               key={person.userId}
               person={person}
+              message={source === 'friends'}
               onChange={(relationship) => update(person.userId, relationship)}
             />
           ))}

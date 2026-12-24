@@ -1,0 +1,64 @@
+package vt.voyager.community_service.adapter.inbound.facade;
+
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionTemplate;
+import vt.voyager.community_service.adapter.inbound.restful.dto.response.ConversationResponse;
+import vt.voyager.community_service.adapter.inbound.restful.dto.response.MessagePageResponse;
+import vt.voyager.community_service.adapter.inbound.restful.dto.response.MessageResponse;
+import vt.voyager.community_service.application.dto.SentMessage;
+import vt.voyager.community_service.application.port.inbound.MessagePort;
+import vt.voyager.community_service.domain.value.Message;
+
+@Component
+@RequiredArgsConstructor
+public class MessageFacade {
+  private final MessagePort messages;
+  private final TransactionTemplate transactions;
+
+  public record Sent(MessageResponse message, boolean created) {}
+
+  /** Đếm giới hạn và hỏi Messageable trước, rồi mới mở giao dịch để ghi. */
+  public Sent send(UUID me, UUID conversation, UUID clientMessageId, String text) {
+    var check = messages.check(me, conversation, clientMessageId, text);
+    var sent =
+        check.stored() != null
+            ? new SentMessage(check.stored(), false)
+            : transactions.execute(status -> messages.store(check.draft()));
+    return new Sent(response(me, sent.message()), sent.created());
+  }
+
+  public MessagePageResponse page(
+      UUID me, UUID conversation, Long before, Long after, Long around, Integer size) {
+    var page = messages.page(me, conversation, before, after, around, size);
+    return new MessagePageResponse(
+        page.items().stream().map(it -> response(me, it)).toList(),
+        page.people().stream()
+            .map(
+                it ->
+                    new MessagePageResponse.PersonResponse(
+                        it.userId().value(),
+                        it.username(),
+                        it.displayName(),
+                        new ConversationResponse.AvatarResponse(it.url512(), it.url128())))
+            .toList(),
+        page.lastSeq(),
+        page.unreadCount());
+  }
+
+  public MessageResponse get(UUID me, UUID conversation, long seq) {
+    return response(me, messages.get(me, conversation, seq));
+  }
+
+  private static MessageResponse response(UUID me, Message it) {
+    UUID sender = it.senderId().value();
+    return new MessageResponse(
+        it.seq(),
+        sender,
+        it.kind().name(),
+        it.text(),
+        it.sentAt(),
+        sender.equals(me) ? it.clientMessageId() : null);
+  }
+}

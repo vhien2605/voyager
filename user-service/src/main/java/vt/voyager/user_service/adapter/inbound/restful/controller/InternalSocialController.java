@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import vt.voyager.user_service.adapter.inbound.facade.InternalSocialFacade;
+import vt.voyager.user_service.adapter.inbound.restful.dto.response.MessageableResponse;
 import vt.voyager.user_service.adapter.inbound.restful.dto.response.UserSummaryResponse;
 
 /** Chỉ service có scope social.internal.read gọi được; gateway không có đường tới đây. */
@@ -26,5 +27,11 @@ public class InternalSocialController {
   @GetMapping("/social/users/{userId}/friend-ids")
   public List<UUID> friendIds(@PathVariable UUID userId) {
     return facade.friendIds(userId);
+  }
+
+  @GetMapping("/social/users/{userId}/messageable")
+  public List<MessageableResponse> messageable(
+      @PathVariable UUID userId, @RequestParam List<UUID> ids) {
+    return facade.messageable(userId, ids);
   }
 }

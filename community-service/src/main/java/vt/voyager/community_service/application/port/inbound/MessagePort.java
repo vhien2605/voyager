@@ -1,0 +1,20 @@
+package vt.voyager.community_service.application.port.inbound;
+
+import java.util.UUID;
+import vt.voyager.community_service.application.dto.Draft;
+import vt.voyager.community_service.application.dto.MessagePage;
+import vt.voyager.community_service.application.dto.SendCheck;
+import vt.voyager.community_service.application.dto.SentMessage;
+import vt.voyager.community_service.domain.value.Message;
+
+public interface MessagePort {
+  /** Các bước dùng Redis và mạng: gọi ngoài giao dịch. */
+  SendCheck check(UUID me, UUID conversation, UUID clientMessageId, String text);
+
+  /** Gọi trong giao dịch. */
+  SentMessage store(Draft draft);
+
+  MessagePage page(UUID me, UUID conversation, Long before, Long after, Long around, Integer size);
+
+  Message get(UUID me, UUID conversation, long seq);
+}

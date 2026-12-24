@@ -127,6 +127,37 @@ test('mọi màn hình thích ứng theo cửa sổ', async ({ page }) => {
   await expectAdaptive(page, 'trang chủ khi đã đăng nhập')
 })
 
+/** Khung chat không cuộn cả trang, ô soạn luôn nằm trong cửa sổ, kể cả khi cao 600. */
+async function expectChat(page: Page, screen: string) {
+  await expectAdaptive(page, screen)
+  for (const [width, height] of [...SIZES, [390, 600], [900, 600]] as const) {
+    await page.setViewportSize({ width, height })
+    const where = `${screen} ở ${width}x${height}`
+    const over = await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)
+    expect(over, `${where}: cả trang cuộn`).toBeLessThanOrEqual(0)
+    await expect(page.getByRole('textbox', { name: 'Tin nhắn' }), where).toBeInViewport({
+      ratio: 1,
+    })
+    expect(await cutOff(page), `${where}: tin bị cắt ngang`).toBe(0)
+  }
+}
+
+/** Khung tin có overflow-x-hidden nên chữ tràn không làm trang cuộn ngang: phải đo trong khung.
+ *  Trả về số chỗ (khung, bong bóng) có nội dung rộng hơn chỗ chứa. */
+function cutOff(page: Page) {
+  return page.getByRole('region', { name: 'Nội dung cuộc trò chuyện' }).evaluate((box) => {
+    const area = box.getBoundingClientRect()
+    return [box, ...box.querySelectorAll('[data-anchor]')].filter((it) => {
+      const own = it.getBoundingClientRect()
+      return (
+        it.scrollWidth > it.clientWidth ||
+        own.left < area.left - 0.5 ||
+        own.right > area.right + 0.5
+      )
+    }).length
+  })
+}
+
 /** Đăng ký một người tên rất dài, không dấu cách; trả về @username. */
 async function registerNamed(page: Page, firstName: string) {
   await page.goto('/')
@@ -204,7 +235,23 @@ test('hồ sơ công khai và các danh sách có người tên dài', async ({ 
     await expectAdaptive(page, screen, true)
   }
 
-  // Người thứ ba xem tab bạn bè: tên đứng cạnh các nút kết bạn.
+  await page.goto('/messages')
+  await expect(page.getByRole('link', { name: 'Đến danh sách bạn bè' })).toBeVisible()
+  await expectAdaptive(page, 'tin nhắn chưa chọn cuộc')
+  await page.goto('/friends/all')
+  await page.getByRole('button', { name: `Nhắn tin ${full}` }).click()
+  const box = page.getByRole('textbox', { name: 'Tin nhắn' })
+  await expect(page.getByText('Hãy gửi lời chào đầu tiên.')).toBeVisible()
+  await expectChat(page, 'cuộc trò chuyện trống')
+  for (const text of ['k'.repeat(2000), 'một câu dài '.repeat(60), 'مرحبا\nxuống dòng']) {
+    await box.fill(text)
+    await box.press('Enter')
+  }
+  await expect(page.getByText('Đang gửi…')).toHaveCount(0)
+  await expectChat(page, 'cuộc trò chuyện có tin dài')
+  await box.fill('dòng\n'.repeat(20))
+  await expectChat(page, 'ô soạn nhiều dòng')
+
   await third.goto(`/u/${friendName}/friends`)
   // Người này đang được mời, nên cạnh tên có hai nút.
   await expect(third.getByRole('button', { name: `Chấp nhận ${myName} Nguyen` })).toBeVisible()

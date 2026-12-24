@@ -16,9 +16,13 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /** Mở WebSocket thật bằng vé, như một tab trình duyệt. */
 abstract class RealtimeTestSupport extends NotificationTestSupport {
+  // Đóng vai trình duyệt: không chịu giới hạn đọc thân request của service.
+  private static final JsonMapper BROWSER = JsonMapper.builder().build();
+
   static final String WEB = "http://localhost:5173";
   private final List<Tab> tabs = new CopyOnWriteArrayList<>();
 
@@ -98,7 +102,7 @@ abstract class RealtimeTestSupport extends NotificationTestSupport {
     public CompletionStage<?> onText(WebSocket socket, CharSequence data, boolean last) {
       part.append(data);
       if (last) {
-        JsonNode message = json.readTree(part.toString());
+        JsonNode message = BROWSER.readTree(part.toString());
         (message.get("type").asString().startsWith("presence.") ? presence : messages).add(message);
         part.setLength(0);
       }

@@ -1,0 +1,50 @@
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
+import { Link } from 'react-router'
+import { Composer } from '@/components/chat/Composer'
+import { PATHS } from '@/constants/paths'
+
+/** Ô soạn hoặc câu báo đang khoá. Chữ đang gõ nằm ở đây: khoá rồi mở không làm mất,
+ *  và gõ phím không vẽ lại danh sách tin. */
+export function ReplyArea({
+  canSend,
+  blockedByMe,
+  onSend,
+  inputRef,
+}: {
+  canSend: boolean
+  blockedByMe: boolean
+  onSend: (text: string) => void
+  inputRef: RefObject<HTMLTextAreaElement | null>
+}) {
+  const [draft, setDraft] = useState('')
+  const opened = useRef(false)
+  useEffect(() => {
+    if (canSend) opened.current = true
+  }, [canSend])
+  // Ô soạn đang giữ tiêu điểm mà bị thay bằng câu báo khoá thì tiêu điểm chuyển sang câu đó.
+  // Cuộc đã khoá từ lúc mở thì không giành tiêu điểm.
+  const lockNotice = useCallback((node: HTMLDivElement | null) => {
+    if (node && opened.current && document.activeElement === document.body) node.focus()
+  }, [])
+
+  if (canSend) {
+    return <Composer value={draft} onChange={setDraft} onSend={onSend} inputRef={inputRef} />
+  }
+  return (
+    <div
+      ref={lockNotice}
+      tabIndex={-1}
+      className="border-t border-line bg-canvas p-4 text-center text-sm focus-visible:shadow-[inset_0_0_0_2px_var(--color-primary)] focus-visible:outline-none"
+    >
+      <p className="font-semibold">Bạn không thể gửi tin nhắn trong cuộc trò chuyện này.</p>
+      {blockedByMe && (
+        <p className="mt-1 text-ink-2">
+          Bạn đang chặn người này.{' '}
+          <Link to={PATHS.blocked} className="font-semibold text-primary underline">
+            Danh sách đã chặn
+          </Link>
+        </p>
+      )}
+    </div>
+  )
+}

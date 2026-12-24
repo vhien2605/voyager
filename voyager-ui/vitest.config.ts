@@ -6,6 +6,8 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     include: ['src/**/*.test.{ts,tsx}'],
+    // Mặc định chạy gần bằng số luồng CPU: các worker tranh nhau, test dài nhất vượt 5 giây.
+    maxWorkers: 4,
     coverage: {
       provider: 'v8',
       // Mã mới của TASK-002; khung sẵn có được đo khi sửa tới.
@@ -22,6 +24,10 @@ export default defineConfig({
         'src/hooks/useRoleLevel.ts',
         'src/pages/AuthCallback/**',
         'src/components/layout/**',
+        'src/components/chat/**',
+        'src/pages/Messages/**',
+        'src/hooks/useChat.ts',
+        'src/utils/chat.ts',
       ],
       thresholds: { lines: 90 },
     },
