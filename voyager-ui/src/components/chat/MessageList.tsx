@@ -235,7 +235,9 @@ const MessageRow = memo(function MessageRow({
           <span className="sr-only">
             {mine ? 'Bạn' : personName(other)}, {time}:
           </span>
-          <div className="relative flex max-w-full">
+          {/* Khung định vị cho nút nổi, và để bong bóng đè lên mép trích dẫn. Chỉ ở dòng cần nó:
+              mỗi khung là một lớp vẽ, 2.000 khung làm từng phím gõ chậm hẳn. */}
+          <div className={cn('flex max-w-full', (active || quote) && 'relative')}>
             <p
               data-anchor
               data-seq={seq}

@@ -89,6 +89,21 @@ describe('1. nút của một tin', () => {
     expect(c.actions()).toEqual(['3 Trả lời', '3 Thu hồi'])
   })
 
+  it('positions only the rows that need it: one box per row makes every key press slower', async () => {
+    server.add('c1')
+    server.write('c1', 'chào')
+    server.write('c1', 'khoẻ', 'me')
+    server.write('c1', 'chào lại', 'me', 1)
+    await h.start('/messages/c1')
+    const positioned = () =>
+      [1, 2, 3].filter((seq) => c.bubbleAt(seq).parentElement!.classList.contains('relative'))
+    // Trích dẫn nằm dưới mép bong bóng nên dòng đó cần khung định vị.
+    expect(positioned()).toEqual([3])
+
+    await c.hover(2)
+    expect(positioned()).toEqual([2, 3])
+  })
+
   it('takes them away when the mouse leaves the messages', async () => {
     await open()
     await c.hover(2)
