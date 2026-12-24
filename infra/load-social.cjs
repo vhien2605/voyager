@@ -118,9 +118,30 @@ async function prepare() {
 // Mỗi thao tác trả [tên, method, path, body, các mã coi là đúng].
 const WORDS = ['nguyen', 'an', 'tran van', 'bình', 'le', 'xuyen', 'do', 'chi', 'hoàng ngọc', '@gia_1', '@gia_99999', 'khong co ai', 'minh', 'bui thi']
 const renamed = new Set()
+// Thông báo mỗi người vừa thấy trong chuông, để đọc từng cái như khi bấm vào.
+const bells = []
 const versions = []
 const ids = []
+// Phần nhỏ lấy đều ra từ hỗn hợp chính, nên tỷ lệ giữa các API cũ giữ nguyên.
+const EXTRA_SHARE = 0.08
 function nextAction(i) {
+  return Math.random() < EXTRA_SHARE ? extraAction(i) : mainAction(i)
+}
+function extraAction(i) {
+  const pick = Math.random()
+  if (pick < 0.2) return ['GET online', 'GET', '/api/presence/me', undefined, [200]]
+  if (pick < 0.3) return ['PUT online', 'PUT', '/api/presence/me', { visible: Math.random() < 0.8 }, [200]]
+  if (pick < 0.55) {
+    const ids = bells[i]
+    // Chưa mở chuông lần nào thì mở trước, như người dùng thật.
+    if (!ids?.length) return ['GET chuông', 'GET', '/api/notifications', undefined, [200]]
+    return ['PUT đọc một thông báo', 'PUT', `/api/notifications/${ids[Math.floor(Math.random() * ids.length)]}/read`, undefined, [204, 404]]
+  }
+  if (pick < 0.7) return ['GET người theo dõi', 'GET', `/api/users/${ids[i]}/followers`, undefined, [200]]
+  if (pick < 0.85) return ['GET đang theo dõi', 'GET', `/api/users/${ids[i]}/following`, undefined, [200]]
+  return ['POST xin vé', 'POST', '/api/notifications/ws-tickets', undefined, [201]]
+}
+function mainAction(i) {
   const dice = Math.random()
   if (dice < 0.35) return ['GET me', 'GET', '/api/users/me', undefined, [200]]
   if (dice < 0.43) return ['GET chuông', 'GET', '/api/notifications', undefined, [200]]
@@ -169,10 +190,12 @@ async function measure(label, seconds, { active = USERS, apart, stats } = {}) {
       const { ms, status, data } = await call(i, method, path, body)
       // Như giao diện: lần lưu sau dùng phiên bản vừa nhận.
       if (status === 200 && method === 'PUT' && data?.version !== undefined) versions[i] = data.version
+      if (name === 'GET chuông' && status === 200) bells[i] = data.items.map((it) => it.id)
+      if (name === 'POST xin vé' && status === 201) note('ticket', data.ticket)
       const row = (seen[name] ??= { times: [], bad: {} })
       row.times.push(ms)
       if (!expected.includes(status)) row.bad[status] = (row.bad[status] ?? 0) + 1
-      if (stats) stats.other5xx += status >= 500 && !path.startsWith('/api/notifications') ? 1 : 0
+      if (stats) stats.other5xx += status >= 500 && !/^\/api\/(notifications|presence)/.test(path) ? 1 : 0
       await sleep(3000 + Math.random() * 4000)
     }
   }))
@@ -454,7 +477,7 @@ async function restartRound() {
     killed = performance.now()
     code = await new Promise((done) => spawn('bash', ['-c', NOTIFICATION_RESTART], { stdio: 'inherit' }).on('exit', done))
   })()
-  const onNotification = (name) => /chuông|chưa đọc|đọc tất cả/.test(name)
+  const onNotification = (name) => /chuông|chưa đọc|đọc tất cả|đọc một|online|xin vé/.test(name)
   const result = await watched(async () => ({ ok: await measure(`lượt khởi động lại notification-service, ${USERS} người thao tác`, TRIAL ? 40 : 60, { apart: onNotification, stats }) }))
   await restart
   // Chờ quá ngưỡng để biết client chậm nhất mất bao lâu.
