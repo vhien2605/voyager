@@ -21,12 +21,18 @@ public record ProfileDetails(
 
   public ProfileDetails {
     displayName = blankToNull(displayName);
+    require(displayName == null || !PlainText.hasControl(displayName), "displayName");
+    displayName =
+        displayName == null ? null : blankToNull(PlainText.withoutHidden(displayName));
     bio = blankToNull(bio);
     location = blankToNull(location);
     phone = blankToNull(phone);
-    require(displayName != null && displayName.length() <= 100, "displayName");
-    require(bio == null || bio.length() <= 500, "bio");
-    require(location == null || location.length() <= 200, "location");
+    require(
+        displayName != null && PlainText.isVisible(displayName) && displayName.length() <= 100,
+        "displayName");
+    require(bio == null || bio.length() <= 500 && !PlainText.hasNul(bio), "bio");
+    require(
+        location == null || location.length() <= 200 && !PlainText.hasNul(location), "location");
     require(phone == null || E164.matcher(phone).matches(), "phone");
     require(language != null && LANGUAGES.contains(language), "language");
     require(isCurrency(currency), "currency");

@@ -43,4 +43,7 @@ public interface PublicProfileRepository {
   List<PublicProfile> blockedBy(UserId blocker, long offset, int limit);
 
   long countBlockedBy(UserId blocker);
+
+  /** Chuỗi sau khi bỏ dấu và chữ hoa, đúng như lúc đem tìm. */
+  String fold(String text);
 }

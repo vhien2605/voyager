@@ -1,7 +1,6 @@
 package vt.voyager.user_service.adapter.outbound.persistence.repository;
 
 import java.sql.Timestamp;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -12,6 +11,7 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 import vt.voyager.user_service.domain.aggregate.Friendship;
 import vt.voyager.user_service.domain.repository.SocialGraphRepository;
+import vt.voyager.user_service.domain.value.InvitationQuota;
 import vt.voyager.user_service.domain.value.ProfileVisibility;
 import vt.voyager.user_service.domain.value.UserId;
 
@@ -19,7 +19,6 @@ import vt.voyager.user_service.domain.value.UserId;
 @Repository
 @RequiredArgsConstructor
 public class SocialGraphRepositoryImpl implements SocialGraphRepository {
-  private static final Duration KEEP_LOG = Duration.ofHours(48);
   private static final String PAIR =
       " where user_low = least(:one::uuid, :other::uuid)"
           + " and user_high = greatest(:one::uuid, :other::uuid)";
@@ -65,7 +64,7 @@ public class SocialGraphRepositoryImpl implements SocialGraphRepository {
             "other", request.addressee().value(),
             "request", request.requestId(),
             "at", Timestamp.from(at),
-            "old", Timestamp.from(at.minus(KEEP_LOG)));
+            "old", Timestamp.from(at.minus(InvitationQuota.KEEP_LOG)));
     jdbc.update(
         "insert into friendships"
             + " (user_low, user_high, status, requested_by, request_id, created_at)"

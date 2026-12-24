@@ -1,6 +1,9 @@
 package vt.voyager.user_service.adapter;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.verify;
 
 import java.net.URLEncoder;
 import java.net.http.HttpResponse;
@@ -9,6 +12,7 @@ import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.stream.StreamSupport;
 import org.junit.jupiter.api.AfterEach;
@@ -17,9 +21,13 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.testcontainers.containers.GenericContainer;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -38,6 +46,7 @@ class UserSearchIntegrationTest extends ApiTestSupport {
 
   @Autowired JdbcTemplate jdbc;
   @Autowired JsonMapper json;
+  @MockitoSpyBean NamedParameterJdbcTemplate named;
 
   private String token;
 
@@ -128,6 +137,16 @@ class UserSearchIntegrationTest extends ApiTestSupport {
     assertThat(call("GET", "/api/users" + query, token).statusCode()).isEqualTo(400);
   }
 
+  /** B-5: độ dài tối thiểu tính trên chuỗi thật sự đem tìm, sau khi bỏ dấu. */
+  @ParameterizedTest
+  @ValueSource(strings = {"\u0301\u0301", "@\u0300\u0301\u0302", "a\u0301", "a \u0301"})
+  void refusesTextThatFoldsToAlmostNothing(String query) {
+    var response = search(query);
+
+    assertThat(response.statusCode()).as(response.body()).isEqualTo(400);
+    assertThat(response.body()).contains("\"field\":\"q\"");
+  }
+
   @Test
   void aVisitorMustSignIn() {
     assertThat(call("GET", "/api/users?q=anh", null).statusCode()).isEqualTo(401);
@@ -194,17 +213,25 @@ class UserSearchIntegrationTest extends ApiTestSupport {
     System.out.println("TC-006 " + MANY + " hồ sơ, p95=" + p95 + "ms; chậm nhất: " + report);
 
     assertThat(p95).isLessThanOrEqualTo(1000);
-    assertThat(plan("select user_id from users where name_key like '%xuyen%'"))
-        .contains("users_name_key");
-    assertThat(
-            plan(
-                "select user_id from usernames"
-                    + " where held_until is null and username_key like 'gia\\_9999%'"))
-        .contains("usernames_active_prefix");
+    assertThat(planOfTheRealSearch("xuyen")).contains("users_name_key");
+    assertThat(planOfTheRealSearch("@gia_9999")).contains("usernames_active_prefix");
   }
 
-  private String plan(String sql) {
-    return String.join("\n", jdbc.queryForList("explain " + sql, String.class));
+  /** Lấy đúng câu lệnh và tham số mà API vừa chạy, rồi hỏi kế hoạch của chính nó. */
+  @SuppressWarnings("unchecked")
+  private String planOfTheRealSearch(String word) {
+    clearInvocations(named);
+    assertThat(search(word).statusCode()).isEqualTo(200);
+    ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
+    ArgumentCaptor<Map<String, ?>> values = ArgumentCaptor.forClass(Map.class);
+    verify(named).query(sql.capture(), values.capture(), any(RowMapper.class));
+    assertThat(sql.getValue()).contains("user_blocks", "friendships", "fold_text");
+    String plan =
+        String.join(
+            "\n",
+            named.queryForList("explain " + sql.getValue(), values.getValue(), String.class));
+    System.out.println("TC-006 kế hoạch cho " + word + ":\n" + plan);
+    return plan;
   }
 
   private void person(String name, String username, boolean locked) {

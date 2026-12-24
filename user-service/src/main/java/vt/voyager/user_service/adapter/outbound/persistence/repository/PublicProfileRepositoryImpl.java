@@ -107,6 +107,11 @@ public class PublicProfileRepositoryImpl implements PublicProfileRepository {
   }
 
   @Override
+  public String fold(String text) {
+    return jdbc.queryForObject("select fold_text(:text)", Map.of("text", text), String.class);
+  }
+
+  @Override
   public List<PublicProfile> requests(
       UserId viewer, Relationship direction, long offset, int limit) {
     return jdbc.query(

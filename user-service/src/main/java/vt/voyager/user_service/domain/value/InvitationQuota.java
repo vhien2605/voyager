@@ -10,6 +10,9 @@ public final class InvitationQuota {
   public static final int LIMIT = 30;
   public static final Duration WINDOW = Duration.ofHours(24);
 
+  /** Hạn mức chỉ đếm trong WINDOW, giữ log gấp đôi cho chắc. */
+  public static final Duration KEEP_LOG = WINDOW.multipliedBy(2);
+
   private InvitationQuota() {}
 
   /** {@code sent}: thời điểm các lời mời trong 24 giờ qua, mới nhất trước. */

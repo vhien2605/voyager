@@ -26,6 +26,7 @@ import vt.voyager.user_service.domain.value.AccountEvent;
 import vt.voyager.user_service.domain.value.ActivityType;
 import vt.voyager.user_service.domain.value.AuditAction;
 import vt.voyager.user_service.domain.value.AuditResult;
+import vt.voyager.user_service.domain.value.PlainText;
 import vt.voyager.user_service.domain.value.RoleLevel;
 import vt.voyager.user_service.domain.value.UserId;
 
@@ -53,6 +54,9 @@ public class AdministrationUseCase implements AdministrationPort {
     }
     if (query.size() < 1 || query.size() > MAX_SIZE) {
       throw new InvalidFieldException("size");
+    }
+    if (query.text() != null && PlainText.hasNul(query.text())) {
+      throw new InvalidFieldException("q");
     }
     var found =
         accounts.search(

@@ -177,9 +177,27 @@ class BlockIntegrationTest extends SocialTestSupport {
   }
 
   @Test
-  void refusesMyselfAndAMissingPerson() {
+  void refusesMyself() {
     assertThat(block(an, an).statusCode()).isEqualTo(400);
-    assertThat(block(an, new Member(UUID.randomUUID(), null)).statusCode()).isEqualTo(404);
+    assertThat(unblock(an, an).statusCode()).isEqualTo(400);
+  }
+
+  /** B-2: cùng câu trả lời như khi chặn người đang chặn mình, nên không dò được ai là ai. */
+  @Test
+  void blockingAMissingOrLockedPersonLooksDoneButWritesNothing() {
+    var nobody = new Member(UUID.randomUUID(), null);
+    lockAccount(binh, true);
+
+    assertThat(block(an, nobody).statusCode()).isEqualTo(204);
+    assertThat(block(an, binh).statusCode()).isEqualTo(204);
+    assertThat(unblock(an, nobody).statusCode()).isEqualTo(204);
+
+    lockAccount(binh, false);
+    assertThat(
+            jdbc.queryForObject(
+                "select count(*) from user_blocks where blocker_id = ?", Integer.class, an.id()))
+        .isZero();
+    assertThat(events()).isEmpty();
   }
 
   @Test

@@ -39,3 +39,8 @@ if [ -z "$(id_of clients clientId notification-service)" ]; then
     -s "secret=$KEYCLOAK_NOTIFICATION_CLIENT_SECRET"
 fi
 grant_scope social.internal.read notification-service
+# Keycloak tự gán default-roles-voyager (gồm role USER) cho service account mới, làm token dịch vụ gọi
+# được API của thành viên. Gỡ role chưa gán cũng không lỗi, nên chạy lại được.
+"$kc" remove-roles -r voyager --uusername service-account-notification-service \
+  --rolename default-roles-voyager
+echo "notification-service không còn default-roles-voyager"

@@ -13,7 +13,13 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 
 /** FR-015: ngoài profile development không có dữ liệu mẫu. */
 @Testcontainers
-@SpringBootTest(properties = "eureka.client.enabled=false")
+@SpringBootTest(
+    properties = {
+      "eureka.client.enabled=false",
+      // Không nghe RabbitMQ: broker đang chạy trên máy (stack dev) không được làm test đỏ (F-06).
+      "spring.rabbitmq.listener.simple.auto-startup=false",
+      "voyager.outbox.poll-interval=1h"
+    })
 class NoSeedIntegrationTest {
 
   @Container @ServiceConnection
