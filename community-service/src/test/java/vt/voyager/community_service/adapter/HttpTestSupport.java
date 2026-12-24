@@ -130,6 +130,47 @@ abstract class HttpTestSupport {
     return post(me, conversation, UUID.randomUUID(), text);
   }
 
+  /** Gửi kèm replyToSeq; giá trị được đưa thẳng vào JSON để thử cả chữ, số lẻ và null. */
+  HttpResponse<String> reply(
+      Member me, String conversation, UUID clientId, String text, String replyToSeq) {
+    return send(
+        "POST",
+        BASE + "/" + conversation + "/messages",
+        me.token(),
+        "{\"clientMessageId\":\"%s\",\"text\":%s,\"replyToSeq\":%s}"
+            .formatted(clientId, json.writeValueAsString(text), replyToSeq));
+  }
+
+  HttpResponse<String> reply(Member me, String conversation, String text, long replyToSeq) {
+    return reply(me, conversation, UUID.randomUUID(), text, String.valueOf(replyToSeq));
+  }
+
+  HttpResponse<String> recall(Member me, String conversation, long seq) {
+    return call("DELETE", BASE + "/" + conversation + "/messages/" + seq, me.token());
+  }
+
+  HttpResponse<String> message(Member me, String conversation, long seq) {
+    return call("GET", BASE + "/" + conversation + "/messages/" + seq, me.token());
+  }
+
+  /** Chèn một dòng bằng SQL, cho dữ liệu mà API không tạo được hoặc quá nhiều để gửi từng tin. */
+  void insert(String conversation, long seq, Member sender, String kind, String text) {
+    jdbc.update(
+        "insert into messages"
+            + " (conversation_id, seq, sender_id, client_message_id, kind, body, sent_at)"
+            + " values (?::uuid, ?, ?, gen_random_uuid(), ?, ?, now())",
+        conversation,
+        seq,
+        sender.id(),
+        kind,
+        text);
+    jdbc.update(
+        "update conversations set last_seq = greatest(last_seq, ?), last_message_at = now()"
+            + " where id = ?::uuid",
+        seq,
+        conversation);
+  }
+
   HttpResponse<String> view(Member me, String conversation) {
     return call("GET", BASE + "/" + conversation, me.token());
   }

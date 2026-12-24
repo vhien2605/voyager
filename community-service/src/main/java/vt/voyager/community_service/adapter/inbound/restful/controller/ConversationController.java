@@ -53,15 +53,17 @@ public class ConversationController {
   public void markRead(
       @AuthenticationPrincipal Jwt jwt,
       @PathVariable UUID id,
-      @RequestBody MarkReadRequest body) {
-    facade.markRead(UUID.fromString(jwt.getSubject()), id, body.value());
+      @Valid @RequestBody MarkReadRequest body) {
+    facade.markRead(UUID.fromString(jwt.getSubject()), id, body.seq());
   }
 
   @PutMapping("/{id}/mute")
   @ResponseStatus(HttpStatus.NO_CONTENT)
   public void mute(
-      @AuthenticationPrincipal Jwt jwt, @PathVariable UUID id, @RequestBody MuteRequest body) {
-    facade.mute(UUID.fromString(jwt.getSubject()), id, body.value());
+      @AuthenticationPrincipal Jwt jwt,
+      @PathVariable UUID id,
+      @Valid @RequestBody MuteRequest body) {
+    facade.mute(UUID.fromString(jwt.getSubject()), id, body.muted());
   }
 
   @GetMapping("/{id}")

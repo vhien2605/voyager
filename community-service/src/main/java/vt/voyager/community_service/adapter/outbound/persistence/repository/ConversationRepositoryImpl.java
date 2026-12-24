@@ -36,7 +36,8 @@ public class ConversationRepositoryImpl implements ConversationRepository {
   private static final String SUMMARIES =
       "select c.id, c.kind, c.name, c.last_message_at, me.delivered_seq, me.read_seq, me.muted,"
           + " peer.user_id as peer_id, last.seq, last.sender_id, last.kind as message_kind,"
-          + " left(last.body, 200) as body, last.sent_at"
+          + " left(last.body, 200) as body, last.sent_at,"
+          + " last.recalled_at is not null as recalled"
           + " from conversation_members me"
           + " join conversations c on c.id = me.conversation_id"
           + " join messages last on last.conversation_id = c.id and last.seq = c.last_seq"
@@ -254,7 +255,9 @@ public class ConversationRepositoryImpl implements ConversationRepository {
             null,
             MessageKind.valueOf(rs.getString("message_kind")),
             rs.getString("body"),
-            rs.getObject("sent_at", OffsetDateTime.class).toInstant()),
+            rs.getObject("sent_at", OffsetDateTime.class).toInstant(),
+            rs.getBoolean("recalled"),
+            null),
         rs.getObject("last_message_at", OffsetDateTime.class).toInstant(),
         rs.getLong("delivered_seq"),
         rs.getLong("read_seq"),

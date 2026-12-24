@@ -98,7 +98,12 @@ public class ConversationFacade {
                 peer.displayName(),
                 new ConversationResponse.AvatarResponse(peer.url512(), peer.url128())),
         new ConversationPageResponse.LastMessageResponse(
-            last.seq(), last.senderId().value(), last.kind().name(), last.text(), last.sentAt()),
+            last.seq(),
+            last.senderId().value(),
+            last.kind().name(),
+            last.text(),
+            last.sentAt(),
+            last.recalled()),
         it.unread(),
         it.muted());
   }

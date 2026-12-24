@@ -11,4 +11,9 @@ public record MessageResponse(
     String kind,
     String text,
     Instant sentAt,
-    @JsonInclude(JsonInclude.Include.NON_NULL) UUID clientMessageId) {}
+    @JsonInclude(JsonInclude.Include.NON_NULL) UUID clientMessageId,
+    QuoteResponse replyTo,
+    boolean recalled) {
+
+  public record QuoteResponse(long seq, UUID senderId, String text, boolean recalled) {}
+}

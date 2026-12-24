@@ -23,6 +23,15 @@ class ViewerMatrixIntegrationTest extends ApiTestSupport {
         (token, id) -> message(token, id, UUID.randomUUID(), "chen vào"),
         // Gửi lại đúng yêu cầu đã thành công của một thành viên.
         (token, id) -> message(token, id, replayed, "bí mật"),
+        // Trả lời và thu hồi (STORY-004).
+        (token, id) ->
+            send(
+                "POST",
+                BASE + "/" + id + "/messages",
+                token,
+                "{\"clientMessageId\":\"%s\",\"text\":\"chen vào\",\"replyToSeq\":1}"
+                    .formatted(UUID.randomUUID())),
+        (token, id) -> call("DELETE", BASE + "/" + id + "/messages/1", token),
         (token, id) -> send("PUT", BASE + "/" + id + "/read", token, "{\"seq\":1}"),
         (token, id) -> send("PUT", BASE + "/" + id + "/mute", token, "{\"muted\":true}"));
   }

@@ -20,8 +20,9 @@ public class MessageFacade {
   public record Sent(MessageResponse message, boolean created) {}
 
   /** Đếm giới hạn và hỏi Messageable trước, rồi mới mở giao dịch để ghi. */
-  public Sent send(UUID me, UUID conversation, UUID clientMessageId, String text) {
-    var check = messages.check(me, conversation, clientMessageId, text);
+  public Sent send(
+      UUID me, UUID conversation, UUID clientMessageId, String text, Long replyToSeq) {
+    var check = messages.check(me, conversation, clientMessageId, text, replyToSeq);
     var sent =
         check.stored() != null
             ? new SentMessage(check.stored(), false)
@@ -51,14 +52,24 @@ public class MessageFacade {
     return response(me, messages.get(me, conversation, seq));
   }
 
+  public void recall(UUID me, UUID conversation, long seq) {
+    transactions.executeWithoutResult(status -> messages.recall(me, conversation, seq));
+  }
+
   private static MessageResponse response(UUID me, Message it) {
     UUID sender = it.senderId().value();
+    var quote = it.replyTo();
     return new MessageResponse(
         it.seq(),
         sender,
         it.kind().name(),
         it.text(),
         it.sentAt(),
-        sender.equals(me) ? it.clientMessageId() : null);
+        sender.equals(me) ? it.clientMessageId() : null,
+        quote == null
+            ? null
+            : new MessageResponse.QuoteResponse(
+                quote.seq(), quote.senderId().value(), quote.text(), quote.recalled()),
+        it.recalled());
   }
 }
