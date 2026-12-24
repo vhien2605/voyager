@@ -51,6 +51,8 @@ export interface OpenChat {
   changed: (message: ChatMessage) => void
   refused: (error: ApiError) => void
   gone: () => void
+  /** Con trỏ của những người khác trong cuộc này vừa đổi. */
+  receipts: (entries: ChatReceipt[]) => void
 }
 
 export interface ConversationListState {
@@ -415,8 +417,9 @@ export function createChatStore(me: string | undefined) {
   }
 
   const receipts = (id: string, entries: ChatReceipt[]) => {
+    if (open?.id === id) open.receipts(entries)
     const mine = entries.find((it) => it.userId === me)
-    // Chỉ khi mình đã đọc xa hơn ở tab khác; việc người khác xem là của story sau.
+    // Số chưa đọc chỉ đổi khi mình đã đọc xa hơn ở tab khác.
     if (!mine || mine.readSeq <= readUpTo(id)) return
     markRead(id, mine.readSeq)
     const row = rows.get(id)?.row

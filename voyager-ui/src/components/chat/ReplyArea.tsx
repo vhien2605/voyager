@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
+import { memo, useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { Link } from 'react-router'
 import { Composer } from '@/components/chat/Composer'
 import { PATHS } from '@/constants/paths'
 
 /** Ô soạn hoặc câu báo đang khoá. Chữ đang gõ nằm ở đây: khoá rồi mở không làm mất,
  *  và gõ phím không vẽ lại danh sách tin. */
-export function ReplyArea({
+export const ReplyArea = memo(function ReplyArea({
   canSend,
   blockedByMe,
   onSend,
@@ -47,4 +47,4 @@ export function ReplyArea({
       )}
     </div>
   )
-}
+})
