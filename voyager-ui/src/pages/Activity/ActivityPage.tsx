@@ -33,10 +33,19 @@ export function ActivityPage() {
   const [failed, setFailed] = useState(false)
 
   useEffect(() => {
-    userService
-      .getActivities(number, SIZE)
-      .then(setList)
-      .catch(() => setFailed(true))
+    // Trang đã rời đi thì bỏ câu trả lời của nó.
+    let active = true
+    userService.getActivities(number, SIZE).then(
+      (found) => {
+        if (!active) return
+        setList(found)
+        setFailed(false)
+      },
+      () => active && setFailed(true),
+    )
+    return () => {
+      active = false
+    }
   }, [number])
 
   const last = list ? Math.max(Math.ceil(list.total / SIZE), 1) - 1 : 0

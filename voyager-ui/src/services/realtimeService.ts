@@ -13,8 +13,12 @@ export interface RealtimeHandlers {
 
 const SESSION_REFUSED = 4401
 const TOO_MANY = 4429
-const FIRST_DELAY = 10_000
-const MAX_DELAY = 30_000
+/** Lần thử đầu chờ ngẫu nhiên trong khoảng này, để mọi người không cùng nối lại một lúc. */
+const FIRST_RETRY_SPREAD = 10_000
+/** Các lần sau: server vừa khởi động lại thì trình duyệt phải nối lại được trong 60 giây. */
+const RETRY_DELAY = 10_000
+/** Quá nhiều tab (4429) là bị từ chối, không phải mất kết nối: chờ lâu hơn. */
+const TOO_MANY_DELAY = 30_000
 /** Vẫn bị từ chối trong khoảng này sau khi đổi token thì coi như hết phiên. */
 const REFRESH_AGAIN_AFTER = 60_000
 const TYPES = [
@@ -42,7 +46,7 @@ export const realtimeService = {
     let timer: ReturnType<typeof setTimeout> | undefined
     /** Tăng mỗi khi bỏ kết nối, để việc đang chờ của kết nối cũ tự thôi. */
     let generation = 0
-    let failures = 0
+    let retried = false
     let refreshedAt = -Infinity
     let offline = false
     const seen = new Set<string>()
@@ -56,14 +60,9 @@ export const realtimeService = {
       socket = undefined
     }
 
-    // Lần đầu chờ ngẫu nhiên để mọi người không cùng nối lại một lúc.
     const retry = (delay?: number) => {
-      const wait =
-        delay ??
-        (failures === 0
-          ? Math.random() * FIRST_DELAY
-          : Math.min(MAX_DELAY, FIRST_DELAY * 2 ** (failures - 1)))
-      failures++
+      const wait = delay ?? (retried ? RETRY_DELAY : Math.random() * FIRST_RETRY_SPREAD)
+      retried = true
       clearTimeout(timer)
       timer = setTimeout(() => void open(), wait)
     }
@@ -99,7 +98,7 @@ export const realtimeService = {
         return
       }
       socket.onopen = () => {
-        failures = 0
+        retried = false
         onOpen()
       }
       socket.onmessage = ({ data }) => receive(data as string)
@@ -107,7 +106,7 @@ export const realtimeService = {
         socket = undefined
         onLost()
         if (code === SESSION_REFUSED) void renew()
-        else retry(code === TOO_MANY ? MAX_DELAY : undefined)
+        else retry(code === TOO_MANY ? TOO_MANY_DELAY : undefined)
       }
     }
 
@@ -120,7 +119,7 @@ export const realtimeService = {
     const goOnline = () => {
       if (!offline) return
       offline = false
-      failures = 0
+      retried = false
       retry()
     }
     window.addEventListener('offline', goOffline)

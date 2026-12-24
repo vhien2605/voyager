@@ -2,6 +2,13 @@ package vt.voyager.api_gateway;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.WebSocket;
+import java.net.http.WebSocketHandshakeException;
+import java.util.concurrent.CompletionException;
+import java.util.stream.IntStream;
+
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -48,5 +55,36 @@ class NoInstanceTests {
         .asString()
         .contains("Không gọi được user-service");
     assertThat(output).doesNotContain("\tat ");
+  }
+
+  /** Route /ws dùng dạng lb:ws://, khác các route HTTP. */
+  @Test
+  void answersAWebSocketHandshakeWith503AndOneShortLine(CapturedOutput output) {
+    var statuses =
+        IntStream.range(0, 20).mapToObj(i -> handshake()).toList();
+
+    assertThat(statuses).containsOnly(503);
+    assertThat(output.getAll().lines().filter(line -> line.contains("WARN")))
+        .filteredOn(line -> line.contains("notification-service"))
+        .singleElement()
+        .asString()
+        .contains("Không gọi được notification-service");
+    assertThat(output).doesNotContain("\tat ", "bi-mat", "ERROR");
+  }
+
+  /** Mã HTTP khi xin mở /ws; 101 là gateway đã nhận. */
+  private int handshake() {
+    try {
+      HttpClient.newHttpClient()
+          .newWebSocketBuilder()
+          .header("Origin", "http://localhost:5173")
+          .buildAsync(
+              URI.create("ws://localhost:" + port + "/ws?ticket=bi-mat"), new WebSocket.Listener() {})
+          .join()
+          .abort();
+      return 101;
+    } catch (CompletionException e) {
+      return ((WebSocketHandshakeException) e.getCause()).getResponse().statusCode();
+    }
   }
 }

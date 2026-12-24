@@ -15,6 +15,9 @@ public interface ActivityRepository {
   /** Bỏ qua nếu đã ghi, hoặc nếu người đó chưa có hồ sơ. */
   void appendOnce(AccountEvent event);
 
+  /** Như {@link #appendOnce}, cả lô trong một giao dịch. */
+  void appendAllOnce(List<AccountEvent> events);
+
   /** Mới nhất trước. */
   List<Activity> latest(UserId userId, int limit);
 

@@ -1,8 +1,10 @@
 package vt.voyager.api_gateway;
 
 import java.io.IOException;
+import java.net.URI;
 import java.time.Duration;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -50,10 +52,22 @@ class DownstreamUnavailableFilter implements GlobalFilter, Ordered {
             });
   }
 
+  /**
+   * {@code lb:ws://x} là URI opaque nên không có host; phần sau {@code lb:} mới có. Không đọc được
+   * thì dùng id của route, không để việc ghi log biến 503 thành 500.
+   */
+  private static String serviceOf(Route route) {
+    URI uri = route.getUri();
+    if (uri.isOpaque()) {
+      uri = URI.create(uri.getRawSchemeSpecificPart());
+    }
+    return Objects.requireNonNullElse(uri.getHost(), route.getId());
+  }
+
   /** Chỉ ghi tên service và loại lỗi: URL và message có thể chứa token hay ticket. */
   private void warn(ServerWebExchange exchange, Throwable error) {
     Route route = exchange.getRequiredAttribute(ServerWebExchangeUtils.GATEWAY_ROUTE_ATTR);
-    String service = route.getUri().getHost();
+    String service = serviceOf(route);
     long now = System.nanoTime();
     var due = new boolean[1];
     lastLogged.compute(

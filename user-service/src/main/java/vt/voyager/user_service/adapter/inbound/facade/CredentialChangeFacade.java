@@ -12,4 +12,8 @@ public class CredentialChangeFacade {
   public void revokeTokensIssuedBeforePasswordChanges() {
     credentialChanges.revokeTokensIssuedBeforePasswordChanges();
   }
+
+  public void revokeSessionsLoggedOut() {
+    credentialChanges.revokeSessionsLoggedOut();
+  }
 }

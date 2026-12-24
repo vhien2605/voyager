@@ -1,4 +1,5 @@
 import { Link } from 'react-router'
+import { AvatarImage } from '@/components/common/PersonAvatar'
 import { OnlineBadge } from '@/components/social/OnlineBadge'
 import { publicProfilePath } from '@/constants/paths'
 import type { PeopleList } from '@/types/api'
@@ -28,8 +29,8 @@ export function FriendsPreview({ username, friends }: { username: string; friend
             <Link to={publicProfilePath(person.username)} className="group block">
               <OnlineBadge userId={person.userId} shape="square">
                 <span className="grid aspect-square place-items-center overflow-hidden rounded-xl bg-pc font-display text-2xl font-bold text-primary">
-                  {person.avatar.url128 ? (
-                    <img src={person.avatar.url128} alt="" className="size-full object-cover" />
+                  {person.avatar.url128 || person.avatar.url512 ? (
+                    <AvatarImage files={person.avatar} rem={7} alt="" />
                   ) : (
                     <span aria-hidden>{person.displayName.trim().charAt(0).toUpperCase()}</span>
                   )}

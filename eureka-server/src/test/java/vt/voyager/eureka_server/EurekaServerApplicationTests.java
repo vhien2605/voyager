@@ -7,9 +7,11 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.cloud.netflix.eureka.server.EurekaServerConfigBean;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class EurekaServerApplicationTests {
@@ -20,6 +22,12 @@ class EurekaServerApplicationTests {
   @Test
   void listensOnTheLoopbackOnly(@Value("${server.address:}") String address) {
     assertThat(address).isEqualTo("127.0.0.1");
+  }
+
+  /** EC-007: cache của registry không được giấu instance mới quá vài giây. */
+  @Test
+  void refreshesWhatClientsReadEveryFiveSeconds(@Autowired EurekaServerConfigBean config) {
+    assertThat(config.getResponseCacheUpdateIntervalMs()).isEqualTo(5_000);
   }
 
   @Test

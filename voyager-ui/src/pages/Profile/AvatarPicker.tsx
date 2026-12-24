@@ -1,4 +1,5 @@
 import { useEffect, useState, type ChangeEvent, type ReactNode } from 'react'
+import { AvatarImage } from '@/components/common/PersonAvatar'
 import { userService } from '@/services/userService'
 import type { UserProfile } from '@/types/api'
 
@@ -22,7 +23,7 @@ export function AvatarPicker({
   const [error, setError] = useState<string>()
   const [polls, setPolls] = useState(0)
 
-  const { status, url128 } = profile.avatar
+  const { status, url128, url512, error: failure } = profile.avatar
   const processing = status === 'PROCESSING'
   const gaveUp = processing && polls >= MAX_POLLS
 
@@ -59,8 +60,11 @@ export function AvatarPicker({
     }
   }
 
-  const problem =
-    error ?? (status === 'FAILED' ? 'Ảnh vừa chọn không dùng được. Hãy chọn ảnh khác.' : undefined)
+  const rejected =
+    failure === 'PROCESSING_FAILED'
+      ? 'Chưa xử lý được ảnh do lỗi tạm thời. Vui lòng tải ảnh lên lại.'
+      : 'Ảnh vừa chọn không dùng được. Hãy chọn ảnh khác.'
+  const problem = error ?? (status === 'FAILED' ? rejected : undefined)
   const waiting = busy
     ? 'Đang tải ảnh lên…'
     : gaveUp
@@ -75,8 +79,8 @@ export function AvatarPicker({
         title="Đổi ảnh đại diện"
         className="group relative grid size-16 shrink-0 cursor-pointer place-items-center overflow-hidden rounded-full bg-pc font-display text-xl font-bold text-primary shadow-soft focus-within:shadow-focus"
       >
-        {url128 ? (
-          <img src={url128} alt="Ảnh đại diện" className="size-full object-cover" />
+        {url128 || url512 ? (
+          <AvatarImage files={profile.avatar} rem={4} alt="Ảnh đại diện" />
         ) : (
           <span aria-hidden>{profile.displayName.trim().charAt(0).toUpperCase()}</span>
         )}

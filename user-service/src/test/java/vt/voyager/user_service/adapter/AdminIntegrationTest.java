@@ -373,7 +373,7 @@ class AdminIntegrationTest extends ApiTestSupport {
     String method = exchange.getRequestMethod();
     String sent = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
     if (path.endsWith("/token")) {
-      reply(exchange, 200, "{\"access_token\":\"admin-token\",\"expires_in\":60}");
+      reply(exchange, 200, "{\"access_token\":\"admin-token\",\"token_type\":\"Bearer\",\"expires_in\":60}");
       return;
     }
     if (keycloakDown) {

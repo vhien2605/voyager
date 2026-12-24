@@ -34,6 +34,7 @@ public class ImageIoProcessorAdapter implements ImageProcessorPort {
 
   @Override
   public AvatarImages process(byte[] original) {
+    PngInflationGuard.check(original);
     BufferedImage square = cropSquare(decode(original));
     int orientation = orientation(original);
     return new AvatarImages(

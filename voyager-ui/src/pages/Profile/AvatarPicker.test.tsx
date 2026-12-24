@@ -85,6 +85,31 @@ describe('AvatarPicker', () => {
     expect(screen.getByRole('img', { name: 'Ảnh đại diện' })).toBeTruthy()
   })
 
+  it('invites another try after a temporary processing failure and accepts it', async () => {
+    users.uploadAvatar.mockResolvedValue(processing)
+    users.getMe.mockResolvedValue(profile(ready))
+    render(<Harness initial={{ ...ready, status: 'FAILED', error: 'PROCESSING_FAILED' }} />)
+
+    expect(screen.getByRole('alert').textContent).toBe(
+      'Chưa xử lý được ảnh do lỗi tạm thời. Vui lòng tải ảnh lên lại.',
+    )
+    const input = screen.getByLabelText('Đổi ảnh đại diện') as HTMLInputElement
+    expect(input.disabled).toBe(false)
+    const file = choose('image/png')
+
+    await waitFor(() => expect(users.getMe).toHaveBeenCalled())
+    expect(users.uploadAvatar).toHaveBeenCalledWith(file)
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+  })
+
+  it('offers the large file for dense screens', () => {
+    render(<Harness initial={{ ...ready, url512: 'http://cdn/a/512.jpg' }} />)
+
+    const image = screen.getByRole('img', { name: 'Ảnh đại diện' })
+    expect(image.getAttribute('srcset')).toBe(`${ready.url128} 128w, http://cdn/a/512.jpg 512w`)
+    expect(image.getAttribute('sizes')).toContain('4 * clamp(')
+  })
+
   it('gives up waiting after a while', async () => {
     users.getMe.mockResolvedValue(profile(processing))
     render(<AvatarPicker profile={profile(processing)} onChange={() => {}} pollMs={1} />)

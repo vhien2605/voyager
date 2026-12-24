@@ -47,7 +47,7 @@ export function ConnectionList({ userId, kind }: { userId: string; kind: Connect
                 className="group flex min-w-0 flex-1 items-center gap-3"
               >
                 <OnlineBadge userId={person.userId}>
-                  <PersonAvatar person={person} className="size-16 text-2xl" />
+                  <PersonAvatar person={person} size={16} className="text-2xl" />
                 </OnlineBadge>
                 <span className="min-w-0">
                   <span className="block truncate font-display font-bold group-hover:underline">

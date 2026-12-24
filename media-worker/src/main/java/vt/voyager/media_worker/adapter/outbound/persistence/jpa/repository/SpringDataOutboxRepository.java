@@ -23,4 +23,9 @@ public interface SpringDataOutboxRepository extends JpaRepository<JpaOutboxEvent
       value = "insert into inbox_messages (event_id) values (:eventId) on conflict do nothing",
       nativeQuery = true)
   int insertInbox(@Param("eventId") UUID eventId);
+
+  @Query(
+      value = "select exists(select 1 from inbox_messages where event_id = :eventId)",
+      nativeQuery = true)
+  boolean hasInbox(@Param("eventId") UUID eventId);
 }

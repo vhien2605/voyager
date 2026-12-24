@@ -16,4 +16,11 @@ public interface SpringDataMediaAssetRepository extends JpaRepository<JpaMediaAs
               + " on conflict do nothing",
       nativeQuery = true)
   int insertJob(@Param("owner") UUID ownerId, @Param("seq") long requestSeq);
+
+  @Query(
+      value =
+          "select exists(select 1 from media_processing_jobs"
+              + " where owner_id = :owner and request_seq = :seq)",
+      nativeQuery = true)
+  boolean hasJob(@Param("owner") UUID ownerId, @Param("seq") long requestSeq);
 }

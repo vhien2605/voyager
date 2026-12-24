@@ -15,4 +15,9 @@ public class InboxRepositoryImpl implements InboxRepository {
   public boolean markReceived(UUID eventId) {
     return jpa.insertInbox(eventId) == 1;
   }
+
+  @Override
+  public boolean isReceived(UUID eventId) {
+    return jpa.hasInbox(eventId);
+  }
 }

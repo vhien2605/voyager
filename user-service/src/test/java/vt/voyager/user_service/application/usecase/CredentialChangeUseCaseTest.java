@@ -9,12 +9,14 @@ import java.time.ZoneOffset;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import vt.voyager.user_service.domain.port.IdentityProviderPort;
 import vt.voyager.user_service.domain.port.TokenRevocationPort;
 import vt.voyager.user_service.domain.value.AccountEvent;
 import vt.voyager.user_service.domain.value.CredentialChange;
+import vt.voyager.user_service.domain.value.SessionLogout;
 import vt.voyager.user_service.domain.value.UserId;
 
 class CredentialChangeUseCaseTest {
@@ -49,6 +51,16 @@ class CredentialChangeUseCaseTest {
           @Override
           public List<AccountEvent> accountEventsSince(Instant since) {
             return List.of();
+          }
+
+          @Override
+          public List<SessionLogout> logoutsSince(Instant since) {
+            return List.of();
+          }
+
+          @Override
+          public Optional<String> emailOf(UserId userId) {
+            return Optional.empty();
           }
         };
     new CredentialChangeUseCase(provider, revocations, Clock.fixed(NOW, ZoneOffset.UTC))

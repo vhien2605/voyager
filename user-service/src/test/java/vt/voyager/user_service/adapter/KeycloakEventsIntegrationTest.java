@@ -72,7 +72,7 @@ class KeycloakEventsIntegrationTest extends ApiTestSupport {
             String body;
             if (exchange.getRequestURI().getPath().endsWith("/token")) {
               REQUESTS.add(new String(exchange.getRequestBody().readAllBytes()));
-              body = "{\"access_token\":\"admin-token\",\"expires_in\":60}";
+              body = "{\"access_token\":\"admin-token\",\"token_type\":\"Bearer\",\"expires_in\":60}";
             } else {
               REQUESTS.add(
                   exchange.getRequestHeaders().getFirst("Authorization")

@@ -9,26 +9,33 @@ import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.security.oauth2.core.OAuth2AuthorizationException;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
 import vt.voyager.user_service.adapter.configuration.KeycloakProperties;
+import vt.voyager.user_service.domain.exception.IdentityProviderUnavailableException;
 import vt.voyager.user_service.domain.port.IdentityProviderPort;
 import vt.voyager.user_service.domain.value.AccountEvent;
 import vt.voyager.user_service.domain.value.ActivityType;
 import vt.voyager.user_service.domain.value.CredentialChange;
+import vt.voyager.user_service.domain.value.SessionLogout;
 import vt.voyager.user_service.domain.value.UserId;
 
 @Component
 @RequiredArgsConstructor
 public class KeycloakEventsAdapter implements IdentityProviderPort {
 
-  private record Event(long time, String type, String userId, Map<String, String> details) {}
+  private record Event(
+      long time, String type, String userId, String sessionId, Map<String, String> details) {}
+
+  private record User(String email) {}
 
   private static final int PAGE = 500;
 
   private final KeycloakProperties keycloak;
-  private final KeycloakTokens tokens;
-  private final RestClient http = RestClient.create();
+  private final RestClient http;
 
   @Override
   public List<CredentialChange> passwordChangesSince(Instant since) {
@@ -50,6 +57,40 @@ public class KeycloakEventsAdapter implements IdentityProviderPort {
         .filter(event -> event.userId() != null)
         .flatMap(event -> toAccountEvent(event).stream())
         .toList();
+  }
+
+  @Override
+  public List<SessionLogout> logoutsSince(Instant since) {
+    return events("LOGOUT", since).stream()
+        .filter(event -> "LOGOUT".equals(event.type()) && event.sessionId() != null)
+        .map(event -> new SessionLogout(event.sessionId(), Instant.ofEpochMilli(event.time())))
+        .toList();
+  }
+
+  @Override
+  public Optional<String> emailOf(UserId userId) {
+    if (!configured()) {
+      throw new IdentityProviderUnavailableException(null);
+    }
+    try {
+      User user =
+          http.get()
+              .uri(
+                  keycloak.baseUrl() + "/admin/realms/{realm}/users/{userId}",
+                  keycloak.realm(),
+                  userId.value())
+              .retrieve()
+              .body(User.class);
+      return Optional.ofNullable(user.email());
+    } catch (HttpClientErrorException.NotFound e) {
+      return Optional.empty();
+    } catch (RestClientException | OAuth2AuthorizationException e) {
+      throw new IdentityProviderUnavailableException(e);
+    }
+  }
+
+  private boolean configured() {
+    return keycloak.clientSecret() != null && !keycloak.clientSecret().isBlank();
   }
 
   private static Optional<AccountEvent> toAccountEvent(Event event) {
@@ -75,10 +116,9 @@ public class KeycloakEventsAdapter implements IdentityProviderPort {
 
   /** Đọc hết các trang: Keycloak không trả quá {@code max} dòng một lần. */
   private List<Event> events(String types, Instant since) {
-    if (keycloak.clientSecret() == null || keycloak.clientSecret().isBlank()) {
+    if (!configured()) {
       return List.of();
     }
-    String token = tokens.accessToken();
     List<Event> all = new ArrayList<>();
     List<Event> batch;
     do {
@@ -93,7 +133,6 @@ public class KeycloakEventsAdapter implements IdentityProviderPort {
                   all.size(),
                   PAGE,
                   since.atZone(ZoneOffset.UTC).toLocalDate().minusDays(1))
-              .header("Authorization", "Bearer " + token)
               .retrieve()
               .body(new ParameterizedTypeReference<List<Event>>() {});
       all.addAll(batch);

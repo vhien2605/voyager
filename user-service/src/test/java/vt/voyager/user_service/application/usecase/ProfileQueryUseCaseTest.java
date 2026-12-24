@@ -21,6 +21,7 @@ import vt.voyager.user_service.domain.exception.EmailAlreadyUsedException;
 import vt.voyager.user_service.domain.repository.PreferenceRepository;
 import vt.voyager.user_service.domain.repository.ProfileRepository;
 import vt.voyager.user_service.domain.repository.UsernameRepository;
+import vt.voyager.user_service.domain.value.EmailChange;
 import vt.voyager.user_service.domain.value.OwnedUsername;
 import vt.voyager.user_service.domain.value.ProfileVisibility;
 import vt.voyager.user_service.domain.value.TravelPreference;
@@ -44,6 +45,24 @@ class ProfileQueryUseCaseTest {
         @Override
         public Optional<Profile> findById(UserId id) {
           return Optional.ofNullable(store.get(id));
+        }
+
+        @Override
+        public Optional<String> findEmail(UserId id) {
+          return findById(id).map(Profile::email);
+        }
+
+        @Override
+        public Optional<UserId> findUserIdByEmail(String email) {
+          return store.values().stream()
+              .filter(p -> p.email().equals(email))
+              .map(Profile::userId)
+              .findFirst();
+        }
+
+        @Override
+        public boolean changeEmails(List<EmailChange> changes) {
+          return false;
         }
 
         @Override

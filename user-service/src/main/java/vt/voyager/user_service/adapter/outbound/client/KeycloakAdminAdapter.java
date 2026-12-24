@@ -9,6 +9,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
+import org.springframework.security.oauth2.core.OAuth2AuthorizationException;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
@@ -26,8 +27,7 @@ public class KeycloakAdminAdapter implements AccountAdminPort {
   private record Role(String id, String name) {}
 
   private final KeycloakProperties keycloak;
-  private final KeycloakTokens tokens;
-  private final RestClient http = RestClient.create();
+  private final RestClient http;
 
   @Override
   public Optional<RoleLevel> roleLevel(UserId userId) {
@@ -48,19 +48,16 @@ public class KeycloakAdminAdapter implements AccountAdminPort {
   public void setLocked(UserId userId, boolean locked) {
     calling(
         () -> {
-          String token = tokens.accessToken();
           // Gửi lại cả bản ghi: Keycloak coi trường thiếu là xoá.
           Map<String, Object> user =
               new HashMap<>(
                   http.get()
                       .uri(userUrl(""), keycloak.realm(), userId.value())
-                      .header("Authorization", "Bearer " + token)
                       .retrieve()
                       .body(new ParameterizedTypeReference<Map<String, Object>>() {}));
           user.put("enabled", !locked);
           http.put()
               .uri(userUrl(""), keycloak.realm(), userId.value())
-              .header("Authorization", "Bearer " + token)
               .contentType(MediaType.APPLICATION_JSON)
               .body(user)
               .retrieve()
@@ -68,7 +65,6 @@ public class KeycloakAdminAdapter implements AccountAdminPort {
           if (locked) {
             http.post()
                 .uri(userUrl("/logout"), keycloak.realm(), userId.value())
-                .header("Authorization", "Bearer " + token)
                 .retrieve()
                 .toBodilessEntity();
           }
@@ -101,7 +97,6 @@ public class KeycloakAdminAdapter implements AccountAdminPort {
                       http.method(method)
                           .uri(
                               userUrl("/role-mappings/realm"), keycloak.realm(), userId.value())
-                          .header("Authorization", "Bearer " + tokens.accessToken())
                           .contentType(MediaType.APPLICATION_JSON)
                           .body(List.of(found))
                           .retrieve()
@@ -113,7 +108,6 @@ public class KeycloakAdminAdapter implements AccountAdminPort {
   private List<Role> roles(UserId userId, String kind) {
     return http.get()
         .uri(userUrl("/role-mappings/realm" + kind), keycloak.realm(), userId.value())
-        .header("Authorization", "Bearer " + tokens.accessToken())
         .retrieve()
         .body(new ParameterizedTypeReference<List<Role>>() {});
   }
@@ -125,7 +119,7 @@ public class KeycloakAdminAdapter implements AccountAdminPort {
   private static <T> T calling(Supplier<T> call) {
     try {
       return call.get();
-    } catch (RestClientException e) {
+    } catch (RestClientException | OAuth2AuthorizationException e) {
       throw new IdentityProviderUnavailableException(e);
     }
   }

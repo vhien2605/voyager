@@ -32,8 +32,8 @@ public class ProfileController {
   @GetMapping
   public ProfileResponse me(@AuthenticationPrincipal Jwt jwt) {
     UUID userId = UUID.fromString(jwt.getSubject());
-    var profile =
-        facade.getMyProfile(userId, jwt.getClaimAsString("email"), jwt.getClaimAsString("name"));
+    String email = facade.syncMyEmail(userId, jwt.getClaimAsString("email"));
+    var profile = facade.getMyProfile(userId, email, jwt.getClaimAsString("name"));
     // Sau khi hồ sơ chắc chắn đã có.
     administration.recordRoleLevel(userId, RealmRoles.of(jwt));
     return profile;

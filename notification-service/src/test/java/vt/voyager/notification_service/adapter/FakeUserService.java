@@ -25,6 +25,10 @@ class FakeUserService {
   final AtomicInteger calls = new AtomicInteger();
   final AtomicInteger tokens = new AtomicInteger();
   volatile boolean down;
+  /** Số lần gọi API nội bộ kế tiếp bị trả 401, như token đã cấp không còn được nhận. */
+  final AtomicInteger rejections = new AtomicInteger();
+  volatile boolean tokenDown;
+  volatile long tokenDelayMillis;
   final Map<String, Set<String>> friends = new ConcurrentHashMap<>();
   final AtomicInteger friendCalls = new AtomicInteger();
   final AtomicInteger inFlight = new AtomicInteger();
@@ -47,7 +51,19 @@ class FakeUserService {
         "/realms/voyager/protocol/openid-connect/token",
         exchange -> {
           tokens.incrementAndGet();
-          reply(exchange, 200, "{\"access_token\":\"service-token\",\"expires_in\":300}");
+          try {
+            Thread.sleep(tokenDelayMillis);
+          } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+          }
+          if (tokenDown) {
+            reply(exchange, 500, "{}");
+            return;
+          }
+          reply(
+              exchange,
+              200,
+              "{\"access_token\":\"service-token\",\"token_type\":\"Bearer\",\"expires_in\":300}");
         });
     server.createContext("/internal/users/summaries", this::summaries);
     server.createContext("/internal/social/users/", this::friendIds);
@@ -88,8 +104,7 @@ class FakeUserService {
     maxInFlight.accumulateAndGet(inFlight.incrementAndGet(), Math::max);
     try {
       String user = exchange.getRequestURI().getPath().split("/")[4];
-      if (down) {
-        reply(exchange, 503, "{}");
+      if (refused(exchange)) {
         return;
       }
       String answer =
@@ -113,8 +128,7 @@ class FakeUserService {
   private void summaries(HttpExchange exchange) throws IOException {
     calls.incrementAndGet();
     authorizations.add(String.valueOf(exchange.getRequestHeaders().getFirst("Authorization")));
-    if (down) {
-      reply(exchange, 503, "{}");
+    if (refused(exchange)) {
       return;
     }
     var found = new ArrayList<String>();
@@ -126,6 +140,17 @@ class FakeUserService {
       }
     }
     reply(exchange, 200, "[" + String.join(",", found) + "]");
+  }
+
+  private boolean refused(HttpExchange exchange) throws IOException {
+    if (down) {
+      reply(exchange, 503, "{}");
+    } else if (rejections.getAndUpdate(it -> Math.max(0, it - 1)) > 0) {
+      reply(exchange, 401, "{}");
+    } else {
+      return false;
+    }
+    return true;
   }
 
   private static void reply(HttpExchange exchange, int status, String body) throws IOException {

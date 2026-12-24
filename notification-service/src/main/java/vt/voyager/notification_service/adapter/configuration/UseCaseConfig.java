@@ -5,7 +5,6 @@ import vt.voyager.notification_service.application.port.inbound.PresencePort;
 import vt.voyager.notification_service.application.usecase.PresenceUseCase;
 import vt.voyager.notification_service.domain.port.FriendsPort;
 import vt.voyager.notification_service.domain.repository.PresenceSettingRepository;
-import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.annotation.EnableScheduling;
@@ -27,7 +26,6 @@ import vt.voyager.notification_service.domain.repository.SocialHistoryRepository
 
 @Configuration
 @EnableScheduling
-@EnableConfigurationProperties(KeycloakProperties.class)
 public class UseCaseConfig {
 
   @Bean

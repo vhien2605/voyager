@@ -51,6 +51,8 @@
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-webmvc</artifactId></dependency>
     <dependency><groupId>org.springframework.cloud</groupId><artifactId>spring-cloud-starter-netflix-eureka-client</artifactId></dependency>
     <dependency><groupId>software.amazon.awssdk</groupId><artifactId>s3</artifactId><version>${aws-sdk.version}</version></dependency>
+    <!-- Đã đi kèm s3 ở runtime; khai ở compile để đặt timeout. -->
+    <dependency><groupId>software.amazon.awssdk</groupId><artifactId>apache5-client</artifactId><version>${aws-sdk.version}</version></dependency>
     <dependency><groupId>com.twelvemonkeys.imageio</groupId><artifactId>imageio-webp</artifactId><version>${twelvemonkeys.version}</version></dependency>
     <dependency><groupId>com.drewnoakes</groupId><artifactId>metadata-extractor</artifactId><version>${metadata-extractor.version}</version></dependency>
     <dependency><groupId>com.tngtech.archunit</groupId><artifactId>archunit-junit5</artifactId><version>${archunit.version}</version><scope>test</scope></dependency>

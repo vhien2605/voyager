@@ -148,7 +148,7 @@ export function PublicProfilePage() {
           </div>
           <div className="flex flex-col items-center gap-3 px-4 pb-5 text-center md:flex-row md:items-end md:px-10 md:text-left">
             <OnlineBadge userId={profile.userId} size="size-7" className="-mt-14 md:-mt-10">
-              <PersonAvatar person={profile} className="size-36 border-4 border-white text-5xl" />
+              <PersonAvatar person={profile} size={36} className="border-4 border-white text-5xl" />
             </OnlineBadge>
             <div className="min-w-0 flex-1 md:pb-3">
               <h1 className="font-display text-3xl font-extrabold tracking-tight break-words">

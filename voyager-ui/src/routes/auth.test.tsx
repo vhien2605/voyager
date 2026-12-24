@@ -127,7 +127,7 @@ describe('authentication screens', () => {
     expect(auth.changePassword).toHaveBeenCalled()
   })
 
-  it('says so when signing out could not revoke the session', async () => {
+  it('says so when the Keycloak session could not be ended', async () => {
     auth.currentUser.mockResolvedValue(signedIn)
     auth.logout.mockRejectedValue({ status: 503 })
     open('/')

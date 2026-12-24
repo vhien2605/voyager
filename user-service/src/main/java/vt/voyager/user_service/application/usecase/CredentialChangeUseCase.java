@@ -9,10 +9,10 @@ import vt.voyager.user_service.application.port.inbound.CredentialChangePort;
 import vt.voyager.user_service.domain.port.IdentityProviderPort;
 import vt.voyager.user_service.domain.port.TokenRevocationPort;
 
-/** Mật khẩu đổi trên trang Keycloak, nên user-service tự đọc sự kiện để thu hồi token. */
+/** Đổi mật khẩu và đăng xuất làm trên trang Keycloak, nên user-service tự đọc sự kiện để thu hồi. */
 @RequiredArgsConstructor
 public class CredentialChangeUseCase implements CredentialChangePort {
-  /** Quá khoảng này thì mọi access token cấp trước thay đổi đã hết hạn. */
+  /** Quá khoảng này thì mọi access token cấp trước sự kiện đã hết hạn. */
   private static final Duration WINDOW = Duration.ofSeconds(330);
 
   private final IdentityProviderPort identityProvider;
@@ -30,5 +30,14 @@ public class CredentialChangeUseCase implements CredentialChangePort {
             change ->
                 revocations.revokeUser(
                     change.userId(), change.at().truncatedTo(ChronoUnit.SECONDS)));
+  }
+
+  /** Chỉ chặn đúng phiên đó; đọc lại cùng sự kiện thì ghi lại cùng khoá. */
+  @Override
+  public void revokeSessionsLoggedOut() {
+    Instant since = clock.instant().minus(WINDOW);
+    identityProvider.logoutsSince(since).stream()
+        .filter(logout -> logout.at().isAfter(since))
+        .forEach(logout -> revocations.revokeSession(logout.sessionId()));
   }
 }

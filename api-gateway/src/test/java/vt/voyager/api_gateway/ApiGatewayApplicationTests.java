@@ -18,19 +18,25 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.security.interfaces.RSAPublicKey;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Date;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.context.properties.bind.Bindable;
+import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.cloud.loadbalancer.cache.LoadBalancerCacheProperties;
+import org.springframework.cloud.netflix.eureka.EurekaClientConfigBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
+import org.springframework.core.env.Environment;
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import org.springframework.security.oauth2.jwt.NimbusReactiveJwtDecoder;
 import org.springframework.security.oauth2.jwt.ReactiveJwtDecoder;
@@ -78,6 +84,20 @@ class ApiGatewayApplicationTests {
 
   @LocalServerPort int port;
   @Autowired ReactiveStringRedisTemplate redis;
+
+  /** EC-007: gateway phải thấy instance mới đủ sớm để 1000 trình duyệt nối lại trong 60 giây. */
+  @Test
+  void learnsOfANewInstanceWithinSeconds(
+      @Autowired Environment environment, @Autowired LoadBalancerCacheProperties cache) {
+    // Eureka tắt trong test nên không có bean; bind cấu hình thật vào đúng lớp của Spring.
+    var eureka =
+        Binder.get(environment)
+            .bind("eureka.client", Bindable.ofInstance(new EurekaClientConfigBean()))
+            .get();
+
+    assertThat(eureka.getRegistryFetchIntervalSeconds()).isEqualTo(5);
+    assertThat(cache.getTtl()).isEqualTo(Duration.ofSeconds(5));
+  }
 
   @Test
   void rejectsARevokedSessionAndAUsersOlderTokens() throws Exception {

@@ -11,6 +11,7 @@ import vt.voyager.user_service.application.port.inbound.AdministrationPort;
 import vt.voyager.user_service.application.port.inbound.AiProfileQueryPort;
 import vt.voyager.user_service.application.port.inbound.AvatarPort;
 import vt.voyager.user_service.application.port.inbound.CredentialChangePort;
+import vt.voyager.user_service.application.port.inbound.EmailSyncPort;
 import vt.voyager.user_service.application.port.inbound.InternalSocialPort;
 import vt.voyager.user_service.application.port.inbound.ProfileCommandPort;
 import vt.voyager.user_service.application.port.inbound.ProfileQueryPort;
@@ -22,6 +23,7 @@ import vt.voyager.user_service.application.usecase.AdministrationUseCase;
 import vt.voyager.user_service.application.usecase.AiProfileQueryUseCase;
 import vt.voyager.user_service.application.usecase.AvatarUseCase;
 import vt.voyager.user_service.application.usecase.CredentialChangeUseCase;
+import vt.voyager.user_service.application.usecase.EmailSyncUseCase;
 import vt.voyager.user_service.application.usecase.ProfileAssembler;
 import vt.voyager.user_service.application.usecase.InternalSocialUseCase;
 import vt.voyager.user_service.application.usecase.ProfileCommandUseCase;
@@ -63,6 +65,11 @@ public class UseCaseConfig {
   @Bean
   ProfileQueryPort profileQueryPort(ProfileRepository profiles, ProfileAssembler assembler) {
     return new ProfileQueryUseCase(profiles, assembler);
+  }
+
+  @Bean
+  EmailSyncPort emailSyncPort(ProfileRepository profiles, IdentityProviderPort identityProvider) {
+    return new EmailSyncUseCase(profiles, identityProvider);
   }
 
   @Bean
