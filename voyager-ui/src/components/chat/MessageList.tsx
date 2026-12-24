@@ -342,13 +342,17 @@ export function MessageList({
   useLayoutEffect(() => {
     latest.current = { onResend, onReply, onRecall, onJump }
   })
+  const activeRow = useActiveRow()
   const [on] = useState<RowActions>(() => ({
     resend: (message) => latest.current.onResend(message),
-    reply: (seq) => latest.current.onReply(seq),
+    // Thả sau: lúc nút bị gỡ thì tiêu điểm đã ở ô soạn.
+    reply: (seq) => {
+      latest.current.onReply(seq)
+      activeRow.letGo()
+    },
     recall: (seq) => latest.current.onRecall(seq),
     jump: (seq) => latest.current.onJump(seq),
   }))
-  const activeRow = useActiveRow()
   useLayoutEffect(() => activeRow.keep(messages), [activeRow, messages])
 
   // Máy chủ đã có tin cùng mã thì bản đang chờ không hiện nữa.

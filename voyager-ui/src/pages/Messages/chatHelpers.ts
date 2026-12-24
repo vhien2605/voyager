@@ -32,8 +32,19 @@ export const actions = () =>
       const seq = it.closest('li')!.querySelector('[data-seq]')!.getAttribute('data-seq')
       return `${seq} ${it.getAttribute('aria-label')}`
     })
-export const hover = (seq: number) =>
-  act(async () => void fireEvent.pointerOver(line(seq), { pointerType: 'mouse' }))
+/** Một sự kiện chuột ở chỗ (x, y). Chỉ gửi, không chờ. */
+export const mouse = (
+  element: Element,
+  x: number,
+  y: number,
+  type: 'pointerOver' | 'pointerMove' = 'pointerOver',
+) =>
+  act(async () => void fireEvent[type](element, { pointerType: 'mouse', clientX: x, clientY: y }))
+/** Đưa chuột tới tin `seq` (mỗi tin một chỗ) rồi để nó đứng yên cho nút kịp hiện. */
+export const hover = async (seq: number) => {
+  await mouse(line(seq), 10, seq * 40)
+  await h.settle(80)
+}
 export const press = (element: Element, key: string) =>
   act(async () => void fireEvent.keyDown(element, { key }))
 export const focus = (element: HTMLElement) => act(async () => element.focus())

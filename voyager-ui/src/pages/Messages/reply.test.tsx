@@ -203,9 +203,8 @@ describe('1. nút của một tin', () => {
     await c.write('chưa đi')
 
     for (const element of h.bubbles()) {
-      await act(
-        async () => void fireEvent.pointerOver(element.closest('li')!, { pointerType: 'mouse' }),
-      )
+      await c.mouse(element.closest('li')!, 10, h.bubbles().indexOf(element) * 40)
+      await h.settle(80)
       expect(c.actions(), element.textContent!).toEqual([])
     }
   })
@@ -217,6 +216,182 @@ describe('1. nút của một tin', () => {
     await c.hover(3)
     expect(c.actions()).toEqual(['3 Thu hồi'])
     await c.hover(2)
+    expect(c.actions()).toEqual([])
+  })
+})
+
+describe('1b. chuột đứng yên, chuột đi và bánh xe', () => {
+  const mine = ['3 Trả lời', '3 Thu hồi']
+  const wheel = () =>
+    act(async () => void fireEvent.wheel(c.line(1).closest('ol')!, { deltaY: 100 }))
+  const leave = () =>
+    act(async () => void fireEvent.pointerLeave(c.line(1).closest('ol')!, { pointerType: 'mouse' }))
+
+  it('R1 leaves the buttons with the focused message when only the content moved', async () => {
+    await open()
+    await c.hover(1)
+    await c.focus(c.bubbleAt(3))
+
+    // Khung cuộn theo tiêu điểm: tin khác nằm dưới con chuột, chuột vẫn ở chỗ cũ.
+    await c.mouse(c.line(2), 10, 40)
+    await h.settle(80)
+
+    expect(c.actions()).toEqual(mine)
+  })
+
+  it('R2 lets a mouse that really moved win, inside one element too, then the focus again', async () => {
+    await open()
+    await c.hover(1)
+    await c.focus(c.bubbleAt(3))
+
+    await c.mouse(c.line(1), 11, 40, 'pointerMove')
+    expect(c.actions()).toEqual(['1 Trả lời'])
+
+    await c.focus(c.bubbleAt(2))
+    expect(c.actions()).toEqual(['2 Trả lời'])
+  })
+
+  it('R3 takes the buttons away while the wheel turns, gives them to where it rests', async () => {
+    await open()
+    await c.hover(2)
+
+    await wheel()
+    expect(c.actions()).toEqual([])
+    await h.settle(79)
+    await wheel()
+    await h.settle(79)
+    expect(c.actions()).toEqual([])
+
+    await h.settle(1)
+    expect(c.actions()).toEqual(['2 Trả lời'])
+  })
+
+  it('R3 counts the wheel as use of the mouse, over the focus', async () => {
+    await open()
+    await c.hover(2)
+    await c.focus(c.bubbleAt(3))
+
+    await wheel()
+    await h.settle(80)
+
+    expect(c.actions()).toEqual(['2 Trả lời'])
+  })
+
+  it('R4 draws no row for a mouse passing over 20 messages, one where it rests', async () => {
+    server.add('c1', 'binh', 40)
+    await h.start('/messages/c1')
+    const drawn = () => new Set(vi.mocked(messageTime).mock.calls.map(([at]) => at)).size
+    vi.mocked(messageTime).mockClear()
+
+    for (let seq = 11; seq <= 30; seq++) {
+      await c.mouse(c.line(seq), 10, seq * 40)
+      await h.settle(20)
+    }
+    await h.settle(59)
+    expect(drawn()).toBe(0)
+
+    await h.settle(1)
+    expect(drawn()).toBe(1)
+    expect(c.actions()).toEqual(['30 Trả lời'])
+  })
+
+  it('R5 counts a trembling of less than 10px as resting', async () => {
+    await open()
+    await c.mouse(c.line(2), 10, 80)
+    await h.settle(50)
+    await c.mouse(c.line(2), 20, 80, 'pointerMove')
+
+    await h.settle(30)
+
+    expect(c.actions()).toEqual(['2 Trả lời'])
+  })
+
+  it('R5 starts the wait again when the mouse goes farther', async () => {
+    await open()
+    await c.mouse(c.line(2), 10, 80)
+    await h.settle(50)
+    await c.mouse(c.line(2), 21, 80, 'pointerMove')
+
+    await h.settle(79)
+    expect(c.actions()).toEqual([])
+    await h.settle(1)
+    expect(c.actions()).toEqual(['2 Trả lời'])
+  })
+
+  it('R6 changes nothing while the mouse moves inside the row that shows its buttons', async () => {
+    await open()
+    await c.hover(3)
+
+    await c.mouse(c.line(3), 300, 130, 'pointerMove')
+    expect(c.actions()).toEqual(mine)
+    await c.mouse(within(c.line(3)).getByRole('button', { name: 'Thu hồi' }), 500, 120)
+    expect(c.actions()).toEqual(mine)
+  })
+
+  it('R7 forgets what it was waiting for when the mouse leaves the list', async () => {
+    await open()
+    await c.mouse(c.line(2), 10, 80)
+    await h.settle(50)
+
+    await leave()
+    await h.settle(200)
+
+    expect(c.actions()).toEqual([])
+  })
+
+  it('R7 leaves no timer behind when the conversation is left', async () => {
+    await open()
+    await h.settle(60_000)
+    cleanup()
+    const before = vi.getTimerCount()
+
+    await open()
+    await h.settle(60_000)
+    await c.mouse(c.line(2), 10, 80)
+    cleanup()
+
+    expect(vi.getTimerCount()).toBe(before)
+  })
+
+  it('R8 drops the message held by a finger when a mouse is used', async () => {
+    await open()
+    await touch(2, 'pointerDown')
+    await h.settle(500)
+    await touch(2, 'pointerUp')
+
+    await c.hover(1)
+
+    expect(c.actions()).toEqual(['1 Trả lời'])
+  })
+
+  it('R10 lets go of the message held by a finger once Trả lời is chosen, not of a mouse', async () => {
+    await open()
+    await touch(2, 'pointerDown')
+    await h.settle(500)
+    await touch(2, 'pointerUp')
+    const button = within(c.line(2)).getByRole('button', { name: 'Trả lời' })
+
+    // Chạm vào nút: trình duyệt đưa tiêu điểm tới nút rồi mới báo click.
+    await act(async () => void fireEvent.pointerDown(button, { pointerType: 'touch' }))
+    await c.focus(button)
+    await c.click(button)
+
+    expect(c.actions()).toEqual([])
+    expect(document.activeElement).toBe(c.composer())
+
+    await c.choose(2, 'Trả lời')
+    expect(c.actions()).toEqual(['2 Trả lời'])
+  })
+
+  it('R9 shows no buttons for a message on its way, nor those of the one before', async () => {
+    await open()
+    service.send.mockRejectedValueOnce({ status: 0 })
+    await c.write('chưa đi')
+    await c.hover(3)
+
+    await c.mouse(c.bubble('chưa đi').closest('li')!, 10, 400)
+    expect(c.actions()).toEqual([])
+    await h.settle(80)
     expect(c.actions()).toEqual([])
   })
 })

@@ -7,8 +7,11 @@ import {
   type PointerEvent,
 } from 'react'
 
-/** Giữ ngón tay chừng này thì hiện nút; xê quá chừng kia là đang cuộn hay chọn chữ. */
+/** Giữ ngón tay chừng này thì hiện nút. */
 const HOLD = 500
+/** Chuột dừng trên một tin chừng này thì tin đó hiện nút: lăn hay rê nhanh thì hàng chục tin lướt qua. */
+const REST = 80
+/** Xê quá chừng này là chưa dừng: ngón tay đang cuộn hay chọn chữ, chuột đang đi. */
 const SLIP = 10
 
 const rowOf = (target: EventTarget) => (target as Element).closest<HTMLElement>('li[data-row]')
@@ -17,6 +20,9 @@ const seqOf = (target: EventTarget) => {
   const row = rowOf(target)
   return row ? Number(row.dataset.row) : undefined
 }
+
+const slipped = ({ clientX, clientY }: PointerEvent, from: { x: number; y: number }) =>
+  Math.hypot(clientX - from.x, clientY - from.y) > SLIP
 
 interface State {
   pointed?: number
@@ -44,6 +50,30 @@ function createActiveRow() {
     listeners.forEach((listener) => listener())
   }
 
+  /** Tin nằm dưới chuột, và chỗ của chuột lần cuối. Nội dung cuộn dưới con chuột đứng yên thì trình duyệt
+   *  cũng báo `pointerover`, nhưng đó không phải người dùng vừa dùng chuột. */
+  let under: number | undefined
+  let place: { x: number; y: number } | undefined
+  /** Đang đợi chuột dừng, tính từ chỗ này. */
+  let rest: { from: typeof place; timer: ReturnType<typeof setTimeout> } | undefined
+
+  const settle = () => {
+    clearTimeout(rest?.timer)
+    set({ pointed: undefined })
+    const timer = setTimeout(() => {
+      rest = undefined
+      set({ pointed: under })
+    }, REST)
+    rest = { from: place, timer }
+  }
+
+  /** Chuột thật sự được đưa đi thì nó thắng tiêu điểm. */
+  const lead = ({ clientX: x, clientY: y }: PointerEvent) => {
+    if (x === place?.x && y === place.y) return
+    place = { x, y }
+    set({ lead: 'pointer', held: undefined })
+  }
+
   const active = () => {
     const { pointed, held, focused, within, lead } = state
     if (within === 'actions') return focused
@@ -59,10 +89,21 @@ function createActiveRow() {
   const handlers = {
     onPointerOver: (event: PointerEvent) => {
       if (event.pointerType === 'touch') return
-      set({ pointed: seqOf(event.target), held: undefined, lead: 'pointer' })
+      lead(event)
+      const seq = seqOf(event.target)
+      if (seq === under) return
+      under = seq
+      settle()
     },
     onPointerLeave: (event: PointerEvent) => {
-      if (event.pointerType !== 'touch') set({ pointed: undefined })
+      if (event.pointerType === 'touch') return
+      // Lần đợi còn chạy thì hết giờ cũng chẳng còn tin nào để hiện.
+      under = undefined
+      set({ pointed: undefined })
+    },
+    onWheel: () => {
+      set({ lead: 'pointer' })
+      settle()
     },
     onPointerDown: (event: PointerEvent) => {
       touched = event.pointerType === 'touch'
@@ -73,7 +114,10 @@ function createActiveRow() {
       finger = { x: event.clientX, y: event.clientY, timer }
     },
     onPointerMove: (event: PointerEvent) => {
-      if (finger && Math.hypot(event.clientX - finger.x, event.clientY - finger.y) > SLIP) release()
+      if (event.pointerType !== 'touch') {
+        lead(event)
+        if (rest?.from && slipped(event, rest.from)) settle()
+      } else if (finger && slipped(event, finger)) release()
     },
     onPointerUp: release,
     onPointerCancel: release,
@@ -106,6 +150,8 @@ function createActiveRow() {
 
   return {
     handlers,
+    /** Thả tin đang giữ bằng ngón tay: chọn xong việc thì nút không nằm đè lên tin nữa. */
+    letGo: () => set({ held: undefined }),
     subscribe: (listener: () => void) => {
       listeners.add(listener)
       return () => void listeners.delete(listener)
@@ -132,6 +178,7 @@ function createActiveRow() {
       document.addEventListener('keydown', keyed, true)
       return () => {
         release()
+        clearTimeout(rest?.timer)
         document.removeEventListener('pointerdown', outside)
         document.removeEventListener('keydown', keyed, true)
       }
