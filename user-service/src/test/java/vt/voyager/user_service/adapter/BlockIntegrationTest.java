@@ -107,6 +107,76 @@ class BlockIntegrationTest extends SocialTestSupport {
   }
 
   @Test
+  void someoneWhoBlocksMeBackShowsNothingButTheId() {
+    String oldName = rename(an);
+    String oldUsername = username(an);
+    block(an, binh);
+    block(binh, an);
+    String newName = rename(an);
+    send(
+        "PUT",
+        "/api/users/me/username",
+        an.token(),
+        "{\"username\":\"moi" + an.id().toString().substring(0, 8) + "\"}");
+    String newUsername = username(an);
+    assertThat(newUsername).isNotEqualTo(oldUsername);
+    String avatar = "https://cdn.example/" + an.id();
+    jdbc.update(
+        "insert into user_avatars (user_id, request_seq, status, url512, url128)"
+            + " values (?, 1, 'READY', ?, ?)",
+        an.id(),
+        avatar + "/512",
+        avatar + "/128");
+
+    for (var pair : List.of(List.of(binh, an), List.of(an, binh))) {
+      var response = call("GET", "/api/users/me/blocks", pair.get(0).token());
+      var list = read(response);
+      assertThat(ids(list)).containsExactly(pair.get(1).id().toString());
+      assertThat(list.get("total").asInt()).isEqualTo(1);
+      var row = list.get("items").get(0);
+      assertThat(row.get("username").isNull()).as(response.body()).isTrue();
+      assertThat(row.get("displayName").isNull()).isTrue();
+      assertThat(row.get("avatar").get("url512").isNull()).isTrue();
+      assertThat(row.get("avatar").get("url128").isNull()).isTrue();
+    }
+    assertThat(call("GET", "/api/users/me/blocks", binh.token()).body())
+        .doesNotContain(oldName, newName, oldUsername, newUsername, avatar);
+
+    unblock(an, binh);
+
+    var row = blocked(binh, "").get("items").get(0);
+    assertThat(row.get("displayName").asString()).isEqualTo(newName);
+    assertThat(row.get("username").asString()).isEqualToIgnoringCase(newUsername);
+    assertThat(row.get("avatar").get("url128").asString()).isEqualTo(avatar + "/128");
+  }
+
+  @Test
+  void aOneWayBlockStillShowsWhoWasBlocked() {
+    String name = rename(binh);
+    block(an, binh);
+
+    var row = blocked(an, "").get("items").get(0);
+
+    assertThat(row.get("displayName").asString()).isEqualTo(name);
+    assertThat(row.get("username").asString()).isEqualToIgnoringCase(username(binh));
+  }
+
+  private String rename(Member member) {
+    String name = "Ten " + UUID.randomUUID();
+    long version =
+        read(call("GET", "/api/users/me", member.token())).get("version").asLong();
+    var response =
+        send(
+            "PUT",
+            "/api/users/me",
+            member.token(),
+            "{\"displayName\":\"%s\",\"language\":\"vi\",\"currency\":\"VND\",\"version\":%d}"
+                .formatted(name, version));
+    assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+    return name;
+  }
+
+  @Test
   void refusesMyselfAndAMissingPerson() {
     assertThat(block(an, an).statusCode()).isEqualTo(400);
     assertThat(block(an, new Member(UUID.randomUUID(), null)).statusCode()).isEqualTo(404);

@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react'
-import type { PeopleList, Relationship } from '@/types/api'
+import type { Person, Relationship } from '@/types/api'
 
 /** Danh sách người theo trang, nối dần khi bấm Xem thêm. `load` phải giữ nguyên giữa các lần vẽ. */
-export function usePeopleList(load: (page: number) => Promise<PeopleList>) {
+export function usePeopleList<T extends Pick<Person, 'userId' | 'relationship'> = Person>(
+  load: (page: number) => Promise<{ items: T[]; total: number }>,
+) {
   const [page, setPage] = useState(0)
-  const [list, setList] = useState<PeopleList>()
+  const [list, setList] = useState<{ items: T[]; total: number }>()
   const [failed, setFailed] = useState(false)
 
   useEffect(() => {

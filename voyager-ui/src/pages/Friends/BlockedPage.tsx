@@ -53,12 +53,18 @@ export function BlockedPage() {
           <ul className="mt-4 divide-y divide-line rounded-3xl bg-white px-4 shadow-card">
             {list.items.map((person) => (
               <li key={person.userId} className="flex items-center gap-3 py-4">
-                <PersonAvatar person={person} size={12} className="text-lg" />
+                <PersonAvatar
+                  person={{ displayName: person.displayName ?? '?', avatar: person.avatar }}
+                  size={12}
+                  className="text-lg"
+                />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-display font-bold">
-                    {person.displayName}
+                    {person.displayName ?? 'Người dùng không hiển thị'}
                   </span>
-                  <span className="block truncate text-sm text-ink-2">@{person.username}</span>
+                  {person.username && (
+                    <span className="block truncate text-sm text-ink-2">@{person.username}</span>
+                  )}
                 </span>
                 <Button
                   variant="soft"

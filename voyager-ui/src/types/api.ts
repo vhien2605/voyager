@@ -60,6 +60,17 @@ export interface PeopleList {
   total: number
 }
 
+/** Người đang chặn lại mình chỉ còn `userId`; tên, @username và ảnh trống. */
+export type BlockedPerson = Omit<Person, 'username' | 'displayName'> & {
+  username: string | null
+  displayName: string | null
+}
+
+export interface BlockedList {
+  items: BlockedPerson[]
+  total: number
+}
+
 export interface PeoplePage {
   items: Person[]
   hasNext: boolean

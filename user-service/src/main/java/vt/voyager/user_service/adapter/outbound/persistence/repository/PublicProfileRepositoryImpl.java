@@ -20,14 +20,15 @@ import vt.voyager.user_service.domain.value.UserSummary;
 @Repository
 @RequiredArgsConstructor
 public class PublicProfileRepositoryImpl implements PublicProfileRepository {
-  /** Luôn đi kèm SHOWN, trừ danh sách người mình chặn. */
-  private static final String PEOPLE =
+  private static final String COLUMNS =
       "select u.user_id, n.display, u.display_name, a.url512, a.url128, u.bio, u.location,"
           + " u.visibility, case when u.user_id = :viewer then 'SELF'"
           + " else coalesce(f.relationship, 'NONE') end relationship,"
           + " exists (select 1 from user_follows w"
-          + " where w.follower_id = :viewer and w.followee_id = u.user_id) following"
-          + " from users u"
+          + " where w.follower_id = :viewer and w.followee_id = u.user_id) following";
+
+  private static final String SOURCES =
+      " from users u"
           + " join usernames n on n.user_id = u.user_id and n.held_until is null"
           + " left join user_avatars a on a.user_id = u.user_id"
           // Chỉ quan hệ của người xem, nên bảng này luôn nhỏ dù kết quả tìm kiếm rất nhiều.
@@ -36,6 +37,9 @@ public class PublicProfileRepositoryImpl implements PublicProfileRepository {
           + " when requested_by = :viewer then 'OUTGOING' else 'INCOMING' end relationship"
           + " from friendships where user_low = :viewer or user_high = :viewer) f"
           + " on f.user_id = u.user_id";
+
+  /** Luôn đi kèm SHOWN, mà SHOWN đã bỏ hết người đang chặn người xem. */
+  private static final String PEOPLE = COLUMNS + ", false blocks_viewer" + SOURCES;
 
   /**
    * Người bị khoá, hay đang chặn nhau theo chiều nào, đều như không tồn tại. Dùng "not in" để danh
@@ -48,8 +52,12 @@ public class PublicProfileRepositoryImpl implements PublicProfileRepository {
 
   private static final String VISIBLE = PEOPLE + SHOWN;
 
+  /** Người mình chặn có thể đang chặn lại mình; domain quyết định còn cho thấy gì. */
   private static final String BLOCKED =
-      PEOPLE
+      COLUMNS
+          + ", exists (select 1 from user_blocks r"
+          + " where r.blocker_id = u.user_id and r.blocked_id = :viewer) blocks_viewer"
+          + SOURCES
           + " join user_blocks b on b.blocker_id = :viewer and b.blocked_id = u.user_id"
           + " where not u.locked";
 
@@ -75,7 +83,8 @@ public class PublicProfileRepositoryImpl implements PublicProfileRepository {
               row.getString("location"),
               ProfileVisibility.valueOf(row.getString("visibility")),
               Relationship.valueOf(row.getString("relationship")),
-              row.getBoolean("following"));
+              row.getBoolean("following"),
+              row.getBoolean("blocks_viewer"));
 
   private final NamedParameterJdbcTemplate jdbc;
 
