@@ -81,12 +81,12 @@ describe('realtimeService', () => {
     expect(onOpen).toHaveBeenCalledTimes(1)
   })
 
-  it('waits a random delay first, then longer, never past 30 seconds', async () => {
+  it('waits a random delay first, then 10 seconds every time', async () => {
     await start()
     last().open()
 
     let count = 1
-    for (const delay of [5_000, 10_000, 20_000, 30_000, 30_000]) {
+    for (const delay of [5_000, 10_000, 10_000, 10_000, 10_000]) {
       last().drop()
       await wait(delay - 1)
       expect(sockets()).toHaveLength(count)
@@ -118,7 +118,7 @@ describe('realtimeService', () => {
     expect(post).toHaveBeenCalledTimes(1)
   })
 
-  it('waits the longest delay when there are too many connections', async () => {
+  it('waits 30 seconds when there are too many connections', async () => {
     await start()
     last().open()
 

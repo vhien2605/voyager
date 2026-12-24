@@ -245,13 +245,13 @@ const connections = []
 let stopping = false
 
 // Một tab: giữ một kết nối; reconnect thì chờ như realtimeService.ts (lần đầu ngẫu nhiên 0-10 giây,
-// sau đó 10, 20, 30 giây; bị 4429 chờ 30 giây).
+// các lần sau 10 giây; bị 4429 chờ 30 giây).
 function tab(user, reconnect) {
-  const it = { user, open: false, socket: undefined, created: new Map(), ids: new Set(), repeated: 0, losses: [], failures: 0, failed: {} }
+  const it = { user, open: false, socket: undefined, created: new Map(), ids: new Set(), repeated: 0, losses: [], retried: false, failed: {} }
   const retry = (delay) => {
     if (stopping || !reconnect) return
-    const wait = delay ?? (it.failures === 0 ? Math.random() * 10_000 : Math.min(30_000, 10_000 * 2 ** (it.failures - 1)))
-    it.failures++
+    const wait = delay ?? (it.retried ? 10_000 : Math.random() * 10_000)
+    it.retried = true
     setTimeout(() => void it.connect().catch(() => {}), wait)
   }
   it.connect = async () => {
@@ -269,7 +269,7 @@ function tab(user, reconnect) {
       socket.onopen = () => {
         clearTimeout(slow)
         it.open = true
-        it.failures = 0
+        it.retried = false
         const lost = it.losses.at(-1)
         if (lost && lost.back === undefined) lost.back = performance.now()
         done()
