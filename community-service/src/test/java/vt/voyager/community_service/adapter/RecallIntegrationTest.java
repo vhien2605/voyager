@@ -229,6 +229,26 @@ class RecallIntegrationTest extends ApiTestSupport {
   }
 
   @Test
+  void anOutsiderGets404WithoutWaitingForTheLock() throws Exception {
+    var chat = chat();
+    post(chat.a(), chat.id(), "chờ");
+    var outsider = chat().a();
+    java.net.http.HttpResponse<String> refused;
+    try (var holder = dataSource.getConnection()) {
+      holder.setAutoCommit(false);
+      try (var lock =
+          holder.prepareStatement("select 1 from conversations where id = ?::uuid for update")) {
+        lock.setString(1, chat.id());
+        lock.executeQuery();
+        refused = recall(outsider, chat.id(), 1);
+      }
+      holder.rollback();
+    }
+
+    assertThat(refused.statusCode()).isEqualTo(404);
+  }
+
+  @Test
   void aLockHeldTooLongGives409AndTheRecallWorksLater() throws Exception {
     var chat = chat();
     post(chat.a(), chat.id(), "chờ");

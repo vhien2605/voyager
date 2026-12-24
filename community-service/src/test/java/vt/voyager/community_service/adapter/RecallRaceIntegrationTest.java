@@ -102,6 +102,8 @@ class RecallRaceIntegrationTest extends ApiTestSupport {
       }
     }
     System.out.println("Trả lời xong trước khi thu hồi: " + oldText + "/" + ROUNDS + " vòng");
+    // Không vòng nào trả lời trước thì phép so thứ tự ở trên chưa kiểm gì.
+    assertThat(oldText).isPositive();
     assertThat(deadlocks()).isEqualTo(deadlocks);
   }
 

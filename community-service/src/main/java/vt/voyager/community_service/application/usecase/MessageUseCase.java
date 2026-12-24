@@ -152,8 +152,10 @@ public class MessageUseCase implements MessagePort {
   public void recall(UUID me, UUID conversationId, long seq) {
     requirePositive(seq);
     var user = new UserId(me);
+    // Người ngoài bị từ chối ngay, không phải chờ và không giữ được khoá.
+    conversationOf(user, conversationId);
     // Trả lời hoặc thu hồi lần hai cùng lúc (đọc trạng thái cũ, báo hai lần): khoá dòng
-    // conversations như store rồi mới đọc tin.
+    // conversations như store rồi mới đọc tin; xét lại thành viên vì có thể vừa đổi.
     var conversation = conversations.lock(conversationId).orElseThrow(NotFoundException::new);
     conversation.member(user);
     var message = messages.find(conversationId, seq).orElseThrow(NotFoundException::new);
