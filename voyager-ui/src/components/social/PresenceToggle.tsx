@@ -51,7 +51,7 @@ export function PresenceToggle() {
           aria-hidden
           className={cn(
             'flex h-6 w-11 shrink-0 rounded-full p-0.5',
-            visible ? 'justify-end bg-primary' : 'justify-start bg-ink-2/40',
+            visible ? 'justify-end bg-primary' : 'justify-start bg-control',
           )}
         >
           <span className="size-5 rounded-full bg-white shadow-soft" />

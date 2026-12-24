@@ -90,10 +90,10 @@ describe('PeoplePage', () => {
     vi.mocked(socialService.invite).mockResolvedValue('OUTGOING')
     open('/people?q=ten')
 
-    fireEvent.click((await screen.findAllByRole('button', { name: 'Kết bạn' }))[0])
+    fireEvent.click((await screen.findAllByRole('button', { name: /^Kết bạn/ }))[0])
 
-    expect(await screen.findByRole('button', { name: 'Huỷ lời mời' })).toBeTruthy()
-    expect(screen.getAllByRole('button', { name: 'Kết bạn' })).toHaveLength(1)
+    expect(await screen.findByRole('button', { name: 'Huỷ lời mời Tên an' })).toBeTruthy()
+    expect(screen.getAllByRole('button', { name: /^Kết bạn/ })).toHaveLength(1)
     expect(socialService.invite).toHaveBeenCalledWith('an')
   })
 
@@ -102,5 +102,47 @@ describe('PeoplePage', () => {
     open('/people?q=an')
 
     expect((await screen.findByRole('alert')).textContent).toContain('Chưa tìm được')
+  })
+
+  it('tries again when Enter is pressed after an error', async () => {
+    search.mockRejectedValueOnce({ status: 500, message: 'x' })
+    search.mockResolvedValue({ items: [person('an')], hasNext: false })
+    open('/people?q=an')
+    await screen.findByRole('alert')
+
+    fireEvent.submit(screen.getByRole('search'))
+
+    expect(await screen.findByText('@an')).toBeTruthy()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('clears the error once loading more works', async () => {
+    search.mockResolvedValueOnce({ items: [person('an')], hasNext: true })
+    search.mockRejectedValueOnce({ status: 500, message: 'x' })
+    search.mockResolvedValueOnce({ items: [person('anh')], hasNext: false })
+    open('/people?q=an')
+    fireEvent.click(await screen.findByRole('button', { name: 'Xem thêm' }))
+    await screen.findByRole('alert')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Xem thêm' }))
+
+    await screen.findByText('@anh')
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('says that it is searching', () => {
+    search.mockImplementation(() => new Promise(() => {}))
+    open('/people?q=an')
+
+    expect(screen.getByText('Đang tìm…')).toBeTruthy()
+  })
+
+  it('lets long words break and keeps names wide enough for buttons to drop below', async () => {
+    search.mockResolvedValue({ items: [person('an')], hasNext: false })
+    open(`/people?q=${'a'.repeat(60)}`)
+
+    expect(screen.getByRole('heading').className).toContain('wrap-anywhere')
+    const link = await screen.findByRole('link', { name: /Tên an/ })
+    expect(link.className).toContain('flex-[1_1_14rem]')
   })
 })

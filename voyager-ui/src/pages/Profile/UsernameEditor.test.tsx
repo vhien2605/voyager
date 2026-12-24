@@ -72,4 +72,31 @@ describe('UsernameEditor', () => {
     expect(screen.getByText('@user_abc123')).toBeTruthy()
     expect(users.changeUsername).not.toHaveBeenCalled()
   })
+
+  it('returns focus after cancelling, and after saving', async () => {
+    users.changeUsername.mockResolvedValue({
+      ...profile,
+      username: 'minhanh',
+      usernameChangeableAt: '2027-01-20T05:00:00Z',
+    })
+    render(<Harness />)
+    fireEvent.click(screen.getByRole('button', { name: 'Đổi @username' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Huỷ' }))
+    expect(document.activeElement?.textContent).toBe('Đổi @username')
+
+    submit('minhanh')
+
+    const name = await screen.findByRole('link', { name: '@minhanh' })
+    expect(document.activeElement).toBe(name)
+  })
+
+  it('puts focus back in the box after a refusal', async () => {
+    users.changeUsername.mockRejectedValue({ status: 409, code: 'USERNAME_TAKEN', message: 'x' })
+    render(<Harness />)
+
+    submit('minhanh')
+
+    await screen.findByRole('alert')
+    expect(document.activeElement).toBe(screen.getByLabelText('@username mới'))
+  })
 })

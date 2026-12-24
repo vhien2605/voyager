@@ -29,8 +29,9 @@ async function fontStatuses(page: Page) {
   })
 }
 
-/** Đo màn đang mở ở mọi kích thước. Màn thêm mới thì gọi hàm này. */
-async function expectAdaptive(page: Page, screen: string) {
+/** Đo màn đang mở ở mọi kích thước. Màn thêm mới thì gọi hàm này.
+ *  `scrolls`: danh sách và hồ sơ công khai dài theo dữ liệu nên được cuộn dọc. */
+async function expectAdaptive(page: Page, screen: string, scrolls = false) {
   for (const [width, height] of SIZES) {
     await page.setViewportSize({ width, height })
     const overflow = await page.evaluate(() => ({
@@ -40,7 +41,7 @@ async function expectAdaptive(page: Page, screen: string) {
     const where = `${screen} ở ${width}x${height}`
     expect(overflow.x, `${where}: cuộn ngang`).toBeLessThanOrEqual(0)
     // Màn hẹp xếp một cột nên được cuộn dọc.
-    if (width >= 1280) expect(overflow.y, `${where}: cuộn dọc`).toBeLessThanOrEqual(0)
+    if (width >= 1280 && !scrolls) expect(overflow.y, `${where}: cuộn dọc`).toBeLessThanOrEqual(0)
   }
 }
 
@@ -124,6 +125,108 @@ test('mọi màn hình thích ứng theo cửa sổ', async ({ page }) => {
   await page.getByRole('link', { name: 'Voyager' }).click()
   await expect(page.getByText('Chào An Nguyen,')).toBeVisible()
   await expectAdaptive(page, 'trang chủ khi đã đăng nhập')
+})
+
+/** Đăng ký một người tên rất dài, không dấu cách; trả về @username. */
+async function registerNamed(page: Page, firstName: string) {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Đăng ký' }).click()
+  await page
+    .locator('#email')
+    .fill(`dai-${Date.now()}-${Math.floor(Math.random() * 1e6)}@example.test`)
+  for (const [id, value] of [
+    ['password', 'matkhau123'],
+    ['password-confirm', 'matkhau123'],
+    ['firstName', firstName],
+    ['lastName', 'Nguyen'],
+  ]) {
+    await page.locator(`#${id}`).fill(value)
+  }
+  await page.locator('[type=submit]').click()
+  await page.getByRole('link', { name: `${firstName} Nguyen` }).click()
+  return (await page.getByText(/^@user_/).textContent())!.trim().slice(1)
+}
+
+/** Ở màn hẹp, tên cạnh các nút phải còn đọc được (nút xuống dòng). */
+async function expectReadableName(page: Page, name: string) {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const box = await page.getByRole('main').getByText(name, { exact: true }).first().boundingBox()
+  expect(box!.width, `bề rộng tên ${name} ở 390px`).toBeGreaterThanOrEqual(120)
+}
+
+test('hồ sơ công khai và các danh sách có người tên dài', async ({ page, browser }) => {
+  test.setTimeout(240_000)
+  const myName = `Toi${'o'.repeat(36)}`
+  const longName = `Ban${'a'.repeat(36)}`
+  const sentName = `Moi${'i'.repeat(36)}`
+  const full = `${longName} Nguyen`
+  const me = await registerNamed(page, myName)
+  const friend = await (await browser.newContext()).newPage()
+  const friendName = await registerNamed(friend, longName)
+  const third = await (await browser.newContext()).newPage()
+  const thirdName = await registerNamed(third, sentName)
+
+  const invite = async (tab: Page, username: string) => {
+    await tab.goto(`/u/${username}`)
+    await tab.getByRole('button', { name: 'Kết bạn' }).click()
+    await expect(tab.getByRole('button', { name: 'Huỷ lời mời' })).toBeVisible()
+  }
+  await invite(friend, me)
+  await invite(page, thirdName)
+
+  await page.goto('/friends')
+  await expect(page.getByRole('button', { name: `Chấp nhận ${full}` })).toBeVisible()
+  await expectAdaptive(page, 'lời mời có người', true)
+  await page.goto('/friends/sent')
+  await expect(page.getByRole('button', { name: `Huỷ lời mời ${sentName} Nguyen` })).toBeVisible()
+  await expectAdaptive(page, 'lời mời đã gửi', true)
+
+  await page.goto('/friends')
+  await page.getByRole('button', { name: `Chấp nhận ${full}` }).click()
+  await expect(page.getByRole('button', { name: `Bạn bè ${full}` })).toBeVisible()
+
+  for (const [path, screen] of [
+    ['/friends/all', 'tất cả bạn bè'],
+    ['/friends/following', 'đang theo dõi'],
+    ['/friends/followers', 'người theo dõi'],
+    [`/u/${friendName}`, 'hồ sơ công khai đầy đủ'],
+    [`/u/${friendName}/friends`, 'tab bạn bè'],
+    [`/u/${friendName}/followers`, 'tab người theo dõi'],
+    [`/u/${friendName}/following`, 'tab đang theo dõi'],
+  ]) {
+    await page.goto(path)
+    await expect(
+      page
+        .getByRole('main')
+        .getByText(/Nguyen/)
+        .first(),
+    ).toBeVisible()
+    await expectAdaptive(page, screen, true)
+  }
+
+  // Người thứ ba xem tab bạn bè: tên đứng cạnh các nút kết bạn.
+  await third.goto(`/u/${friendName}/friends`)
+  // Người này đang được mời, nên cạnh tên có hai nút.
+  await expect(third.getByRole('button', { name: `Chấp nhận ${myName} Nguyen` })).toBeVisible()
+  await expectReadableName(third, `${myName} Nguyen`)
+  await expectAdaptive(third, 'tab bạn bè của người khác', true)
+  await third.goto('/friends')
+  await third.goto(`/people?q=${longName}`)
+  await expect(third.getByRole('list', { name: 'Kết quả' })).toBeVisible()
+  await expectReadableName(third, full)
+  await expectAdaptive(third, 'kết quả tìm tên dài', true)
+  await third.goto(`/people?q=${'khongcoai'.repeat(6)}`)
+  await expect(third.getByRole('heading', { name: /^Kết quả cho/ })).toBeVisible()
+  await expectAdaptive(third, 'từ khoá dài', true)
+
+  await page.goto(`/u/${thirdName}`)
+  await page.getByRole('button', { name: 'Tuỳ chọn khác' }).click()
+  await page.getByRole('button', { name: 'Chặn' }).click()
+  await expectAdaptive(page, 'xác nhận chặn', true)
+  await page.getByRole('button', { name: 'Chặn', exact: true }).click()
+  await expect(page.getByRole('button', { name: `Bỏ chặn ${sentName} Nguyen` })).toBeVisible()
+  await expectReadableName(page, `${sentName} Nguyen`)
+  await expectAdaptive(page, 'đã chặn có người', true)
 })
 
 test('phông biểu tượng không tải được thì chữ thay thế không đè lên nút khác', async ({ page }) => {

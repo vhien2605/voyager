@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MainLayout } from '@/components/layout/MainLayout'
@@ -159,5 +159,11 @@ describe('authentication screens', () => {
     open('/auth/callback')
 
     expect((await screen.findByRole('alert')).textContent).toContain('Đăng nhập không thành công')
+    expect(screen.getByRole('alert').textContent).toContain('đã hết hạn')
+    expect(auth.login).not.toHaveBeenCalled()
+
+    fireEvent.click(within(screen.getByRole('main')).getByRole('button', { name: 'Đăng nhập' }))
+
+    expect(auth.login).toHaveBeenCalledTimes(1)
   })
 })

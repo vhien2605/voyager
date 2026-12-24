@@ -10,6 +10,7 @@ import { OnlineBadge } from '@/components/social/OnlineBadge'
 import { PATHS, publicProfilePath } from '@/constants/paths'
 import { INTERESTS, STYLES } from '@/constants/travel'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
+import { useNotifications } from '@/hooks/useNotifications'
 import { ConnectionList } from '@/pages/PublicProfile/ConnectionList'
 import { FriendsPreview } from '@/pages/PublicProfile/FriendsPreview'
 import { socialService } from '@/services/socialService'
@@ -37,11 +38,11 @@ function About({ profile, friends }: { profile: PublicProfile; friends?: PeopleL
   const styles = profile.styles ?? []
   const interests = profile.interests ?? []
   return (
-    <div className="grid items-start gap-4 md:grid-cols-[2fr_3fr]">
+    <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
       <div className="space-y-4">
         <section className="rounded-3xl bg-white p-5 shadow-card">
           <h2 className="font-display text-lg font-bold">Giới thiệu</h2>
-          <p className="mt-2 break-words whitespace-pre-line">
+          <p className="mt-2 wrap-anywhere whitespace-pre-line">
             {profile.bio || <span className="text-ink-2">Chưa có lời giới thiệu.</span>}
           </p>
           {profile.location && (
@@ -49,7 +50,7 @@ function About({ profile, friends }: { profile: PublicProfile; friends?: PeopleL
               <span aria-hidden className="material-symbols-outlined text-ink-2">
                 location_on
               </span>
-              <span>
+              <span className="min-w-0 wrap-anywhere">
                 Sống tại <strong>{profile.location}</strong>
               </span>
             </p>
@@ -86,6 +87,7 @@ export function PublicProfilePage() {
   }>()
   // Đổi quan hệ có thể mở hoặc đóng phần chi tiết, nên tải lại cả hồ sơ.
   const [version, setVersion] = useState(0)
+  const { opened } = useNotifications()
   const current = answer?.asked === username ? answer : undefined
   const profile = current?.profile
   // Chỉ người xem được hồ sơ đầy đủ mới xem được danh sách.
@@ -102,7 +104,7 @@ export function PublicProfilePage() {
     return () => {
       active = false
     }
-  }, [username, version])
+  }, [username, version, opened])
 
   useEffect(() => {
     if (!openId) return
@@ -115,7 +117,7 @@ export function PublicProfilePage() {
     return () => {
       active = false
     }
-  }, [openId, version])
+  }, [openId, version, opened])
 
   if (!current) return <p className="p-6 text-ink-2">Đang tải hồ sơ…</p>
   if (!profile) {
@@ -150,8 +152,8 @@ export function PublicProfilePage() {
             <OnlineBadge userId={profile.userId} size="size-7" className="-mt-14 md:-mt-10">
               <PersonAvatar person={profile} size={36} className="border-4 border-white text-5xl" />
             </OnlineBadge>
-            <div className="min-w-0 flex-1 md:pb-3">
-              <h1 className="font-display text-3xl font-extrabold tracking-tight break-words">
+            <div className="max-w-full min-w-0 flex-1 md:pb-3">
+              <h1 className="font-display text-3xl font-extrabold tracking-tight wrap-anywhere">
                 {profile.displayName}
               </h1>
               <p className="font-semibold break-all text-ink-2">@{profile.username}</p>
@@ -228,7 +230,7 @@ export function PublicProfilePage() {
             >
               <span className="material-symbols-outlined">lock</span>
             </span>
-            <div>
+            <div className="min-w-0 wrap-anywhere">
               <h2 className="font-display font-bold">
                 {profile.displayName} giới hạn ai xem được hồ sơ
               </h2>

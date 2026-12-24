@@ -475,7 +475,7 @@ html[lang='en'] .pf-v5-c-login__header::after {
     border-color: var(--color-primary);
   }
   &:focus {
-    --tw-shadow: 0 0 0 3px var(--tw-shadow-color, rgb(0 97 148 / 0.22));
+    --tw-shadow: 0 0 0 2px var(--tw-shadow-color, #fff), 0 0 0 4px var(--tw-shadow-color, #006194);
     box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
   }
 }
@@ -576,7 +576,7 @@ i.fa-eye-slash {
     }
   }
   &:focus-visible {
-    --tw-shadow: 0 0 0 3px var(--tw-shadow-color, rgb(0 97 148 / 0.22));
+    --tw-shadow: 0 0 0 2px var(--tw-shadow-color, #fff), 0 0 0 4px var(--tw-shadow-color, #006194);
     box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
   }
 }

@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { publicProfilePath } from '@/constants/paths'
 import { userService } from '@/services/userService'
@@ -26,7 +26,19 @@ export function UsernameEditor({
   const [error, setError] = useState<string>()
   const [busy, setBusy] = useState(false)
 
+  const input = useRef<HTMLInputElement>(null)
+  const line = useRef<HTMLParagraphElement>(null)
+  const closed = useRef(false)
+
+  // Form đóng thì trả tiêu điểm về nút đổi tên; đang trong thời gian chờ thì về @username.
+  useLayoutEffect(() => {
+    if (draft !== undefined || !closed.current) return
+    closed.current = false
+    ;(line.current?.querySelector('button') ?? line.current?.querySelector('a'))?.focus()
+  }, [draft])
+
   const close = () => {
+    closed.current = true
     setDraft(undefined)
     setError(undefined)
   }
@@ -40,6 +52,7 @@ export function UsernameEditor({
       close()
     } catch (reason) {
       setError(explain(reason as ApiError))
+      input.current?.focus()
     } finally {
       setBusy(false)
     }
@@ -47,7 +60,7 @@ export function UsernameEditor({
 
   if (draft === undefined) {
     return (
-      <p className="flex flex-wrap items-baseline gap-x-2 text-sm">
+      <p ref={line} className="flex flex-wrap items-baseline gap-x-2 text-sm">
         <Link
           to={publicProfilePath(profile.username)}
           title="Xem hồ sơ công khai của bạn"
@@ -76,6 +89,7 @@ export function UsernameEditor({
     <form onSubmit={(event) => void save(event)} className="my-1">
       <div className="flex flex-wrap items-center gap-2">
         <input
+          ref={input}
           autoFocus
           aria-label="@username mới"
           placeholder={profile.username}

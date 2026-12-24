@@ -44,4 +44,25 @@ describe('BlockMenu', () => {
     expect(await screen.findByRole('alert')).toBeTruthy()
     expect(done).not.toHaveBeenCalled()
   })
+
+  const trigger = () => screen.getByRole('button', { name: 'Tuỳ chọn khác' })
+
+  it.each(['Escape', 'Để sau'])('returns focus to the menu button after %s', (how) => {
+    openConfirm()
+    if (how === 'Escape') fireEvent.keyDown(screen.getByText('Chặn Bình?'), { key: 'Escape' })
+    else fireEvent.click(screen.getByRole('button', { name: 'Để sau' }))
+
+    expect(screen.queryByText('Chặn Bình?')).toBeNull()
+    expect(document.activeElement).toBe(trigger())
+  })
+
+  it('closes on a click outside, not on a click inside', () => {
+    openConfirm()
+    fireEvent.pointerDown(screen.getByText('Chặn Bình?'))
+    expect(screen.queryByText('Chặn Bình?')).not.toBeNull()
+
+    fireEvent.pointerDown(document.body)
+
+    expect(screen.queryByText('Chặn Bình?')).toBeNull()
+  })
 })

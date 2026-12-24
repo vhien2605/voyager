@@ -197,10 +197,35 @@ test('TC-007 mời, chấp nhận rồi huỷ kết bạn giữa hai người', 
   await other.getByRole('link', { name: 'Người theo dõi' }).click()
   await expect(other.getByRole('heading', { name: 'Người theo dõi (1)' })).toBeVisible()
   await other.getByRole('link', { name: 'Giới thiệu' }).click()
-  await other.getByRole('button', { name: 'Bạn bè' }).click()
-  await other.getByRole('button', { name: 'Huỷ kết bạn' }).click()
-  await expect(other.getByRole('button', { name: 'Kết bạn' })).toBeVisible()
+  await other.getByRole('button', { name: 'Bạn bè' }).focus()
+  await other.keyboard.press('Enter')
+  // Tiêu điểm vào nút an toàn; nút huỷ đứng ngay trước nó.
+  await expect(other.getByRole('button', { name: 'Giữ lại' })).toBeFocused()
+  await other.keyboard.press('Shift+Tab')
+  await expect(other.getByRole('button', { name: 'Huỷ kết bạn' })).toBeFocused()
+  await other.keyboard.press('Enter')
+  await expect(other.getByRole('button', { name: 'Kết bạn' })).toBeFocused()
   await expect(other.getByText(/giới hạn ai xem/)).toBeVisible()
+})
+
+test('TC-007 từ chối bằng bàn phím rồi người kia mời lại được', async ({ page, browser }) => {
+  await register(page, 'Hung')
+  const hung = (await page.getByText(/^@user_/).textContent())!.trim().slice(1)
+  const other = await (await browser.newContext()).newPage()
+  await register(other, 'Kim')
+  await invite(other, hung)
+
+  await page.goto('/friends')
+  await page.getByRole('button', { name: 'Từ chối Kim Nguyen' }).focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('button', { name: 'Kết bạn Kim Nguyen' })).toBeFocused()
+
+  // Người gửi không được báo là bị từ chối, chỉ thấy lại nút mời.
+  await other.reload()
+  await other.getByRole('button', { name: 'Kết bạn' }).click()
+  await expect(other.getByRole('button', { name: 'Huỷ lời mời' })).toBeVisible()
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'Chấp nhận Kim Nguyen' })).toBeVisible()
 })
 
 test('TC-010 theo dõi một chiều, chủ hồ sơ đóng lại thì mất người theo dõi', async ({
@@ -250,9 +275,55 @@ test('TC-014 chặn thì không tìm thấy nhau, bỏ chặn thì thấy lại'
   await other.goto(`/people?q=${phong}`)
   await expect(other.getByText('Không tìm thấy ai')).toBeVisible()
 
-  await page.getByRole('button', { name: 'Bỏ chặn' }).click()
+  await page.getByRole('button', { name: 'Bỏ chặn Quyen Nguyen' }).focus()
+  await page.keyboard.press('Enter')
   await expect(page.getByText('Bạn chưa chặn ai')).toBeVisible()
   await other.goto(`/u/${phong}`)
+  await expect(other.getByRole('button', { name: 'Kết bạn' })).toBeVisible()
+})
+
+test('TC-014 hai người bạn chặn nhau cả hai chiều thì không ai thấy tên ai', async ({
+  page,
+  browser,
+}) => {
+  await register(page, 'Lam')
+  const lam = (await page.getByText(/^@user_/).textContent())!.trim().slice(1)
+  const other = await (await browser.newContext()).newPage()
+  await register(other, 'My')
+  const my = (await other.getByText(/^@user_/).textContent())!.trim().slice(1)
+  await invite(page, my)
+  await other.goto('/friends')
+  await other.getByRole('button', { name: 'Chấp nhận' }).click()
+  await expect(other.getByRole('button', { name: 'Bạn bè' })).toBeVisible()
+
+  const block = async (tab: Page) => {
+    await tab.getByRole('button', { name: 'Tuỳ chọn khác' }).click()
+    await tab.getByRole('button', { name: 'Chặn' }).click()
+    await tab.getByRole('button', { name: 'Chặn', exact: true }).click()
+    await expect(tab.getByRole('heading', { name: 'Đã chặn (1)' })).toBeVisible()
+  }
+  // Mở hồ sơ trước khi bị chặn: sau đó hồ sơ trả 404, không còn nút để chặn lại.
+  await other.goto(`/u/${lam}`)
+  await expect(other.getByRole('button', { name: 'Tuỳ chọn khác' })).toBeVisible()
+  await page.goto(`/u/${my}`)
+  await block(page)
+  await block(other)
+
+  const hidden = 'Người dùng không hiển thị'
+  await expect(other.getByRole('listitem').filter({ hasText: hidden })).toHaveCount(1)
+  await expect(other.getByText('Lam Nguyen', { exact: true })).toHaveCount(0)
+  await page.reload()
+  await expect(page.getByRole('listitem').filter({ hasText: hidden })).toHaveCount(1)
+  await expect(page.getByText('My Nguyen', { exact: true })).toHaveCount(0)
+
+  await page.getByRole('button', { name: `Bỏ chặn ${hidden}` }).focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByText('Bạn chưa chặn ai')).toBeVisible()
+  await other.reload()
+  await other.getByRole('button', { name: 'Bỏ chặn Lam Nguyen' }).click()
+  await expect(other.getByText('Bạn chưa chặn ai')).toBeVisible()
+  // Bỏ chặn không khôi phục bạn bè.
+  await other.goto(`/u/${lam}`)
   await expect(other.getByRole('button', { name: 'Kết bạn' })).toBeVisible()
 })
 
@@ -271,7 +342,9 @@ test('TC-017 chuông báo lời mời và người theo dõi, đọc ở tab nà
   await expect(other.getByRole('button', { name: 'Huỷ lời mời' })).toBeVisible()
 
   const second = await page.context().newPage()
+  const secondSockets = realtimeSockets(second)
   await second.goto('/friends')
+  await expect.poll(() => secondSockets.size).toBe(1)
   const secondBell = second.getByRole('button', { name: /^Thông báo/ })
   await expect(async () => {
     await page.reload()
@@ -287,16 +360,18 @@ test('TC-017 chuông báo lời mời và người theo dõi, đọc ở tab nà
   await expect(rows.last()).toContainText('Son Nguyen đã bắt đầu theo dõi bạn.')
   await page.screenshot({ path: 'test-results/chuong.png' })
 
+  // Cả hai tab đã có số hiện tại trước khi đọc, nên số đổi sau đó là do máy chủ đẩy.
+  await expect(secondBell).toHaveAccessibleName('Thông báo, 2 chưa đọc')
   await rows.first().getByRole('link').press('Enter')
   await expect(page.getByText('Lời mời kết bạn (1)')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Thông báo, 1 chưa đọc' })).toBeVisible()
-  await second.evaluate(() => window.dispatchEvent(new Event('focus')))
   await expect(secondBell).toHaveAccessibleName('Thông báo, 1 chưa đọc')
 
   await page.setViewportSize({ width: 390, height: 844 })
   await page.getByRole('link', { name: 'Thông báo, 1 chưa đọc' }).click()
   await page.screenshot({ path: 'test-results/chuong-390.png' })
-  await page.getByRole('button', { name: 'Đọc tất cả' }).click()
+  await page.getByRole('button', { name: 'Đọc tất cả' }).focus()
+  await page.keyboard.press('Enter')
   await expect(page.getByRole('link', { name: 'Thông báo', exact: true })).toBeVisible()
   await expect(page.getByRole('img', { name: 'Chưa đọc' })).toHaveCount(0)
 })
@@ -388,7 +463,7 @@ test('TC-028 bạn bè thấy nhau online, người lạ thì không, tắt ho�
   page,
   browser,
 }) => {
-  test.setTimeout(150_000)
+  test.setTimeout(210_000)
   const username = async (tab: Page) =>
     (await tab.getByText(/^@user_/).textContent())!.trim().slice(1)
   await register(page, 'Bao')
@@ -451,4 +526,21 @@ test('TC-028 bạn bè thấy nhau online, người lạ thì không, tắt ho�
   await Promise.all(
     [page, friend].map((tab) => expect(dot(tab)).toHaveCount(0, { timeout: 5_000 })),
   )
+
+  // Kết bạn lại rồi chặn: chấm cũng mất do máy chủ đẩy.
+  await invite(page, cuc)
+  await friend.goto('/friends')
+  await friend.getByRole('button', { name: 'Chấp nhận' }).click()
+  await expect(friend.getByRole('button', { name: 'Bạn bè' })).toBeVisible()
+  await page.goto('/friends/all')
+  await expect(async () => {
+    await page.reload()
+    await expect(dot(page)).toHaveCount(1, { timeout: 3_000 })
+  }).toPass({ timeout: 45_000 })
+  await friend.goto(`/u/${bao}`)
+  await friend.getByRole('button', { name: 'Tuỳ chọn khác' }).click()
+  await friend.getByRole('button', { name: 'Chặn' }).click()
+  await friend.getByRole('button', { name: 'Chặn', exact: true }).click()
+  await expect(friend.getByRole('heading', { name: 'Đã chặn (1)' })).toBeVisible()
+  await expect(dot(page)).toHaveCount(0, { timeout: 5_000 })
 })

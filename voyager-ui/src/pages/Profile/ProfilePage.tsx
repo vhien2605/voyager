@@ -36,7 +36,7 @@ export function ProfilePage() {
     <section className="mx-auto max-w-4xl rounded-3xl bg-white p-6 shadow-card">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <AvatarPicker profile={profile} onChange={setProfile}>
-          <h1 className="font-display text-2xl font-extrabold tracking-tight">
+          <h1 className="font-display text-2xl font-extrabold tracking-tight wrap-anywhere">
             {profile.displayName}
           </h1>
           <UsernameEditor profile={profile} onChange={setProfile} />

@@ -13,6 +13,8 @@
   --color-canvas: #eef2f6;
   /* Chấm đang online. */
   --color-online: #31a24c;
+  /* Nền công tắc lúc tắt: tương phản ít nhất 3:1 với nền trắng. */
+  --color-control: #6f7f8e;
   --color-danger: #ba1a1a;
   --color-danger-c: #ffdad6;
   --font-display: 'Plus Jakarta Sans', sans-serif;
@@ -22,7 +24,8 @@
     0 10px 28px -6px rgb(0 72 112 / 0.16);
   --shadow-soft: 0 1px 3px rgb(0 72 112 / 0.14), 0 8px 18px -10px rgb(0 72 112 / 0.3);
   --shadow-raised: 0 12px 24px -12px rgb(0 72 112 / 0.65);
-  --shadow-focus: 0 0 0 3px rgb(0 97 148 / 0.22);
+  /* Khe trắng rồi viền đặc, để thấy được cả trên nút và nền màu chủ đạo. */
+  --shadow-focus: 0 0 0 2px #fff, 0 0 0 4px #006194;
 }
 
 /* Mọi kích thước Tailwind tính theo rem, nên cỡ gốc co giãn thì cả giao diện
