@@ -1,0 +1,148 @@
+package vt.voyager.community_service.adapter;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.net.http.HttpResponse;
+import java.util.List;
+import java.util.UUID;
+import java.util.function.BiFunction;
+import org.junit.jupiter.api.Test;
+import tools.jackson.databind.node.ObjectNode;
+
+/** TC-005: người ngoài không đọc, không ghi và không biết cuộc trò chuyện có tồn tại. */
+class ViewerMatrixIntegrationTest extends ApiTestSupport {
+
+  /** Mỗi thao tác có id trên đường dẫn; story sau thêm thao tác thì thêm vào đây. */
+  private List<BiFunction<String, String, HttpResponse<String>>> operations(UUID replayed) {
+    return List.of(
+        (token, id) -> call("GET", BASE + "/" + id, token),
+        (token, id) -> call("GET", BASE + "/" + id + "/messages", token),
+        (token, id) -> call("GET", BASE + "/" + id + "/messages?around=1", token),
+        (token, id) -> call("GET", BASE + "/" + id + "/messages/1", token),
+        (token, id) -> call("GET", BASE + "/" + id + "/messages/99", token),
+        (token, id) -> message(token, id, UUID.randomUUID(), "chen vào"),
+        // Gửi lại đúng yêu cầu đã thành công của một thành viên.
+        (token, id) -> message(token, id, replayed, "bí mật"));
+  }
+
+  private HttpResponse<String> message(String token, String id, UUID clientId, String text) {
+    return send(
+        "POST",
+        BASE + "/" + id + "/messages",
+        token,
+        "{\"clientMessageId\":\"" + clientId + "\",\"text\":\"" + text + "\"}");
+  }
+
+  private List<?> snapshot(String conversation) {
+    return List.of(
+        jdbc.queryForList("select * from conversations where id = ?::uuid", conversation),
+        jdbc.queryForList(
+            "select * from conversation_members where conversation_id = ?::uuid order by user_id",
+            conversation),
+        jdbc.queryForList(
+            "select * from messages where conversation_id = ?::uuid order by seq", conversation));
+  }
+
+  private String withoutInstance(HttpResponse<String> response) {
+    var problem = (ObjectNode) body(response);
+    problem.remove("instance");
+    return problem.toString();
+  }
+
+  @Test
+  void outsidersGetTheSameAnswerAsForAConversationThatDoesNotExist() {
+    var chat = chat();
+    var replayed = UUID.randomUUID();
+    message(chat.a().token(), chat.id(), replayed, "bí mật");
+    var friend = member();
+    USERS.befriend(chat.a().id(), friend.id());
+    var admin = token(UUID.randomUUID(), KEY, List.of("USER", "ADMIN"), 300);
+    var superAdmin = token(UUID.randomUUID(), KEY, List.of("USER", "ADMIN", "SUPER_ADMIN"), 300);
+    var before = snapshot(chat.id());
+
+    for (var token : List.of(friend.token(), member().token(), admin, superAdmin)) {
+      for (var operation : operations(replayed)) {
+        var real = operation.apply(token, chat.id());
+        var unknown = operation.apply(token, UUID.randomUUID().toString());
+
+        assertThat(real.statusCode()).isEqualTo(404);
+        assertThat(unknown.statusCode()).isEqualTo(404);
+        assertThat(code(real)).isEqualTo("NOT_FOUND");
+        assertThat(withoutInstance(real)).isEqualTo(withoutInstance(unknown));
+        assertThat(real.body()).doesNotContain("bí mật", chat.a().id().toString());
+      }
+    }
+    assertThat(snapshot(chat.id())).isEqualTo(before);
+  }
+
+  @Test
+  void invalidInputIsRefusedBeforeMembershipSoItTellsNothing() {
+    var chat = chat();
+    var outsider = member();
+
+    for (var id : List.of(chat.id(), UUID.randomUUID().toString())) {
+      assertThat(message(outsider.token(), id, UUID.randomUUID(), "  ").statusCode())
+          .isEqualTo(400);
+      assertThat(read(outsider, id, "?size=0").statusCode()).isEqualTo(400);
+      assertThat(call("GET", BASE + "/" + id + "/messages/0", outsider.token()).statusCode())
+          .isEqualTo(400);
+    }
+  }
+
+  @Test
+  void aMemberGets404ForAMessageNumberThatDoesNotExist() {
+    var chat = chat();
+
+    var response = call("GET", BASE + "/" + chat.id() + "/messages/1", chat.a().token());
+
+    assertThat(response.statusCode()).isEqualTo(404);
+    assertThat(code(response)).isEqualTo("NOT_FOUND");
+  }
+
+  @Test
+  void callersWithoutTheUserRoleOrAValidSessionAreStoppedEverywhere() {
+    var chat = chat();
+    var replayed = UUID.randomUUID();
+    message(chat.a().token(), chat.id(), replayed, "bí mật");
+    var session = sessionToken(chat.a().id(), "dang-xuat");
+    redis.opsForValue().set("revoked:sid:dang-xuat", "1");
+    var lockedOut = member();
+    redis.opsForValue().set("revoked:user:" + lockedOut.id(), "2999-01-01T00:00:00Z");
+    var expired = token(chat.a().id(), KEY, List.of("USER"), -120);
+    var forged = token(chat.a().id(), OTHER_KEY, List.of("USER"), 300);
+    var before = snapshot(chat.id());
+
+    for (var id : List.of(chat.id(), UUID.randomUUID().toString())) {
+      for (var operation : operations(replayed)) {
+        for (var token : new String[] {null, expired, forged, session, lockedOut.token()}) {
+          var response = operation.apply(token, id);
+          assertThat(response.statusCode()).isEqualTo(401);
+          assertThat(code(response)).isEqualTo("UNAUTHENTICATED");
+        }
+        for (var token :
+            List.of(serviceToken("social.internal.read"), serviceToken("ai.tools.read"))) {
+          var response = operation.apply(token, id);
+          assertThat(response.statusCode()).isEqualTo(403);
+          assertThat(code(response)).isEqualTo("FORBIDDEN");
+        }
+      }
+    }
+    var open = "{\"userId\":\"" + chat.b().id() + "\"}";
+    assertThat(send("POST", BASE + "/direct", null, open).statusCode()).isEqualTo(401);
+    assertThat(send("POST", BASE + "/direct", session, open).statusCode()).isEqualTo(401);
+    assertThat(
+            send("POST", BASE + "/direct", serviceToken("social.internal.read"), open)
+                .statusCode())
+        .isEqualTo(403);
+    assertThat(snapshot(chat.id())).isEqualTo(before);
+  }
+
+  @Test
+  void nothingOutsideTheApiIsReachable() {
+    var a = member();
+
+    assertThat(call("GET", "/actuator/env", a.token()).statusCode()).isEqualTo(403);
+    assertThat(call("GET", "/login", null).statusCode()).isEqualTo(401);
+    assertThat(call("GET", "/oauth2/authorization/keycloak", null).statusCode()).isEqualTo(401);
+  }
+}

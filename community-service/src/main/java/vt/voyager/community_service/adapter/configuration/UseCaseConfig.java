@@ -1,0 +1,58 @@
+package vt.voyager.community_service.adapter.configuration;
+
+import java.time.Clock;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import vt.voyager.community_service.application.port.inbound.ConversationPort;
+import vt.voyager.community_service.application.port.inbound.MessagePort;
+import vt.voyager.community_service.application.port.inbound.SessionPort;
+import vt.voyager.community_service.application.port.inbound.SocialEventPort;
+import vt.voyager.community_service.application.usecase.ConversationUseCase;
+import vt.voyager.community_service.application.usecase.MessageUseCase;
+import vt.voyager.community_service.application.usecase.SessionUseCase;
+import vt.voyager.community_service.application.usecase.SocialEventUseCase;
+import vt.voyager.community_service.domain.port.MessageablePort;
+import vt.voyager.community_service.domain.port.SendQuotaPort;
+import vt.voyager.community_service.domain.port.TokenRevocationPort;
+import vt.voyager.community_service.domain.port.UserDirectoryPort;
+import vt.voyager.community_service.domain.repository.ConversationRepository;
+import vt.voyager.community_service.domain.repository.MessageRepository;
+
+@Configuration
+public class UseCaseConfig {
+
+  @Bean
+  Clock clock() {
+    return Clock.systemUTC();
+  }
+
+  @Bean
+  ConversationPort conversationPort(
+      ConversationRepository conversations,
+      MessageablePort messageable,
+      UserDirectoryPort directory,
+      Clock clock) {
+    return new ConversationUseCase(conversations, messageable, directory, clock);
+  }
+
+  @Bean
+  MessagePort messagePort(
+      ConversationRepository conversations,
+      MessageRepository messages,
+      MessageablePort messageable,
+      UserDirectoryPort directory,
+      SendQuotaPort quota,
+      Clock clock) {
+    return new MessageUseCase(conversations, messages, messageable, directory, quota, clock);
+  }
+
+  @Bean
+  SessionPort sessionPort(TokenRevocationPort revocations) {
+    return new SessionUseCase(revocations);
+  }
+
+  @Bean
+  SocialEventPort socialEventPort(MessageablePort messageable) {
+    return new SocialEventUseCase(messageable);
+  }
+}
