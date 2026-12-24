@@ -1029,6 +1029,29 @@ test('TC-037 trả lời, tới tin gốc và thu hồi chỉ bằng bàn phím'
   await an.page.keyboard.press('Enter')
   await expect(bubble(an.page, 'câu đầu')).toBeFocused()
 
+  // Chuột đứng yên giữa một danh sách dài hơn khung: khung cuộn theo tiêu điểm, nút vẫn phải theo
+  // tin đang đứng.
+  const path = new URL(an.page.url()).pathname
+  await binh.page.goto(path)
+  for (let i = 1; i <= 20; i++) await post(binh.page, path, `dài ${i}`)
+  await expect(bubble(an.page, 'dài 20')).toBeVisible()
+  const box = (await region(an.page).boundingBox())!
+  await an.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  for (const [key, text] of [
+    ['End', 'dài 20'],
+    ['Home', 'câu đầu'],
+  ]) {
+    await an.page.keyboard.press(key)
+    await expect(bubble(an.page, text)).toBeFocused()
+    await an.page.keyboard.press('Tab')
+    await expect(actionIn(an.page, text, 'Trả lời')).toBeFocused()
+    await an.page.keyboard.press('Enter')
+    await expect(replyBar(an.page)).toContainText(text)
+    await an.page.keyboard.press('Escape')
+    await expect(replyBar(an.page)).toHaveCount(0)
+    await tabTo(an.page, bubble(an.page, text), 'Shift+Tab')
+  }
+
   await tabTo(an.page, actionIn(an.page, 'câu đầu', 'Thu hồi'))
   await an.page.keyboard.press('Enter')
   await expect(recallDialog(an.page).getByRole('button', { name: 'Huỷ' })).toBeFocused()
