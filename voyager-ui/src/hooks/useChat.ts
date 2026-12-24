@@ -69,7 +69,7 @@ export function useChat(id: string, area: RefObject<ScrollArea | null>) {
     (next: ChatMessage[]) => {
       items.current = next
       setMessages(next)
-      store.settle(id, next)
+      if (store.settle(id, next)) setAnnouncement('Đã gửi.')
     },
     [id, store],
   )
