@@ -451,6 +451,13 @@ test('TC-019 admin cấp quyền, khoá và mở khoá trên Keycloak thật', a
   test.skip(!process.env.SEED_PASSWORD, 'đặt SEED_PASSWORD như trong infra/.env')
   const email = newEmail()
   const target = await (await browser.newContext()).newPage()
+  // Gắn trước khi trang mở kết nối realtime, để không lỡ lần đóng hay mở nào.
+  const sockets = new Set<object>()
+  target.on('websocket', (socket) => {
+    if (!new URL(socket.url()).pathname.startsWith('/ws')) return
+    sockets.add(socket)
+    socket.on('close', () => sockets.delete(socket))
+  })
   await fillRegistration(target, email)
   await target.getByRole('link', { name: 'An Nguyen' }).click()
   await expect(target.getByText(email)).toBeVisible()
@@ -463,10 +470,19 @@ test('TC-019 admin cấp quyền, khoá và mở khoá trên Keycloak thật', a
   await expect(row).toHaveCount(1)
   await expect(row).toContainText(email)
 
+  await expect.poll(() => sockets.size).toBeGreaterThan(0)
   await row.getByRole('button', { name: 'Cấp Moderator' }).click()
   await expect(row.getByRole('button', { name: 'Thu hồi Moderator' })).toBeVisible()
+  const beforeRevoke = [...sockets]
   await row.getByRole('button', { name: 'Thu hồi Moderator' }).click()
   await expect(row.getByRole('button', { name: 'Cấp Moderator' })).toBeVisible()
+  // Đổi vai trò đóng kết nối (4401) rồi tab tự đổi token và nối lại; khoá giữa chừng thì tab có thể
+  // đăng nhập lại qua SSO còn sống và nhận trang lỗi. Đợi kết nối mới rồi mới khoá.
+  await expect
+    .poll(() => sockets.size > 0 && beforeRevoke.every((old) => !sockets.has(old)), {
+      timeout: 45_000,
+    })
+    .toBe(true)
 
   await row.getByRole('button', { name: 'Khoá' }).click()
   await expect(row).toContainText('Đã khoá')

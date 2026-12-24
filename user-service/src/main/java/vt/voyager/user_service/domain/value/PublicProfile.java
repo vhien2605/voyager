@@ -11,12 +11,26 @@ public record PublicProfile(
     String location,
     ProfileVisibility visibility,
     Relationship relationship,
-    boolean following) {
+    boolean following,
+    boolean blocksViewer) {
+
+  /** Người đang chặn người xem thì ngoài định danh không còn gì về họ (NFR-001, S13). */
+  public PublicProfile {
+    if (blocksViewer) {
+      username = null;
+      displayName = null;
+      avatarUrl512 = null;
+      avatarUrl128 = null;
+      bio = null;
+      location = null;
+    }
+  }
 
   /** Không đủ quyền thì người xem chỉ thấy tên, @username và ảnh. */
   public boolean detailsVisible() {
-    return relationship == Relationship.SELF
-        || visibility == ProfileVisibility.MEMBERS
-        || (visibility == ProfileVisibility.FRIENDS && relationship == Relationship.FRIENDS);
+    return !blocksViewer
+        && (relationship == Relationship.SELF
+            || visibility == ProfileVisibility.MEMBERS
+            || (visibility == ProfileVisibility.FRIENDS && relationship == Relationship.FRIENDS));
   }
 }

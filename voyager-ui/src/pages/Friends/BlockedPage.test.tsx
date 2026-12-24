@@ -42,4 +42,22 @@ describe('BlockedPage', () => {
     expect((await screen.findByRole('alert')).textContent).toContain('Chưa bỏ chặn được')
     expect(screen.getByText('An Lê')).toBeTruthy()
   })
+
+  it('shows a neutral row for someone who blocks me back, and can still unblock', async () => {
+    social.getBlocked.mockResolvedValue({
+      items: [{ ...an, username: null, displayName: null }],
+      total: 1,
+    })
+    social.unblock.mockResolvedValue()
+    render(<BlockedPage />)
+
+    expect(await screen.findByText('Người dùng không hiển thị')).toBeTruthy()
+    expect(screen.getByRole('listitem').textContent).not.toContain('@')
+    expect(screen.queryByRole('img')).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Bỏ chặn' }))
+
+    expect(await screen.findByText('Bạn chưa chặn ai')).toBeTruthy()
+    expect(social.unblock).toHaveBeenCalledWith('1')
+  })
 })

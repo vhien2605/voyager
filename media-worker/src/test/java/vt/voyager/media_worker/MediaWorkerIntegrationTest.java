@@ -111,11 +111,39 @@ class MediaWorkerIntegrationTest {
 
   @BeforeEach
   void drain() {
+    // Test gọi thẳng facade để lại outbox chưa phát; đợi hết việc đang dở rồi mới dọn kết quả.
+    // Hai lần liền để không sót message đang chuyển giữa hàng chờ và hàng việc.
+    int[] quiet = {0};
+    await(() -> (quiet[0] = idle() ? quiet[0] + 1 : 0) == 2);
     while (rabbit.receive("user.media-result.q") != null) {
       // bỏ kết quả của test trước
     }
     while (rabbit.receive("media.q.dlq") != null) {
       // và thư chết của test trước
+    }
+  }
+
+  /** Xét hàng đợi trước outbox: worker ghi outbox xong mới ack. */
+  private boolean idle() {
+    try {
+      // rabbitmqctl vì AMQP không cho biết số message chưa ack; "messages" gồm cả số đó.
+      var queues =
+          RABBIT.execInContainer(
+              "rabbitmqctl", "-q", "list_queues", "name", "messages", "--no-table-headers");
+      assertThat(queues.getExitCode()).as(queues.getStderr()).isZero();
+      List<String> work =
+          queues
+              .getStdout()
+              .lines()
+              .filter(line -> line.startsWith("media.q\t") || line.startsWith("media.q.retry\t"))
+              .toList();
+      assertThat(work).hasSize(2);
+      return work.stream().allMatch(line -> line.endsWith("\t0"))
+          && jdbc.queryForObject(
+                  "select count(*) from outbox_events where published_at is null", Integer.class)
+              == 0;
+    } catch (IOException | InterruptedException e) {
+      throw new IllegalStateException(e);
     }
   }
 
