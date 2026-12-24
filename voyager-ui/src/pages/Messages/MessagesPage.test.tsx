@@ -1,12 +1,20 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useNavigate } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ChatProvider } from '@/contexts/ChatProvider'
 import { MessagesPage } from '@/pages/Messages/MessagesPage'
 import { messageService } from '@/services/messageService'
 import type { ChatMessage, Conversation, MessagePage } from '@/types/api'
 
 vi.mock('@/services/messageService', () => ({
-  messageService: { getConversation: vi.fn(), getMessages: vi.fn(), send: vi.fn() },
+  messageService: {
+    getConversations: vi.fn(),
+    getUnreadCount: vi.fn(),
+    getConversation: vi.fn(),
+    getMessages: vi.fn(),
+    markRead: vi.fn(),
+    send: vi.fn(),
+  },
 }))
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: { profile: { sub: 'me' } } }) }))
 const service = vi.mocked(messageService)
@@ -28,6 +36,7 @@ const conversation = (changes: Partial<Conversation> = {}): Conversation => ({
   lastSeq: 0,
   canSend: true,
   blockedByMe: false,
+  muted: false,
   members: [member('me', 'An Nguyễn'), member('binh', 'Bình Trần')],
   ...changes,
 })
@@ -65,14 +74,15 @@ function Switch() {
 
 const open = (path = '/messages/c1') =>
   render(
-    <MemoryRouter initialEntries={[path]}>
-      <Switch />
-      <Routes>
-        <Route path="/messages" element={<MessagesPage />} />
-        <Route path="/messages/:conversationId" element={<MessagesPage />} />
-        <Route path="/friends/all" element={<p>Trang bạn bè</p>} />
-      </Routes>
-    </MemoryRouter>,
+    <ChatProvider>
+      <MemoryRouter initialEntries={[path]}>
+        <Switch />
+        <Routes>
+          <Route path="/messages" element={<MessagesPage />} />
+          <Route path="/messages/:conversationId" element={<MessagesPage />} />
+        </Routes>
+      </MemoryRouter>
+    </ChatProvider>,
   )
 
 const composer = () => screen.findByRole<HTMLTextAreaElement>('textbox', { name: 'Tin nhắn' })
@@ -100,14 +110,16 @@ describe('MessagesPage', () => {
     vi.resetAllMocks()
     service.getConversation.mockResolvedValue(conversation())
     service.getMessages.mockResolvedValue(page([]))
+    service.getConversations.mockResolvedValue({ items: [], nextCursor: null })
+    service.getUnreadCount.mockResolvedValue(0)
+    service.markRead.mockResolvedValue()
   })
   afterEach(cleanup)
 
-  it('explains itself and leads to friends when no conversation is chosen', () => {
+  it('explains itself and leads to friends when no conversation is chosen', async () => {
     open('/messages')
-    expect(screen.getByRole('link', { name: 'Đến danh sách bạn bè' }).getAttribute('href')).toBe(
-      '/friends/all',
-    )
+    const friends = await screen.findByRole('link', { name: 'Đến danh sách bạn bè' })
+    expect(friends.getAttribute('href')).toBe('/friends/all')
     expect(service.getConversation).not.toHaveBeenCalled()
   })
 
@@ -584,11 +596,5 @@ describe('MessagesPage', () => {
 
     expect(document.activeElement).toBe(button)
     expect(button.getAttribute('aria-expanded')).toBe('false')
-  })
-
-  it('goes back to the friends list when opened directly', async () => {
-    open()
-    fireEvent.click(await screen.findByRole('button', { name: 'Quay lại' }))
-    expect(await screen.findByText('Trang bạn bè')).toBeTruthy()
   })
 })

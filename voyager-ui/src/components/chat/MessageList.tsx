@@ -1,5 +1,5 @@
 import { ChatAvatar } from '@/components/chat/ChatAvatar'
-import type { PendingMessage } from '@/hooks/useChat'
+import type { PendingMessage } from '@/contexts/chatStore'
 import type { ChatMember, ChatMessage } from '@/types/api'
 import { messageTime, needsSeparator, personName } from '@/utils/chat'
 import { cn } from '@/utils/cn'
@@ -7,6 +7,7 @@ import { cn } from '@/utils/cn'
 const seconds = new Intl.DateTimeFormat('vi-VN', { timeStyle: 'medium', hour12: false })
 
 function problem({ status, retryAt }: PendingMessage) {
+  if (status === 'sent') return ''
   if (status === 'sending') return 'Đang gửi…'
   if (status === 'limited') {
     const from = retryAt ? `từ ${seconds.format(new Date(retryAt))}` : 'sau ít phút'
@@ -32,6 +33,7 @@ export function MessageList({
   const rows = [
     ...messages.map((it) => ({
       key: it.clientMessageId ?? String(it.seq),
+      seq: it.seq as number | undefined,
       mine: it.senderId === myId,
       text: it.text,
       at: it.sentAt,
@@ -42,6 +44,7 @@ export function MessageList({
       .filter((it) => !messages.some((m) => m.clientMessageId === it.clientMessageId))
       .map((it) => ({
         key: it.clientMessageId,
+        seq: undefined,
         mine: true,
         text: it.text,
         at: it.createdAt,
@@ -84,6 +87,7 @@ export function MessageList({
                 </span>
                 <p
                   data-anchor
+                  data-seq={row.seq}
                   dir="auto"
                   title={messageTime(row.at)}
                   className={cn(
@@ -93,7 +97,7 @@ export function MessageList({
                 >
                   {row.text}
                 </p>
-                {row.waiting && (
+                {row.waiting && row.waiting.status !== 'sent' && (
                   <div
                     className={cn(
                       'mt-1 flex flex-wrap items-center justify-end gap-x-2 text-xs',

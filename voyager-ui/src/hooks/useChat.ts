@@ -1,84 +1,259 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
+import type { ScrollArea } from '@/components/chat/ScrollArea'
+import type { PendingMessage } from '@/contexts/chatStore'
+import { useChatStore } from '@/hooks/useChatStore'
 import { messageService } from '@/services/messageService'
-import type { ApiError, ChatMessage, Conversation } from '@/types/api'
-import { gapAfter, mergeMessages } from '@/utils/chat'
+import type { ApiError, ChatMessage, Conversation, MessagePage } from '@/types/api'
+import { mergeMessages } from '@/utils/chat'
 
-export interface PendingMessage {
-  clientMessageId: string
-  text: string
-  createdAt: string
-  status: 'sending' | 'failed' | 'limited'
-  retryAt?: string
-}
+/** Thiếu tới chừng này tin thì lấy tiếp; xa hơn thì bỏ cửa sổ cũ, lấy trang mới nhất. */
+const NEAR = 150
 
 const gone = ({ status }: ApiError) => status === 404 || status === 400
 
-/** Tải và gửi tin của một cuộc trò chuyện. Đổi cuộc thì component dùng hook phải đổi `key`,
- *  để câu trả lời của cuộc trước không lọt sang. */
-export function useChat(id: string) {
+/** Cửa sổ tin liền nhau [first..last] của một cuộc trò chuyện và `lastSeq` mới nhất đã biết.
+ *  Đổi cuộc thì component dùng hook phải đổi `key`. */
+export function useChat(id: string, area: RefObject<ScrollArea | null>) {
+  const store = useChatStore()
+  // Không dùng useSyncExternalStore: nó vẽ tách khỏi setState của cửa sổ tin, thành hai lần vẽ
+  // cả danh sách và tin vừa gửi có thể chớp mất giữa hai lần.
+  const [pending, setPending] = useState(() => store.pending(id))
   const [conversation, setConversation] = useState<Conversation>()
   const [messages, setMessages] = useState<ChatMessage[]>()
-  const [pending, setPending] = useState<PendingMessage[]>([])
+  const [lastSeq, setLastSeq] = useState(0)
+  /** Có tin mới tới trong lúc người đọc không ở đáy. */
+  const [unseen, setUnseen] = useState(false)
   const [missing, setMissing] = useState(false)
   // Hai lỗi tách nhau: hỏi cuộc được không có nghĩa là tin đã tải được.
   const [askFailed, setAskFailed] = useState(false)
   const [loadFailed, setLoadFailed] = useState(false)
   const [older, setOlder] = useState<'idle' | 'loading' | 'failed'>('idle')
-  /** Đếm số lần bấm gửi, để khung tin cuộn xuống đáy. */
+  /** Tăng thì khung tin nhảy xuống đáy. */
   const [sent, setSent] = useState(0)
   const [announcement, setAnnouncement] = useState('')
-  const items = useRef<ChatMessage[]>([])
-  const lastSeq = useRef(0)
-  const queue = useRef(Promise.resolve())
+
+  const items = useRef<ChatMessage[]>(undefined)
+  const newest = useRef(0)
+  const alive = useRef(true)
+  /** Ticket của lần thay cửa sổ gần nhất: câu trả lời hỏi trước đó bị bỏ. */
+  const replacedAt = useRef(0)
+  const chain = useRef<Promise<unknown>>(Promise.resolve())
+  const forwarding = useRef(0)
+  const reloading = useRef(0)
+  /** Lần tải lại gần nhất hỏng: những gì đang hiện có thể đã cũ. */
+  const stale = useRef(false)
   const loadingOlder = useRef(false)
-  const catching = useRef(false)
   /** Số lần máy chủ từ chối gửi: câu trả lời hỏi trước đó không được mở lại ô soạn. */
   const refusals = useRef(0)
   const asks = useRef(0)
 
-  const receive = useCallback((incoming: ChatMessage[], last = 0) => {
-    items.current = mergeMessages(items.current, incoming)
-    lastSeq.current = Math.max(lastSeq.current, last, items.current.at(-1)?.seq ?? 0)
-    setMessages(items.current)
-    const stored = new Set(incoming.map((it) => it.clientMessageId))
-    setPending((list) => list.filter((it) => !stored.has(it.clientMessageId)))
-  }, [])
+  const lastLoaded = () => items.current?.at(-1)?.seq ?? 0
+  const atBottom = useCallback(() => area.current?.isAtBottom() ?? true, [area])
 
-  const fail = useCallback((error: ApiError, mark: (failed: boolean) => void) => {
-    if (gone(error)) setMissing(true)
-    else mark(true)
-  }, [])
+  const raise = useCallback(
+    (seq: number) => {
+      if (seq <= newest.current) return
+      newest.current = seq
+      setLastSeq(seq)
+      if (items.current && !atBottom()) setUnseen(true)
+    },
+    [atBottom],
+  )
+
+  const show = useCallback(
+    (next: ChatMessage[]) => {
+      items.current = next
+      setMessages(next)
+      store.settle(id, next)
+    },
+    [id, store],
+  )
+
+  /** Nối một đoạn vào cửa sổ, chỉ khi không để hở. */
+  const extend = useCallback(
+    (incoming: ChatMessage[]) => {
+      const old = items.current
+      if (!old || !incoming.length) return
+      if (old.length) {
+        if (incoming[0].seq > old.at(-1)!.seq + 1) return
+        if (incoming.at(-1)!.seq < old[0].seq - 1) return
+      }
+      show(mergeMessages(old, incoming))
+    },
+    [show],
+  )
+
+  const fail = useCallback(
+    (error: ApiError, mark: (failed: boolean) => void) => {
+      if (!alive.current) return
+      if (!gone(error)) return mark(true)
+      setMissing(true)
+      store.remove(id)
+    },
+    [id, store],
+  )
 
   const ask = useCallback(() => {
     const mine = ++asks.current
     const refused = refusals.current
+    const at = store.ticket()
     messageService.getConversation(id).then(
       (found) => {
-        if (mine !== asks.current) return
+        if (mine !== asks.current || !alive.current) return
+        store.conversation(found, at)
         setConversation(refused === refusals.current ? found : { ...found, canSend: false })
         setAskFailed(false)
       },
       (error: ApiError) => mine === asks.current && fail(error, setAskFailed),
     )
-  }, [id, fail])
+  }, [id, store, fail])
 
-  const newest = useCallback(() => {
-    messageService.getMessages(id).then(
-      (found) => {
-        receive(found.items, found.lastSeq)
-        setLoadFailed(false)
-      },
-      (error: ApiError) => fail(error, setLoadFailed),
-    )
-  }, [id, receive, fail])
+  /** Thay cả cửa sổ bằng một trang: mới nhất, hoặc quanh tin đang đọc. */
+  const replace = useCallback(
+    async (around?: number) => {
+      const at = store.ticket()
+      let found: MessagePage
+      try {
+        found = await messageService.getMessages(id, around ? { around } : undefined)
+      } catch (error) {
+        if (at > replacedAt.current) fail(error as ApiError, setLoadFailed)
+        return false
+      }
+      if (!alive.current || at < replacedAt.current) return false
+      replacedAt.current = at
+      store.dropSent(id)
+      raise(found.lastSeq)
+      show(found.items)
+      store.page(id, found, at)
+      setLoadFailed(false)
+      return true
+    },
+    [id, store, fail, raise, show],
+  )
+
+  /** Một lượt lấy tiếp sau cửa sổ, tới khi đủ. */
+  const run = useCallback(async () => {
+    for (;;) {
+      if (!alive.current) return
+      const last = lastLoaded()
+      if (!last) return void (await replace())
+      const at = store.ticket()
+      let found: MessagePage
+      try {
+        found = await messageService.getMessages(id, { after: last })
+      } catch (error) {
+        return void fail(error as ApiError, setLoadFailed)
+      }
+      if (!alive.current || at < replacedAt.current) return found
+      if (found.lastSeq - last > NEAR) {
+        await replace()
+        return found
+      }
+      raise(found.lastSeq)
+      extend(found.items)
+      store.page(id, found, at)
+      const stuck = lastLoaded() === last && last < newest.current
+      if (stuck || lastLoaded() >= newest.current || !found.items.length) {
+        setLoadFailed(stuck)
+        return found
+      }
+    }
+  }, [id, store, replace, fail, raise, extend])
+
+  const forward = useCallback(() => {
+    forwarding.current++
+    const next = chain.current.then(run).finally(() => forwarding.current--)
+    chain.current = next
+    return next
+  }, [run])
+
+  /** Lấy phần còn thiếu tới tin mới nhất. */
+  const catchUp = useCallback(
+    async () => void (await (newest.current - lastLoaded() <= NEAR ? forward() : replace())),
+    [forward, replace],
+  )
+
+  const atEnd = useCallback(
+    () => !!items.current && lastLoaded() >= newest.current && atBottom(),
+    [atBottom],
+  )
+
+  /** Cửa sổ vừa thay mà người đọc ở cuối: lấy nốt tin tới trong lúc chờ. */
+  const follow = useCallback(() => {
+    if (atBottom() && lastLoaded() < newest.current) void forward()
+  }, [atBottom, forward])
+
+  const reload = useCallback(async () => {
+    const around = atEnd() ? undefined : area.current?.reading()
+    reloading.current++
+    ask()
+    const done = await replace(around)
+    reloading.current--
+    stale.current = !done
+    if (done && !around) follow()
+    area.current?.report()
+  }, [area, atEnd, ask, replace, follow])
 
   useEffect(() => {
+    alive.current = true
+    const sync = () => setPending(store.pending(id))
+    const unsubscribe = store.subscribe(sync)
+    sync()
+    const detach = store.attach({
+      id,
+      atEnd,
+      latest: (seq) => {
+        const following = atEnd() && !forwarding.current && !reloading.current
+        raise(seq)
+        if (following && lastLoaded() < seq) void forward()
+      },
+      forward,
+      reload: () => void reload(),
+      ask,
+      stored: (message) => {
+        setAnnouncement('Đã gửi.')
+        raise(message.seq)
+        if (!items.current) return
+        if (message.seq <= lastLoaded() + 1) return extend([message])
+        // Người kia viết xen vào, hoặc đang đọc tin cũ: lấy nốt rồi về đáy.
+        void catchUp().then(() => setSent((it) => it + 1))
+      },
+      changed: (message) => {
+        const old = items.current
+        if (old?.some((it) => it.seq === message.seq)) show(mergeMessages(old, [message]))
+      },
+      refused: (error) => {
+        if (error.status === 404) return setMissing(true)
+        if (error.status === 429) {
+          return setAnnouncement('Bạn gửi quá nhanh, một tin chưa được gửi.')
+        }
+        setAnnouncement('Một tin chưa gửi được.')
+        if (error.code !== 'NOT_MESSAGEABLE') return
+        refusals.current++
+        setConversation((it) => it && { ...it, canSend: false })
+        // Chỉ lấy lời nhắc bỏ chặn; ô soạn mở lại khi mở lại trang hoặc quay lại tab.
+        messageService.getConversation(id).then(
+          ({ blockedByMe }) => setConversation((it) => it && { ...it, blockedByMe }),
+          () => {},
+        )
+      },
+      gone: () => setMissing(true),
+    })
     ask()
-    newest()
-    const back = () => document.visibilityState === 'visible' && ask()
+    void replace().then((done) => done && follow())
+    const back = () => {
+      if (document.visibilityState !== 'visible') return
+      ask()
+      area.current?.report()
+    }
     document.addEventListener('visibilitychange', back)
-    return () => document.removeEventListener('visibilitychange', back)
-  }, [ask, newest])
+    return () => {
+      alive.current = false
+      unsubscribe()
+      detach()
+      document.removeEventListener('visibilitychange', back)
+    }
+  }, [id, store, area, atEnd, raise, forward, reload, ask, extend, catchUp, show, replace, follow])
 
   // Vừa mất quyền gửi thì báo cho trình đọc màn hình: tiêu điểm có thể đang ở nơi khác.
   const couldSend = useRef(false)
@@ -90,39 +265,18 @@ export function useChat(id: string) {
     couldSend.current = can
   }, [conversation?.canSend])
 
-  /** Lấy các tin còn thiếu ở giữa hoặc ở cuối, ví dụ người kia viết xen vào trước tin vừa gửi. */
-  const catchUp = async () => {
-    if (catching.current) return
-    catching.current = true
-    let stuck = false
-    try {
-      for (;;) {
-        const after = gapAfter(items.current, lastSeq.current)
-        if (after === undefined) break
-        const found = await messageService.getMessages(id, { after })
-        receive(found.items, found.lastSeq)
-        if (found.items.length === 0) break
-        // Trang có tin mà chỗ hở vẫn nguyên: hỏi nữa cũng vậy, để người dùng tự thử lại.
-        if (gapAfter(items.current, lastSeq.current) === after) {
-          stuck = true
-          break
-        }
-      }
-      setLoadFailed(stuck)
-    } catch (error) {
-      fail(error as ApiError, setLoadFailed)
-    }
-    catching.current = false
-  }
-
   const loadOlder = async () => {
-    const first = items.current[0]?.seq
+    const first = items.current?.[0]?.seq
     if (loadingOlder.current || !first || first <= 1) return
     loadingOlder.current = true
     setOlder('loading')
+    const at = store.ticket()
     try {
       const found = await messageService.getMessages(id, { before: first })
-      receive(found.items, found.lastSeq)
+      if (alive.current && at > replacedAt.current) {
+        raise(found.lastSeq)
+        extend(found.items)
+      }
       setOlder('idle')
     } catch {
       setOlder('failed')
@@ -130,63 +284,13 @@ export function useChat(id: string) {
     loadingOlder.current = false
   }
 
-  const mark = (clientMessageId: string, changes: Partial<PendingMessage>) =>
-    setPending((list) =>
-      list.map((it) => (it.clientMessageId === clientMessageId ? { ...it, ...changes } : it)),
-    )
-
-  const refused = (error: ApiError, clientMessageId: string) => {
-    if (error.status === 404) return setMissing(true)
-    if (error.status === 429) {
-      mark(clientMessageId, { status: 'limited', retryAt: error.retryAt })
-      return setAnnouncement('Bạn gửi quá nhanh, một tin chưa được gửi.')
-    }
-    mark(clientMessageId, { status: 'failed' })
-    setAnnouncement('Một tin chưa gửi được.')
-    if (error.code !== 'NOT_MESSAGEABLE') return
-    refusals.current++
-    setConversation((it) => it && { ...it, canSend: false })
-    // Chỉ lấy lời nhắc bỏ chặn; ô soạn mở lại khi mở lại trang hoặc quay lại tab.
-    messageService.getConversation(id).then(
-      ({ blockedByMe }) => setConversation((it) => it && { ...it, blockedByMe }),
-      () => {},
-    )
-  }
-
-  // Nối đuôi để tin đi lần lượt theo thứ tự gõ; lỗi của tin trước không chặn tin sau.
-  const post = (clientMessageId: string, text: string) => {
+  const post = (dispatch: () => void) => {
     setSent((it) => it + 1)
     setAnnouncement('Đang gửi tin.')
-    queue.current = queue.current.then(async () => {
-      try {
-        const stored = await messageService.send(id, clientMessageId, text)
-        receive([stored])
-        setAnnouncement('Đã gửi.')
-        void catchUp()
-      } catch (error) {
-        refused(error as ApiError, clientMessageId)
-      }
-    })
+    dispatch()
   }
 
-  const send = (text: string) => {
-    // Một mã cho một tin, gửi lại dùng đúng mã cũ nên máy chủ không lưu hai lần.
-    const clientMessageId = crypto.randomUUID()
-    const createdAt = new Date().toISOString()
-    setPending((list) => [...list, { clientMessageId, text, createdAt, status: 'sending' }])
-    post(clientMessageId, text)
-  }
-
-  const resend = ({ clientMessageId, text }: PendingMessage) => {
-    mark(clientMessageId, { status: 'sending' })
-    post(clientMessageId, text)
-  }
-
-  const retry = () => {
-    ask()
-    if (messages) void catchUp()
-    else newest()
-  }
+  const behind = !!messages?.length && messages.at(-1)!.seq < lastSeq
 
   return {
     conversation,
@@ -197,9 +301,27 @@ export function useChat(id: string) {
     older,
     sent,
     announcement,
+    hasNew: behind || unseen,
     loadOlder,
-    send,
-    resend,
-    retry,
+    send: (text: string) => post(() => store.send(id, text)),
+    resend: (message: PendingMessage) => post(() => store.resend(id, message)),
+    retry: () => {
+      if (stale.current) return void reload()
+      ask()
+      if (items.current) void forward()
+      else void replace()
+    },
+    /** Nút tới tin mới. */
+    goNewest: async () => {
+      setUnseen(false)
+      await catchUp()
+      setSent((it) => it + 1)
+    },
+    /** Người đọc vừa cuộn về tới đáy. */
+    bottomed: () => {
+      setUnseen(false)
+      if (items.current && lastLoaded() < newest.current && !forwarding.current) void catchUp()
+    },
+    seen: (seq: number) => store.see(id, seq),
   }
 }

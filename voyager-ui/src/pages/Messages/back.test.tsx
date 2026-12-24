@@ -18,7 +18,17 @@ function open(path: string) {
   const router = createBrowserRouter([
     { path: '/u/binh', element: <Link to="/messages/c1">vào chat</Link> },
     { path: '/messages/:conversationId', element: <MessagesPage /> },
-    { path: '/friends/all', element: <p>Trang bạn bè</p> },
+    {
+      path: '/messages',
+      element: (
+        <>
+          <p>Trang danh sách</p>
+          <Link to="/messages/c1" state={{ fromList: true }}>
+            mở từ danh sách
+          </Link>
+        </>
+      ),
+    },
     { path: '/auth/callback', element: <p>Đang đăng nhập</p> },
   ])
   render(<RouterProvider router={router} />)
@@ -36,30 +46,43 @@ describe('Quay lại', () => {
     vi.restoreAllMocks()
   })
 
-  it('goes to the friends list when the chat was opened directly', async () => {
-    open('/messages/c1')
+  it('goes to the list, in place of the chat, when the chat was opened directly', async () => {
+    const router = open('/messages/c1')
     await back()
-    expect(await screen.findByText('Trang bạn bè')).toBeTruthy()
+
+    expect(await screen.findByText('Trang danh sách')).toBeTruthy()
+    expect(router.state.historyAction).toBe('REPLACE')
     expect(go).not.toHaveBeenCalled()
   })
 
-  it('goes to the friends list after the login redirect replaced the page', async () => {
+  it('goes to the list after the login redirect replaced the page', async () => {
     const router = open('/auth/callback')
     await router.navigate('/messages/c1', { replace: true })
 
     await back()
 
-    expect(await screen.findByText('Trang bạn bè')).toBeTruthy()
+    expect(await screen.findByText('Trang danh sách')).toBeTruthy()
     expect(go).not.toHaveBeenCalled()
   })
 
-  it('goes to the page of the app it came from', async () => {
-    open('/u/binh')
+  it('goes back in history when the person came from the list', async () => {
+    open('/messages')
+    fireEvent.click(screen.getByRole('link', { name: 'mở từ danh sách' }))
+
+    await back()
+
+    expect(await screen.findByText('Trang danh sách')).toBeTruthy()
+    expect(go).toHaveBeenCalledWith(-1)
+  })
+
+  it('goes to the list, not to the previous page, when coming from elsewhere', async () => {
+    const router = open('/u/binh')
     fireEvent.click(screen.getByRole('link', { name: 'vào chat' }))
 
     await back()
 
-    expect(await screen.findByRole('link', { name: 'vào chat' })).toBeTruthy()
-    expect(go).toHaveBeenCalledWith(-1)
+    expect(await screen.findByText('Trang danh sách')).toBeTruthy()
+    expect(router.state.historyAction).toBe('REPLACE')
+    expect(go).not.toHaveBeenCalled()
   })
 })

@@ -143,9 +143,14 @@ export type RealtimeEvent = { id: string } & (
   | { type: 'notification.unread'; data: { count: number } }
   | { type: 'presence.snapshot'; data: { known: boolean; online: string[] } }
   | { type: 'presence.changed'; data: { userId: string; online: boolean } }
+  | { type: 'chat.message'; data: { conversationId: string; seq: number } }
+  | { type: 'chat.changed'; data: { conversationId: string; seq: number } }
+  | { type: 'chat.conversation'; data: { conversationId: string } }
+  | { type: 'chat.receipts'; data: { conversationId: string; receipts: ChatReceipt[] } }
 )
 
 export type PresenceEvent = Extract<RealtimeEvent, { type: `presence.${string}` }>
+export type ChatEvent = Extract<RealtimeEvent, { type: `chat.${string}` }>
 
 export interface NotificationPage {
   items: NotificationItem[]
@@ -174,7 +179,31 @@ export interface Conversation {
   lastSeq: number
   canSend: boolean
   blockedByMe: boolean
+  /** Cài đặt của riêng người gọi. */
+  muted: boolean
   members: ChatMember[]
+}
+
+export interface ConversationSummary {
+  id: string
+  kind: 'DIRECT' | 'GROUP'
+  name: string | null
+  /** Người kia của cuộc nhắn riêng; null với nhóm. */
+  peer: ChatPerson | null
+  lastMessage: Omit<ChatMessage, 'clientMessageId'>
+  unread: boolean
+  muted: boolean
+}
+
+export interface ConversationPage {
+  items: ConversationSummary[]
+  nextCursor: string | null
+}
+
+export interface ChatReceipt {
+  userId: string
+  deliveredSeq: number
+  readSeq: number
 }
 
 export interface ChatMessage {

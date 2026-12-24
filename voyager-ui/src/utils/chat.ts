@@ -21,14 +21,6 @@ export function mergeMessages(old: ChatMessage[], incoming: ChatMessage[]) {
   return [...bySeq.values()].sort((a, b) => a.seq - b.seq)
 }
 
-/** `seq` mà từ sau nó còn thiếu tin (chỗ hở hoặc ở cuối). */
-export function gapAfter(items: ChatMessage[], lastSeq: number) {
-  const hole = items.findIndex((it, i) => i > 0 && it.seq !== items[i - 1].seq + 1)
-  if (hole > 0) return items[hole - 1].seq
-  const end = items.at(-1)?.seq
-  return end !== undefined && end < lastSeq ? end : undefined
-}
-
 export const personName = (person?: ChatPerson) => person?.displayName ?? 'Người dùng Voyager'
 
 const clock = new Intl.DateTimeFormat('vi-VN', { hour: '2-digit', minute: '2-digit' })
@@ -40,6 +32,15 @@ export function messageTime(iso: string) {
   return day.format(at) === day.format(new Date())
     ? clock.format(at)
     : `${clock.format(at)} ${day.format(at)}`
+}
+
+/** Ở danh sách thì ngắn hơn: hôm nay là giờ, năm nay là ngày và tháng. */
+export function listTime(iso: string) {
+  const at = new Date(iso)
+  const now = new Date()
+  if (day.format(at) === day.format(now)) return clock.format(at)
+  // Tự cắt năm: mẫu ngày và tháng của vi-VN là "24-12", khác kiểu với ngày đủ.
+  return at.getFullYear() === now.getFullYear() ? day.format(at).slice(0, 5) : day.format(at)
 }
 
 /** Cách nhau quá 15 phút hoặc sang ngày khác thì hiện mốc giờ. */

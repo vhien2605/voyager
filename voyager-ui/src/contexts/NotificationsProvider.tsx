@@ -1,5 +1,6 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
+import { ChatContext } from '@/contexts/chatContext'
 import { NotificationsContext, type NotificationsState } from '@/contexts/notificationsContext'
 import { PresenceFeedContext } from '@/contexts/presenceContext'
 import { useAuth } from '@/hooks/useAuth'
@@ -25,6 +26,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   /** Đếm số lần được đẩy, để câu trả lời REST chậm hơn không đè số mới. */
   const pushes = useRef(0)
   const presence = useContext(PresenceFeedContext)
+  const chat = useContext(ChatContext).feed
 
   const keep = useCallback(
     (of: string, part: { unread?: number; invitations?: number }) =>
@@ -64,7 +66,10 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!myId) return
     const stop = realtimeService.connect({
-      onOpen: refresh,
+      onOpen: () => {
+        refresh()
+        chat()
+      },
       onLost: () => presence(myId),
       onEvent: (event) => {
         if (event.type === 'presence.snapshot' || event.type === 'presence.changed') {
@@ -75,8 +80,10 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
           setPushed((it) => it + 1)
         } else if (event.type === 'notification.created') {
           setNotice({ key: event.id, item: event.data, of: myId })
-        } else {
+        } else if (event.type === 'notification.removed') {
           setNotice((shown) => (shown?.item.id === event.data.id ? undefined : shown))
+        } else {
+          chat(event)
         }
       },
     })
@@ -85,7 +92,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
       stop()
       presence(myId)
     }
-  }, [myId, refresh, keep, presence])
+  }, [myId, refresh, keep, presence, chat])
 
   // Quay lại tab thì lấy số mới.
   useEffect(() => {

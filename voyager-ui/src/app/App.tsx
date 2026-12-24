@@ -1,5 +1,6 @@
 import { RouterProvider } from 'react-router/dom'
 import { AuthProvider } from '@/contexts/AuthProvider'
+import { ChatProvider } from '@/contexts/ChatProvider'
 import { NotificationsProvider } from '@/contexts/NotificationsProvider'
 import { PresenceProvider } from '@/contexts/PresenceProvider'
 import { router } from '@/routes/router'
@@ -9,9 +10,11 @@ export function App() {
   return (
     <AuthProvider>
       <PresenceProvider>
-        <NotificationsProvider>
-          <RouterProvider router={router} />
-        </NotificationsProvider>
+        <ChatProvider>
+          <NotificationsProvider>
+            <RouterProvider router={router} />
+          </NotificationsProvider>
+        </ChatProvider>
       </PresenceProvider>
     </AuthProvider>
   )

@@ -252,6 +252,40 @@ test('hồ sơ công khai và các danh sách có người tên dài', async ({ 
   await box.fill('dòng\n'.repeat(20))
   await expectChat(page, 'ô soạn nhiều dòng')
 
+  // Danh sách dài, tên dài: dữ liệu giả cho riêng phần này, tạo thật thì cần hàng chục bạn bè.
+  const rows = Array.from({ length: 30 }, (_, i) => ({
+    id: `00000000-0000-0000-0000-${String(i).padStart(12, '0')}`,
+    kind: 'DIRECT',
+    name: null,
+    peer: {
+      userId: `p${i}`,
+      username: `p${i}`,
+      displayName: `${longName} ${i}`,
+      avatar: { url512: null, url128: null },
+    },
+    lastMessage: {
+      seq: 1,
+      senderId: `p${i}`,
+      kind: 'TEXT',
+      text: 'k'.repeat(200),
+      sentAt: new Date(Date.now() - i * 3_600_000).toISOString(),
+    },
+    unread: i % 2 === 0,
+    muted: i % 3 === 0,
+  }))
+  const listUrl = /\/api\/conversations(\?.*)?$/
+  await page.route(listUrl, (route) => route.fulfill({ json: { items: rows, nextCursor: null } }))
+  await page.goto('/messages')
+  const list = page.getByRole('navigation', { name: 'Danh sách tin nhắn' })
+  await expect(list.getByRole('link')).toHaveCount(30)
+  await expectAdaptive(page, 'danh sách tin nhắn dài')
+  await page.setViewportSize({ width: 320, height: 256 })
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+    'danh sách ở 320x256: cuộn ngang',
+  ).toBeLessThanOrEqual(0)
+  await page.unroute(listUrl)
+
   await third.goto(`/u/${friendName}/friends`)
   // Người này đang được mời, nên cạnh tên có hai nút.
   await expect(third.getByRole('button', { name: `Chấp nhận ${myName} Nguyen` })).toBeVisible()

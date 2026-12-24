@@ -32,6 +32,15 @@ async function friends(page: Page, browser: Browser) {
 const composer = (page: Page) => page.getByRole('textbox', { name: 'Tin nhắn' })
 const region = (page: Page) => page.getByRole('region', { name: 'Nội dung cuộc trò chuyện' })
 const bubbles = (page: Page) => region(page).locator('[data-anchor]')
+const list = (page: Page) => page.getByRole('navigation', { name: 'Danh sách tin nhắn' })
+const row = (page: Page, name: string) => list(page).getByRole('link', { name: new RegExp(name) })
+const tab = (page: Page) =>
+  page.getByRole('navigation', { name: 'Chính' }).getByRole('link', { name: /^Tin nhắn/ })
+const unreadTab = (page: Page, count: number) =>
+  expect(tab(page)).toHaveAccessibleName(count ? `Tin nhắn, ${count} cuộc chưa đọc` : 'Tin nhắn')
+const toast = (page: Page) => page.getByRole('link', { name: /^Tin mới từ/ })
+const another = async (browser: Browser, firstName: string) =>
+  newPerson(await (await browser.newContext()).newPage(), firstName)
 
 async function write(page: Page, text: string) {
   await composer(page).fill(text)
@@ -272,9 +281,13 @@ test('TC-042 cột theo bề rộng, hai phía, không có nút của chức nă
 
   const info = an.page.getByRole('complementary', { name: 'Thông tin' })
   const open = an.page.getByRole('button', { name: 'Thông tin cuộc trò chuyện' })
+  const back = an.page.getByRole('button', { name: 'Quay lại' })
   await an.page.setViewportSize({ width: 1366, height: 800 })
+  await expect(list(an.page), 'ba cột: danh sách').toBeVisible()
   await expect(info).toBeVisible()
   await expect(open).toBeHidden()
+  await expect(back).toBeHidden()
+  await expect(info.getByRole('switch', { name: 'Tắt thông báo' })).toBeVisible()
   const x = async (text: string) =>
     (await region(an.page).getByText(text, { exact: true }).boundingBox())!.x
   expect(await x('một'), 'tin của mình nằm bên phải').toBeGreaterThan(await x('ba'))
@@ -284,6 +297,10 @@ test('TC-042 cột theo bề rộng, hai phía, không có nút của chức nă
   for (const width of [900, 390]) {
     await an.page.setViewportSize({ width, height: 800 })
     await expect(info).toBeHidden()
+    // 900: danh sách và khung chat; 390: chỉ một phần.
+    if (width === 900) await expect(list(an.page)).toBeVisible()
+    else await expect(list(an.page)).toBeHidden()
+    await expect(back).toBeVisible({ visible: width === 390 })
     await open.click()
     await expect(info).toBeVisible()
     await expect(composer(an.page)).toBeHidden()
@@ -291,8 +308,19 @@ test('TC-042 cột theo bề rộng, hai phía, không có nút của chức nă
     await expect(info).toBeHidden()
     await expect(open).toBeFocused()
   }
-  await an.page.getByRole('button', { name: 'Quay lại' }).click()
-  await expect(an.page).toHaveURL(/\/u\//)
+  // Vào từ hồ sơ (trang được tải lại): Quay lại thay trang chat bằng danh sách.
+  await back.click()
+  await expect(an.page).toHaveURL(/\/messages$/)
+  await expect(list(an.page)).toBeVisible()
+  await expect(composer(an.page)).toHaveCount(0)
+
+  // Vào từ danh sách: Quay lại là lùi lịch sử, nút Back của điện thoại không nhảy qua lại.
+  await row(an.page, binh.name).click()
+  await expect(composer(an.page)).toBeVisible()
+  await back.click()
+  await expect(an.page).toHaveURL(/\/messages$/)
+  await an.page.goForward()
+  await expect(composer(an.page)).toBeVisible()
 })
 
 /** Bấm Tab (hay Shift+Tab) tới khi đứng ở `target`, rồi kiểm có viền tiêu điểm nhìn thấy được. */
@@ -364,5 +392,235 @@ test('TC-037 mở cuộc, gửi, gửi lại, tải lại, xem thông tin và qu
 
   await tabTo(an.page, an.page.getByRole('button', { name: 'Quay lại' }), 'Shift+Tab')
   await an.page.keyboard.press('Enter')
-  await expect(an.page).toHaveURL(/\/friends\/all$/)
+  await expect(an.page).toHaveURL(/\/messages$/)
+
+  // Mở cuộc từ danh sách và tắt thông báo, chỉ bằng bàn phím.
+  await tabTo(an.page, row(an.page, binh.name))
+  await an.page.keyboard.press('Enter')
+  await expect(bubbles(an.page)).not.toHaveCount(0)
+  await tabTo(an.page, info)
+  await an.page.keyboard.press('Enter')
+  const mute = an.page.getByRole('switch', { name: 'Tắt thông báo' })
+  await tabTo(an.page, mute)
+  await an.page.keyboard.press('Space')
+  await expect(mute).toHaveAttribute('aria-checked', 'true')
+  await an.page.keyboard.press('Escape')
+  await tabTo(an.page, an.page.getByRole('button', { name: 'Quay lại' }), 'Shift+Tab')
+  await an.page.keyboard.press('Enter')
+  await expect(an.page).toHaveURL(/\/messages$/)
+  await expect(row(an.page, binh.name).getByRole('img', { name: 'Đã tắt thông báo' })).toBeVisible()
+})
+
+test('TC-008 tài khoản mới, thứ tự, số ở tab, tắt thông báo và chấm online', async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(180_000)
+  const an = await newPerson(page, 'An')
+  await an.page.goto('/messages')
+  await expect(an.page.getByText(/Bạn chưa có cuộc trò chuyện nào/)).toBeVisible()
+  await expect(an.page.getByRole('link', { name: 'Đến danh sách bạn bè' })).toBeVisible()
+
+  const binh = await another(browser, 'Binh')
+  const cuc = await another(browser, 'Cuc')
+  await befriend(an, binh)
+  await befriend(an, cuc)
+  await an.page.goto('/')
+  const fromBinh = await chatFromProfile(binh, an)
+  await write(binh.page, 'Bình viết trước')
+  await expect(binh.page.getByText('Đang gửi…')).toHaveCount(0)
+  await chatFromProfile(cuc, an)
+  await write(cuc.page, 'Cúc viết sau')
+  await expect(cuc.page.getByText('Đang gửi…')).toHaveCount(0)
+  await unreadTab(an.page, 2)
+
+  await an.page.goto('/messages')
+  await expect(an.page.getByText('Chọn một cuộc trò chuyện để đọc và trả lời.')).toBeVisible()
+  await expect(list(an.page).getByRole('link')).toHaveText([/Cuc Nguyen/, /Binh Nguyen/])
+  await expect(list(an.page).getByRole('img', { name: 'Đang online' })).toHaveCount(2)
+  await unreadTab(an.page, 2)
+
+  await row(an.page, binh.name).click()
+  await expect(bubbles(an.page)).toHaveText(['Bình viết trước'])
+  await unreadTab(an.page, 1)
+  await expect(row(an.page, binh.name)).not.toContainText('Chưa đọc')
+
+  const mute = an.page.getByRole('switch', { name: 'Tắt thông báo' })
+  await mute.click()
+  await expect(row(an.page, binh.name).getByRole('img', { name: 'Đã tắt thông báo' })).toBeVisible()
+  await row(an.page, cuc.name).click()
+  await unreadTab(an.page, 0)
+  await binh.page.goto(fromBinh)
+  await write(binh.page, 'im lặng')
+  await expect(row(an.page, binh.name)).toContainText('im lặng')
+  await expect(row(an.page, binh.name)).toContainText('Chưa đọc')
+  await expect(list(an.page).getByRole('link').first()).toContainText(binh.name)
+  await unreadTab(an.page, 0)
+  await expect(toast(an.page)).toHaveCount(0)
+
+  // Bật lại thì cuộc đó được tính.
+  await row(an.page, binh.name).click()
+  await mute.click()
+  await expect(mute).toHaveAttribute('aria-checked', 'false')
+  await row(an.page, cuc.name).click()
+  await write(binh.page, 'nghe lại rồi')
+  await unreadTab(an.page, 1)
+})
+
+test('TC-010 hai tab mỗi người, 50 tin từng tin một, p95 không quá 2 giây', async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(420_000)
+  const [an, binh] = await friends(page, browser)
+  const cuc = await another(browser, 'Cuc')
+  await befriend(cuc, binh)
+  const path = await chatFromProfile(an, binh)
+  await chatFromFriends(binh, an)
+  // Đủ tin để kéo lên được; của Bình nên không tính vào hạn mức của An.
+  for (let i = 0; i < 40; i++) await post(binh.page, path, `tin cũ ${i}`)
+  const other = await chatFromProfile(cuc, binh)
+  await write(cuc.page, 'Cúc chào')
+  await expect(cuc.page.getByText('Đang gửi…')).toHaveCount(0)
+
+  const anToo = await an.page.context().newPage()
+  await anToo.goto(path)
+  await expect(composer(anToo)).toBeVisible()
+  const binhToo = await binh.page.context().newPage()
+  await binhToo.goto('/messages')
+  await binh.page.goto(other)
+  await expect(bubbles(binh.page)).toHaveCount(1)
+  await binh.page.goto('/')
+  await unreadTab(binh.page, 0)
+  const bell = binh.page.getByRole('button', { name: /^Thông báo/ })
+  const bellBefore = await bell.getAttribute('aria-label')
+
+  const times: number[] = []
+  const send = async (from: number) => {
+    for (let i = from; i < from + 10; i++) {
+      const text = `đo ${String(i).padStart(2, '0')}.`
+      await composer(an.page).fill(text)
+      const start = Date.now()
+      await composer(an.page).press('Enter')
+      // Thấy ở bất kỳ chỗ nào đang hiện: thông báo ngắn, danh sách hay khung chat.
+      await binh.page.getByText(text).first().waitFor({ timeout: 10_000 })
+      times.push(Date.now() - start)
+      await expect(anToo.getByRole('region').getByText(text)).toBeVisible()
+      await expect(toast(anToo)).toHaveCount(0)
+    }
+  }
+
+  // 1. Ở trang chủ.
+  await send(0)
+  await expect(toast(binh.page)).toContainText(an.name)
+  await unreadTab(binh.page, 1)
+  await unreadTab(binhToo, 1)
+
+  // 2. Đang ở cuộc khác.
+  await binh.page.goto(other)
+  await expect(composer(binh.page)).toBeVisible()
+  await send(10)
+  await expect(toast(binh.page)).toContainText(an.name)
+  await unreadTab(binhToo, 1)
+
+  // 3. Đang ở đúng cuộc đó.
+  await binh.page.goto(path)
+  await expect(composer(binh.page)).toBeVisible()
+  await unreadTab(binh.page, 0)
+  await unreadTab(binhToo, 0)
+  await send(20)
+  await expect(toast(binh.page)).toHaveCount(0)
+  await unreadTab(binh.page, 0)
+  await unreadTab(binhToo, 0)
+
+  // 4. Đang kéo lên đọc tin cũ.
+  await region(binh.page).evaluate((box) => (box.scrollTop = box.scrollHeight / 3))
+  const top = () => region(binh.page).evaluate((box) => box.scrollTop)
+  const reading = await top()
+  await send(30)
+  expect(await top(), 'chỗ đang đọc bị dịch').toBe(reading)
+  await expect(binh.page.getByRole('button', { name: 'Tin nhắn mới' })).toBeVisible()
+  await expect(toast(binh.page)).toHaveCount(0)
+  await unreadTab(binhToo, 1)
+  await binh.page.getByRole('button', { name: 'Tin nhắn mới' }).click()
+  await expect(bubbles(binh.page).last()).toHaveText('đo 39.')
+  await unreadTab(binhToo, 0)
+
+  // 5. Đã tắt thông báo.
+  const saved = binh.page.waitForResponse(/\/mute$/)
+  await binh.page.getByRole('switch', { name: 'Tắt thông báo' }).click()
+  // Tải lại trang trước khi lưu xong là tự huỷ request.
+  await saved
+  await binh.page.goto('/')
+  await send(40)
+  await expect(toast(binh.page)).toHaveCount(0)
+  await unreadTab(binh.page, 0)
+  await unreadTab(binhToo, 0)
+  await expect(row(binhToo, an.name)).toContainText('Chưa đọc')
+
+  expect(await bell.getAttribute('aria-label'), 'số ở chuông đổi').toBe(bellBefore)
+  times.sort((a, b) => a - b)
+  const at = (p: number) => times[Math.ceil(times.length * p) - 1]
+  console.log(`TC-010: ${times.length} tin, p50=${at(0.5)} ms, p95=${at(0.95)} ms`)
+  expect(at(0.95)).toBeLessThanOrEqual(2_000)
+})
+
+test('TC-011 mất mạng 55 tin: đủ, đúng thứ tự, chỗ đang đọc giữ nguyên', async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(480_000)
+  const [an, binh] = await friends(page, browser)
+  const path = await chatFromProfile(an, binh)
+  await chatFromFriends(binh, an)
+  await write(an.page, 'trước khi mất mạng')
+  await expect(bubbles(binh.page)).toHaveCount(1)
+  await binh.page.evaluate(() => Object.assign(window, { notReloaded: true }))
+  const all = ['trước khi mất mạng']
+  const whileOffline = async (name: string) => {
+    await binh.page.context().setOffline(true)
+    for (let i = 0; i < 55; i++) {
+      all.push(`${name} ${i}`)
+      await post(an.page, path, all.at(-1)!)
+    }
+    await binh.page.context().setOffline(false)
+  }
+  /** Kéo lên tới đầu rồi so toàn bộ. */
+  const everything = async () => {
+    await expect
+      .poll(
+        async () => {
+          await region(binh.page).evaluate((box) => (box.scrollTop = 0))
+          return bubbles(binh.page).count()
+        },
+        { timeout: 30_000 },
+      )
+      .toBe(all.length)
+    await expect(bubbles(binh.page)).toHaveText(all)
+  }
+
+  // Đang ở cuối.
+  await whileOffline('lỡ')
+  await expect(bubbles(binh.page).last()).toHaveText(all.at(-1)!, { timeout: 30_000 })
+  await expect(bubbles(binh.page).last()).toBeInViewport()
+  await everything()
+
+  // Đang đọc tin cũ. Chờ hết cửa sổ 60 tin một phút của An.
+  await binh.page.waitForTimeout(61_000)
+  await region(binh.page).evaluate((box) => (box.scrollTop = box.scrollHeight / 2))
+  const reading = region(binh.page).getByText('lỡ 25', { exact: true })
+  await reading.scrollIntoViewIfNeeded()
+  const before = (await reading.boundingBox())!.y
+  await whileOffline('lỡ tiếp')
+  await expect(binh.page.getByRole('button', { name: 'Tin nhắn mới' })).toBeVisible({
+    timeout: 30_000,
+  })
+  expect(
+    Math.abs((await reading.boundingBox())!.y - before),
+    'chỗ đọc bị dịch',
+  ).toBeLessThanOrEqual(2)
+  await binh.page.getByRole('button', { name: 'Tin nhắn mới' }).click()
+  await expect(bubbles(binh.page).last()).toHaveText(all.at(-1)!)
+  await everything()
+  expect(await binh.page.evaluate(() => 'notReloaded' in window), 'trang bị tải lại').toBe(true)
 })

@@ -6,6 +6,7 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     include: ['src/**/*.test.{ts,tsx}'],
+    setupFiles: ['./vitest.setup.ts'],
     // Mặc định chạy gần bằng số luồng CPU: các worker tranh nhau, test dài nhất vượt 5 giây.
     maxWorkers: 4,
     coverage: {
@@ -27,6 +28,8 @@ export default defineConfig({
         'src/components/chat/**',
         'src/pages/Messages/**',
         'src/hooks/useChat.ts',
+        'src/hooks/useChatStore.ts',
+        'src/components/common/ShortNotice.tsx',
         'src/utils/chat.ts',
       ],
       thresholds: { lines: 90 },

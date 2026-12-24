@@ -168,7 +168,7 @@ describe('realtimeService', () => {
 
     last().send(unread('a'))
     last().send(unread('a'))
-    last().send({ v: 1, type: 'chat.message', id: 'b', data: {} })
+    last().send({ v: 1, type: 'chat.typing', id: 'b', data: {} })
     last().send({ v: 2, type: 'notification.unread', id: 'c', data: { count: 9 } })
     last().send('not json')
     last().send('null')
@@ -248,5 +248,15 @@ describe('realtimeService', () => {
     window.dispatchEvent(new Event('online'))
     await wait(120_000)
     expect(sockets()).toHaveLength(2)
+  })
+
+  it('passes the four chat signals on', async () => {
+    await start()
+    last().open()
+
+    const types = ['chat.message', 'chat.changed', 'chat.conversation', 'chat.receipts']
+    types.forEach((type, i) => last().send({ v: 1, type, id: `c${i}`, at: 'x', data: {} }))
+
+    expect(onEvent.mock.calls.map(([event]) => event.type)).toEqual(types)
   })
 })
