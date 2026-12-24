@@ -162,8 +162,10 @@ test('TC-041 gửi lại khi lỗi, bị huỷ kết bạn và bị chặn thì 
     }
   })
   const exactlyOnce = async (text: string) => {
+    // Mở lại trang khi tin chưa gửi xong là tự huỷ request của chính nó.
+    await expect(an.page.getByText('Đang gửi…')).toHaveCount(0)
     for (const { page: tab } of [an, binh]) {
-      await tab.reload()
+      await tab.goto(path)
       await expect(region(tab).getByText(text, { exact: true })).toHaveCount(1)
     }
   }
@@ -296,7 +298,8 @@ test('TC-042 cột theo bề rộng, hai phía, không có nút của chức nă
 /** Bấm Tab (hay Shift+Tab) tới khi đứng ở `target`, rồi kiểm có viền tiêu điểm nhìn thấy được. */
 async function tabTo(page: Page, target: Locator, key: 'Tab' | 'Shift+Tab' = 'Tab') {
   await expect(target).toBeVisible()
-  const here = () => target.evaluate((it) => it === document.activeElement)
+  const here = () =>
+    target.evaluate((it) => it === document.activeElement, undefined, { timeout: 5_000 })
   for (let i = 0; i < 40 && !(await here()); i++) await page.keyboard.press(key)
   await expect(target).toBeFocused()
   await expect(target).not.toHaveCSS('box-shadow', 'none')
@@ -331,10 +334,11 @@ test('TC-037 mở cuộc, gửi, gửi lại, tải lại, xem thông tin và qu
   await expect(an.page.getByRole('button', { name: 'Gửi lại' })).toHaveCount(0)
   await expect(composer(an.page)).toBeFocused()
 
-  // Thử lại khi tải lỗi.
-  await an.page.route(/\/messages$/, (route) => route.abort(), { times: 1 })
+  // Thử lại khi tải lỗi. Chặn mọi lần tải: ở bản development React chạy effect hai lần.
+  await an.page.route(/\/messages$/, (route) => route.abort())
   await an.page.reload()
   await tabTo(an.page, an.page.getByRole('button', { name: 'Thử lại' }))
+  await an.page.unroute(/\/messages$/)
   await an.page.keyboard.press('Enter')
   await expect(bubbles(an.page)).toHaveCount(2)
 
