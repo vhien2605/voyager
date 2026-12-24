@@ -12,6 +12,8 @@
     "format:check": "prettier --check src",
     "test": "vitest run --coverage",
     "e2e": "playwright test",
+    "theme": "node build-keycloak-theme.mjs",
+    "theme:check": "node build-keycloak-theme.mjs --check",
     "e2e:stack": "node scripts/stack.mjs e2e",
     "stack:up": "node scripts/stack.mjs up",
     "stack:down": "node scripts/stack.mjs down",

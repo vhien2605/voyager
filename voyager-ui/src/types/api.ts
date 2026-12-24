@@ -1,13 +1,153 @@
 export interface ApiError {
   status: number
   message: string
+  /** Field bị từ chối khi status 400. */
+  field?: string
+  /** Mã lỗi nghiệp vụ, ví dụ USERNAME_TAKEN. */
+  code?: string
+  /** Thời điểm thử lại được, ISO 8601. */
+  availableAt?: string
+  retryAt?: string
 }
+
+export type Visibility = 'MEMBERS' | 'FRIENDS' | 'ONLY_ME'
 
 export interface UserProfile {
   userId: string
+  username: string
+  usernameChangeableAt: string | null
   email: string
   displayName: string
   language: string
   currency: string
   consents: Record<string, boolean>
+  bio: string | null
+  location: string | null
+  phone: string | null
+  birthDate: string | null
+  visibility: Visibility
+  version: number
+  preferences: Preferences
+  avatar: Avatar
+}
+
+export type Relationship = 'SELF' | 'NONE' | 'OUTGOING' | 'INCOMING' | 'FRIENDS'
+
+/** Hồ sơ của một User theo quyền của người xem. */
+export interface PublicProfile {
+  userId: string
+  username: string
+  displayName: string
+  avatar: Pick<Avatar, 'url512' | 'url128'>
+  relationship: Relationship
+  following: boolean
+  bio?: string
+  location?: string
+  /** Vắng mặt nghĩa là chủ hồ sơ không cho người xem thấy phần chi tiết. */
+  styles?: string[]
+  interests?: string[]
+}
+
+export type Person = Pick<
+  PublicProfile,
+  'userId' | 'username' | 'displayName' | 'avatar' | 'relationship'
+>
+
+export type ConnectionKind = 'friends' | 'followers' | 'following'
+
+export interface PeopleList {
+  items: Person[]
+  total: number
+}
+
+/** Người đang chặn lại mình chỉ còn `userId`; tên, @username và ảnh trống. */
+export type BlockedPerson = Omit<Person, 'username' | 'displayName'> & {
+  username: string | null
+  displayName: string | null
+}
+
+export interface BlockedList {
+  items: BlockedPerson[]
+  total: number
+}
+
+export interface PeoplePage {
+  items: Person[]
+  hasNext: boolean
+}
+
+export interface Avatar {
+  status: 'NONE' | 'PROCESSING' | 'READY' | 'FAILED'
+  url512: string | null
+  url128: string | null
+  error: string | null
+}
+
+export type RoleLevel = 'USER' | 'MODERATOR' | 'ADMIN' | 'SUPER_ADMIN'
+
+export interface Account {
+  userId: string
+  email: string
+  displayName: string
+  roleLevel: RoleLevel
+  locked: boolean
+}
+
+export interface AccountList {
+  items: Account[]
+  page: number
+  size: number
+  total: number
+}
+
+export interface ActivityList {
+  items: { type: string; occurredAt: string }[]
+  page: number
+  size: number
+  total: number
+}
+
+export interface Preferences {
+  styles: string[]
+  interests: string[]
+  budgetMinor: number | null
+  budgetCurrency: string | null
+}
+
+export type ProfileUpdate = Pick<
+  UserProfile,
+  'displayName' | 'bio' | 'location' | 'phone' | 'birthDate' | 'language' | 'currency' | 'version'
+>
+
+export type NotificationKind = 'FRIEND_REQUEST' | 'FRIEND_ACCEPTED' | 'NEW_FOLLOWERS'
+
+export interface NotificationItem {
+  id: number
+  kind: NotificationKind
+  createdAt: string
+  read: boolean
+  /** Tối đa 3 người gần nhất; tên trống khi máy chủ không lấy được. */
+  people: {
+    userId: string
+    username: string | null
+    displayName: string | null
+    avatar: { url512: string | null; url128: string | null }
+  }[]
+  peopleCount: number
+}
+
+/** Tin máy chủ đẩy qua WebSocket. */
+export type RealtimeEvent = { id: string } & (
+  | { type: 'notification.created'; data: NotificationItem }
+  | { type: 'notification.removed'; data: { id: number } }
+  | { type: 'notification.unread'; data: { count: number } }
+  | { type: 'presence.snapshot'; data: { known: boolean; online: string[] } }
+  | { type: 'presence.changed'; data: { userId: string; online: boolean } }
+)
+
+export type PresenceEvent = Extract<RealtimeEvent, { type: `presence.${string}` }>
+
+export interface NotificationPage {
+  items: NotificationItem[]
+  nextCursor: number | null
 }

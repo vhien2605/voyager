@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MainLayout } from '@/components/layout/MainLayout'
@@ -15,6 +15,8 @@ vi.mock('@/services/authService', () => ({
     login: vi.fn(),
     register: vi.fn(),
     logout: vi.fn(),
+    changePassword: vi.fn(),
+    onExpired: vi.fn(),
     completeLogin: vi.fn(),
   },
 }))
@@ -25,11 +27,21 @@ const users = vi.mocked(userService)
 const signedIn = { profile: { name: 'Nguyen An' } } as never
 const profile = {
   userId: '1',
+  username: 'user_abc123',
+  usernameChangeableAt: null,
+  visibility: 'MEMBERS' as const,
+  version: 0,
   email: 'an@example.test',
   displayName: 'Nguyen An',
   language: 'vi',
   currency: 'VND',
   consents: {},
+  bio: null,
+  location: null,
+  phone: null,
+  birthDate: null,
+  preferences: { styles: [], interests: [], budgetMinor: null, budgetCurrency: null },
+  avatar: { status: 'NONE' as const, url512: null, url128: null, error: null },
 }
 
 function open(path: string) {
@@ -51,7 +63,10 @@ function open(path: string) {
 }
 
 describe('authentication screens', () => {
-  beforeEach(() => vi.resetAllMocks())
+  beforeEach(() => {
+    vi.resetAllMocks()
+    auth.onExpired.mockReturnValue(() => {})
+  })
   afterEach(cleanup)
 
   it('offers sign in and sign up to a guest', async () => {
@@ -85,7 +100,34 @@ describe('authentication screens', () => {
     await vi.waitFor(() => expect(auth.logout).toHaveBeenCalled())
   })
 
-  it('says so when signing out could not revoke the session', async () => {
+  it('goes back to sign-in when the session is revoked', async () => {
+    let expire = () => {}
+    auth.onExpired.mockImplementation((listener) => {
+      expire = listener
+      return () => {}
+    })
+    auth.currentUser.mockResolvedValue(signedIn)
+    users.getMe.mockResolvedValue(profile)
+    open('/profile')
+    await screen.findByText('an@example.test')
+
+    act(() => expire())
+
+    expect(auth.login).toHaveBeenCalledWith('/profile')
+    expect(screen.queryByText('an@example.test')).toBeNull()
+  })
+
+  it('lets the signed-in user change the password', async () => {
+    auth.currentUser.mockResolvedValue(signedIn)
+    users.getMe.mockResolvedValue(profile)
+    open('/profile')
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Đổi mật khẩu' }))
+
+    expect(auth.changePassword).toHaveBeenCalled()
+  })
+
+  it('says so when the Keycloak session could not be ended', async () => {
     auth.currentUser.mockResolvedValue(signedIn)
     auth.logout.mockRejectedValue({ status: 503 })
     open('/')
@@ -117,5 +159,11 @@ describe('authentication screens', () => {
     open('/auth/callback')
 
     expect((await screen.findByRole('alert')).textContent).toContain('Đăng nhập không thành công')
+    expect(screen.getByRole('alert').textContent).toContain('đã hết hạn')
+    expect(auth.login).not.toHaveBeenCalled()
+
+    fireEvent.click(within(screen.getByRole('main')).getByRole('button', { name: 'Đăng nhập' }))
+
+    expect(auth.login).toHaveBeenCalledTimes(1)
   })
 })

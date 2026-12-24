@@ -3,7 +3,12 @@ spring:
     name: eureka-server
 server:
   port: ${PORT:8761}
+  # Chỉ nghe trên máy này: registry và service nội bộ chưa được bảo vệ ở tầng mạng.
+  address: 127.0.0.1
 eureka:
   client:
     register-with-eureka: false
     fetch-registry: false
+  server:
+    # 5 giây thay cho 30 giây: gateway phải thấy instance mới đủ sớm để trình duyệt nối lại trong 60 giây.
+    response-cache-update-interval-ms: 5000

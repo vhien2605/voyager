@@ -1,0 +1,78 @@
+spring:
+  application:
+    name: notification-service
+  task:
+    scheduling:
+      pool:
+        # Việc dọn dữ liệu không được làm trễ việc tra thu hồi.
+        size: 3
+  datasource:
+    url: ${NOTIFICATION_DB_URL:jdbc:postgresql://localhost:5435/voyager_notification}
+    username: ${NOTIFICATION_DB_USER:voyager}
+    password: ${NOTIFICATION_DB_PASSWORD:}
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:voyager}
+    password: ${RABBITMQ_PASSWORD:}
+    publisher-confirm-type: simple
+    listener:
+      simple:
+        concurrency: 4
+        prefetch: 10
+  cloud:
+    loadbalancer:
+      cache:
+        # 5 giây thay cho 35 giây: user-service khởi động lại thì tên, ảnh, chấm online phải về sớm.
+        ttl: 5s
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      timeout: 1s
+      connect-timeout: 1s
+  security:
+    oauth2:
+      client:
+        registration:
+          # Token client credentials để gọi API nội bộ của user-service.
+          keycloak:
+            client-id: notification-service
+            client-secret: ${voyager.keycloak.client-secret}
+            client-authentication-method: client_secret_post
+            authorization-grant-type: client_credentials
+        provider:
+          keycloak:
+            # Ghi thẳng token-uri, không dùng issuer-uri: khởi động được khi chưa có Keycloak.
+            token-uri: ${voyager.keycloak.base-url}/realms/voyager/protocol/openid-connect/token
+      resourceserver:
+        jwt:
+          issuer-uri: ${KEYCLOAK_ISSUER:http://localhost:8180/realms/voyager}
+          jwk-set-uri: ${KEYCLOAK_JWKS:http://localhost:8180/realms/voyager/protocol/openid-connect/certs}
+server:
+  port: ${PORT:8082}
+  # Chỉ nghe trên máy này: registry và service nội bộ chưa được bảo vệ ở tầng mạng.
+  address: 127.0.0.1
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka}
+    # 5 giây thay cho 30 giây, cùng lý do với cache load balancer ở trên.
+    registry-fetch-interval-seconds: 5
+  instance:
+    prefer-ip-address: true
+    ip-address: ${EUREKA_INSTANCE_IP:127.0.0.1}
+voyager:
+  web-origin: ${WEB_ORIGIN:http://localhost:5173}
+  realtime:
+    ping-interval: 10s
+    presence-interval: 1s
+  keycloak:
+    base-url: ${KEYCLOAK_URL:http://localhost:8180}
+    client-secret: ${KEYCLOAK_NOTIFICATION_CLIENT_SECRET:}
+  social-events:
+    retry:
+      delay: 30s
+      limit: 24h
+  cleanup:
+    cron: "0 30 3 * * *"

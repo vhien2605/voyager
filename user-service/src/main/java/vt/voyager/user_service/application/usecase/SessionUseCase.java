@@ -1,20 +1,18 @@
 package vt.voyager.user_service.application.usecase;
 
 import java.lang.System.Logger.Level;
+import lombok.RequiredArgsConstructor;
 import vt.voyager.user_service.application.dto.SessionCheckQuery;
 import vt.voyager.user_service.application.port.inbound.SessionPort;
 import vt.voyager.user_service.domain.exception.RevocationUnavailableException;
 import vt.voyager.user_service.domain.port.TokenRevocationPort;
 import vt.voyager.user_service.domain.value.UserId;
 
+@RequiredArgsConstructor
 public class SessionUseCase implements SessionPort {
   private static final System.Logger LOG = System.getLogger(SessionUseCase.class.getName());
 
   private final TokenRevocationPort revocations;
-
-  public SessionUseCase(TokenRevocationPort revocations) {
-    this.revocations = revocations;
-  }
 
   @Override
   public boolean isRevoked(SessionCheckQuery query) {

@@ -1,10 +1,24 @@
 spring:
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:voyager}
+    password: ${RABBITMQ_PASSWORD:}
+    publisher-confirm-type: simple
   application:
     name: user-service
   datasource:
     url: ${USER_DB_URL:jdbc:postgresql://localhost:5433/voyager_user}
     username: ${USER_DB_USER:voyager}
     password: ${USER_DB_PASSWORD:}
+    # Chờ khoá quá 2 giây thì bỏ (API trả 409), để giao dịch treo không giữ hết kết nối.
+    hikari:
+      connection-init-sql: set lock_timeout = '2s'
+  # Migration đi bằng kết nối riêng, ngoài pool, để không bị giới hạn chờ khoá ở trên cắt ngang.
+  flyway:
+    url: ${spring.datasource.url}
+    user: ${spring.datasource.username}
+    password: ${spring.datasource.password}
   data:
     redis:
       host: ${REDIS_HOST:localhost}
@@ -15,14 +29,32 @@ spring:
     open-in-view: false
     hibernate:
       ddl-auto: validate
+  # Một job chờ Keycloak không được giữ luôn outbox relay.
+  task:
+    scheduling:
+      pool:
+        size: 4
   security:
     oauth2:
+      client:
+        registration:
+          keycloak:
+            client-id: ${voyager.keycloak.client-id}
+            client-secret: ${voyager.keycloak.client-secret}
+            authorization-grant-type: client_credentials
+            client-authentication-method: client_secret_post
+        provider:
+          keycloak:
+            # Chỉ token-uri, không dò issuer: Keycloak ngừng thì service vẫn khởi động được.
+            token-uri: ${voyager.keycloak.base-url}/realms/${voyager.keycloak.realm}/protocol/openid-connect/token
       resourceserver:
         jwt:
           issuer-uri: ${KEYCLOAK_ISSUER:http://localhost:8180/realms/voyager}
           jwk-set-uri: ${KEYCLOAK_JWKS:http://localhost:8180/realms/voyager/protocol/openid-connect/certs}
 server:
   port: ${PORT:8081}
+  # Chỉ nghe trên máy này: registry và service nội bộ chưa được bảo vệ ở tầng mạng.
+  address: 127.0.0.1
 eureka:
   client:
     service-url:
@@ -30,3 +62,25 @@ eureka:
   instance:
     prefer-ip-address: true
     ip-address: ${EUREKA_INSTANCE_IP:127.0.0.1}
+voyager:
+  keycloak:
+    base-url: ${KEYCLOAK_URL:http://localhost:8180}
+    realm: voyager
+    client-id: user-service-admin
+    client-secret: ${KEYCLOAK_ADMIN_CLIENT_SECRET:}
+    poll-interval: 30s
+    connect-timeout: 1s
+    read-timeout: 5s
+  storage:
+    endpoint: ${STORAGE_ENDPOINT:http://localhost:9000}
+    access-key: ${STORAGE_ACCESS_KEY:voyager}
+    secret-key: ${STORAGE_SECRET_KEY:}
+    upload-bucket: voyager-uploads
+  outbox:
+    poll-interval: 1s
+  media-result:
+    retry:
+      delay: 30s
+      limit: 24h
+  cleanup:
+    cron: "0 30 3 * * *"

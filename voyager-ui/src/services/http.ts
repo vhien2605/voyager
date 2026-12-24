@@ -22,8 +22,13 @@ http.interceptors.response.use(
       ? {
           status: error.response?.status ?? 0,
           message: error.response?.data?.message ?? error.message,
+          field: error.response?.data?.field,
+          code: error.response?.data?.code,
+          availableAt: error.response?.data?.availableAt,
+          retryAt: error.response?.data?.retryAt,
         }
       : { status: 0, message: 'Lỗi không xác định' }
+    if (apiError.status === 401) void tokenStore.expire()
     return Promise.reject(apiError)
   },
 )

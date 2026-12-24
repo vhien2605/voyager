@@ -1,0 +1,35 @@
+/* Token dùng chung cho voyager-ui và theme Keycloak.
+   Màu xanh theo prototype; bo góc và bóng tham khảo https://layla.ai/. */
+@theme {
+  --color-primary: #006194;
+  --color-primary-dark: #004870;
+  --color-pc: #e7f2ff;
+  --color-sky-soft: #d6ecff;
+  --color-ink: #0f2233;
+  --color-ink-2: #4a5a69;
+  --color-line: #dbe5ee;
+  --color-page: #ffffff;
+  /* Nền các màn cộng đồng, để thẻ trắng nổi lên. */
+  --color-canvas: #eef2f6;
+  /* Chấm đang online. */
+  --color-online: #31a24c;
+  /* Nền công tắc lúc tắt: tương phản ít nhất 3:1 với nền trắng. */
+  --color-control: #6f7f8e;
+  --color-danger: #ba1a1a;
+  --color-danger-c: #ffdad6;
+  --font-display: 'Plus Jakarta Sans', sans-serif;
+  --font-sans: 'Plus Jakarta Sans', sans-serif;
+  --shadow-card:
+    inset 0 0 0 1px rgb(0 72 112 / 0.05), 0 1px 2px rgb(0 72 112 / 0.06),
+    0 10px 28px -6px rgb(0 72 112 / 0.16);
+  --shadow-soft: 0 1px 3px rgb(0 72 112 / 0.14), 0 8px 18px -10px rgb(0 72 112 / 0.3);
+  --shadow-raised: 0 12px 24px -12px rgb(0 72 112 / 0.65);
+  /* Khe trắng rồi viền đặc, để thấy được cả trên nút và nền màu chủ đạo. */
+  --shadow-focus: 0 0 0 2px #fff, 0 0 0 4px #006194;
+}
+
+/* Mọi kích thước Tailwind tính theo rem, nên cỡ gốc co giãn thì cả giao diện
+   co giãn theo cửa sổ, không cần ngưỡng cho từng màn hình. */
+html {
+  font-size: clamp(14px, 0.4vw + 1.1vh, 22px);
+}

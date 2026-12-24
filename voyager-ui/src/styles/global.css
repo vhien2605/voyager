@@ -1,21 +1,20 @@
 @import 'tailwindcss';
-
-/* Màu và chữ theo prototype Voyager. */
-@theme {
-  --color-primary: #006194;
-  --color-primary-dark: #004870;
-  --color-pc: #e7f2ff;
-  --color-ink: #181c20;
-  --color-ink-2: #3f4850;
-  --color-line: #bfc7d2;
-  --color-page: #f7f9ff;
-  --color-danger: #ba1a1a;
-  --color-danger-c: #ffdad6;
-  --font-display: 'Plus Jakarta Sans', sans-serif;
-  --font-sans: 'Instrument Sans', sans-serif;
-}
+@import './tokens.css';
+@import './fonts.css';
+@import './icons.css';
 
 body {
   background: var(--color-page);
   color: var(--color-ink);
+}
+
+/* Phông biểu tượng chưa tải được thì chữ "notifications" tràn ra
+   đè lên nút bên cạnh, nên mỗi biểu tượng bị giữ trong ô 1em. */
+@layer base {
+  .material-symbols-outlined {
+    display: inline-block;
+    width: 1em;
+    overflow: clip;
+    white-space: nowrap;
+  }
 }

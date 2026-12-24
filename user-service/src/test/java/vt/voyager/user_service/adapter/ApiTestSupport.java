@@ -15,10 +15,15 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.security.interfaces.RSAPublicKey;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -34,7 +39,15 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 /** HTTP thật, PostgreSQL thật; JWT do test ký. */
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-    properties = "eureka.client.enabled=false")
+    properties = {
+      "eureka.client.enabled=false",
+      // Chỉ test messaging mới cần RabbitMQ.
+      "spring.rabbitmq.listener.simple.auto-startup=false",
+      "voyager.outbox.poll-interval=1h",
+      // Mỗi lớp test một context, tất cả chung một PostgreSQL chỉ nhận 100 kết nối.
+      "spring.datasource.hikari.minimum-idle=1",
+      "spring.datasource.hikari.idle-timeout=10000"
+    })
 @Import(ApiTestSupport.TestKeys.class)
 abstract class ApiTestSupport {
 
@@ -78,6 +91,19 @@ abstract class ApiTestSupport {
     }
   }
 
+  HttpResponse<String> send(String method, String path, String token, String json) {
+    var request =
+        HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
+            .header("Authorization", "Bearer " + token)
+            .header("Content-Type", "application/json")
+            .method(method, HttpRequest.BodyPublishers.ofString(json));
+    try {
+      return http.send(request.build(), HttpResponse.BodyHandlers.ofString());
+    } catch (IOException | InterruptedException e) {
+      throw new IllegalStateException(e);
+    }
+  }
+
   static String token(UUID user, RSAKey key, List<String> roles, int ttlSeconds) {
     return token(user, user + "@example.test", key, roles, ttlSeconds);
   }
@@ -86,11 +112,26 @@ abstract class ApiTestSupport {
     return sign(key, claims(user, email, roles, ttlSeconds).build());
   }
 
+  static String namedToken(UUID user, String name) {
+    return sign(
+        KEY,
+        claims(user, user + "@example.test", List.of("USER"), 300).claim("name", name).build());
+  }
+
   /** Token của một phiên đăng nhập cụ thể (claim sid). */
   static String sessionToken(UUID user, String sessionId) {
     return sign(
         KEY,
         claims(user, user + "@example.test", List.of("USER"), 300).claim("sid", sessionId).build());
+  }
+
+  /** Token client credentials: không có role User, chỉ có scope. */
+  static String serviceToken(String scope) {
+    return sign(
+        KEY,
+        claims(UUID.randomUUID(), "ai@example.test", List.of(), 300)
+            .claim("scope", scope)
+            .build());
   }
 
   private static JWTClaimsSet.Builder claims(
@@ -121,6 +162,27 @@ abstract class ApiTestSupport {
       return new RSAKeyGenerator(2048).generate();
     } catch (JOSEException e) {
       throw new IllegalStateException(e);
+    }
+  }
+
+  /** Chạy mọi việc cùng một thời điểm, trả kết quả theo thứ tự. */
+  static <T> List<T> together(List<Callable<T>> tasks) throws Exception {
+    var barrier = new CyclicBarrier(tasks.size());
+    try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+      var running = new ArrayList<Future<T>>();
+      for (var task : tasks) {
+        running.add(
+            pool.submit(
+                () -> {
+                  barrier.await();
+                  return task.call();
+                }));
+      }
+      var results = new ArrayList<T>();
+      for (var future : running) {
+        results.add(future.get());
+      }
+      return results;
     }
   }
 }
