@@ -54,6 +54,7 @@ class ApiGatewayApplicationTests {
   static final RSAKey KEY = key();
   static final HttpServer DOWNSTREAM = downstream();
   static final HttpServer NOTIFICATIONS = downstream();
+  static final HttpServer COMMUNITY = downstream();
 
   @TestConfiguration
   static class TestKeys {
@@ -72,6 +73,9 @@ class ApiGatewayApplicationTests {
     registry.add(
         "spring.cloud.discovery.client.simple.instances.notification-service[0].uri",
         () -> "http://localhost:" + NOTIFICATIONS.getAddress().getPort());
+    registry.add(
+        "spring.cloud.discovery.client.simple.instances.community-service[0].uri",
+        () -> "http://localhost:" + COMMUNITY.getAddress().getPort());
   }
 
   @ServiceConnection(name = "redis")
@@ -136,6 +140,15 @@ class ApiGatewayApplicationTests {
     }
     assertThat(get("/api/users/me", token()).headers().firstValue("X-Port"))
         .contains(String.valueOf(DOWNSTREAM.getAddress().getPort()));
+  }
+
+  @Test
+  void sendsConversationRequestsToCommunityService() throws Exception {
+    for (String path : List.of("/api/conversations", "/api/conversations/direct")) {
+      assertThat(get(path, token()).headers().firstValue("X-Port"))
+          .as(path)
+          .contains(String.valueOf(COMMUNITY.getAddress().getPort()));
+    }
   }
 
   /** TC-023: API nội bộ không có đường qua gateway. */

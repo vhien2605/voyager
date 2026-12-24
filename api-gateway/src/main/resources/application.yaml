@@ -40,6 +40,10 @@ spring:
               uri: lb://notification-service
               predicates:
                 - Path=/api/notifications/**,/api/presence/**
+            - id: community-service
+              uri: lb://community-service
+              predicates:
+                - Path=/api/conversations/**
             - id: user-service
               uri: lb://user-service
               predicates:
