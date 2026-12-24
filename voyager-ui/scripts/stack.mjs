@@ -1,15 +1,16 @@
 #!/usr/bin/env node
 /**
- * Dựng toàn bộ stack development cho e2e: hạ tầng Docker (infra/compose.yaml) và ba service
- * Spring (eureka-server, api-gateway, user-service). Vite do Playwright tự bật (playwright.config.ts).
+ * Dựng toàn bộ stack development cho e2e: hạ tầng Docker (infra/compose.yaml) và các service
+ * Spring trong SERVICES. Vite do Playwright tự bật (playwright.config.ts).
  *
  *   node scripts/stack.mjs up            bật và chờ sẵn sàng, để chạy nền
- *   node scripts/stack.mjs down          tắt ba service và dừng container (giữ dữ liệu)
+ *   node scripts/stack.mjs down          tắt các service và dừng container (giữ dữ liệu)
  *   node scripts/stack.mjs status        xem thành phần nào đang chạy
  *   node scripts/stack.mjs e2e [args]    up → playwright test [args] → down (luôn tắt, kể cả khi test fail)
  *
- * Cấu hình đọc từ infra/.env (không commit): USER_DB_PASSWORD, KEYCLOAK_ADMIN_PASSWORD và tuỳ chọn
- * JAVA_HOME_25 (thư mục JDK 25; nếu bỏ trống thì dùng JAVA_HOME của máy).
+ * Cấu hình đọc từ infra/.env (không commit). Mọi biến trong đó được truyền cho các service và cho
+ * Playwright (ví dụ SEED_PASSWORD cho test dùng tài khoản mẫu). JAVA_HOME_25 là tuỳ chọn: thư mục
+ * JDK 25; nếu bỏ trống thì dùng JAVA_HOME của máy.
  */
 import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -26,11 +27,31 @@ const IS_WIN = process.platform === 'win32'
 /** Thứ tự khởi động có ý nghĩa: registry trước, rồi các service đăng ký vào nó. */
 const SERVICES = [
   { name: 'eureka-server', ready: 'http://localhost:8761/eureka/apps' },
-  { name: 'user-service', ready: 'http://localhost:8761/eureka/apps/USER-SERVICE' },
+  {
+    name: 'user-service',
+    ready: 'http://localhost:8761/eureka/apps/USER-SERVICE',
+    env: { SPRING_PROFILES_ACTIVE: 'development' }, // tài khoản mẫu, như README
+  },
+  { name: 'media-worker', ready: 'http://localhost:8761/eureka/apps/MEDIA-WORKER' },
+  {
+    name: 'notification-service',
+    ready: 'http://localhost:8761/eureka/apps/NOTIFICATION-SERVICE',
+  },
   // 401 nghĩa là gateway đã định tuyến tới user-service và kiểm JWT; 503 là chưa thấy service.
   { name: 'api-gateway', ready: 'http://localhost:8080/api/users/me', expect: [401] },
 ]
 const KEYCLOAK_READY = 'http://localhost:8180/realms/voyager'
+/** Biến bắt buộc trong infra/.env: thiếu thì service hoặc container không lên được. */
+const REQUIRED_ENV = [
+  'USER_DB_PASSWORD',
+  'MEDIA_DB_PASSWORD',
+  'NOTIFICATION_DB_PASSWORD',
+  'RABBITMQ_PASSWORD',
+  'STORAGE_SECRET_KEY',
+  'KEYCLOAK_ADMIN_PASSWORD',
+  'KEYCLOAK_ADMIN_CLIENT_SECRET',
+  'KEYCLOAK_NOTIFICATION_CLIENT_SECRET',
+]
 
 const log = (msg) => console.log(`[stack] ${msg}`)
 class StackError extends Error {}
@@ -47,7 +68,7 @@ function readEnvFile(path) {
     const m = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$/)
     if (m) env[m[1]] = m[2].replace(/^(['"])(.*)\1$/, '$2')
   }
-  for (const key of ['USER_DB_PASSWORD', 'KEYCLOAK_ADMIN_PASSWORD']) {
+  for (const key of REQUIRED_ENV) {
     if (!env[key]) fail(`${key} trong infra/.env đang trống.`)
   }
   return env
@@ -153,7 +174,7 @@ async function start() {
     return
   }
 
-  log('bật hạ tầng Docker (postgres-user, redis, keycloak)…')
+  log('bật hạ tầng Docker (infra/compose.yaml)…')
   launched = true
   compose(['up', '-d'])
   await waitFor('keycloak', KEYCLOAK_READY)
@@ -161,9 +182,9 @@ async function start() {
   mkdirSync(join(STATE_DIR, 'logs'), { recursive: true })
   const childEnv = {
     ...process.env,
+    ...env,
     JAVA_HOME: home,
     PATH: `${join(home, 'bin')}${IS_WIN ? ';' : ':'}${process.env.PATH}`,
-    USER_DB_PASSWORD: env.USER_DB_PASSWORD,
   }
   const started = {}
   for (const svc of SERVICES) {
@@ -174,7 +195,7 @@ async function start() {
     const mvnw = IS_WIN ? `"${join(cwd, 'mvnw.cmd')}"` : join(cwd, 'mvnw')
     const child = spawn(mvnw, ['-q', '-ntp', 'spring-boot:run'], {
       cwd,
-      env: childEnv,
+      env: { ...childEnv, ...svc.env },
       stdio: ['ignore', out, out],
       detached: true,
       shell: IS_WIN,
@@ -223,6 +244,7 @@ async function e2e(args) {
   try {
     res = spawnSync('npx', ['playwright', 'test', ...args], {
       cwd: UI_DIR,
+      env: { ...process.env, ...readEnvFile(join(INFRA, '.env')) },
       stdio: 'inherit',
       shell: IS_WIN,
     })

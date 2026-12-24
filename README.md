@@ -103,7 +103,7 @@ npm run e2e                           # cần hạ tầng và bốn service đan
 
 ### End-to-end (Playwright)
 
-Script `voyager-ui/scripts/stack.mjs` tự bật hạ tầng Docker và ba service, chờ sẵn sàng rồi chạy
+Script `voyager-ui/scripts/stack.mjs` tự bật hạ tầng Docker và các service, chờ sẵn sàng rồi chạy
 Playwright (Vite do Playwright tự bật). Cần Docker đang chạy và `infra/.env`. Nếu `JAVA_HOME`
 của máy không phải JDK 25, thêm `JAVA_HOME_25=<thư mục JDK 25>` vào `infra/.env`.
 
