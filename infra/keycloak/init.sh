@@ -32,15 +32,19 @@ grant_scope() { # <scope> <client>
 
 grant_scope profile.ai.read ai-test
 
-# Tạo ở đây, không ở file import, để Keycloak đã có dữ liệu cũng nhận được client này.
-if [ -z "$(id_of clients clientId notification-service)" ]; then
-  "$kc" create clients -r voyager -s clientId=notification-service -s publicClient=false \
-    -s serviceAccountsEnabled=true -s standardFlowEnabled=false -s directAccessGrantsEnabled=false \
-    -s "secret=$KEYCLOAK_NOTIFICATION_CLIENT_SECRET"
-fi
-grant_scope social.internal.read notification-service
-# Keycloak tự gán default-roles-voyager (gồm role USER) cho service account mới, làm token dịch vụ gọi
-# được API của thành viên. Gỡ role chưa gán cũng không lỗi, nên chạy lại được.
-"$kc" remove-roles -r voyager --uusername service-account-notification-service \
-  --rolename default-roles-voyager
-echo "notification-service không còn default-roles-voyager"
+# Client của service gọi API nội bộ. Tạo ở đây, không ở file import, để Keycloak đã có dữ liệu cũng nhận được.
+service_client() { # <client> <secret>
+  if [ -z "$(id_of clients clientId "$1")" ]; then
+    "$kc" create clients -r voyager -s "clientId=$1" -s publicClient=false \
+      -s serviceAccountsEnabled=true -s standardFlowEnabled=false -s directAccessGrantsEnabled=false \
+      -s "secret=$2"
+  fi
+  grant_scope social.internal.read "$1"
+  # Keycloak tự gán default-roles-voyager (gồm role USER) cho service account mới, làm token dịch vụ gọi
+  # được API của thành viên. Gỡ role chưa gán cũng không lỗi, nên chạy lại được.
+  "$kc" remove-roles -r voyager --uusername "service-account-$1" --rolename default-roles-voyager
+  echo "$1 không còn default-roles-voyager"
+}
+
+service_client notification-service "$KEYCLOAK_NOTIFICATION_CLIENT_SECRET"
+service_client community-service "$KEYCLOAK_COMMUNITY_CLIENT_SECRET"

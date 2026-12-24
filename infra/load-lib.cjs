@@ -1,0 +1,116 @@
+// Phần dùng chung của load-social.cjs và load-chat.cjs: đăng nhập, gọi API, đo thời gian. Không tự chạy.
+const { execFileSync } = require('node:child_process')
+const { loadavg } = require('node:os')
+const { monitorEventLoopDelay } = require('node:perf_hooks')
+const { ADMIN_PASSWORD, USER_DB_CONTAINER } = process.env
+
+const KC = 'http://localhost:8180'
+const API = 'http://localhost:8080'
+// Trễ vòng lặp của chính máy đo: quá mức này thì số đo không đáng tin.
+const LOOP_LIMIT_MS = 50
+const PASSWORD = 'matkhau-tai-1'
+const LIMIT_MS = 1000
+const LIMIT_ERRORS = 0.01
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms))
+const sql = (text, container = USER_DB_CONTAINER, db = 'voyager_user') =>
+  execFileSync('docker', ['exec', '-i', container, 'psql', '-U', 'voyager', '-d', db, '-v', 'ON_ERROR_STOP=1', '-qAt'], { input: text, encoding: 'utf8' }).trim()
+
+const tokenCall = (realm, form) =>
+  fetch(`${KC}/realms/${realm}/protocol/openid-connect/token`, { method: 'POST', body: new URLSearchParams(form) })
+// Token admin sống 60 giây; dùng chung để tạo 1000 tài khoản không phải đăng nhập admin mỗi lần.
+let admin = { until: 0 }
+function adminToken() {
+  if (Date.now() < admin.until) return admin.token
+  admin = { until: Date.now() + 30_000, token: tokenCall('master', { grant_type: 'password', client_id: 'admin-cli', username: 'admin', password: ADMIN_PASSWORD }).then(async (r) => (await r.json()).access_token) }
+  return admin.token
+}
+async function kc(method, path, body) {
+  const access_token = await adminToken()
+  const r = await fetch(`${KC}/admin/realms/voyager${path}`, {
+    method,
+    headers: { Authorization: `Bearer ${access_token}`, 'Content-Type': 'application/json' },
+    body: body && JSON.stringify(body),
+  })
+  if (!r.ok && r.status !== 409) throw new Error(`${method} ${path} ${r.status}`)
+  return r.status === 200 ? r.json() : null
+}
+async function pool(n, width, work) {
+  let next = 0
+  await Promise.all(Array.from({ length: width }, async () => { while (next < n) await work(next++) }))
+}
+const tokens = []
+async function call(i, method, path, payload) {
+  const start = performance.now()
+  let status = 0
+  let data
+  try {
+    const r = await fetch(API + path, {
+      method,
+      headers: { Authorization: `Bearer ${tokens[i]}`, 'Content-Type': 'application/json' },
+      body: payload && JSON.stringify(payload),
+      signal: AbortSignal.timeout(15_000),
+    })
+    status = r.status
+    data = await r.json().catch(() => undefined)
+  } catch { /* status 0: mất kết nối hoặc quá 15 giây */ }
+  return { ms: performance.now() - start, status, data }
+}
+
+// Tạo client đăng nhập bằng mật khẩu và count tài khoản <prefix><i>@example.test, token vào tokens[i].
+async function accounts(count, prefix, each) {
+  const [ui] = await kc('GET', '/clients?clientId=voyager-ui')
+  await kc('POST', '/clients', { clientId: 'loadtest', publicClient: true, directAccessGrantsEnabled: true, standardFlowEnabled: false, protocolMappers: (ui.protocolMappers ?? []).map(({ id, ...m }) => m) })
+  await kc('PUT', '', { accessTokenLifespan: 3600, ssoSessionIdleTimeout: 7200 })
+  await pool(count, 10, async (i) => {
+    const email = `${prefix}${i}@example.test`
+    await kc('POST', '/users', { username: email, email, firstName: 'Tai', lastName: String(i), emailVerified: true, enabled: true, credentials: [{ type: 'password', value: PASSWORD, temporary: false }] })
+    const r = await tokenCall('voyager', { grant_type: 'password', client_id: 'loadtest', username: email, password: PASSWORD, scope: 'openid' })
+    tokens[i] = (await r.json()).access_token
+    if (!tokens[i]) throw new Error(`đăng nhập người ${i} lỗi ${r.status}`)
+    await each(i)
+  })
+}
+
+// Mỗi người trong số active lặp: nextAction(i) trả [tên, method, path, body, các mã coi là đúng], gọi, nghỉ 3-7 giây.
+// done nhận kết quả từng lời gọi. apart: tên API thuộc service đang bị khởi động lại; báo riêng, không tính đạt hay không đạt.
+async function measure(label, seconds, { active, nextAction, done, apart, limitMs = LIMIT_MS }) {
+  const seen = {}
+  const end = Date.now() + seconds * 1000
+  await Promise.all(Array.from({ length: active }, async (_, i) => {
+    await sleep(Math.random() * 5000)
+    while (Date.now() < end) {
+      const [name, method, path, body, expected] = nextAction(i)
+      const { ms, status, data } = await call(i, method, path, body)
+      done?.(i, { name, method, path, body, status, data })
+      const row = (seen[name] ??= { times: [], bad: {} })
+      row.times.push(ms)
+      if (!expected.includes(status)) row.bad[status] = (row.bad[status] ?? 0) + 1
+      await sleep(3000 + Math.random() * 4000)
+    }
+  }))
+  console.log(label)
+  let passed = true
+  for (const [name, { times, bad }] of Object.entries(seen)) {
+    times.sort((a, b) => a - b)
+    const at = (p) => times[Math.min(times.length - 1, Math.floor(times.length * p))].toFixed(0)
+    const errors = Object.values(bad).reduce((a, b) => a + b, 0) / times.length
+    const ok = times[Math.floor(times.length * 0.95)] <= limitMs && errors < LIMIT_ERRORS
+    const separate = apart?.(name)
+    passed &&= separate || ok
+    console.log(`  ${separate ? 'GIÁN ĐOẠN (không tính đạt)' : ok ? 'ĐẠT ' : 'KHÔNG ĐẠT'} ${name}: n=${times.length} p50=${at(0.5)}ms p95=${at(0.95)}ms p99=${at(0.99)}ms max=${times.at(-1).toFixed(0)}ms lỗi=${(errors * 100).toFixed(2)}% ${JSON.stringify(bad)}`)
+  }
+  return passed
+}
+
+// Đo trễ vòng lặp của máy đo trong đúng khoảng chạy work.
+async function watched(work) {
+  const loop = monitorEventLoopDelay({ resolution: 10 })
+  loop.enable()
+  const result = await work()
+  loop.disable()
+  const late = loop.percentile(99) / 1e6
+  console.log(`  máy đo: trễ vòng lặp p99=${late.toFixed(1)}ms max=${(loop.max / 1e6).toFixed(1)}ms, load máy 1 phút=${loadavg()[0].toFixed(1)}${late > LOOP_LIMIT_MS ? ' — SỐ ĐO KHÔNG ĐÁNG TIN' : ''}`)
+  return { ...result, reliable: late <= LOOP_LIMIT_MS }
+}
+
+module.exports = { sleep, sql, pool, tokens, call, accounts, measure, watched }
