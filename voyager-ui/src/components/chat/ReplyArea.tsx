@@ -1,4 +1,4 @@
-import { useCallback, useState, type RefObject } from 'react'
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { Link } from 'react-router'
 import { Composer } from '@/components/chat/Composer'
 import { PATHS } from '@/constants/paths'
@@ -17,9 +17,14 @@ export function ReplyArea({
   inputRef: RefObject<HTMLTextAreaElement | null>
 }) {
   const [draft, setDraft] = useState('')
+  const opened = useRef(false)
+  useEffect(() => {
+    if (canSend) opened.current = true
+  }, [canSend])
   // Ô soạn đang giữ tiêu điểm mà bị thay bằng câu báo khoá thì tiêu điểm chuyển sang câu đó.
+  // Cuộc đã khoá từ lúc mở thì không giành tiêu điểm.
   const lockNotice = useCallback((node: HTMLDivElement | null) => {
-    if (node && document.activeElement === document.body) node.focus()
+    if (node && opened.current && document.activeElement === document.body) node.focus()
   }, [])
 
   if (canSend) {
@@ -29,7 +34,7 @@ export function ReplyArea({
     <div
       ref={lockNotice}
       tabIndex={-1}
-      className="border-t border-line bg-canvas p-4 text-center text-sm focus-visible:shadow-focus focus-visible:outline-none"
+      className="border-t border-line bg-canvas p-4 text-center text-sm focus-visible:shadow-[inset_0_0_0_2px_var(--color-primary)] focus-visible:outline-none"
     >
       <p className="font-semibold">Bạn không thể gửi tin nhắn trong cuộc trò chuyện này.</p>
       {blockedByMe && (

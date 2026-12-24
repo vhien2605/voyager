@@ -319,6 +319,7 @@ describe('MessagesPage', () => {
     await screen.findByText(LOCKED)
 
     expect(screen.getByRole('status').textContent).toBe('')
+    expect(document.activeElement).toBe(document.body)
   })
 
   it('learns after a refusal that I am the one who blocked', async () => {
