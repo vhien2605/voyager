@@ -6,10 +6,18 @@ import { useOpenNotification } from '@/hooks/useOpenNotification'
 import type { NotificationItem } from '@/types/api'
 import { notificationTarget } from '@/utils/notificationTarget'
 
-function Notice({ item, onDone }: { item: NotificationItem; onDone: () => void }) {
+function Notice({
+  contentKey,
+  item,
+  onDone,
+}: {
+  contentKey: string | number
+  item: NotificationItem
+  onDone: () => void
+}) {
   const open = useOpenNotification()
   return (
-    <ShortNotice closeLabel="Đóng thông báo" onDone={onDone}>
+    <ShortNotice contentKey={contentKey} closeLabel="Đóng thông báo" onDone={onDone}>
       <Link
         to={notificationTarget(item)}
         onClick={() => {
@@ -18,7 +26,7 @@ function Notice({ item, onDone }: { item: NotificationItem; onDone: () => void }
         }}
         className="flex min-w-0 flex-1 items-center gap-3 rounded-2xl p-1 hover:bg-canvas focus-visible:shadow-focus"
       >
-        <NotificationPicture item={item} />
+        <NotificationPicture key={contentKey} item={item} />
         <span className="min-w-0 text-sm break-words">
           <NotificationSentence item={item} />
         </span>
@@ -33,7 +41,7 @@ export function NotificationNotice() {
   // Vùng aria-live luôn có sẵn để trình đọc màn hình đọc được nội dung chèn vào.
   return (
     <div aria-live="polite">
-      {notice && <Notice key={notice.key} item={notice.item} onDone={dismissNotice} />}
+      {notice && <Notice contentKey={notice.key} item={notice.item} onDone={dismissNotice} />}
     </div>
   )
 }

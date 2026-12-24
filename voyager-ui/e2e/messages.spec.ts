@@ -42,6 +42,12 @@ const toast = (page: Page) => page.getByRole('link', { name: /^Tin mới từ/ }
 const another = async (browser: Browser, firstName: string) =>
   newPerson(await (await browser.newContext()).newPage(), firstName)
 
+/** Desktop Chrome rộng 1280px, hẹp hơn 85rem: công tắc nằm trong bảng phải mở bằng nút. */
+async function muteSwitch(page: Page) {
+  await page.getByRole('button', { name: 'Thông tin cuộc trò chuyện' }).click()
+  return page.getByRole('switch', { name: 'Tắt thông báo' })
+}
+
 async function write(page: Page, text: string) {
   await composer(page).fill(text)
   await composer(page).press('Enter')
@@ -445,7 +451,7 @@ test('TC-008 tài khoản mới, thứ tự, số ở tab, tắt thông báo và
   await unreadTab(an.page, 1)
   await expect(row(an.page, binh.name)).not.toContainText('Chưa đọc')
 
-  const mute = an.page.getByRole('switch', { name: 'Tắt thông báo' })
+  const mute = await muteSwitch(an.page)
   await mute.click()
   await expect(row(an.page, binh.name).getByRole('img', { name: 'Đã tắt thông báo' })).toBeVisible()
   await row(an.page, cuc.name).click()
@@ -460,7 +466,7 @@ test('TC-008 tài khoản mới, thứ tự, số ở tab, tắt thông báo và
 
   // Bật lại thì cuộc đó được tính.
   await row(an.page, binh.name).click()
-  await mute.click()
+  await (await muteSwitch(an.page)).click()
   await expect(mute).toHaveAttribute('aria-checked', 'false')
   await row(an.page, cuc.name).click()
   await write(binh.page, 'nghe lại rồi')
@@ -488,24 +494,27 @@ test('TC-010 hai tab mỗi người, 50 tin từng tin một, p95 không quá 2 
   await expect(composer(anToo)).toBeVisible()
   const binhToo = await binh.page.context().newPage()
   await binhToo.goto('/messages')
+  // Rời trang trước khi báo đọc xong thì cuộc của Cúc còn chưa đọc.
+  const seen = binh.page.waitForResponse(/\/conversations\/[^/]+\/read$/)
   await binh.page.goto(other)
-  await expect(bubbles(binh.page)).toHaveCount(1)
+  await seen
   await binh.page.goto('/')
   await unreadTab(binh.page, 0)
   const bell = binh.page.getByRole('button', { name: /^Thông báo/ })
-  const bellBefore = await bell.getAttribute('aria-label')
+  const twoRequests = 'Thông báo, 2 chưa đọc'
+  await expect(bell).toHaveAccessibleName(twoRequests)
 
   const times: number[] = []
-  const send = async (from: number) => {
+  const send = async (from: number, watch = binh.page) => {
     for (let i = from; i < from + 10; i++) {
       const text = `đo ${String(i).padStart(2, '0')}.`
       await composer(an.page).fill(text)
       const start = Date.now()
       await composer(an.page).press('Enter')
       // Thấy ở bất kỳ chỗ nào đang hiện: thông báo ngắn, danh sách hay khung chat.
-      await binh.page.getByText(text).first().waitFor({ timeout: 10_000 })
+      await watch.getByText(text).first().waitFor({ timeout: 10_000 })
       times.push(Date.now() - start)
-      await expect(anToo.getByRole('region').getByText(text)).toBeVisible()
+      await expect(region(anToo).getByText(text)).toBeVisible()
       await expect(toast(anToo)).toHaveCount(0)
     }
   }
@@ -548,17 +557,18 @@ test('TC-010 hai tab mỗi người, 50 tin từng tin một, p95 không quá 2 
 
   // 5. Đã tắt thông báo.
   const saved = binh.page.waitForResponse(/\/mute$/)
-  await binh.page.getByRole('switch', { name: 'Tắt thông báo' }).click()
+  await (await muteSwitch(binh.page)).click()
   // Tải lại trang trước khi lưu xong là tự huỷ request.
   await saved
   await binh.page.goto('/')
-  await send(40)
+  // Cuộc đã tắt thì trang chủ không hiện chữ của nó ở đâu cả: xem ở tab đang đứng ở danh sách.
+  await send(40, binhToo)
   await expect(toast(binh.page)).toHaveCount(0)
   await unreadTab(binh.page, 0)
   await unreadTab(binhToo, 0)
   await expect(row(binhToo, an.name)).toContainText('Chưa đọc')
 
-  expect(await bell.getAttribute('aria-label'), 'số ở chuông đổi').toBe(bellBefore)
+  await expect(bell, 'số ở chuông đổi').toHaveAccessibleName(twoRequests)
   times.sort((a, b) => a - b)
   const at = (p: number) => times[Math.ceil(times.length * p) - 1]
   console.log(`TC-010: ${times.length} tin, p50=${at(0.5)} ms, p95=${at(0.95)} ms`)

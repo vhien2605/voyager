@@ -41,6 +41,10 @@ export interface OpenChat {
   latest: (seq: number) => void
   /** Lấy tiếp các tin sau cửa sổ; trả trang cuối cùng đã lấy. */
   forward: () => Promise<MessagePage | undefined>
+  /** Khung tin không bị che. */
+  visible: () => boolean
+  /** Tin mới nhất của người khác vừa lấy được. */
+  hear: (message: ChatMessage) => void
   reload: () => void
   ask: () => void
   stored: (message: ChatMessage) => void
@@ -65,6 +69,8 @@ export interface ChatNoticeItem {
 
 const NOTHING_PENDING: PendingMessage[] = []
 const READ_DELAY = 300
+const RETRY_FIRST = 5_000
+const RETRY_MOST = 60_000
 
 export function createChatStore(me: string | undefined) {
   let stopped = false
@@ -94,6 +100,9 @@ export function createChatStore(me: string | undefined) {
   const reporting = new Map<string, number>()
   let running = 0
   let timer: ReturnType<typeof setTimeout> | undefined
+  let retry: ReturnType<typeof setTimeout> | undefined
+  let retrySeq = 0
+  let pause = RETRY_FIRST
   const muted = new Map<string, { value: boolean; at: number }>()
   const outbox = new Map<string, PendingMessage[]>()
   const queues = new Map<string, Promise<void>>()
@@ -116,7 +125,7 @@ export function createChatStore(me: string | undefined) {
     Math.max(read.get(id) ?? 0, due.get(id) ?? 0, reporting.get(id) ?? 0)
   const markRead = (id: string, seq: number) => read.set(id, Math.max(read.get(id) ?? 0, seq))
   const looking = (id: string) =>
-    open?.id === id && document.visibilityState === 'visible' && open.atEnd()
+    open?.id === id && document.visibilityState === 'visible' && open.visible() && open.atEnd()
   const stillUnread = (id: string, seq: number) => seq > readUpTo(id) && !looking(id)
 
   const patch = (id: string, changes: Partial<ConversationSummary>) => {
@@ -175,7 +184,10 @@ export function createChatStore(me: string | undefined) {
   /** Một trang tin vừa lấy được: chỉ trang chạm tới lastSeq mới đổi được dòng. */
   const page = (id: string, found: MessagePage, at: number) => {
     const newest = found.items.at(-1)
-    if (newest && newest.seq === found.lastSeq) message(id, newest, at)
+    if (!newest || newest.seq !== found.lastSeq) return
+    message(id, newest, at)
+    const other = found.items.findLast((it) => it.senderId !== me)
+    if (other && open?.id === id) open.hear(other)
   }
 
   const remove = (id: string) => {
@@ -200,6 +212,40 @@ export function createChatStore(me: string | undefined) {
     )
   }
 
+  const cancelRetry = () => {
+    clearTimeout(retry)
+    retry = undefined
+    retrySeq = 0
+    pause = RETRY_FIRST
+  }
+  const onVisibility = () => document.visibilityState !== 'visible' && cancelRetry()
+
+  const retryLater = (id: string, seq: number) => {
+    if (stopped || open?.id !== id || document.visibilityState !== 'visible') return
+    if (seq <= readUpTo(id)) return
+    retrySeq = Math.max(retrySeq, seq)
+    if (retry !== undefined) return
+    retry = setTimeout(() => {
+      retry = undefined
+      // Đã được đọc ở nơi khác thì không còn gì để báo.
+      if (retrySeq <= readUpTo(id)) return cancelRetry()
+      if (!open?.visible()) return
+      see(id, retrySeq)
+      clearTimeout(timer)
+      report()
+    }, pause)
+    pause = Math.min(pause * 2, RETRY_MOST)
+  }
+
+  /** Tin `seq` đang thật sự hiện trên màn hình. */
+  const see = (id: string, seq: number) => {
+    if (stopped || document.visibilityState !== 'visible' || seq <= readUpTo(id)) return
+    due.set(id, seq)
+    const row = rows.get(id)?.row
+    if (row?.unread && row.lastMessage.seq <= seq) patch(id, { unread: false })
+    timer ??= setTimeout(report, READ_DELAY)
+  }
+
   const report = () => {
     timer = undefined
     for (const [id, seq] of due) {
@@ -209,14 +255,20 @@ export function createChatStore(me: string | undefined) {
       messageService
         .markRead(id, seq)
         .then(
-          () => void markRead(id, seq),
           () => {
+            markRead(id, seq)
+            // Lần báo muộn của cuộc khác không được huỷ lượt thử lại của cuộc đang mở.
+            if (open?.id === id && seq >= retrySeq) cancelRetry()
+          },
+          (error: ApiError) => {
             // Chỉ bỏ mục của chính lần này: lần báo mới hơn có thể đang bay.
             if (reporting.get(id) === seq) reporting.delete(id)
             const last = rows.get(id)?.row.lastMessage
             if (last && last.senderId !== me && last.seq > readUpTo(id)) {
               patch(id, { unread: true })
             }
+            // 404: cuộc không còn với người này, thử lại cũng vô ích.
+            if (error.status !== 404) retryLater(id, seq)
           },
         )
         .finally(() => {
@@ -253,7 +305,8 @@ export function createChatStore(me: string | undefined) {
       items.forEach((it) => upsert(it, at))
       cursor = next
       status = 'ready'
-      more = 'idle'
+      // loadMore còn đang chạy thì để nó tự kết thúc, kẻo một trang bị hỏi hai lần.
+      if (more !== 'loading') more = 'idle'
     } catch {
       if (stopped || at < swappedAt) return
       status = 'failed'
@@ -312,13 +365,23 @@ export function createChatStore(me: string | undefined) {
   /** Một lượt hỏi cho tín hiệu có tin mới. */
   const fetchNews = async (id: string) => {
     const at = ticket()
-    if (open?.id === id && open.atEnd()) {
-      const found = await open.forward()
-      // Đang nhìn thì số sẽ được hỏi sau khi báo đọc.
-      if (found && !looking(id) && !readPending()) setCount(found.unreadCount, at)
-      return
-    }
     const before = known.get(id) ?? 0
+    const chat = open
+    if (chat?.id === id && chat.atEnd()) {
+      const found = await chat.forward()
+      if (stopped) return
+      // Rời cuộc trong lúc chờ, hoặc câu trả lời không được nhận: hỏi như cuộc không mở.
+      if (open === chat && !(found && found.lastSeq > (known.get(id) ?? 0))) {
+        // Đang nhìn thì số sẽ được hỏi sau khi báo đọc.
+        if (!looking(id)) {
+          // Cửa sổ còn trống thì forward không trả trang: hỏi số riêng.
+          if (!found) askCount()
+          else if (!readPending()) setCount(found.unreadCount, at)
+        }
+        if (!rows.has(id)) await loadHead()
+        return
+      }
+    }
     const found = await messageService.getMessages(id, { size: 1 })
     if (stopped) return
     if (!readPending()) setCount(found.unreadCount, at)
@@ -460,12 +523,15 @@ export function createChatStore(me: string | undefined) {
     start: () => {
       stopped = false
       window.addEventListener('focus', askCount)
+      document.addEventListener('visibilitychange', onVisibility)
       void load()
       askCount()
     },
     stop: () => {
       stopped = true
       window.removeEventListener('focus', askCount)
+      document.removeEventListener('visibilitychange', onVisibility)
+      cancelRetry()
       clearTimeout(timer)
       timer = undefined
       due.clear()
@@ -491,6 +557,7 @@ export function createChatStore(me: string | undefined) {
       emit()
       return () => {
         if (open === chat) open = undefined
+        cancelRetry()
         drop(chat.id, (it) => it.status === 'sent')
       }
     },
@@ -505,14 +572,7 @@ export function createChatStore(me: string | undefined) {
     },
     dropSent: (id: string) => drop(id, (it) => it.status === 'sent'),
 
-    /** Tin `seq` đang thật sự hiện trên màn hình. */
-    see: (id: string, seq: number) => {
-      if (stopped || document.visibilityState !== 'visible' || seq <= readUpTo(id)) return
-      due.set(id, seq)
-      const row = rows.get(id)?.row
-      if (row?.unread && row.lastMessage.seq <= seq) patch(id, { unread: false })
-      timer ??= setTimeout(report, READ_DELAY)
-    },
+    see,
 
     setMuted: async (id: string, value: boolean) => {
       const keep = (next: boolean) => {

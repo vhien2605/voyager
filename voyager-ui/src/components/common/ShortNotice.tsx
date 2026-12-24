@@ -4,10 +4,13 @@ const LIFETIME = 5_000
 
 /** Khung của một thông báo ngắn: tự tắt sau vài giây, trừ khi đang trỏ chuột hay bàn phím vào. */
 export function ShortNotice({
+  contentKey,
   closeLabel,
   onDone,
   children,
 }: {
+  /** Đổi là nội dung mới: đếm lại từ đầu. Khung giữ nguyên để tiêu điểm không mất. */
+  contentKey: string | number
   closeLabel: string
   onDone: () => void
   children: ReactNode
@@ -20,7 +23,7 @@ export function ShortNotice({
     if (held) return
     const timer = setTimeout(onDone, LIFETIME)
     return () => clearTimeout(timer)
-  }, [held, onDone])
+  }, [held, onDone, contentKey])
 
   return (
     <div

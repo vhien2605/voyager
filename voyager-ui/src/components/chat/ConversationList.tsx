@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import { Link } from 'react-router'
 import { ChatAvatar } from '@/components/chat/ChatAvatar'
 import { Button } from '@/components/common/Button'
@@ -73,7 +73,22 @@ export function ConversationList({
   const store = useChatStore()
   const { rows, status, more } = useChatSelector((it) => it.list())
   const scroller = useRef<HTMLDivElement>(null)
-  const end = useRef<HTMLDivElement>(null)
+  const end = useRef<HTMLDivElement | null>(null)
+  // Hàm dọn của ref chạy khi nút còn trong trang: đang giữ tiêu điểm thì chuyển đi trước.
+  const moreBox = useCallback((node: HTMLDivElement | null) => {
+    end.current = node
+    return () => {
+      if (!node?.contains(document.activeElement)) return
+      // Lúc này các dòng của trang mới chưa được chèn.
+      const links = scroller.current?.querySelectorAll<HTMLElement>('nav a')
+      links?.[links.length - 1]?.focus()
+    }
+  }, [])
+  const errorBox = useCallback((node: HTMLDivElement | null) => {
+    return () => {
+      if (node?.contains(document.activeElement)) scroller.current?.focus()
+    }
+  }, [])
   const Heading = activeId ? 'h2' : 'h1'
 
   useLayoutEffect(() => {
@@ -103,11 +118,16 @@ export function ConversationList({
       <div
         ref={scroller}
         data-testid="conversations"
+        tabIndex={-1}
         onScroll={(event) => store.setListScroll(event.currentTarget.scrollTop)}
-        className="relative min-h-0 flex-1 overflow-x-hidden overflow-y-auto p-2"
+        className="relative min-h-0 flex-1 overflow-x-hidden overflow-y-auto p-2 focus-visible:shadow-[inset_0_0_0_2px_var(--color-primary)] focus-visible:outline-none"
       >
         {status === 'failed' && (
-          <div role="alert" className="mb-2 rounded-2xl bg-danger-c p-3 text-sm text-danger">
+          <div
+            ref={errorBox}
+            role="alert"
+            className="mb-2 rounded-2xl bg-danger-c p-3 text-sm text-danger"
+          >
             <p>Chưa tải được danh sách. Kiểm tra mạng rồi thử lại.</p>
             <Button variant="outline" onClick={store.reload} className="mt-2">
               Thử lại
@@ -126,7 +146,7 @@ export function ConversationList({
           </ul>
         </nav>
         {more !== 'none' && (
-          <div ref={end} className="mt-2 flex justify-center">
+          <div ref={moreBox} className="mt-2 flex justify-center">
             <Button variant="soft" aria-disabled={more === 'loading'} onClick={store.loadMore}>
               {more === 'loading' && 'Đang tải…'}
               {more === 'failed' && 'Thử tải thêm lần nữa'}

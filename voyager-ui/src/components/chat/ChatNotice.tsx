@@ -11,14 +11,14 @@ export function ChatNotice() {
   return (
     <div aria-live="polite">
       {notice && (
-        <ShortNotice key={notice.key} closeLabel="Đóng tin mới" onDone={store.dismissNotice}>
+        <ShortNotice contentKey={notice.key} closeLabel="Đóng tin mới" onDone={store.dismissNotice}>
           <Link
             to={conversationPath(notice.conversationId)}
             aria-label={`Tin mới từ ${notice.name}: ${notice.text}`}
             onClick={store.dismissNotice}
             className="flex min-w-0 flex-1 items-center gap-3 rounded-2xl p-1 hover:bg-canvas focus-visible:shadow-focus"
           >
-            <ChatAvatar person={notice.peer ?? undefined} size={10} />
+            <ChatAvatar key={notice.key} person={notice.peer ?? undefined} size={10} />
             <span className="min-w-0 text-sm">
               <bdi className="block truncate font-bold">{notice.name}</bdi>
               <span dir="auto" className="block truncate">

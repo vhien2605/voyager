@@ -33,11 +33,14 @@ export class ScrollArea extends Component<Props> {
     })
   }
 
+  /** Bảng thông tin che khung chat ở màn hẹp thì chưa tính là đã thấy. */
+  visible() {
+    return this.box.current?.checkVisibility?.({ visibilityProperty: true }) !== false
+  }
+
   /** Báo lại tin đang hiện, ví dụ khi quay lại tab. */
   report() {
-    const box = this.box.current
-    // Bảng thông tin che khung chat ở màn hẹp thì chưa tính là đã thấy.
-    if (!box || box.checkVisibility?.({ visibilityProperty: true }) === false) return
+    if (!this.box.current || !this.visible()) return
     let highest = 0
     this.inView.forEach((row) => {
       if (!row.isConnected) this.inView.delete(row)
