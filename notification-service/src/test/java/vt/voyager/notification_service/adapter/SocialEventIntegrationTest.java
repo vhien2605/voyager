@@ -34,7 +34,8 @@ class SocialEventIntegrationTest extends NotificationTestSupport {
     var tripled = new ArrayList<Event>();
     events.forEach(it -> tripled.addAll(List.of(it, it, it)));
 
-    deliver(tripled.toArray(Event[]::new));
+    deliver(tripled.subList(0, 3).toArray(Event[]::new));
+    deliver(tripled.subList(3, tripled.size()).toArray(Event[]::new));
 
     assertThat(kinds(binh)).containsExactlyInAnyOrder("FRIEND_REQUEST", "NEW_FOLLOWERS");
     assertThat(kinds(an)).containsExactly("FRIEND_ACCEPTED");
@@ -52,6 +53,52 @@ class SocialEventIntegrationTest extends NotificationTestSupport {
     deliver(closed(early, an, binh, now.plusSeconds(3)));
     deliver(requested(early, an, binh, now.plusSeconds(2)));
     assertThat(kinds(binh)).isEmpty();
+  }
+
+  @Test
+  void anInvitationThatArrivesAfterItsAcceptanceIsNotShown() {
+    deliver(accepted(request, an, binh, now.plusSeconds(1)));
+    deliver(requested(request, an, binh, now));
+
+    assertThat(kinds(binh)).isEmpty();
+    assertThat(kinds(an)).containsExactly("FRIEND_ACCEPTED");
+  }
+
+  @Test
+  void invitingAndAcceptingProcessedTogetherCloseEveryInvitation() {
+    var events = new ArrayList<Event>();
+    var requests = new ArrayList<UUID>();
+    for (int round = 0; round < ROUNDS; round++) {
+      var id = UUID.randomUUID();
+      requests.add(id);
+      events.add(requested(id, an, binh, now));
+      events.add(accepted(id, an, binh, now.plusSeconds(1)));
+    }
+    deliver(events.toArray(Event[]::new));
+    int shown = unread(binh);
+
+    deliver(requests.stream().map(id -> requested(id, member("Chi"), binh, now)).toArray(Event[]::new));
+
+    assertThat(unread(binh)).isEqualTo(shown);
+    assertThat(unread(an)).isEqualTo(ROUNDS);
+    assertThat(ready("notification.q.dlq")).isZero();
+  }
+
+  @Test
+  void closingAndBlockingDeliveredThreeTimesChangeNothingMore() {
+    var chi = member("Chi");
+    var other = UUID.randomUUID();
+    deliver(requested(request, an, binh, now), requested(other, chi, binh, now));
+    var closing = closed(request, an, binh, now.plusSeconds(1));
+    var blocking = blocked(binh, chi, now.plusSeconds(1));
+
+    deliver(closing, closing, closing);
+    assertThat(unread(binh)).isEqualTo(1);
+    deliver(blocking, blocking, blocking);
+
+    assertThat(kinds(binh)).isEmpty();
+    assertThat(unread(binh)).isZero();
+    assertThat(ready("notification.q.dlq")).isZero();
   }
 
   @Test

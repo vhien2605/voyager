@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -65,6 +66,57 @@ class WebSocketChannelTest {
     // Chỉ tin đang gửi dở; phần còn trong hàng đợi bị bỏ.
     verify(slow, times(1)).sendMessage(any());
     verify(fast, never()).close(any());
+  }
+
+  /** Một tin lớn đang gửi dở không làm client chậm được giữ thêm quá hạn hàng đợi. */
+  @Test
+  void aSlowClientHoldingOneLargeMessageIsStillClosed() throws Exception {
+    for (var next : List.of("x".repeat(70 * 1024), "x".repeat(33 * 1024))) {
+      var unstuck = new CountDownLatch(1);
+      var slow = session("slow");
+      doAnswer(
+              call -> {
+                unstuck.await();
+                return null;
+              })
+          .when(slow)
+          .sendMessage(any());
+      var channel = new WebSocketChannel(slow);
+
+      channel.send("x".repeat(200 * 1024));
+      channel.send(next);
+      channel.send(next);
+      unstuck.countDown();
+
+      verify(slow, timeout(2000)).close(new CloseStatus(1013));
+    }
+  }
+
+  @Test
+  void largeMessagesSentOneAfterAnotherKeepTheClient() throws Exception {
+    var sent = new LinkedBlockingQueue<Object>();
+    var fast = session("fast");
+    doAnswer(call -> sent.add(call.getArgument(0))).when(fast).sendMessage(any());
+    var channel = new WebSocketChannel(fast);
+
+    for (int i = 0; i < 3; i++) {
+      channel.send("x".repeat(200 * 1024));
+      assertThat(sent.poll(2, TimeUnit.SECONDS)).isNotNull();
+      // Luồng gửi trả chỗ sau khi sendMessage xong.
+      Thread.sleep(50);
+    }
+
+    verify(fast, never()).close(any());
+  }
+
+  @Test
+  void aMessageOver256KilobytesClosesTheConnection() throws Exception {
+    var session = session("big");
+
+    new WebSocketChannel(session).send("x".repeat(256 * 1024 + 1));
+
+    verify(session, timeout(2000)).close(new CloseStatus(1013));
+    verify(session, never()).sendMessage(any());
   }
 
   private static WebSocketSession session(String id) {

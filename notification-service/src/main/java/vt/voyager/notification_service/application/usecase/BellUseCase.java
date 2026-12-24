@@ -3,14 +3,16 @@ package vt.voyager.notification_service.application.usecase;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
-import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import vt.voyager.notification_service.application.dto.BellResult;
+import vt.voyager.notification_service.application.dto.BellSnapshot;
 import vt.voyager.notification_service.application.port.inbound.BellPort;
 import vt.voyager.notification_service.domain.aggregate.Notification;
 import vt.voyager.notification_service.domain.exception.DirectoryUnavailableException;
@@ -63,9 +65,14 @@ public class BellUseCase implements BellPort {
   }
 
   @Override
-  public Optional<BellResult.Line> line(UUID me, long id) {
-    var found = notifications.find(new UserId(me), id).map(List::of).orElse(List.of());
-    return visible(found).stream().findFirst();
+  public BellSnapshot current(UUID me, Collection<Long> ids) {
+    var recipient = new UserId(me);
+    var asked =
+        ids.stream().flatMap(id -> notifications.find(recipient, id).stream()).toList();
+    var unread = notifications.unread(recipient, MAX_COUNT);
+    // Một lần hỏi tên cho cả hai, để user-service treo thì chỉ chờ một lần.
+    var people = people(Stream.concat(asked.stream(), unread.stream()).toList());
+    return new BellSnapshot(visible(asked, people), visible(unread, people).size());
   }
 
   @Override
@@ -96,7 +103,11 @@ public class BellUseCase implements BellPort {
   }
 
   private List<BellResult.Line> visible(List<Notification> found) {
-    Map<UserId, Person> people = people(found);
+    return visible(found, people(found));
+  }
+
+  private static List<BellResult.Line> visible(
+      List<Notification> found, Map<UserId, Person> people) {
     return found.stream()
         .filter(it -> it.visibleCount(people) > 0)
         .map(
@@ -116,8 +127,10 @@ public class BellUseCase implements BellPort {
     try {
       return directory.find(ids);
     } catch (DirectoryUnavailableException e) {
-      // Không biết ai bị khoá: vẫn mở chuông, chỉ thiếu tên và ảnh.
-      return ids.stream().collect(Collectors.toMap(Function.identity(), Person::unknown));
+      // Vẫn mở chuông: dùng tên đã biết, người chưa hỏi được thì thiếu tên và ảnh.
+      var people = new HashMap<>(e.found());
+      e.unasked().forEach(id -> people.put(id, Person.unknown(id)));
+      return people;
     }
   }
 }

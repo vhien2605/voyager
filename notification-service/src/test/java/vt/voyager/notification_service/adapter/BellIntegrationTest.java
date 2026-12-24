@@ -175,6 +175,45 @@ class BellIntegrationTest extends NotificationTestSupport {
   }
 
   @Test
+  void keepsTheCachedNamesWhenOnlyTheUnknownOnesCannotBeAsked() {
+    var an = member("An");
+    var locked = member("Khoá");
+    USERS.names.remove(locked.id().toString());
+    deliver(invitation(an, 0), invitation(locked, 1));
+    assertThat(items(bell(binh, ""))).hasSize(1);
+    var chi = member("Chi");
+    deliver(invitation(chi, 2));
+    USERS.down = true;
+
+    var lines = items(bell(binh, ""));
+
+    assertThat(lines).hasSize(2);
+    assertThat(lines.get(0).get("people").get(0).get("displayName").isNull()).isTrue();
+    assertThat(name(lines.get(1))).isEqualTo("An");
+    assertThat(unread(binh)).isEqualTo(2);
+  }
+
+  @Test
+  void everyBadRequestCarriesACode() {
+    var answers =
+        List.of(
+            call("GET", "/api/notifications?cursor=abc", binh.token()),
+            call("PUT", "/api/notifications/abc/read", binh.token()),
+            send("PUT", "/api/notifications/read-all", binh.token(), "{"),
+            send("PUT", "/api/notifications/read-all", binh.token(), "{}"),
+            send("PUT", "/api/presence/me", binh.token(), "{"));
+
+    for (var answer : answers) {
+      assertThat(answer.statusCode()).as(answer.body()).isEqualTo(400);
+      assertThat(answer.headers().firstValue("Content-Type").orElse(""))
+          .startsWith("application/problem+json");
+      assertThat(json.readTree(answer.body()).path("code").asString(""))
+          .as(answer.body())
+          .isEqualTo("VALIDATION_FAILED");
+    }
+  }
+
+  @Test
   void aRevokedSessionIsRefused() {
     String sid = UUID.randomUUID().toString();
     redis.opsForValue().set("revoked:sid:" + sid, "1", Duration.ofMinutes(1));

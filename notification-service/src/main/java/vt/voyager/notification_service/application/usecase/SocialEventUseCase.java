@@ -47,13 +47,16 @@ public class SocialEventUseCase implements SocialEventPort {
         history.closeRequest(event.requestId(), clock.instant());
         yield notifications.removeBySource(to, requestKey(event));
       }
-      case ACCEPTED ->
-          notifications.add(
-              from,
-              NotificationKind.FRIEND_ACCEPTED,
-              "accepted:" + event.requestId(),
-              to,
-              event.occurredAt());
+      case ACCEPTED -> {
+        // Lời mời đã xong: event requested tới muộn không được tạo thông báo.
+        history.closeRequest(event.requestId(), clock.instant());
+        yield notifications.add(
+            from,
+            NotificationKind.FRIEND_ACCEPTED,
+            "accepted:" + event.requestId(),
+            to,
+            event.occurredAt());
+      }
       case FOLLOWED -> notifications.addFollower(to, from, event.eventId(), event.occurredAt());
       case BLOCKED -> {
         history.cutOff(from, to, event.occurredAt());

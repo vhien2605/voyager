@@ -7,6 +7,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -30,6 +33,7 @@ import vt.voyager.notification_service.domain.value.UserId;
 public class UserDirectoryClient implements UserDirectoryPort {
   private static final int MAX_IDS = 100;
   private static final Duration TTL = Duration.ofSeconds(60);
+  private static final Duration MAX_WAIT = Duration.ofSeconds(2);
   private static final String KEY = "user-summary:";
 
   /** Nhớ cả người không có, để không hỏi lại liên tục về tài khoản bị khoá. */
@@ -42,6 +46,9 @@ public class UserDirectoryClient implements UserDirectoryPort {
   private final RestClient userService;
   private final StringRedisTemplate redis;
   private final JsonMapper json;
+
+  /** Cùng giới hạn với hỏi danh sách bạn (ADR-006); chờ có hạn để user-service treo không xếp hàng mãi. */
+  private final Semaphore calls = new Semaphore(8);
 
   @Override
   public Map<UserId, Person> find(Collection<UserId> users) {
@@ -58,26 +65,18 @@ public class UserDirectoryClient implements UserDirectoryPort {
       }
     }
     for (int start = 0; start < missing.size(); start += MAX_IDS) {
-      ask(missing.subList(start, Math.min(start + MAX_IDS, missing.size())), found);
+      try {
+        ask(missing.subList(start, Math.min(start + MAX_IDS, missing.size())), found);
+      } catch (DirectoryUnavailableException e) {
+        throw new DirectoryUnavailableException(
+            e.getCause(), found, missing.subList(start, missing.size()));
+      }
     }
     return found;
   }
 
   private void ask(List<UserId> ids, Map<UserId, Person> found) {
-    List<Summary> answers;
-    try {
-      answers =
-          userService
-              .get()
-              .uri(
-                  "http://user-service/internal/users/summaries?ids={ids}",
-                  ids.stream().map(it -> it.value().toString()).collect(Collectors.joining(",")))
-              .retrieve()
-              .body(new ParameterizedTypeReference<List<Summary>>() {});
-    } catch (RestClientException | OAuth2AuthorizationException | IllegalStateException e) {
-      // IllegalStateException: Eureka chưa có instance nào của user-service.
-      throw new DirectoryUnavailableException(e);
-    }
+    List<Summary> answers = summaries(ids);
     var entries = new HashMap<UserId, String>();
     ids.forEach(id -> entries.put(id, ABSENT));
     for (var answer : answers) {
@@ -86,6 +85,31 @@ public class UserDirectoryClient implements UserDirectoryPort {
       entries.put(person.userId(), json.writeValueAsString(answer));
     }
     remember(entries);
+  }
+
+  private List<Summary> summaries(List<UserId> ids) {
+    try {
+      if (!calls.tryAcquire(MAX_WAIT.toMillis(), TimeUnit.MILLISECONDS)) {
+        throw new DirectoryUnavailableException(new TimeoutException("Quá nhiều lời gọi đang chờ"));
+      }
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new DirectoryUnavailableException(e);
+    }
+    try {
+      return userService
+          .get()
+          .uri(
+              "http://user-service/internal/users/summaries?ids={ids}",
+              ids.stream().map(it -> it.value().toString()).collect(Collectors.joining(",")))
+          .retrieve()
+          .body(new ParameterizedTypeReference<List<Summary>>() {});
+    } catch (RestClientException | OAuth2AuthorizationException | IllegalStateException e) {
+      // IllegalStateException: Eureka chưa có instance nào của user-service.
+      throw new DirectoryUnavailableException(e);
+    } finally {
+      calls.release();
+    }
   }
 
   private List<String> cached(List<UserId> ids) {

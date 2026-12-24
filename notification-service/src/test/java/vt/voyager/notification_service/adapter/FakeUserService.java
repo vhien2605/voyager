@@ -34,6 +34,10 @@ class FakeUserService {
   final AtomicInteger inFlight = new AtomicInteger();
   final AtomicInteger maxInFlight = new AtomicInteger();
   volatile long friendDelayMillis;
+  /** Giữ câu trả lời summaries, như user-service treo. */
+  volatile long summaryDelayMillis;
+  final AtomicInteger summaryInFlight = new AtomicInteger();
+  final AtomicInteger maxSummaryInFlight = new AtomicInteger();
   private final Map<String, Gate> gates = new ConcurrentHashMap<>();
 
   /** Giữ đúng một câu trả lời friend-ids: nội dung chốt lúc hỏi, gửi về khi được thả. */
@@ -130,6 +134,14 @@ class FakeUserService {
     authorizations.add(String.valueOf(exchange.getRequestHeaders().getFirst("Authorization")));
     if (refused(exchange)) {
       return;
+    }
+    maxSummaryInFlight.accumulateAndGet(summaryInFlight.incrementAndGet(), Math::max);
+    try {
+      Thread.sleep(summaryDelayMillis);
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+    } finally {
+      summaryInFlight.decrementAndGet();
     }
     var found = new ArrayList<String>();
     for (String id : exchange.getRequestURI().getQuery().replace("ids=", "").split("[,&]")) {

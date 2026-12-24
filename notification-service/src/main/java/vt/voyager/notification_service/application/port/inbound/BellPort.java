@@ -1,14 +1,15 @@
 package vt.voyager.notification_service.application.port.inbound;
 
-import java.util.Optional;
+import java.util.Collection;
 import java.util.UUID;
 import vt.voyager.notification_service.application.dto.BellResult;
+import vt.voyager.notification_service.application.dto.BellSnapshot;
 
 public interface BellPort {
   BellResult open(UUID me, Long cursor, int size);
 
-  /** Một dòng như trong chuông; rỗng nếu dòng không còn hoặc chỉ còn người bị khoá. */
-  Optional<BellResult.Line> line(UUID me, long id);
+  /** Các dòng {@code ids} còn hiện được, kèm số chưa đọc, để đẩy tới client. */
+  BellSnapshot current(UUID me, Collection<Long> ids);
 
   /** Đếm tối đa 100, đủ để giao diện hiện "99+". */
   int unreadCount(UUID me);

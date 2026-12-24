@@ -2,6 +2,8 @@ package vt.voyager.notification_service.adapter.configuration;
 
 import java.net.http.HttpClient;
 import java.time.Duration;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.ReentrantLock;
 import org.springframework.cloud.client.loadbalancer.BlockingLoadBalancerInterceptor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -17,6 +19,9 @@ import org.springframework.security.oauth2.client.endpoint.RestClientClientCrede
 import org.springframework.security.oauth2.client.http.OAuth2ErrorResponseErrorHandler;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.security.oauth2.client.web.client.OAuth2ClientHttpRequestInterceptor;
+import org.springframework.security.oauth2.core.OAuth2AuthorizationException;
+import org.springframework.security.oauth2.core.OAuth2Error;
+import org.springframework.security.oauth2.core.OAuth2ErrorCodes;
 import org.springframework.security.oauth2.core.http.converter.OAuth2AccessTokenResponseHttpMessageConverter;
 import org.springframework.web.client.RestClient;
 
@@ -24,6 +29,7 @@ import org.springframework.web.client.RestClient;
 @Configuration
 public class HttpConfig {
   private static final String REGISTRATION = "keycloak";
+  private static final Duration READ_TIMEOUT = Duration.ofSeconds(2);
 
   /** Tên máy trong URL là tên service trên Eureka; mỗi lời gọi mang token của chính service. */
   @Bean
@@ -60,10 +66,22 @@ public class HttpConfig {
             .build());
 
     // Spring không gộp các lần xin đồng thời: 100 người gọi lúc chưa có token là 100 lần xin.
+    // Chờ lượt không quá một lần thử: Keycloak treo thì người đến sau bỏ cuộc thay vì xếp hàng.
+    var turn = new ReentrantLock();
     OAuth2AuthorizedClientManager oneAtATime =
         request -> {
-          synchronized (manager) {
+          try {
+            if (!turn.tryLock(READ_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS)) {
+              throw busy();
+            }
+          } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw busy();
+          }
+          try {
             return manager.authorize(request);
+          } finally {
+            turn.unlock();
           }
         };
 
@@ -80,6 +98,11 @@ public class HttpConfig {
     return interceptor;
   }
 
+  private static OAuth2AuthorizationException busy() {
+    return new OAuth2AuthorizationException(
+        new OAuth2Error(OAuth2ErrorCodes.TEMPORARILY_UNAVAILABLE));
+  }
+
   private static JdkClientHttpRequestFactory requests() {
     var factory =
         new JdkClientHttpRequestFactory(
@@ -87,7 +110,7 @@ public class HttpConfig {
                 .version(HttpClient.Version.HTTP_1_1)
                 .connectTimeout(Duration.ofSeconds(1))
                 .build());
-    factory.setReadTimeout(Duration.ofSeconds(2));
+    factory.setReadTimeout(READ_TIMEOUT);
     return factory;
   }
 }

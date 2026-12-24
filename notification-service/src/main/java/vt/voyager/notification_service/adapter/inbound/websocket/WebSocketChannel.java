@@ -21,11 +21,18 @@ import org.springframework.web.socket.adapter.NativeWebSocketSession;
  */
 public class WebSocketChannel implements ClientChannel {
   private static final int MAX_QUEUED_BYTES = 64 * 1024;
+  /**
+   * Hạn một tin, đủ cho presence.snapshot của khoảng 6.700 bạn online. Tin lớn hơn hạn hàng đợi
+   * không tính vào hàng đợi nhưng mỗi kết nối chỉ giữ một tin như vậy. Gateway phải cho cùng cỡ.
+   */
+  private static final int MAX_MESSAGE_BYTES = 256 * 1024;
   private static final long SEND_TIMEOUT_MILLIS = 5000;
 
   private final WebSocketSession session;
   private final LinkedBlockingQueue<WebSocketMessage<?>> queue = new LinkedBlockingQueue<>();
   private final AtomicInteger queuedBytes = new AtomicInteger();
+  /** Tin lớn đang chờ hoặc đang gửi. */
+  private final AtomicReference<WebSocketMessage<?>> large = new AtomicReference<>();
   private final AtomicBoolean awaitingPong = new AtomicBoolean();
   private final AtomicReference<CloseStatus> closing = new AtomicReference<>();
 
@@ -45,10 +52,16 @@ public class WebSocketChannel implements ClientChannel {
     if (closing.get() != null) {
       return;
     }
-    if (queuedBytes.addAndGet(message.getBytes(StandardCharsets.UTF_8).length) > MAX_QUEUED_BYTES) {
-      close(CloseReason.TOO_SLOW);
+    int size = message.getBytes(StandardCharsets.UTF_8).length;
+    var text = new TextMessage(message);
+    boolean fits =
+        size > MAX_QUEUED_BYTES
+            ? size <= MAX_MESSAGE_BYTES && large.compareAndSet(null, text)
+            : queuedBytes.addAndGet(size) <= MAX_QUEUED_BYTES;
+    if (fits) {
+      queue.add(text);
     } else {
-      queue.add(new TextMessage(message));
+      close(CloseReason.TOO_SLOW);
     }
   }
 
@@ -92,7 +105,7 @@ public class WebSocketChannel implements ClientChannel {
           return;
         }
         session.sendMessage(message);
-        if (message instanceof TextMessage text) {
+        if (!large.compareAndSet(message, null) && message instanceof TextMessage text) {
           queuedBytes.addAndGet(-text.getPayloadLength());
         }
       }
