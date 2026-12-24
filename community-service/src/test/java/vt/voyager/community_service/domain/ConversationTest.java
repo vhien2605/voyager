@@ -25,7 +25,8 @@ class ConversationTest {
           0,
           7,
           List.of(
-              new Member(an, MemberRole.MEMBER, 7, 7), new Member(binh, MemberRole.MEMBER, 0, 0)));
+              new Member(an, MemberRole.MEMBER, 7, 7, false),
+              new Member(binh, MemberRole.MEMBER, 0, 0, false)));
 
   @Test
   void givesTheNextNumberAndKnowsItsPeople() {

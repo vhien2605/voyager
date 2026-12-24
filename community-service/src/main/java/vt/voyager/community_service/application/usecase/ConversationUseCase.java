@@ -1,23 +1,33 @@
 package vt.voyager.community_service.application.usecase;
 
 import java.time.Clock;
+import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import vt.voyager.community_service.application.dto.ConversationList;
 import vt.voyager.community_service.application.dto.ConversationView;
 import vt.voyager.community_service.application.port.inbound.ConversationPort;
 import vt.voyager.community_service.domain.aggregate.Conversation;
+import vt.voyager.community_service.domain.event.ConversationChanged;
 import vt.voyager.community_service.domain.exception.DependencyUnavailableException;
+import vt.voyager.community_service.domain.exception.InvalidFieldException;
 import vt.voyager.community_service.domain.exception.NotFoundException;
 import vt.voyager.community_service.domain.exception.NotMessageableException;
+import vt.voyager.community_service.domain.port.EventPublisherPort;
 import vt.voyager.community_service.domain.port.MessageablePort;
+import vt.voyager.community_service.domain.port.ReceiptSignalPort;
 import vt.voyager.community_service.domain.port.UserDirectoryPort;
 import vt.voyager.community_service.domain.repository.ConversationRepository;
 import vt.voyager.community_service.domain.value.ConversationKind;
+import vt.voyager.community_service.domain.value.ConversationSummary;
+import vt.voyager.community_service.domain.value.ListWindow;
 import vt.voyager.community_service.domain.value.Member;
 import vt.voyager.community_service.domain.value.Messageable;
+import vt.voyager.community_service.domain.value.PageCursor;
 import vt.voyager.community_service.domain.value.Person;
 import vt.voyager.community_service.domain.value.UserId;
 
@@ -26,6 +36,8 @@ public class ConversationUseCase implements ConversationPort {
   private final ConversationRepository conversations;
   private final MessageablePort messageable;
   private final UserDirectoryPort directory;
+  private final EventPublisherPort events;
+  private final ReceiptSignalPort receipts;
   private final Clock clock;
 
   @Override
@@ -50,7 +62,7 @@ public class ConversationUseCase implements ConversationPort {
   public ConversationView view(UUID me, UUID id) {
     var mine = new UserId(me);
     var conversation = conversations.find(id).orElseThrow(NotFoundException::new);
-    conversation.member(mine);
+    boolean muted = conversation.member(mine).muted();
     // Không hỏi được thì để ô soạn mở: lúc gửi mới quyết.
     var answer = new Messageable(true, false);
     if (conversation.kind() == ConversationKind.DIRECT) {
@@ -66,6 +78,67 @@ public class ConversationUseCase implements ConversationPort {
         ids.stream()
             .collect(
                 Collectors.toMap(it -> it, it -> found.getOrDefault(it, Person.unknown(it))));
-    return new ConversationView(conversation, people, answer.allowed(), answer.blockedByMe());
+    return new ConversationView(
+        conversation, people, answer.allowed(), answer.blockedByMe(), muted);
+  }
+
+  @Override
+  public ConversationList list(UUID me, PageCursor after, Integer size) {
+    var window = ListWindow.of(after, size);
+    var reader = new UserId(me);
+    // Lấy dư một dòng để biết còn trang sau.
+    var found = conversations.summaries(reader, window.after(), window.size() + 1);
+    var page = found.stream().limit(window.size()).toList();
+    // Đã nhận tới đúng số vừa trả, không phải last_seq lúc ghi: tin có thể tới ở giữa.
+    var moved =
+        page.stream()
+            .filter(it -> it.lastMessage().seq() > it.deliveredSeq())
+            .collect(Collectors.toMap(ConversationSummary::id, it -> it.lastMessage().seq()));
+    if (!moved.isEmpty()) {
+      conversations.markDelivered(reader, moved).forEach(id -> receipts.changed(id, reader));
+    }
+    var names =
+        directory.find(
+            page.stream().map(ConversationSummary::peer).filter(Objects::nonNull).toList());
+    var items =
+        page.stream()
+            .map(
+                it ->
+                    new ConversationList.Item(
+                        it,
+                        it.peer() == null
+                            ? null
+                            : names.getOrDefault(it.peer(), Person.unknown(it.peer()))))
+            .toList();
+    return new ConversationList(
+        items, found.size() > window.size() ? page.getLast().cursor() : null);
+  }
+
+  @Override
+  public int unreadCount(UUID me) {
+    return conversations.unreadCount(new UserId(me));
+  }
+
+  @Override
+  public void markRead(UUID me, UUID id, long seq) {
+    if (seq < 1) {
+      throw new InvalidFieldException("seq");
+    }
+    var reader = new UserId(me);
+    if (conversations.markRead(id, reader, seq)) {
+      receipts.changed(id, reader);
+    } else if (!conversations.isMember(id, reader)) {
+      throw new NotFoundException();
+    }
+  }
+
+  @Override
+  public void mute(UUID me, UUID id, boolean muted) {
+    var mine = new UserId(me);
+    if (conversations.mute(id, mine, muted)) {
+      events.publish(new ConversationChanged(id, List.of(me)));
+    } else if (!conversations.isMember(id, mine)) {
+      throw new NotFoundException();
+    }
   }
 }

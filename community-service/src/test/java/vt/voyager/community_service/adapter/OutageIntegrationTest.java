@@ -10,11 +10,14 @@ import java.io.UncheckedIOException;
 import java.net.ServerSocket;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Supplier;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.amqp.AmqpException;
 import org.springframework.amqp.core.MessageBuilder;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -61,7 +64,7 @@ class OutageIntegrationTest extends HttpTestSupport {
   static final FakeUserService USERS = new FakeUserService();
 
   static {
-    // Khởi động lần lượt trên luồng này: chạy song song thì lambda đổi cổng đợi class khởi tạo xong.
+    // Khởi động lần lượt trên luồng này: chạy song song thì lambda đổi cổng đợi class khởi tạo.
     DATABASE.start();
     CACHE.start();
     BROKER.start();
@@ -147,6 +150,69 @@ class OutageIntegrationTest extends HttpTestSupport {
     assertThat(output.getOut().split("Database chưa trả lời", -1).length - 1)
         .isGreaterThanOrEqualTo(calls.size());
     assertThat(output.getOut()).doesNotContain(" ERROR ");
+  }
+
+  @Test
+  void rabbitDownDoesNotSlowSendingAndTheEventLeavesOnceWhenItIsBack(CapturedOutput output)
+      throws Exception {
+    var members = IntStream.range(0, 50).mapToObj(i -> member()).toList();
+    var id = group(members);
+    var sender = members.getFirst();
+    try (var events = new ChatEvents(rabbit)) {
+      broker("stop_app");
+      try {
+        long started = System.nanoTime();
+        var sent = post(sender, id, "khi RabbitMQ ngừng");
+        var waited = since(started);
+        System.out.println("ĐO RabbitMQ ngừng, gửi một tin mất " + waited);
+        assertThat(sent.statusCode()).isEqualTo(201);
+        assertThat(waited).isLessThan(Duration.ofSeconds(1));
+        for (var reader : members.subList(1, 50)) {
+          assertThat(markRead(reader, id, 1).statusCode()).isEqualTo(204);
+        }
+        // Đủ lâu cho vòng gửi Receipt chạy và hỏng.
+        pause(2500);
+        assertThat(
+                jdbc.queryForList(
+                    "select type from outbox_events where payload like ?",
+                    String.class,
+                    "%" + id + "%"))
+            .containsExactly("chat.message.created");
+      } finally {
+        broker("start_app");
+      }
+
+      await(
+          Duration.ofSeconds(60),
+          () -> {
+            try {
+              return !events.of(id).isEmpty();
+            } catch (AmqpException e) {
+              return false;
+            }
+          });
+      await(
+          () ->
+              jdbc.queryForObject("select count(*) from outbox_events", Integer.class) == 0);
+      pause(2000);
+      assertThat(events.of(id, "chat.message.created")).hasSize(1);
+      // Tín hiệu của vòng hỏng bị bỏ, nhưng con trỏ vẫn đúng.
+      assertThat(events.of(id, "chat.receipts.changed")).isEmpty();
+      var view = body(view(sender, id));
+      var reads = new ArrayList<Long>();
+      view.path("members").forEach(it -> reads.add(it.path("readSeq").asLong()));
+      assertThat(reads).hasSize(50).containsOnly(1L);
+      assertThat(output.getOut()).contains("Bỏ một vòng tín hiệu Receipt");
+    }
+    await(Duration.ofSeconds(60), () -> consumers("community.social.q") > 0);
+  }
+
+  private void broker(String command) throws Exception {
+    assertThat(BROKER.execInContainer("rabbitmqctl", command).getExitCode()).isZero();
+  }
+
+  private long consumers(String queue) {
+    return rabbit.execute(channel -> channel.queueDeclarePassive(queue)).getConsumerCount();
   }
 
   @Test

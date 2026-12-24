@@ -1,3 +1,5 @@
 package vt.voyager.community_service.domain.value;
 
-public record Member(UserId userId, MemberRole role, long deliveredSeq, long readSeq) {}
+/** {@code muted} là thiết lập riêng của người này, không cho người khác thấy. */
+public record Member(
+    UserId userId, MemberRole role, long deliveredSeq, long readSeq, boolean muted) {}

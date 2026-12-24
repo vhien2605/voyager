@@ -11,6 +11,7 @@ public record ConversationResponse(
     long lastSeq,
     boolean canSend,
     boolean blockedByMe,
+    boolean muted,
     List<MemberResponse> members) {
 
   public record MemberResponse(

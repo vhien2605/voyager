@@ -1,15 +1,27 @@
 package vt.voyager.community_service.adapter.inbound.facade;
 
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.Base64;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
+import vt.voyager.community_service.adapter.inbound.restful.dto.response.ConversationPageResponse;
 import vt.voyager.community_service.adapter.inbound.restful.dto.response.ConversationResponse;
+import vt.voyager.community_service.adapter.inbound.restful.dto.response.MessagePageResponse;
+import vt.voyager.community_service.application.dto.ConversationList;
 import vt.voyager.community_service.application.port.inbound.ConversationPort;
+import vt.voyager.community_service.domain.exception.InvalidFieldException;
+import vt.voyager.community_service.domain.value.PageCursor;
 
 @Component
 @RequiredArgsConstructor
 public class ConversationFacade {
+  /** Đầu năm 10000: lớn hơn nữa thì PostgreSQL không nhận. */
+  private static final long MAX_MICROS = 253_402_300_800_000_000L;
+
   private final ConversationPort conversations;
   private final TransactionTemplate transactions;
 
@@ -34,6 +46,7 @@ public class ConversationFacade {
         it.lastSeq(),
         view.canSend(),
         view.blockedByMe(),
+        view.muted(),
         it.members().stream()
             .map(
                 member -> {
@@ -48,5 +61,72 @@ public class ConversationFacade {
                       member.readSeq());
                 })
             .toList());
+  }
+
+  public ConversationPageResponse list(UUID me, String cursor, Integer size) {
+    var list = conversations.list(me, cursor == null ? null : decode(cursor), size);
+    return new ConversationPageResponse(
+        list.items().stream().map(ConversationFacade::summary).toList(),
+        list.next() == null ? null : encode(list.next()));
+  }
+
+  public int unreadCount(UUID me) {
+    return conversations.unreadCount(me);
+  }
+
+  public void markRead(UUID me, UUID id, long seq) {
+    conversations.markRead(me, id, seq);
+  }
+
+  public void mute(UUID me, UUID id, boolean muted) {
+    transactions.executeWithoutResult(status -> conversations.mute(me, id, muted));
+  }
+
+  private static ConversationPageResponse.SummaryResponse summary(ConversationList.Item item) {
+    var it = item.summary();
+    var peer = item.peer();
+    var last = it.lastMessage();
+    return new ConversationPageResponse.SummaryResponse(
+        it.id(),
+        it.kind().name(),
+        it.name(),
+        peer == null
+            ? null
+            : new MessagePageResponse.PersonResponse(
+                peer.userId().value(),
+                peer.username(),
+                peer.displayName(),
+                new ConversationResponse.AvatarResponse(peer.url512(), peer.url128())),
+        new ConversationPageResponse.LastMessageResponse(
+            last.seq(), last.senderId().value(), last.kind().name(), last.text(), last.sentAt()),
+        it.unread(),
+        it.muted());
+  }
+
+  // Con trỏ trang: base64 của "micro giây:id". Chỉ nhận đúng chuỗi mà encode sinh ra.
+  private static String encode(PageCursor cursor) {
+    long micros = ChronoUnit.MICROS.between(Instant.EPOCH, cursor.lastMessageAt());
+    return Base64.getUrlEncoder()
+        .withoutPadding()
+        .encodeToString((micros + ":" + cursor.id()).getBytes(StandardCharsets.US_ASCII));
+  }
+
+  private static PageCursor decode(String text) {
+    try {
+      var parts =
+          new String(Base64.getUrlDecoder().decode(text), StandardCharsets.US_ASCII).split(":", 2);
+      long micros = Long.parseLong(parts[0]);
+      if (parts.length == 2 && micros >= 0 && micros < MAX_MICROS) {
+        var cursor =
+            new PageCursor(
+                Instant.EPOCH.plus(micros, ChronoUnit.MICROS), UUID.fromString(parts[1]));
+        if (encode(cursor).equals(text)) {
+          return cursor;
+        }
+      }
+    } catch (IllegalArgumentException e) {
+      // Base64, số hoặc UUID sai dạng: rơi xuống lỗi chung.
+    }
+    throw new InvalidFieldException("cursor");
   }
 }

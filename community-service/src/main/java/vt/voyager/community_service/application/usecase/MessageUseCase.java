@@ -11,11 +11,14 @@ import vt.voyager.community_service.application.dto.SendCheck;
 import vt.voyager.community_service.application.dto.SentMessage;
 import vt.voyager.community_service.application.port.inbound.MessagePort;
 import vt.voyager.community_service.domain.aggregate.Conversation;
+import vt.voyager.community_service.domain.event.MessageCreated;
 import vt.voyager.community_service.domain.exception.InvalidFieldException;
 import vt.voyager.community_service.domain.exception.MessageLimitException;
 import vt.voyager.community_service.domain.exception.NotFoundException;
 import vt.voyager.community_service.domain.exception.NotMessageableException;
+import vt.voyager.community_service.domain.port.EventPublisherPort;
 import vt.voyager.community_service.domain.port.MessageablePort;
+import vt.voyager.community_service.domain.port.ReceiptSignalPort;
 import vt.voyager.community_service.domain.port.SendQuotaPort;
 import vt.voyager.community_service.domain.port.UserDirectoryPort;
 import vt.voyager.community_service.domain.repository.ConversationRepository;
@@ -35,6 +38,8 @@ public class MessageUseCase implements MessagePort {
   private final MessageablePort messageable;
   private final UserDirectoryPort directory;
   private final SendQuotaPort quota;
+  private final EventPublisherPort events;
+  private final ReceiptSignalPort receipts;
   private final Clock clock;
 
   @Override
@@ -84,6 +89,11 @@ public class MessageUseCase implements MessagePort {
     messages.add(draft.conversationId(), message);
     conversations.recordMessage(draft.conversationId(), message.seq(), message.sentAt());
     conversations.markSent(draft.conversationId(), draft.sender(), message.seq());
+    events.publish(
+        new MessageCreated(
+            draft.conversationId(),
+            message.seq(),
+            conversation.members().stream().map(it -> it.userId().value()).toList()));
     return new SentMessage(message, true);
   }
 
@@ -95,8 +105,9 @@ public class MessageUseCase implements MessagePort {
     var conversation = conversationOf(reader, conversationId);
     var items = messages.find(conversationId, window);
     long last = items.isEmpty() ? 0 : items.getLast().seq();
-    if (last > conversation.member(reader).deliveredSeq()) {
-      conversations.markDelivered(conversationId, reader, last);
+    if (last > conversation.member(reader).deliveredSeq()
+        && conversations.markDelivered(conversationId, reader, last)) {
+      receipts.changed(conversationId, reader);
     }
     // Tin có thể tới giữa hai câu truy vấn, nên lastSeq không được nhỏ hơn tin vừa đọc.
     return new MessagePage(

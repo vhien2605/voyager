@@ -11,7 +11,9 @@ import vt.voyager.community_service.application.usecase.ConversationUseCase;
 import vt.voyager.community_service.application.usecase.MessageUseCase;
 import vt.voyager.community_service.application.usecase.SessionUseCase;
 import vt.voyager.community_service.application.usecase.SocialEventUseCase;
+import vt.voyager.community_service.domain.port.EventPublisherPort;
 import vt.voyager.community_service.domain.port.MessageablePort;
+import vt.voyager.community_service.domain.port.ReceiptSignalPort;
 import vt.voyager.community_service.domain.port.SendQuotaPort;
 import vt.voyager.community_service.domain.port.TokenRevocationPort;
 import vt.voyager.community_service.domain.port.UserDirectoryPort;
@@ -31,8 +33,11 @@ public class UseCaseConfig {
       ConversationRepository conversations,
       MessageablePort messageable,
       UserDirectoryPort directory,
+      EventPublisherPort events,
+      ReceiptSignalPort receipts,
       Clock clock) {
-    return new ConversationUseCase(conversations, messageable, directory, clock);
+    return new ConversationUseCase(
+        conversations, messageable, directory, events, receipts, clock);
   }
 
   @Bean
@@ -42,8 +47,11 @@ public class UseCaseConfig {
       MessageablePort messageable,
       UserDirectoryPort directory,
       SendQuotaPort quota,
+      EventPublisherPort events,
+      ReceiptSignalPort receipts,
       Clock clock) {
-    return new MessageUseCase(conversations, messages, messageable, directory, quota, clock);
+    return new MessageUseCase(
+        conversations, messages, messageable, directory, quota, events, receipts, clock);
   }
 
   @Bean

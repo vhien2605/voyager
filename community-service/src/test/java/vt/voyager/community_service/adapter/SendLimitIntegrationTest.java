@@ -10,6 +10,7 @@ import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.node.ObjectNode;
 
 /** TC-007: 60 lần gửi trong 60 giây bất kỳ. */
 class SendLimitIntegrationTest extends ApiTestSupport {
@@ -147,8 +148,8 @@ class SendLimitIntegrationTest extends ApiTestSupport {
 
     assertThat(real.statusCode()).isEqualTo(404);
     assertThat(unknown.statusCode()).isEqualTo(404);
-    var one = (tools.jackson.databind.node.ObjectNode) body(real);
-    var other = (tools.jackson.databind.node.ObjectNode) body(unknown);
+    var one = (ObjectNode) body(real);
+    var other = (ObjectNode) body(unknown);
     one.remove("instance");
     other.remove("instance");
     assertThat(one).isEqualTo(other);
