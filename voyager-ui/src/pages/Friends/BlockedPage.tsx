@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { Button } from '@/components/common/Button'
 import { PersonAvatar } from '@/components/common/PersonAvatar'
 import { EmptyState } from '@/components/social/EmptyState'
@@ -9,26 +9,43 @@ import { socialService } from '@/services/socialService'
 /** Tên không dẫn tới hồ sơ: đang chặn thì hồ sơ của họ trả về không tìm thấy. */
 export function BlockedPage() {
   useDocumentTitle('Đã chặn')
-  const { list, failed, remove, hasMore, more } = usePeopleList(socialService.getBlocked)
-  const [busy, setBusy] = useState<string>()
+  const { list, failed, loading, remove, hasMore, more } = usePeopleList(socialService.getBlocked)
+  const [busy, setBusy] = useState<ReadonlySet<string>>(new Set())
   const [stuck, setStuck] = useState(false)
+  const root = useRef<HTMLDivElement>(null)
+  /** Nút cần lấy lại tiêu điểm: nút vừa khoá lúc chờ, hoặc nút cạnh dòng vừa mất. */
+  const focusTo = useRef<string>(undefined)
 
-  const unblock = async (userId: string) => {
-    setBusy(userId)
+  useLayoutEffect(() => {
+    const id = focusTo.current
+    if (id === undefined || busy.has(id)) return
+    focusTo.current = undefined
+    if (document.activeElement && document.activeElement !== document.body) return
+    const next = root.current?.querySelector<HTMLElement>(`[data-unblock="${id}"]`)
+    ;(next ?? root.current?.querySelector('h1'))?.focus()
+  }, [list, busy])
+
+  const unblock = async (userId: string, button: HTMLElement) => {
+    const focused = document.activeElement === button
+    setBusy((ids) => new Set(ids).add(userId))
     setStuck(false)
     try {
       await socialService.unblock(userId)
+      const items = list?.items ?? []
+      const at = items.findIndex((it) => it.userId === userId)
+      if (focused) focusTo.current = (items[at + 1] ?? items[at - 1])?.userId ?? ''
       remove(userId)
     } catch {
+      if (focused) focusTo.current = userId
       setStuck(true)
     } finally {
-      setBusy(undefined)
+      setBusy((ids) => new Set([...ids].filter((it) => it !== userId)))
     }
   }
 
   return (
-    <div className="mx-auto max-w-2xl">
-      <h1 className="font-display text-xl font-bold">
+    <div ref={root} className="mx-auto max-w-2xl">
+      <h1 tabIndex={-1} className="font-display text-xl font-bold">
         Đã chặn{list && list.total > 0 && ` (${list.total})`}
       </h1>
       {(failed || stuck) && (
@@ -38,6 +55,7 @@ export function BlockedPage() {
             : 'Không tải được danh sách. Vui lòng thử lại.'}
         </p>
       )}
+      {!list && !failed && <p className="mt-3 text-ink-2">Đang tải…</p>}
       {list?.total === 0 && (
         <div className="mt-6">
           <EmptyState icon="block" title="Bạn chưa chặn ai">
@@ -52,13 +70,13 @@ export function BlockedPage() {
           </p>
           <ul className="mt-4 divide-y divide-line rounded-3xl bg-white px-4 shadow-card">
             {list.items.map((person) => (
-              <li key={person.userId} className="flex items-center gap-3 py-4">
+              <li key={person.userId} className="flex flex-wrap items-center gap-3 py-4">
                 <PersonAvatar
                   person={{ displayName: person.displayName ?? '?', avatar: person.avatar }}
                   size={12}
                   className="text-lg"
                 />
-                <span className="min-w-0 flex-1">
+                <span className="min-w-0 flex-[1_1_10rem]">
                   <span className="block truncate font-display font-bold">
                     {person.displayName ?? 'Người dùng không hiển thị'}
                   </span>
@@ -68,8 +86,10 @@ export function BlockedPage() {
                 </span>
                 <Button
                   variant="soft"
-                  disabled={busy === person.userId}
-                  onClick={() => void unblock(person.userId)}
+                  data-unblock={person.userId}
+                  aria-label={`Bỏ chặn ${person.displayName ?? 'Người dùng không hiển thị'}`}
+                  disabled={busy.has(person.userId)}
+                  onClick={(event) => void unblock(person.userId, event.currentTarget)}
                 >
                   Bỏ chặn
                 </Button>
@@ -79,7 +99,12 @@ export function BlockedPage() {
         </>
       )}
       {hasMore && (
-        <Button variant="outline" className="mt-4 w-full" onClick={more}>
+        <Button
+          variant="outline"
+          className="mt-4 w-full"
+          aria-disabled={loading}
+          onClick={() => void more()}
+        >
           Xem thêm
         </Button>
       )}

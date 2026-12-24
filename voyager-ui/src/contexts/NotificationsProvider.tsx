@@ -17,6 +17,8 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   // revision: phải hỏi lại máy chủ; pushed: máy chủ vừa đẩy số mới, không cần hỏi số chưa đọc.
   const [revision, setRevision] = useState(0)
   const [pushed, setPushed] = useState(0)
+  const [opened, setOpened] = useState(0)
+  const markOpened = useCallback(() => setOpened((it) => it + 1), [])
   const [notice, setNotice] = useState<NotificationsState['notice'] & { of: string }>()
   const refresh = useCallback(() => setRevision((it) => it + 1), [])
   const dismissNotice = useCallback(() => setNotice(undefined), [])
@@ -101,10 +103,22 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
       invitations,
       revision: revision + pushed,
       refresh,
+      opened,
+      markOpened,
       notice: shownNotice,
       dismissNotice,
     }),
-    [unread, invitations, revision, pushed, refresh, shownNotice, dismissNotice],
+    [
+      unread,
+      invitations,
+      revision,
+      pushed,
+      refresh,
+      opened,
+      markOpened,
+      shownNotice,
+      dismissNotice,
+    ],
   )
   return <NotificationsContext value={value}>{children}</NotificationsContext>
 }

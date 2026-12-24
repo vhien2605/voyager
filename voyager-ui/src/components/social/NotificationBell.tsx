@@ -4,12 +4,14 @@ import { CountBadge } from '@/components/social/CountBadge'
 import { NotificationList } from '@/components/social/NotificationList'
 import { PATHS } from '@/constants/paths'
 import { useNotifications } from '@/hooks/useNotifications'
+import { unreadLabel } from '@/utils/unreadLabel'
 
 /** Chuông ở góc phải trên màn rộng, bấm thì thả bảng xuống. */
 export function NotificationBell() {
   const { unread } = useNotifications()
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
     if (!open) return
@@ -24,11 +26,16 @@ export function NotificationBell() {
     <div
       ref={root}
       className="relative max-md:hidden"
-      onKeyDown={({ key }) => key === 'Escape' && setOpen(false)}
+      onKeyDown={({ key }) => {
+        if (key !== 'Escape' || !open) return
+        setOpen(false)
+        trigger.current?.focus()
+      }}
     >
       <button
+        ref={trigger}
         type="button"
-        aria-label={unread ? `Thông báo, ${unread} chưa đọc` : 'Thông báo'}
+        aria-label={unreadLabel(unread)}
         aria-expanded={open}
         onClick={() => setOpen(!open)}
         className="grid size-10 place-items-center rounded-full bg-canvas hover:bg-line focus-visible:shadow-focus"

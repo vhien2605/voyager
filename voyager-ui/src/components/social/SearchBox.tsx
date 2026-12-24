@@ -8,14 +8,15 @@ const DELAY_MS = 300
 
 /** Gõ ở đâu cũng mở trang kết quả; từ khoá nằm trên URL nên Back dùng được. */
 export function SearchBox({ className, autoFocus }: { className: string; autoFocus?: boolean }) {
-  const { pathname, search } = useLocation()
+  const { pathname, search, key } = useLocation()
   const navigate = useNavigate()
   const onResults = pathname === PATHS.people
   const asked = onResults ? (new URLSearchParams(search).get('q') ?? '') : ''
   const [text, setText] = useState(asked)
   const [seen, setSeen] = useState(asked)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
-  useEffect(() => () => clearTimeout(timer.current), [])
+  // Đã sang địa chỉ khác thì bỏ lượt tìm đang hẹn, không kéo người dùng về trang kết quả.
+  useEffect(() => () => clearTimeout(timer.current), [key])
 
   // URL đổi do Back hay rời trang thì ô chữ đổi theo; do chính ô này gõ thì đã khớp.
   if (seen !== asked) {
@@ -23,10 +24,11 @@ export function SearchBox({ className, autoFocus }: { className: string; autoFoc
     if (searchable(text) ? text.trim() !== asked : asked) setText(asked)
   }
 
-  const go = (value: string) => {
+  /** `again`: bấm Enter, hỏi lại cả khi từ khoá không đổi. */
+  const go = (value: string, again = false) => {
     clearTimeout(timer.current)
     const q = searchable(value) ? value.trim() : ''
-    if (q === asked || (!q && !onResults)) return
+    if ((q === asked && !(again && q)) || (!q && !onResults)) return
     void navigate(q ? `${PATHS.people}?q=${encodeURIComponent(q)}` : PATHS.people, {
       replace: onResults,
     })
@@ -37,7 +39,7 @@ export function SearchBox({ className, autoFocus }: { className: string; autoFoc
       role="search"
       onSubmit={(event) => {
         event.preventDefault()
-        go(text)
+        go(text, true)
       }}
       className={cn(
         'h-10 items-center gap-2 rounded-full px-3 focus-within:shadow-focus',

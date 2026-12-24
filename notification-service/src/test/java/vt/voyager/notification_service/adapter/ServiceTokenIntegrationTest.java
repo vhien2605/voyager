@@ -16,6 +16,9 @@ import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.cloud.loadbalancer.cache.LoadBalancerCacheProperties;
 import org.springframework.cloud.netflix.eureka.EurekaClientConfigBean;
 import org.springframework.core.env.Environment;
+import org.springframework.security.oauth2.core.OAuth2AuthorizationException;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
 import vt.voyager.notification_service.domain.exception.DirectoryUnavailableException;
 import vt.voyager.notification_service.domain.port.FriendsPort;
 import vt.voyager.notification_service.domain.port.UserDirectoryPort;
@@ -32,6 +35,8 @@ class ServiceTokenIntegrationTest extends ApiTestSupport {
     USERS.tokenDown = false;
     USERS.tokenDelayMillis = 0;
     USERS.down = false;
+    USERS.summaryDelayMillis = 0;
+    USERS.friendDelayMillis = 0;
   }
 
   /** user-service khởi động lại thì tên, ảnh và chấm online phải về sớm. */
@@ -93,6 +98,72 @@ class ServiceTokenIntegrationTest extends ApiTestSupport {
 
     USERS.tokenDelayMillis = 0;
     ask();
+  }
+
+  @Test
+  void callersBehindAHangingTokenEndpointAllGiveUpSoon(@Autowired RestClient userService)
+      throws Exception {
+    dropToken();
+    USERS.tokenDelayMillis = 6000;
+    List<Callable<Boolean>> calls =
+        IntStream.range(0, 20)
+            .<Callable<Boolean>>mapToObj(
+                i ->
+                    () -> {
+                      try {
+                        userService.get().uri("http://user-service/internal/x").retrieve()
+                            .toBodilessEntity();
+                        return false;
+                      } catch (RestClientException | OAuth2AuthorizationException e) {
+                        return true;
+                      }
+                    })
+            .toList();
+    long started = System.nanoTime();
+
+    assertThat(together(calls)).containsOnly(true);
+
+    assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofSeconds(6));
+  }
+
+  @Test
+  void atMostEightSummaryCallsRunAtOnce() throws Exception {
+    ask();
+    USERS.maxSummaryInFlight.set(0);
+    USERS.summaryDelayMillis = 100;
+    List<Callable<Object>> calls =
+        IntStream.range(0, 40)
+            .<Callable<Object>>mapToObj(
+                i -> () -> directory.find(List.of(new UserId(UUID.randomUUID()))))
+            .toList();
+
+    together(calls);
+
+    assertThat(USERS.maxSummaryInFlight.get()).isBetween(1, 8);
+  }
+
+  @Test
+  void callersForFriendsBehindAHangingUserServiceAllGiveUpSoon() throws Exception {
+    ask();
+    USERS.friendDelayMillis = 5000;
+    List<Callable<Boolean>> calls =
+        IntStream.range(0, 40)
+            .<Callable<Boolean>>mapToObj(
+                i ->
+                    () -> {
+                      try {
+                        ask();
+                        return false;
+                      } catch (DirectoryUnavailableException e) {
+                        return true;
+                      }
+                    })
+            .toList();
+    long started = System.nanoTime();
+
+    assertThat(together(calls)).containsOnly(true);
+
+    assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofSeconds(6));
   }
 
   @Test

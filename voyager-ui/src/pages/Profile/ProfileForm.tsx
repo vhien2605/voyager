@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Button } from '@/components/common/Button'
 import { Field, inputClass } from '@/components/common/Field'
 import { userService } from '@/services/userService'
@@ -41,12 +41,18 @@ export function ProfileForm({
   const [form, setForm] = useState(() => toForm(profile))
   const [message, setMessage] = useState<{ ok: boolean; text: string }>()
   const [outdated, setOutdated] = useState(false)
+  const [saving, setSaving] = useState(false)
+  // Lượt gửi thứ hai mang phiên bản cũ, máy chủ sẽ báo xung đột với chính lượt đầu.
+  const sending = useRef(false)
 
   const set = (name: keyof ProfileUpdate) => (event: { target: { value: string } }) =>
     setForm({ ...form, [name]: event.target.value })
 
   const save = async (event: FormEvent) => {
     event.preventDefault()
+    if (sending.current) return
+    sending.current = true
+    setSaving(true)
     setMessage(undefined)
     try {
       const saved = await userService.updateMe({ ...form, birthDate: form.birthDate || null })
@@ -60,6 +66,9 @@ export function ProfileForm({
         ok: false,
         text: field ? `${LABELS[field] ?? field} chưa hợp lệ.` : 'Chưa lưu được. Vui lòng thử lại.',
       })
+    } finally {
+      sending.current = false
+      setSaving(false)
     }
   }
 
@@ -152,7 +161,7 @@ export function ProfileForm({
         </p>
       )}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <Button type="submit" disabled={outdated}>
+        <Button type="submit" disabled={outdated} aria-disabled={saving}>
           Lưu hồ sơ
         </Button>
         {children}

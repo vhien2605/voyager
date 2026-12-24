@@ -11,6 +11,8 @@ import java.util.stream.IntStream;
 import java.util.stream.StreamSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.JsonNode;
 
 /** TC-010, TC-011, TC-012 của M16. */
@@ -62,6 +64,8 @@ class FollowIntegrationTest extends SocialTestSupport {
   @Test
   void refusesMyselfAMissingPersonAndALockedOne() {
     assertThat(follow(an, an).statusCode()).isEqualTo(400);
+    assertThat(unfollow(an, an).statusCode()).isEqualTo(400);
+    assertThat(unfollow(an, new Member(UUID.randomUUID(), null)).statusCode()).isEqualTo(204);
     assertThat(follow(an, new Member(UUID.randomUUID(), null)).statusCode()).isEqualTo(404);
     lockAccount(binh, true);
     assertThat(follow(an, binh).statusCode()).isEqualTo(404);
@@ -162,6 +166,39 @@ class FollowIntegrationTest extends SocialTestSupport {
     assertThat(seen).doesNotContain(friends.get(10).id().toString());
     assertThat(list(an, binh, "friends?size=21").statusCode()).isEqualTo(400);
     assertThat(list(an, binh, "friends?page=-1").statusCode()).isEqualTo(400);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"followers", "following"})
+  void pagesFollowersAndFollowingWithoutLockedOrBlockingPeople(String kind) {
+    var others = IntStream.range(0, 45).mapToObj(i -> member()).toList();
+    others.forEach(
+        other ->
+            assertThat(
+                    (kind.equals("followers") ? follow(other, binh) : follow(binh, other))
+                        .statusCode())
+                .isEqualTo(200));
+    var locked = others.get(10);
+    var blocking = others.get(20);
+    lockAccount(locked, true);
+    assertThat(call("PUT", "/api/users/me/blocks/" + an.id(), blocking.token()).statusCode())
+        .isEqualTo(204);
+
+    var seen = new ArrayList<String>();
+    for (int page = 0; page < 3; page++) {
+      JsonNode answer = read(list(an, binh, kind + "?page=" + page));
+      assertThat(answer.get("total").asInt()).isEqualTo(43);
+      assertThat(answer.get("items")).hasSize(page < 2 ? 20 : 3);
+      seen.addAll(ids(answer));
+    }
+
+    assertThat(seen).hasSize(43).doesNotHaveDuplicates();
+    assertThat(seen.getFirst()).isEqualTo(others.getLast().id().toString());
+    assertThat(seen).doesNotContain(locked.id().toString(), blocking.id().toString());
+    assertThat(read(list(binh, binh, kind)).get("total").asInt())
+        .as("người chỉ chặn người xem vẫn còn trong danh sách của chủ")
+        .isEqualTo(44);
+    assertThat(list(an, binh, kind + "?size=21").statusCode()).isEqualTo(400);
   }
 
   @Test

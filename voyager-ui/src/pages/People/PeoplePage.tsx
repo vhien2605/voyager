@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { Link, useLocation, useSearchParams } from 'react-router'
 import { Button } from '@/components/common/Button'
 import { PersonAvatar } from '@/components/common/PersonAvatar'
 import { OnlineBadge } from '@/components/social/OnlineBadge'
@@ -18,8 +18,11 @@ export function PeoplePage() {
   const asked = params.get('q') ?? ''
   // Kết quả đi kèm từ khoá đã hỏi, trả lời đến muộn của từ khoá cũ bị bỏ qua.
   const [answer, setAnswer] = useState<Found & { q: string; page: number }>()
-  const [failed, setFailed] = useState<string>()
+  // Enter lại cùng từ khoá đổi `key`, nên lỗi của lần trước tự hết và được hỏi lại.
+  const { key } = useLocation()
+  const [failed, setFailed] = useState<{ q: string; key: string }>()
   const current = answer?.q === asked ? answer : undefined
+  const broken = failed?.q === asked && failed.key === key
 
   useEffect(() => {
     if (!searchable(asked)) return
@@ -30,24 +33,25 @@ export function PeoplePage() {
         setFailed(undefined)
         setAnswer({ ...found, q: asked, page: 0 })
       },
-      () => active && setFailed(asked),
+      () => active && setFailed({ q: asked, key }),
     )
     return () => {
       active = false
     }
-  }, [asked])
+  }, [asked, key])
 
   const more = async () => {
     if (!current) return
     try {
       const next = await userService.searchPeople(current.q, current.page + 1)
+      setFailed(undefined)
       setAnswer((shown) =>
         shown?.q === current.q && shown.page === current.page
           ? { ...next, q: shown.q, page: shown.page + 1, items: [...shown.items, ...next.items] }
           : shown,
       )
     } catch {
-      setFailed(current.q)
+      setFailed({ q: current.q, key })
     }
   }
 
@@ -64,11 +68,13 @@ export function PeoplePage() {
     <div className="mx-auto max-w-2xl">
       {/* Từ md trở lên ô tìm nằm trên thanh đầu trang. */}
       <SearchBox autoFocus className="mb-4 flex bg-white shadow-soft md:hidden" />
-      <h1 className="font-display text-xl font-bold">
+      <h1 className="font-display text-xl font-bold wrap-anywhere">
         {asked ? `Kết quả cho “${asked}”` : 'Tìm người quen'}
       </h1>
 
-      {failed === asked && asked && (
+      {searchable(asked) && !current && !broken && <p className="mt-3 text-ink-2">Đang tìm…</p>}
+
+      {broken && (
         <p role="alert" className="mt-3 rounded-2xl bg-danger-c p-3 text-sm text-danger">
           Chưa tìm được. Vui lòng thử lại.
         </p>
@@ -86,7 +92,7 @@ export function PeoplePage() {
             >
               <Link
                 to={publicProfilePath(person.username)}
-                className="group flex min-w-0 flex-1 items-center gap-3"
+                className="group flex min-w-0 flex-[1_1_14rem] items-center gap-3"
               >
                 <OnlineBadge userId={person.userId}>
                   <PersonAvatar person={person} size={15} className="text-xl" />
@@ -99,6 +105,7 @@ export function PeoplePage() {
                 </span>
               </Link>
               <FriendActions
+                named
                 person={person}
                 onChange={(relationship) => update(person.userId, relationship)}
               />

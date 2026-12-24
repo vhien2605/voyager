@@ -33,6 +33,7 @@ abstract class NotificationTestSupport extends ApiTestSupport {
   @BeforeEach
   void emptyDatabase() {
     USERS.down = false;
+    USERS.summaryDelayMillis = 0;
     jdbc.execute(
         "truncate inbox_messages, notifications, notification_actors, closed_requests, pair_cutoffs");
   }

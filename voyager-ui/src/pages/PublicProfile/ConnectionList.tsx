@@ -21,7 +21,7 @@ export function ConnectionList({ userId, kind }: { userId: string; kind: Connect
     (page: number) => socialService.getConnections(userId, kind, page),
     [userId, kind],
   )
-  const { list, failed, update, hasMore, more } = usePeopleList(load)
+  const { list, failed, loading, update, hasMore, more } = usePeopleList(load)
 
   return (
     <section className="rounded-3xl bg-white p-5 shadow-card">
@@ -34,17 +34,18 @@ export function ConnectionList({ userId, kind }: { userId: string; kind: Connect
           Không tải được danh sách. Vui lòng thử lại.
         </p>
       )}
+      {!list && !failed && <p className="mt-2 text-ink-2">Đang tải…</p>}
       {list?.items.length === 0 && <p className="mt-2 text-ink-2">{TEXT[kind].empty}</p>}
       {list && list.items.length > 0 && (
-        <ul className="mt-4 grid gap-3 md:grid-cols-2">
+        <ul className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2">
           {list.items.map((person) => (
             <li
               key={person.userId}
-              className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line p-3"
+              className="flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-2xl border border-line p-3"
             >
               <Link
                 to={publicProfilePath(person.username)}
-                className="group flex min-w-0 flex-1 items-center gap-3"
+                className="group flex min-w-0 flex-[1_1_14rem] items-center gap-3"
               >
                 <OnlineBadge userId={person.userId}>
                   <PersonAvatar person={person} size={16} className="text-2xl" />
@@ -57,6 +58,7 @@ export function ConnectionList({ userId, kind }: { userId: string; kind: Connect
                 </span>
               </Link>
               <FriendActions
+                named
                 person={person}
                 onChange={(relationship) => update(person.userId, relationship)}
               />
@@ -65,7 +67,12 @@ export function ConnectionList({ userId, kind }: { userId: string; kind: Connect
         </ul>
       )}
       {hasMore && (
-        <Button variant="outline" className="mt-4 w-full" onClick={more}>
+        <Button
+          variant="outline"
+          className="mt-4 w-full"
+          aria-disabled={loading}
+          onClick={() => void more()}
+        >
           Xem thêm
         </Button>
       )}

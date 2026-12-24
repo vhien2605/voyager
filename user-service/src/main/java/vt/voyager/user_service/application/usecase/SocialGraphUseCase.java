@@ -123,9 +123,7 @@ public class SocialGraphUseCase implements SocialGraphPort {
 
   @Override
   public void follow(UUID me, UUID other) {
-    if (other.equals(me)) {
-      throw new InvalidFieldException("userId");
-    }
+    requireOther(me, other);
     var follower = new UserId(me);
     var followee = new UserId(other);
     pairs.lock(follower, followee);
@@ -142,6 +140,7 @@ public class SocialGraphUseCase implements SocialGraphPort {
 
   @Override
   public void unfollow(UUID me, UUID other) {
+    requireOther(me, other);
     pairs.lock(new UserId(me), new UserId(other));
     graph.unfollow(new UserId(me), new UserId(other));
   }
@@ -167,15 +166,14 @@ public class SocialGraphUseCase implements SocialGraphPort {
 
   @Override
   public void block(UUID me, UUID other) {
-    if (other.equals(me)) {
-      throw new InvalidFieldException("userId");
-    }
+    requireOther(me, other);
     var blocker = new UserId(me);
     var blocked = new UserId(other);
     pairs.lock(blocker, blocked);
     // Không dùng findById: người đang chặn mình thì mình vẫn chặn lại được.
+    // Không báo 404: người đang chặn mình vẫn trả 204, báo khác đi là lộ ra ai đang chặn.
     if (!people.exists(blocked)) {
-      throw new UserNotFoundException();
+      return;
     }
     if (graph.block(blocker, blocked, clock.instant())) {
       graph.find(blocker, blocked).ifPresent(graph::delete);
@@ -186,6 +184,7 @@ public class SocialGraphUseCase implements SocialGraphPort {
 
   @Override
   public void unblock(UUID me, UUID other) {
+    requireOther(me, other);
     pairs.lock(new UserId(me), new UserId(other));
     graph.unblock(new UserId(me), new UserId(other));
   }
@@ -199,6 +198,12 @@ public class SocialGraphUseCase implements SocialGraphPort {
             .map(PublicProfileResult::summary)
             .toList(),
         people.countBlockedBy(blocker));
+  }
+
+  private static void requireOther(UUID me, UUID other) {
+    if (other.equals(me)) {
+      throw new InvalidFieldException("userId");
+    }
   }
 
   private static void requirePage(int page, int size) {

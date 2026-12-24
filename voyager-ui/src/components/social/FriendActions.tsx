@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { Button } from '@/components/common/Button'
 import { useNotifications } from '@/hooks/useNotifications'
 import { socialService } from '@/services/socialService'
@@ -27,18 +27,38 @@ export function FriendActions({
   person,
   onChange,
   stacked = false,
+  named = false,
 }: {
   person: Pick<Person, 'userId' | 'displayName' | 'relationship'>
   onChange: (relationship: Relationship) => void
   /** Trong thẻ: nút rộng hết thẻ, xếp dọc. */
   stacked?: boolean
+  /** Trong danh sách: nhãn nút kèm tên người, để phân biệt giữa các dòng. */
+  named?: boolean
 }) {
   const { refresh } = useNotifications()
   const [busy, setBusy] = useState(false)
   const [asking, setAsking] = useState(false)
   const [error, setError] = useState<string>()
+  const root = useRef<HTMLDivElement>(null)
+  /** Người dùng đang đứng ở đây bằng tiêu điểm, nút đổi thì phải đưa tiêu điểm theo. */
+  const holding = useRef(false)
+  const hold = () => (holding.current = !!root.current?.contains(document.activeElement))
+  const label = (action: string) => (named ? `${action} ${person.displayName}` : undefined)
+
+  useLayoutEffect(() => {
+    if (busy || !holding.current) return
+    const at = document.activeElement
+    if (at && at !== document.body && !root.current?.contains(at)) {
+      holding.current = false
+      return
+    }
+    const safe = root.current?.querySelector<HTMLElement>('[data-safe]')
+    ;(safe ?? root.current?.querySelector('button'))?.focus()
+  }, [busy, asking, person.relationship])
 
   const run = async (action: (userId: string) => Promise<Relationship>) => {
+    hold()
     setBusy(true)
     setError(undefined)
     try {
@@ -57,12 +77,17 @@ export function FriendActions({
   if (person.relationship === 'SELF') return null
   return (
     <div
+      ref={root}
       className={
         stacked ? 'flex flex-col gap-2 [&>button]:px-2' : 'flex flex-wrap items-center gap-2'
       }
     >
       {person.relationship === 'NONE' && (
-        <Button disabled={busy} onClick={() => void run(socialService.invite)}>
+        <Button
+          aria-label={label('Kết bạn')}
+          disabled={busy}
+          onClick={() => void run(socialService.invite)}
+        >
           <Icon name="person_add" />
           Kết bạn
         </Button>
@@ -70,6 +95,7 @@ export function FriendActions({
       {person.relationship === 'OUTGOING' && (
         <Button
           variant="soft"
+          aria-label={label('Huỷ lời mời')}
           disabled={busy}
           onClick={() => void run(socialService.removeRequest)}
         >
@@ -78,11 +104,16 @@ export function FriendActions({
       )}
       {person.relationship === 'INCOMING' && (
         <>
-          <Button disabled={busy} onClick={() => void run(socialService.accept)}>
+          <Button
+            aria-label={label('Chấp nhận')}
+            disabled={busy}
+            onClick={() => void run(socialService.accept)}
+          >
             Chấp nhận
           </Button>
           <Button
             variant="soft"
+            aria-label={label('Từ chối')}
             disabled={busy}
             onClick={() => void run(socialService.removeRequest)}
           >
@@ -91,18 +122,41 @@ export function FriendActions({
         </>
       )}
       {person.relationship === 'FRIENDS' && !asking && (
-        <Button variant="soft" disabled={busy} onClick={() => setAsking(true)}>
+        <Button
+          variant="soft"
+          aria-label={label('Bạn bè')}
+          disabled={busy}
+          onClick={() => {
+            hold()
+            setAsking(true)
+          }}
+        >
           <Icon name="how_to_reg" />
           Bạn bè
         </Button>
       )}
       {person.relationship === 'FRIENDS' && asking && (
         <>
-          <span className="text-sm">Huỷ kết bạn với {person.displayName}?</span>
-          <Button disabled={busy} onClick={() => void run(socialService.unfriend)}>
+          <span className="min-w-0 text-sm wrap-anywhere">
+            Huỷ kết bạn với {person.displayName}?
+          </span>
+          <Button
+            aria-label={label('Huỷ kết bạn')}
+            disabled={busy}
+            onClick={() => void run(socialService.unfriend)}
+          >
             Huỷ kết bạn
           </Button>
-          <Button variant="ghost" disabled={busy} onClick={() => setAsking(false)}>
+          <Button
+            data-safe
+            variant="ghost"
+            aria-label={label('Giữ lại')}
+            disabled={busy}
+            onClick={() => {
+              hold()
+              setAsking(false)
+            }}
+          >
             Giữ lại
           </Button>
         </>

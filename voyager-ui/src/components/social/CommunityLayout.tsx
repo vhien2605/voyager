@@ -26,7 +26,7 @@ export function CommunityLayout() {
   }, [pathname])
 
   return (
-    <div className="grid md:min-h-[calc(100svh-4rem)] md:grid-cols-[19rem_minmax(0,1fr)]">
+    <div className="grid grid-cols-1 md:min-h-[calc(100svh-4rem)] md:grid-cols-[19rem_minmax(0,1fr)]">
       <aside className="min-w-0 bg-white p-3 shadow-soft">
         <p className="px-2 font-display text-2xl font-extrabold tracking-tight">Bạn bè</p>
         <nav

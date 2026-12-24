@@ -21,6 +21,11 @@ spring:
     gateway:
       server:
         webflux:
+          httpclient:
+            websocket:
+              # presence.snapshot gồm mọi bạn đang online; mặc định 64 KB chỉ đủ khoảng 1.700 người.
+              # Bằng hạn một tin ở notification-service (WebSocketChannel).
+              max-frame-payload-length: 262144
           # Gateway tự chặn WebSocket khác origin; trang web chạy ở cổng khác nên phải cho phép.
           websocket:
             allowed-origins: ${voyager.web-origin}

@@ -3,6 +3,7 @@ package vt.voyager.user_service.adapter;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.net.http.HttpResponse;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -38,6 +39,7 @@ class PublicProfileIntegrationTest extends ApiTestSupport {
   @Autowired JsonMapper json;
 
   private UUID owner;
+  private UUID viewer;
   private String ownerToken;
   private String viewerToken;
 
@@ -45,7 +47,8 @@ class PublicProfileIntegrationTest extends ApiTestSupport {
   void twoMembers() {
     owner = UUID.randomUUID();
     ownerToken = token(owner, KEY, List.of("USER"), 300);
-    viewerToken = token(UUID.randomUUID(), KEY, List.of("USER"), 300);
+    viewer = UUID.randomUUID();
+    viewerToken = token(viewer, KEY, List.of("USER"), 300);
     call("GET", "/api/users/me", ownerToken);
     call("GET", "/api/users/me", viewerToken);
     assertThat(
@@ -136,6 +139,72 @@ class PublicProfileIntegrationTest extends ApiTestSupport {
 
     jdbc.update("update users set locked = false where user_id = ?", owner);
     assertThat(view(owner, viewerToken).statusCode()).isEqualTo(200);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"FRIENDS", "ONLY_ME"})
+  void aFriendSeesAsMuchAsTheLevelAllows(String visibility) {
+    assertThat(
+            send(
+                    "POST",
+                    "/api/users/me/friend-requests",
+                    viewerToken,
+                    "{\"userId\":\"" + owner + "\"}")
+                .statusCode())
+        .isEqualTo(200);
+    assertThat(
+            call("POST", "/api/users/me/friend-requests/" + viewer + "/accept", ownerToken)
+                .statusCode())
+        .isEqualTo(200);
+    visibility(visibility);
+
+    for (var response : List.of(view(owner, viewerToken), viewByName(usernameOf(owner), viewerToken))) {
+      JsonNode seen = read(response);
+      assertThat(seen.propertyNames())
+          .containsExactlyInAnyOrder(visibility.equals("FRIENDS") ? FULL : SUMMARY);
+      assertThat(seen.get("relationship").asString()).isEqualTo("FRIENDS");
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"MEMBERS", "FRIENDS", "ONLY_ME"})
+  void blockedLockedAndMissingPeopleGiveTheSameAnswerAtEveryLevel(String visibility) {
+    visibility(visibility);
+    String name = usernameOf(owner);
+    String missing = withoutPath(view(UUID.randomUUID(), viewerToken));
+    var answers = new ArrayList<HttpResponse<String>>();
+
+    assertThat(call("PUT", "/api/users/me/blocks/" + viewer, ownerToken).statusCode())
+        .isEqualTo(204);
+    answers.add(view(owner, viewerToken));
+    answers.add(viewByName(name, viewerToken));
+    call("DELETE", "/api/users/me/blocks/" + viewer, ownerToken);
+    jdbc.update("update users set locked = true where user_id = ?", owner);
+    answers.add(view(owner, viewerToken));
+    answers.add(viewByName(name, viewerToken));
+    jdbc.update("update users set locked = false where user_id = ?", owner);
+
+    assertThat(answers).allSatisfy(answer -> {
+      assertThat(answer.statusCode()).isEqualTo(404);
+      assertThat(withoutPath(answer)).isEqualTo(missing);
+    });
+  }
+
+  /** Mức riêng tư là giữa người với người, API cho AI đi theo quyền chia sẻ dữ liệu. */
+  @Test
+  void theAiAnswerIsTheSameAtEveryLevelAndSaysNothingAboutPeople() {
+    var bodies = new ArrayList<String>();
+    for (String level : List.of("MEMBERS", "FRIENDS", "ONLY_ME")) {
+      visibility(level);
+      var response =
+          call("GET", "/api/ai/users/" + owner + "/profile", serviceToken("profile.ai.read"));
+      assertThat(response.statusCode()).isEqualTo(200);
+      assertThat(response.body())
+          .doesNotContain("username", "visibility", "relationship", "following", "friend");
+      bodies.add(response.body().replaceAll("\"activity\":\\[[^\\]]*\\]", ""));
+    }
+
+    assertThat(bodies).containsOnly(bodies.getFirst());
   }
 
   @Test

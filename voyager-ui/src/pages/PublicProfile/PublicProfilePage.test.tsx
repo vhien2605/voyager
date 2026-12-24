@@ -152,4 +152,18 @@ describe('PublicProfilePage', () => {
 
     expect((await screen.findByRole('alert')).textContent).toBe(text)
   })
+
+  it('keeps the follow button focusable while it is sending', async () => {
+    users.getByUsername.mockResolvedValue({ ...summary, styles: [], interests: [] })
+    vi.mocked(socialService.follow).mockImplementation(() => new Promise(() => {}))
+    open()
+    const button = await screen.findByRole<HTMLButtonElement>('button', { name: 'Theo dõi' })
+
+    fireEvent.click(button)
+    fireEvent.click(button)
+
+    expect(button.disabled).toBe(false)
+    expect(button.getAttribute('aria-disabled')).toBe('true')
+    expect(socialService.follow).toHaveBeenCalledTimes(1)
+  })
 })

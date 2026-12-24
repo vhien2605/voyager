@@ -6,6 +6,8 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.WebSocket;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -17,6 +19,8 @@ import org.springframework.context.annotation.Import;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import io.netty.buffer.Unpooled;
+import io.netty.handler.codec.http.websocketx.ContinuationWebSocketFrame;
+import io.netty.handler.codec.http.websocketx.WebSocketFrame;
 import io.netty.handler.codec.http.websocketx.PingWebSocketFrame;
 import io.netty.handler.codec.http.websocketx.PongWebSocketFrame;
 import io.netty.handler.codec.http.websocketx.TextWebSocketFrame;
@@ -36,6 +40,7 @@ class WebSocketRouteTests {
 
   static final LinkedBlockingQueue<String> HANDSHAKES = new LinkedBlockingQueue<>();
   static final LinkedBlockingQueue<String> PONGS = new LinkedBlockingQueue<>();
+  private static final String LARGE = "x".repeat(200 * 1024);
   static final DisposableServer NOTIFICATIONS = notifications();
 
   @DynamicPropertySource
@@ -76,6 +81,21 @@ class WebSocketRouteTests {
     client.socket.abort();
   }
 
+  /** presence.snapshot của người có nhiều bạn online lớn hơn 64 KB; Tomcat còn gửi nó thành mảnh. */
+  @Test
+  void aTextMessageOver64KilobytesReachesTheClientIntact() throws Exception {
+    for (String path : List.of("/ws?ticket=tin-lon", "/ws?ticket=tin-manh")) {
+      var client = new Client(true);
+
+      open(path, client);
+
+      assertThat(client.message.get(5, TimeUnit.SECONDS)).as(path).isEqualTo(LARGE);
+      // Gateway trả 101 trước khi nối xuống service, nên chỉ dọn hàng đợi sau khi đã nhận tin.
+      HANDSHAKES.clear();
+      client.socket.abort();
+    }
+  }
+
   @Test
   void theOtherPathsKeepTheirRules() throws Exception {
     assertThat(status("/api/notifications", null)).isEqualTo(401);
@@ -100,6 +120,8 @@ class WebSocketRouteTests {
   static class Client implements WebSocket.Listener {
     private final boolean reading;
     final CompletableFuture<Integer> closed = new CompletableFuture<>();
+    final CompletableFuture<String> message = new CompletableFuture<>();
+    private final StringBuilder parts = new StringBuilder();
     WebSocket socket;
 
     Client(boolean reading) {
@@ -114,10 +136,38 @@ class WebSocketRouteTests {
     }
 
     @Override
-    public CompletionStage<?> onClose(WebSocket socket, int code, String reason) {
-      closed.complete(code);
+    public CompletionStage<?> onText(WebSocket socket, CharSequence data, boolean last) {
+      parts.append(data);
+      if (last) {
+        message.complete(parts.toString());
+      }
       return null;
     }
+
+    @Override
+    public void onError(WebSocket socket, Throwable error) {
+      message.completeExceptionally(error);
+    }
+
+    @Override
+    public CompletionStage<?> onClose(WebSocket socket, int code, String reason) {
+      closed.complete(code);
+      message.completeExceptionally(new IllegalStateException("đóng " + code));
+      return null;
+    }
+  }
+
+  private static List<WebSocketFrame> frames(int size) {
+    var parts = new ArrayList<WebSocketFrame>();
+    for (int start = 0; start < LARGE.length(); start += size) {
+      int end = Math.min(start + size, LARGE.length());
+      var content = Unpooled.copiedBuffer(LARGE.substring(start, end), StandardCharsets.UTF_8);
+      parts.add(
+          start == 0
+              ? new TextWebSocketFrame(end == LARGE.length(), 0, content)
+              : new ContinuationWebSocketFrame(end == LARGE.length(), 0, content));
+    }
+    return parts;
   }
 
   /** notification-service giả: ping ngay khi mở, đóng 4401 khi nhận tin. */
@@ -154,6 +204,10 @@ class WebSocketRouteTests {
                                         Unpooled.copiedBuffer(
                                             "tu-service".getBytes()))))
                             .then();
+                    if (request.uri().contains("tin-")) {
+                      var size = request.uri().contains("tin-manh") ? 8 * 1024 : LARGE.length();
+                      return Flux.merge(out.sendObject(Flux.fromIterable(frames(size))).then(), frames);
+                    }
                     return Flux.merge(ping, frames);
                   },
                   WebsocketServerSpec.builder().build());

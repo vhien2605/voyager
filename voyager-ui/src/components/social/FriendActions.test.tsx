@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FriendActions } from '@/components/social/FriendActions'
@@ -86,5 +86,70 @@ describe('FriendActions', () => {
   it('shows nothing on my own profile', () => {
     render(<Holder start="SELF" />)
     expect(screen.queryByRole('button')).toBeNull()
+  })
+
+  const press = (name: string) => {
+    const button = screen.getByRole('button', { name })
+    button.focus()
+    fireEvent.click(button)
+  }
+  const focused = () => document.activeElement?.textContent
+
+  it('keeps keyboard focus on the next button, confirm step included', async () => {
+    social.accept.mockResolvedValue('FRIENDS')
+    social.unfriend.mockResolvedValue('NONE')
+    social.invite.mockResolvedValue('OUTGOING')
+    social.removeRequest.mockResolvedValue('NONE')
+    render(<Holder start="INCOMING" />)
+
+    press('Chấp nhận')
+    await waitFor(() => expect(focused()).toContain('Bạn bè'))
+    press('Bạn bè')
+    await waitFor(() => expect(focused()).toBe('Giữ lại'))
+    press('Giữ lại')
+    await waitFor(() => expect(focused()).toContain('Bạn bè'))
+    press('Bạn bè')
+    press('Huỷ kết bạn')
+    await waitFor(() => expect(focused()).toContain('Kết bạn'))
+    press('Kết bạn')
+    await waitFor(() => expect(focused()).toBe('Huỷ lời mời'))
+    press('Huỷ lời mời')
+    await waitFor(() => expect(focused()).toContain('Kết bạn'))
+  })
+
+  it('keeps focus when the new relationship arrives later, as on a profile', async () => {
+    social.invite.mockResolvedValue('OUTGOING')
+    const view = (relationship: Relationship) => (
+      <FriendActions
+        person={{ userId: '7', displayName: 'Bình', relationship }}
+        onChange={() => {}}
+      />
+    )
+    const { rerender } = render(view('NONE'))
+    press('Kết bạn')
+    await waitFor(() =>
+      expect((screen.getByRole('button') as HTMLButtonElement).disabled).toBe(false),
+    )
+
+    rerender(view('OUTGOING'))
+
+    expect(focused()).toBe('Huỷ lời mời')
+  })
+
+  it('names the person on each button in a list', () => {
+    const named = (relationship: Relationship) => (
+      <FriendActions
+        named
+        person={{ userId: '7', displayName: 'Bình', relationship }}
+        onChange={() => {}}
+      />
+    )
+    const { rerender } = render(named('INCOMING'))
+    expect(screen.getByRole('button', { name: 'Chấp nhận Bình' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Từ chối Bình' })).toBeTruthy()
+    rerender(named('OUTGOING'))
+    expect(screen.getByRole('button', { name: 'Huỷ lời mời Bình' })).toBeTruthy()
+    rerender(named('NONE'))
+    expect(screen.getByRole('button', { name: 'Kết bạn Bình' })).toBeTruthy()
   })
 })

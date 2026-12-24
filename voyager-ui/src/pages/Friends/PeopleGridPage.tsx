@@ -8,6 +8,7 @@ import { OnlineBadge } from '@/components/social/OnlineBadge'
 import { PATHS, publicProfilePath } from '@/constants/paths'
 import { useAuth } from '@/hooks/useAuth'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
+import { useNotifications } from '@/hooks/useNotifications'
 import { usePeopleList } from '@/hooks/usePeopleList'
 import { socialService } from '@/services/socialService'
 import type { Person, Relationship } from '@/types/api'
@@ -72,7 +73,7 @@ function PersonCard({
         </span>
       </Link>
       <div className="mt-auto p-3">
-        <FriendActions stacked person={person} onChange={onChange} />
+        <FriendActions stacked named person={person} onChange={onChange} />
       </div>
     </li>
   )
@@ -90,7 +91,8 @@ export function PeopleGridPage({ source }: { source: keyof typeof TEXT }) {
         : socialService.getConnections(myId, source, page),
     [source, myId],
   )
-  const { list, failed, update, hasMore, more } = usePeopleList(load)
+  const { opened } = useNotifications()
+  const { list, failed, loading, update, hasMore, more } = usePeopleList(load, opened)
 
   return (
     <>
@@ -103,6 +105,7 @@ export function PeopleGridPage({ source }: { source: keyof typeof TEXT }) {
           Không tải được danh sách. Vui lòng thử lại.
         </p>
       )}
+      {!list && !failed && <p className="mt-3 text-ink-2">Đang tải…</p>}
       {list && list.items.length === 0 && (
         <div className="mt-6">
           <EmptyState icon={text.icon} title={text.empty}>
@@ -125,7 +128,12 @@ export function PeopleGridPage({ source }: { source: keyof typeof TEXT }) {
         </ul>
       )}
       {hasMore && (
-        <Button variant="outline" className="mt-4 w-full" onClick={more}>
+        <Button
+          variant="outline"
+          className="mt-4 w-full"
+          aria-disabled={loading}
+          onClick={() => void more()}
+        >
           Xem thêm
         </Button>
       )}

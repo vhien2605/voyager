@@ -112,6 +112,12 @@ abstract class ApiTestSupport {
     return sign(key, claims(user, email, roles, ttlSeconds).build());
   }
 
+  static String namedToken(UUID user, String name) {
+    return sign(
+        KEY,
+        claims(user, user + "@example.test", List.of("USER"), 300).claim("name", name).build());
+  }
+
   /** Token của một phiên đăng nhập cụ thể (claim sid). */
   static String sessionToken(UUID user, String sessionId) {
     return sign(

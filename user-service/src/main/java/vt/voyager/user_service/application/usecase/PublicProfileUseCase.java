@@ -12,6 +12,7 @@ import vt.voyager.user_service.domain.exception.InvalidFieldException;
 import vt.voyager.user_service.domain.exception.UserNotFoundException;
 import vt.voyager.user_service.domain.repository.PreferenceRepository;
 import vt.voyager.user_service.domain.repository.PublicProfileRepository;
+import vt.voyager.user_service.domain.value.PlainText;
 import vt.voyager.user_service.domain.value.PublicProfile;
 import vt.voyager.user_service.domain.value.TravelPreference;
 import vt.voyager.user_service.domain.value.UserId;
@@ -38,7 +39,9 @@ public class PublicProfileUseCase implements PublicProfilePort {
   public PeoplePageResult search(SearchPeopleQuery query) {
     String text = query.text() == null ? "" : query.text().strip();
     text = text.startsWith("@") ? text.substring(1).strip() : text;
-    require(text.codePointCount(0, text.length()) >= MIN_TEXT, "q");
+    require(!PlainText.hasNul(text) && length(text) >= MIN_TEXT, "q");
+    // Bỏ dấu có thể làm chuỗi ngắn lại, thậm chí rỗng và khớp mọi người.
+    require(length(people.fold(text).strip()) >= MIN_TEXT, "q");
     require(query.page() >= 0, "page");
     require(query.size() >= 1 && query.size() <= MAX_SIZE, "size");
     // Lấy thừa một người để biết còn trang sau không.
@@ -51,6 +54,10 @@ public class PublicProfileUseCase implements PublicProfilePort {
     return new PeoplePageResult(
         found.stream().limit(query.size()).map(PublicProfileResult::summary).toList(),
         found.size() > query.size());
+  }
+
+  private static int length(String text) {
+    return text.codePointCount(0, text.length());
   }
 
   private static void require(boolean valid, String field) {

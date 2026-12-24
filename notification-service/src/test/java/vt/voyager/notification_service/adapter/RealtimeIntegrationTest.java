@@ -125,6 +125,102 @@ class RealtimeIntegrationTest extends RealtimeTestSupport {
   }
 
   @Test
+  void aHangingUserServiceHoldsNeitherTheConsumerNorABlock() {
+    var an = member("An");
+    var binh = member("Bình");
+    deliver(requested(UUID.randomUUID(), an, binh, Instant.now()));
+    long invitation = items(bell(binh, "")).getFirst().get("id").asLong();
+    var tab = open(binh);
+    var follows =
+        IntStream.range(0, 40)
+            .mapToObj(i -> followed(member("Fan " + i), binh, Instant.now()))
+            .toList();
+    USERS.summaryDelayMillis = 30_000;
+    int before = processed();
+    long started = System.nanoTime();
+
+    follows.forEach(this::send);
+    send(blocked(binh, an, Instant.now().plusSeconds(1)));
+
+    await(() -> processed() == before + 41 && ready("notification.q") == 0);
+    await(
+        () ->
+            tab.of("notification.removed").stream()
+                    .anyMatch(it -> it.get("data").get("id").asLong() == invitation)
+                && !tab.unreadCounts().isEmpty()
+                && tab.unreadCounts().getLast() == 1);
+    assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofSeconds(5));
+  }
+
+  @Test
+  void anInvitationWithdrawnWhileItsNameIsFetchedIsNotAnnounced() throws Exception {
+    var binh = member("Bình");
+    var an = member("An");
+    var request = UUID.randomUUID();
+    var tab = open(binh);
+    USERS.summaryDelayMillis = 1500;
+    int calls = USERS.calls.get();
+    send(requested(request, an, binh, Instant.now()));
+    await(() -> USERS.calls.get() > calls);
+
+    send(closed(request, an, binh, Instant.now()));
+
+    await(() -> !tab.unreadCounts().isEmpty() && tab.unreadCounts().getLast() == 0);
+    Thread.sleep(2000);
+    var types = tab.messages.stream().map(it -> it.get("type").asString()).toList();
+    assertThat(types).contains("notification.removed");
+    assertThat(types.subList(types.indexOf("notification.removed"), types.size()))
+        .doesNotContain("notification.created");
+    assertThat(tab.unreadCounts().getLast()).isZero();
+  }
+
+  @Test
+  void theLastPushedNumberMatchesTheDatabaseAfterConcurrentChanges() throws Exception {
+    var binh = member("Bình");
+    var tab = open(binh);
+    var an = member("An");
+    for (int round = 0; round < 50; round++) {
+      var request = UUID.randomUUID();
+      var invitation = requested(request, member("M" + round), binh, Instant.now());
+      var follow = followed(member("F" + round), binh, Instant.now());
+      var other = requested(UUID.randomUUID(), an, binh, Instant.now());
+      int before = processed();
+
+      together(
+          List.<Callable<Object>>of(
+              () -> {
+                send(invitation);
+                send(other);
+                return null;
+              },
+              () -> {
+                send(follow);
+                return null;
+              },
+              () -> send("PUT", "/api/notifications/read-all", binh.token(), "{\"upTo\":999999}")));
+
+      await(() -> processed() == before + 3);
+      await(
+          () ->
+              !tab.unreadCounts().isEmpty() && tab.unreadCounts().getLast() == unread(binh));
+      Thread.sleep(50);
+      assertThat(tab.unreadCounts().getLast()).as("vòng " + round).isEqualTo(unread(binh));
+    }
+  }
+
+  @Test
+  void theHandshakeAnswers503WhenRedisIsDown() {
+    String ticket = ticket(member("Bình"));
+    var docker = REDIS.getDockerClient();
+    docker.pauseContainerCmd(REDIS.getContainerId()).exec();
+    try {
+      assertThat(handshake(ticket, WEB)).isEqualTo(503);
+    } finally {
+      docker.unpauseContainerCmd(REDIS.getContainerId()).exec();
+    }
+  }
+
+  @Test
   void loggingOutClosesOnlyThatSessionWithinFiveSeconds() throws Exception {
     String sid = UUID.randomUUID().toString();
     var phone = memberIn("Bình", sid);

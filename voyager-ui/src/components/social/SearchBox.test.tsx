@@ -4,11 +4,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SearchBox } from '@/components/social/SearchBox'
 
 function Place() {
-  const { pathname, search } = useLocation()
+  const { pathname, search, key } = useLocation()
   const navigate = useNavigate()
   return (
     <>
       <output>{pathname + decodeURIComponent(search)}</output>
+      <span data-testid="key">{key}</span>
+      <button onClick={() => void navigate('/u/an')}>away</button>
       <button onClick={() => void navigate(-1)}>back</button>
     </>
   )
@@ -71,5 +73,25 @@ describe('SearchBox', () => {
     fireEvent.click(screen.getByText('back'))
 
     expect(box().value).toBe('')
+  })
+
+  it('does not pull the user back after they went elsewhere', () => {
+    open('/')
+    type('an')
+    fireEvent.click(screen.getByText('away'))
+
+    act(() => vi.advanceTimersByTime(300))
+
+    expect(place()).toBe('/u/an')
+  })
+
+  it('asks again when Enter is pressed on the same words', () => {
+    open('/people?q=an')
+    const before = screen.getByTestId('key').textContent
+
+    fireEvent.submit(screen.getByRole('search'))
+
+    expect(place()).toBe('/people?q=an')
+    expect(screen.getByTestId('key').textContent).not.toBe(before)
   })
 })

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Button } from '@/components/common/Button'
 import { socialService } from '@/services/socialService'
 
@@ -16,10 +16,31 @@ export function BlockMenu({
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
 
-  const close = () => {
+  const root = useRef<HTMLDivElement>(null)
+
+  const hide = () => {
     setStep('closed')
     setFailed(false)
   }
+  /** Đóng bằng phím hay nút trong bảng thì tiêu điểm về nút ba chấm. */
+  const close = () => {
+    hide()
+    root.current?.querySelector('button')?.focus()
+  }
+
+  useEffect(() => {
+    if (step === 'closed' || busy) return
+    const outside = (event: PointerEvent) => {
+      if (!root.current?.contains(event.target as Node)) hide()
+    }
+    document.addEventListener('pointerdown', outside)
+    return () => document.removeEventListener('pointerdown', outside)
+  }, [step, busy])
+
+  // Chặn lỗi: hai nút vừa bị khoá lúc chờ nên tiêu điểm đã rơi ra ngoài.
+  useLayoutEffect(() => {
+    if (failed) root.current?.querySelector<HTMLElement>('[data-safe]')?.focus()
+  }, [failed])
 
   const block = async () => {
     setBusy(true)
@@ -34,7 +55,7 @@ export function BlockMenu({
   }
 
   return (
-    <div className="relative" onKeyDown={({ key }) => key === 'Escape' && close()}>
+    <div ref={root} className="relative" onKeyDown={({ key }) => key === 'Escape' && close()}>
       <Button
         variant="soft"
         aria-label="Tuỳ chọn khác"
@@ -62,7 +83,7 @@ export function BlockMenu({
             </button>
           ) : (
             <div role="group" aria-label={`Chặn ${displayName}`} className="p-2">
-              <p className="font-display text-lg font-bold break-words">Chặn {displayName}?</p>
+              <p className="font-display text-lg font-bold wrap-anywhere">Chặn {displayName}?</p>
               <p className="mt-1 text-sm text-ink-2">
                 Hai bên sẽ không tìm thấy và không xem được hồ sơ của nhau, đồng thời thôi là bạn và
                 thôi theo dõi. Người kia không được báo. Bạn bỏ chặn được bất cứ lúc nào.
@@ -73,7 +94,7 @@ export function BlockMenu({
                 </p>
               )}
               <div className="mt-4 flex justify-end gap-2">
-                <Button variant="ghost" autoFocus disabled={busy} onClick={close}>
+                <Button data-safe variant="ghost" autoFocus disabled={busy} onClick={close}>
                   Để sau
                 </Button>
                 <Button disabled={busy} onClick={() => void block()}>

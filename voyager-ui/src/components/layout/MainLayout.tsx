@@ -12,6 +12,7 @@ import { useNotifications } from '@/hooks/useNotifications'
 import { useRoleLevel } from '@/hooks/useRoleLevel'
 import { authService } from '@/services/authService'
 import { cn } from '@/utils/cn'
+import { unreadLabel } from '@/utils/unreadLabel'
 
 const TABS = [
   { to: PATHS.home, label: 'Trang chủ', icon: 'home' },
@@ -91,7 +92,7 @@ export function MainLayout() {
                 </NavLink>
                 <NavLink
                   to={PATHS.notifications}
-                  aria-label={unread ? `Thông báo, ${unread} chưa đọc` : 'Thông báo'}
+                  aria-label={unreadLabel(unread)}
                   className={(state) => cn(tab(state), 'order-last md:hidden')}
                 >
                   <span aria-hidden className="relative flex">

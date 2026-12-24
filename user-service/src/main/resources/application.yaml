@@ -11,6 +11,14 @@ spring:
     url: ${USER_DB_URL:jdbc:postgresql://localhost:5433/voyager_user}
     username: ${USER_DB_USER:voyager}
     password: ${USER_DB_PASSWORD:}
+    # Chờ khoá quá 2 giây thì bỏ (API trả 409), để giao dịch treo không giữ hết kết nối.
+    hikari:
+      connection-init-sql: set lock_timeout = '2s'
+  # Migration đi bằng kết nối riêng, ngoài pool, để không bị giới hạn chờ khoá ở trên cắt ngang.
+  flyway:
+    url: ${spring.datasource.url}
+    user: ${spring.datasource.username}
+    password: ${spring.datasource.password}
   data:
     redis:
       host: ${REDIS_HOST:localhost}

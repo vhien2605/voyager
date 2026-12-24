@@ -128,4 +128,18 @@ describe('ProfilePage', () => {
 
     expect((await screen.findByRole('alert')).textContent).toContain('Chưa lưu được')
   })
+
+  it('sends one save for a double submit', async () => {
+    await open()
+    users.updateMe.mockResolvedValueOnce({ ...profile, version: 1 })
+    users.updateMe.mockRejectedValue({ status: 409, message: 'x', code: 'VERSION_CONFLICT' })
+    const form = screen.getByRole('button', { name: 'Lưu hồ sơ' }).closest('form')!
+
+    fireEvent.submit(form)
+    fireEvent.submit(form)
+
+    expect(await screen.findByText('Đã lưu hồ sơ.')).toBeTruthy()
+    expect(users.updateMe).toHaveBeenCalledTimes(1)
+    expect(screen.queryByText(/sửa ở nơi khác/)).toBeNull()
+  })
 })

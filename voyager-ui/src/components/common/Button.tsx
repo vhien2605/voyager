@@ -21,7 +21,7 @@ export function Button({
     <button
       type={type}
       className={cn(
-        'inline-flex h-10 cursor-pointer items-center justify-center rounded-full px-5 transition focus-visible:shadow-focus focus-visible:outline-none font-display text-sm font-semibold disabled:opacity-40',
+        'inline-flex h-10 cursor-pointer items-center justify-center rounded-full px-5 transition focus-visible:shadow-focus focus-visible:outline-none font-display text-sm font-semibold disabled:opacity-40 aria-disabled:opacity-40',
         VARIANTS[variant],
         className,
       )}

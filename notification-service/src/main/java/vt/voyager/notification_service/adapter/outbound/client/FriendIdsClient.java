@@ -6,6 +6,8 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -30,6 +32,7 @@ import vt.voyager.notification_service.domain.value.UserId;
 @RequiredArgsConstructor
 public class FriendIdsClient implements FriendsPort {
   private static final Duration TTL = Duration.ofMinutes(10);
+  private static final Duration MAX_WAIT = Duration.ofSeconds(2);
   private static final Duration KEEP_GENERATION = Duration.ofDays(1);
   private static final String EPOCH = "friends:epoch";
   private static final String GENERATION = "friends:gen:";
@@ -107,7 +110,14 @@ public class FriendIdsClient implements FriendsPort {
   }
 
   private List<UUID> ask(UserId user) {
-    calls.acquireUninterruptibly();
+    try {
+      if (!calls.tryAcquire(MAX_WAIT.toMillis(), TimeUnit.MILLISECONDS)) {
+        throw new DirectoryUnavailableException(new TimeoutException("Quá nhiều lời gọi đang chờ"));
+      }
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new DirectoryUnavailableException(e);
+    }
     try {
       return userService
           .get()

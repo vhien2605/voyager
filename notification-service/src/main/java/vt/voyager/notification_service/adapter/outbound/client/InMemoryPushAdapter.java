@@ -3,6 +3,7 @@ package vt.voyager.notification_service.adapter.outbound.client;
 import vt.voyager.notification_service.domain.port.ClientChannel;
 import vt.voyager.notification_service.domain.port.PushPort;
 import vt.voyager.notification_service.domain.value.CloseReason;
+import vt.voyager.notification_service.domain.value.ConnectionLimit;
 import vt.voyager.notification_service.domain.value.ConnectionRef;
 import vt.voyager.notification_service.domain.value.LoginSession;
 import vt.voyager.notification_service.domain.value.PushMessage;
@@ -20,8 +21,6 @@ import tools.jackson.databind.json.JsonMapper;
 @Component
 @RequiredArgsConstructor
 public class InMemoryPushAdapter implements PushPort {
-  private static final int MAX_PER_USER = 10;
-
   private record Entry(LoginSession session, ClientChannel channel) {}
 
   private record Envelope(int v, String type, String id, Instant at, Object data) {}
@@ -39,7 +38,7 @@ public class InMemoryPushAdapter implements PushPort {
             session.userId(),
             (user, open) -> {
               var channels = open == null ? new ConcurrentHashMap<String, Entry>() : open;
-              if (channels.size() < MAX_PER_USER) {
+              if (ConnectionLimit.allows(channels.size())) {
                 channels.put(channel.id(), entry);
               }
               return channels;
