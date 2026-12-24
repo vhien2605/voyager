@@ -20,6 +20,11 @@ spring:
       simple:
         concurrency: 4
         prefetch: 10
+  cloud:
+    loadbalancer:
+      cache:
+        # 5 giây thay cho 35 giây: user-service khởi động lại thì tên, ảnh, chấm online phải về sớm.
+        ttl: 5s
   data:
     redis:
       host: ${REDIS_HOST:localhost}
@@ -52,6 +57,8 @@ eureka:
   client:
     service-url:
       defaultZone: ${EUREKA_URL:http://localhost:8761/eureka}
+    # 5 giây thay cho 30 giây, cùng lý do với cache load balancer ở trên.
+    registry-fetch-interval-seconds: 5
   instance:
     prefer-ip-address: true
     ip-address: ${EUREKA_INSTANCE_IP:127.0.0.1}

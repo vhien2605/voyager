@@ -11,6 +11,11 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.context.properties.bind.Bindable;
+import org.springframework.boot.context.properties.bind.Binder;
+import org.springframework.cloud.loadbalancer.cache.LoadBalancerCacheProperties;
+import org.springframework.cloud.netflix.eureka.EurekaClientConfigBean;
+import org.springframework.core.env.Environment;
 import vt.voyager.notification_service.domain.exception.DirectoryUnavailableException;
 import vt.voyager.notification_service.domain.port.FriendsPort;
 import vt.voyager.notification_service.domain.port.UserDirectoryPort;
@@ -27,6 +32,20 @@ class ServiceTokenIntegrationTest extends ApiTestSupport {
     USERS.tokenDown = false;
     USERS.tokenDelayMillis = 0;
     USERS.down = false;
+  }
+
+  /** user-service khởi động lại thì tên, ảnh và chấm online phải về sớm. */
+  @Test
+  void learnsOfANewInstanceWithinSeconds(
+      @Autowired Environment environment, @Autowired LoadBalancerCacheProperties cache) {
+    // Eureka tắt trong test nên không có bean; bind cấu hình thật vào đúng lớp của Spring.
+    var eureka =
+        Binder.get(environment)
+            .bind("eureka.client", Bindable.ofInstance(new EurekaClientConfigBean()))
+            .get();
+
+    assertThat(eureka.getRegistryFetchIntervalSeconds()).isEqualTo(5);
+    assertThat(cache.getTtl()).isEqualTo(Duration.ofSeconds(5));
   }
 
   @Test
