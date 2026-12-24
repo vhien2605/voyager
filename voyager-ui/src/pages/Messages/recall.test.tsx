@@ -308,16 +308,56 @@ describe('6. tin đã thu hồi', () => {
 
   it('learns it from the list alone and cleans the quote in the window', async () => {
     await open()
+    server.recall('c1', 1)
     server.write('c1', 'cuối')
     await app.signal('c1', 4)
+    await h.settle()
     server.recall('c1', 4)
+    // Một cuộc chưa có trong danh sách có tin đầu: kho lấy lại đầu danh sách, không hỏi tin của c1.
+    server.add('c2', 'chi')
+    server.write('c2', 'chào')
+    service.getMessages.mockClear()
 
-    await act(async () => void window.dispatchEvent(new Event('focus')))
-    await app.socketOpen()
+    await app.signal('c2', 1)
     await h.settle()
 
+    expect(service.getMessages.mock.calls.filter(([id]) => id === 'c1')).toEqual([])
     expect(c.bubbleAt(4).textContent).toBe(THEIRS)
     nowhere('cuối')
+  })
+
+  it('takes a recall signal while the news of an unlisted conversation is on its way', async () => {
+    await open()
+    server.add('c2', 'chi')
+    server.write('c2', 'lỡ lời')
+    const news = c.deferred<MessagePage>()
+    const early = server.page('c2')
+    service.getMessages.mockReturnValueOnce(news.promise)
+    await app.signal('c2', 1)
+
+    server.recall('c2', 1)
+    await app.emit('chat.changed', { conversationId: 'c2', seq: 1 })
+    await h.settle()
+    // Thêm một tin nữa: danh sách không còn nói gì về tin đã thu hồi, chỉ tín hiệu vừa rồi biết.
+    server.write('c2', 'tin sau')
+    await act(async () => news.resolve(early))
+    await h.settle()
+
+    expect(summaries()).toContain('tin sau')
+    nowhere('lỡ lời')
+  })
+
+  it('cleans a reply sent from a bar whose original was recalled meanwhile', async () => {
+    await open()
+    await c.choose(1, 'Trả lời')
+    await recalled(1)
+    service.send.mockRejectedValueOnce({ status: 0 })
+
+    await c.write('hỏng')
+
+    const waiting = c.bubble('hỏng').closest('li')!
+    expect(within(waiting).getByRole('button', { name: `Tới tin gốc: ${THEIRS}` })).toBeTruthy()
+    nowhere('bí mật')
   })
 
   it('cleans the quote of a message that is still on its way', async () => {

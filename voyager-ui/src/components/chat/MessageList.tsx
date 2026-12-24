@@ -1,16 +1,7 @@
-import {
-  memo,
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type FocusEvent,
-  type KeyboardEvent,
-  type PointerEvent,
-} from 'react'
+import { memo, useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { ChatAvatar } from '@/components/chat/ChatAvatar'
 import type { PendingMessage } from '@/contexts/chatStore'
+import { useActiveRow, useRowState, type ActiveRow } from '@/hooks/useActiveRow'
 import type { ChatMember, ChatMessage, ChatQuote } from '@/types/api'
 import {
   messageTime,
@@ -55,10 +46,6 @@ function SeenBy({ people }: { people: ChatMember[] }) {
     </div>
   )
 }
-
-/** Giữ ngón tay chừng này thì hiện nút; xê quá chừng kia là đang cuộn hay chọn chữ. */
-const HOLD = 500
-const SLIP = 10
 
 const ACTION =
   'grid size-8 cursor-pointer place-items-center rounded-full text-ink-2 hover:bg-pc hover:text-primary focus-visible:shadow-focus focus-visible:outline-none'
@@ -136,10 +123,12 @@ interface RowProps {
   /** "<by> đã trả lời <whom>", trên trích dẫn. */
   by?: string
   whom?: string
-  /** Giữ điểm dừng Tab của cả danh sách. */
-  current: boolean
-  /** Đang hiện nút. */
-  active: boolean
+  /** Dòng tự đọc ở đây mình có đang hiện nút, có giữ điểm dừng Tab không. */
+  rows: ActiveRow
+  /** Tin đã lưu, không phải dòng hệ thống: hiện được nút. */
+  pickable: boolean
+  /** Tin mới nhất trong cửa sổ. */
+  newest: boolean
   marked: boolean
   canReply: boolean
   text: string
@@ -188,8 +177,9 @@ const MessageRow = memo(function MessageRow({
   quote,
   by,
   whom,
-  current,
-  active,
+  rows,
+  pickable,
+  newest,
   marked,
   canReply,
   text,
@@ -204,6 +194,9 @@ const MessageRow = memo(function MessageRow({
   seen,
   on,
 }: RowProps) {
+  const row = useRowState(rows, seq, newest)
+  const active = pickable && row.active
+  const current = row.current
   // Tin đang đi và tin vừa lưu dùng cùng một chỗ và cùng kiểu chữ: đổi chữ không xê dịch.
   const state = waiting && waiting.status !== 'sent' ? waiting.status : undefined
   const line = state ? problem(waiting!) : status
@@ -273,7 +266,7 @@ const MessageRow = memo(function MessageRow({
               <button
                 type="button"
                 aria-label={`Tới tin gốc: ${quoted}`}
-                tabIndex={seq === undefined || current ? 0 : -1}
+                tabIndex={current ? 0 : -1}
                 onClick={() => on.jump(quote.seq)}
                 className={cn(
                   'order-[-1] -mb-2 max-w-full cursor-pointer rounded-3xl bg-canvas px-4 pt-2 pb-3 text-left text-sm text-ink-2 opacity-80 focus-visible:shadow-focus focus-visible:outline-none',
@@ -311,108 +304,6 @@ const MessageRow = memo(function MessageRow({
     </li>
   )
 }, sameRow)
-
-type Within = false | 'row' | 'actions'
-
-const rowOf = (target: EventTarget) => (target as Element).closest<HTMLElement>('li[data-row]')
-
-/** Tin nào đang hiện nút (chuột, tiêu điểm, giữ ngón tay) và tin nào giữ điểm dừng Tab. Nghe ở
- *  thẻ danh sách nên đổi tin chỉ vẽ lại hai dòng liên quan. */
-function useActiveRow() {
-  const [pointed, setPointed] = useState<number>()
-  const [held, setHeld] = useState<number>()
-  const [focused, setFocused] = useState<number>()
-  const [within, setWithin] = useState<Within>(false)
-  /** Chuột hay tiêu điểm đổi sau cùng thì thắng. */
-  const [lead, setLead] = useState<'pointer' | 'focus'>('focus')
-  const finger = useRef<{ x: number; y: number; timer: ReturnType<typeof setTimeout> }>(undefined)
-  /** Vừa chạm bằng ngón tay: tiêu điểm do cú chạm không tính là "đang đứng ở tin". */
-  const touched = useRef(false)
-
-  const release = () => {
-    clearTimeout(finger.current?.timer)
-    finger.current = undefined
-  }
-  useEffect(() => release, [])
-
-  useEffect(() => {
-    if (held === undefined) return
-    const outside = (event: Event) => {
-      if (rowOf(event.target!)?.dataset.row !== String(held)) setHeld(undefined)
-    }
-    document.addEventListener('pointerdown', outside)
-    return () => document.removeEventListener('pointerdown', outside)
-  }, [held])
-
-  const active =
-    within === 'actions'
-      ? focused
-      : (held ??
-        (lead === 'pointer'
-          ? (pointed ?? (within ? focused : undefined))
-          : within
-            ? focused
-            : pointed))
-
-  const seqOf = (target: EventTarget) => {
-    const row = rowOf(target)
-    return row ? Number(row.dataset.row) : undefined
-  }
-
-  return {
-    active,
-    focused,
-    handlers: {
-      onPointerOver: (event: PointerEvent) => {
-        if (event.pointerType === 'touch') return
-        setPointed(seqOf(event.target))
-        setHeld(undefined)
-        setLead('pointer')
-      },
-      onPointerLeave: (event: PointerEvent) => {
-        if (event.pointerType !== 'touch') setPointed(undefined)
-      },
-      onPointerDown: (event: PointerEvent) => {
-        touched.current = event.pointerType === 'touch'
-        release()
-        const seq = seqOf(event.target)
-        if (!touched.current || seq === undefined) return
-        const timer = setTimeout(() => setHeld(seq), HOLD)
-        finger.current = { x: event.clientX, y: event.clientY, timer }
-      },
-      onPointerMove: (event: PointerEvent) => {
-        const from = finger.current
-        if (from && Math.hypot(event.clientX - from.x, event.clientY - from.y) > SLIP) release()
-      },
-      onPointerUp: release,
-      onPointerCancel: release,
-      onKeyDownCapture: () => void (touched.current = false),
-      onFocus: (event: FocusEvent) => {
-        const seq = seqOf(event.target)
-        if (seq !== undefined) setFocused(seq)
-        if (touched.current) return
-        const actions = (event.target as Element).closest('[data-actions]')
-        setWithin(actions ? 'actions' : 'row')
-        setLead('focus')
-        if (!actions) setHeld(undefined)
-      },
-      onBlur: (event: FocusEvent) => {
-        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setWithin(false)
-      },
-      onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
-        const { key, shiftKey, ctrlKey, altKey, metaKey } = event
-        if (!['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(key)) return
-        const seq = seqOf(event.target)
-        if (seq === undefined || shiftKey || ctrlKey || altKey || metaKey) return
-        event.preventDefault()
-        const all = [...event.currentTarget.querySelectorAll<HTMLElement>('[data-seq]')]
-        const here = all.findIndex((it) => it.dataset.seq === String(seq))
-        const to = { ArrowUp: here - 1, ArrowDown: here + 1, Home: 0, End: all.length - 1 }
-        all[to[key as keyof typeof to]]?.focus()
-      },
-    },
-  }
-}
 
 export function MessageList({
   myId,
@@ -457,7 +348,8 @@ export function MessageList({
     recall: (seq) => latest.current.onRecall(seq),
     jump: (seq) => latest.current.onJump(seq),
   }))
-  const { active, focused, handlers } = useActiveRow()
+  const activeRow = useActiveRow()
+  useLayoutEffect(() => activeRow.keep(messages), [activeRow, messages])
 
   // Máy chủ đã có tin cùng mã thì bản đang chờ không hiện nữa.
   const waitingRows = pending.filter(
@@ -473,7 +365,7 @@ export function MessageList({
   })
   const people = new Map(members.map((it) => [it.userId, it]))
   const now = today()
-  const stop = messages.some((it) => it.seq === focused) ? focused : messages.at(-1)?.seq
+  const newest = messages.at(-1)?.seq
   /** Ai trả lời ai, nhìn từ phía người đang đọc. */
   const who = (sender: string, quote: ChatQuote | null | undefined) =>
     quote && {
@@ -486,7 +378,7 @@ export function MessageList({
             ? 'bạn'
             : personName(people.get(quote.senderId)),
     }
-  const rows = [
+  const items = [
     ...messages.map((it) => ({
       key: it.clientMessageId ?? String(it.seq),
       seq: it.seq as number | undefined,
@@ -518,10 +410,10 @@ export function MessageList({
     <ol
       aria-label={`Tin nhắn với ${personName(other)}`}
       className="flex flex-col gap-0.5"
-      {...handlers}
+      {...activeRow.handlers}
     >
-      {rows.map(({ key, reply, system, ...row }, i) => {
-        const next = rows[i + 1]
+      {items.map(({ key, reply, system, ...row }, i) => {
+        const next = items[i + 1]
         const stored = row.seq ?? row.waiting?.seq
         const here = row.seq !== undefined
         return (
@@ -530,11 +422,12 @@ export function MessageList({
             {...row}
             {...reply}
             now={now}
-            separated={needsSeparator(rows[i - 1]?.at, row.at)}
+            separated={needsSeparator(items[i - 1]?.at, row.at)}
             last={!next || next.mine !== row.mine || needsSeparator(row.at, next.at)}
             other={row.mine ? undefined : other}
-            current={here && row.seq === stop}
-            active={here && !system && row.seq === active}
+            rows={activeRow}
+            pickable={here && !system}
+            newest={here && row.seq === newest}
             marked={here && row.seq === marked}
             status={stored && marks.status?.seq === stored ? marks.status.text : undefined}
             seen={stored ? marks.seen.get(stored)?.map((id) => people.get(id)!) : undefined}

@@ -114,6 +114,8 @@ export function createChatStore(me: string | undefined) {
   let timer: ReturnType<typeof setTimeout> | undefined
   let retry: ReturnType<typeof setTimeout> | undefined
   let retrySeq = 0
+  /** Lần hỏi lại một tin đang chờ, mỗi tin một. */
+  const retries = new Map<string, ReturnType<typeof setTimeout>>()
   let pause = RETRY_FIRST
   const muted = new Map<string, { value: boolean; at: number }>()
   const outbox = new Map<string, PendingMessage[]>()
@@ -518,15 +520,30 @@ export function createChatStore(me: string | undefined) {
     if (open?.id === id) open.gone()
   }
 
-  /** Lấy lại đúng một tin: có tín hiệu nó đổi, hay máy chủ không cho thu hồi. */
-  const refetch = (id: string, seq: number) => {
+  /** Lấy lại đúng một tin: có tín hiệu nó đổi, hay máy chủ không cho thu hồi. Hỏng thì tự hỏi
+   *  lại, thưa dần: chữ đã thu hồi không được nằm lại chỉ vì một lần lỗi. */
+  const refetch = (id: string, seq: number, wait = RETRY_FIRST) => {
+    const key = `${id}:${seq}`
+    clearTimeout(retries.get(key))
     const at = ticket()
-    messageService.getMessage(id, seq).then((raw) => {
-      if (stopped) return
-      const [found] = admit(id, [raw])
-      if (open?.id === id) open.changed(found)
-      message(id, found, at)
-    }, lost(id))
+    messageService.getMessage(id, seq).then(
+      (raw) => {
+        if (stopped) return
+        const [found] = admit(id, [raw])
+        if (open?.id === id) open.changed(found)
+        message(id, found, at)
+      },
+      (error: ApiError) => {
+        if (stopped) return
+        if (error.status === 404) return lost(id)(error)
+        clearTimeout(retries.get(key))
+        const next = Math.min(wait * 2, RETRY_MOST)
+        retries.set(
+          key,
+          setTimeout(() => refetch(id, seq, next), wait),
+        )
+      },
+    )
   }
 
   const handle = (event: ChatEvent) => {
@@ -630,6 +647,7 @@ export function createChatStore(me: string | undefined) {
       window.removeEventListener('focus', askCount)
       document.removeEventListener('visibilitychange', onVisibility)
       cancelRetry()
+      retries.forEach((it) => clearTimeout(it))
       clearTimeout(timer)
       timer = undefined
       due.clear()

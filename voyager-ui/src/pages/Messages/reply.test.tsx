@@ -7,7 +7,7 @@ import { notificationService } from '@/services/notificationService'
 import { realtimeService } from '@/services/realtimeService'
 import { socialService } from '@/services/socialService'
 import type { MessagePage } from '@/types/api'
-import { messageTime } from '@/utils/chat'
+import { messageTime, receiptMarks } from '@/utils/chat'
 
 vi.mock('@/services/messageService', () => ({
   messageService: {
@@ -31,7 +31,12 @@ vi.mock('@/services/realtimeService', () => ({ realtimeService: { connect: vi.fn
 // Đếm số dòng tin vẽ lại: giờ của tin chỉ được tính khi dòng đó vẽ.
 vi.mock('@/utils/chat', async (original) => {
   const real = await original<typeof import('@/utils/chat')>()
-  return { ...real, messageTime: vi.fn(real.messageTime) }
+  return {
+    ...real,
+    messageTime: vi.fn(real.messageTime),
+    // Gọi đúng một lần mỗi lần danh sách vẽ.
+    receiptMarks: vi.fn(real.receiptMarks),
+  }
 })
 
 const real = await vi.importActual<typeof import('@/utils/chat')>('@/utils/chat')
@@ -43,6 +48,7 @@ beforeEach(() => {
   vi.useFakeTimers()
   vi.resetAllMocks()
   vi.mocked(messageTime).mockImplementation(real.messageTime)
+  vi.mocked(receiptMarks).mockImplementation(real.receiptMarks)
   server = h.fakeServer(service)
   app = h.fakeApp(
     vi.mocked(realtimeService),
@@ -174,6 +180,17 @@ describe('1. nút của một tin', () => {
     expect(c.actions()).toEqual([])
   })
 
+  it('counts the focus again after a key pressed outside the messages', async () => {
+    await open()
+    await touch(2, 'pointerDown')
+    await touch(2, 'pointerUp')
+
+    await c.press(c.composer(), 'Tab')
+    await c.focus(c.bubbleAt(3))
+
+    expect(c.actions()).toEqual(['3 Trả lời', '3 Thu hồi'])
+  })
+
   it('offers nothing on a message that is not stored yet, a system line or a recalled one', async () => {
     server.add('c1')
     server.write('c1', 'đã vào nhóm')
@@ -241,6 +258,26 @@ describe('2. bàn phím', () => {
     await h.settle()
 
     expect(stops()).toEqual(['c1 tin 380'])
+  })
+
+  it('does not render the list again for the pointer or the focus, however many rows', async () => {
+    server.add('c1', 'binh', 40)
+    server.write('c1', 'của mình', 'me')
+    await h.start('/messages/c1')
+    await c.hover(10)
+    vi.mocked(receiptMarks).mockClear()
+    vi.mocked(messageTime).mockClear()
+
+    await c.hover(20)
+    expect(new Set(vi.mocked(messageTime).mock.calls.map(([at]) => at)).size).toBe(2)
+    for (let seq = 21; seq <= 40; seq++) await c.hover(seq)
+    await c.focus(c.bubbleAt(41))
+    await c.press(document.activeElement!, 'ArrowUp')
+    await c.press(document.activeElement!, 'ArrowDown')
+    await c.focus(screen.getByRole('button', { name: 'Thu hồi' }))
+
+    expect(receiptMarks).not.toHaveBeenCalled()
+    expect(c.actions()).toEqual(['41 Trả lời', '41 Thu hồi'])
   })
 
   it('redraws only the two rows a hover or an arrow key changes, and none for a receipt', async () => {
@@ -388,6 +425,16 @@ describe('4. trích dẫn', () => {
     expect(service.getMessages).toHaveBeenCalled()
     const reply = server.get('c1').messages[1].sentAt
     expect(vi.mocked(messageTime).mock.calls.filter(([at]) => at === reply)).toEqual([])
+  })
+
+  it('adds no tab stop for the quote of a message on its way', async () => {
+    await open()
+    service.send.mockRejectedValueOnce({ status: 0 })
+    await c.choose(1, 'Trả lời')
+    await c.write('hỏng')
+
+    const waiting = c.bubble('hỏng').closest('li')!
+    expect(within(waiting).getByRole('button', { name: /^Tới tin gốc/ }).tabIndex).toBe(-1)
   })
 
   it('is in the tab order only for the message that holds the tab stop', async () => {
