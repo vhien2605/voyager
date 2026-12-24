@@ -66,7 +66,8 @@ public class RabbitOutboxRelay {
   }
 
   private boolean relayBatch() {
-    // Lượt đánh thức và vòng quét chạy cùng lúc (phát trùng): for update skip locked.
+    // Lượt đánh thức và vòng quét chạy cùng lúc (phát trùng): for update skip locked. Giao dịch mở
+    // tới khi broker xác nhận là ngoại lệ có chủ ý: chỉ ở luồng nền, tối đa hai kết nối.
     List<Pending> pending =
         jdbc.sql(
                 "select event_id, type, payload, created_at from outbox_events"

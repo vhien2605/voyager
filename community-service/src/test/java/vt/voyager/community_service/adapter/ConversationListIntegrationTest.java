@@ -413,5 +413,6 @@ class ConversationListIntegrationTest extends ApiTestSupport {
     Collections.sort(taken);
     System.out.printf(
         "ĐO %s: p50 %s, p95 %s, max %s%n", what, taken.get(19), taken.get(37), taken.get(39));
+    assertThat(taken.get(37)).as(what + ", p95 của NFR-003").isLessThan(Duration.ofSeconds(1));
   }
 }

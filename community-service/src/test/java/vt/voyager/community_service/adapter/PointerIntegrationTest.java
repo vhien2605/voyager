@@ -67,7 +67,6 @@ class PointerIntegrationTest extends ApiTestSupport {
       markRead(me, id, 1);
       chats.add(new Chat(peer, me, id));
     }
-    var delivered = new ArrayList<>(chats.stream().map(it -> 1L).toList());
     for (int round = 0; round < ROUNDS; round++) {
       var calls = new ArrayList<Callable<HttpResponse<String>>>();
       calls.add(() -> list(me, ""));
@@ -84,13 +83,15 @@ class PointerIntegrationTest extends ApiTestSupport {
           .as("vòng " + round)
           .extracting(HttpResponse::statusCode)
           .containsOnly(201);
-      for (int i = 0; i < chats.size(); i++) {
-        var now = pointers(me, chats.get(i).id());
-        assertThat(now.get(0))
+      // Đầu vòng đã nhận tới round + 1; hai tab có thể kịp hoặc chưa kịp thấy tin mới.
+      for (var it : chats) {
+        assertThat(pointers(me, it.id()).getFirst())
             .as("vòng " + round)
-            .isBetween(delivered.get(i), round + 2L)
-            .isGreaterThanOrEqualTo(now.get(1));
-        delivered.set(i, now.get(0));
+            .isBetween(round + 1L, round + 2L);
+      }
+      assertThat(list(me, "").statusCode()).isEqualTo(200);
+      for (var it : chats) {
+        assertThat(pointers(me, it.id())).as("vòng " + round).containsExactly(round + 2L, 1L);
       }
     }
   }

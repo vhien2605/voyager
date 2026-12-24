@@ -64,7 +64,7 @@ class OutageIntegrationTest extends HttpTestSupport {
   static final FakeUserService USERS = new FakeUserService();
 
   static {
-    // Khởi động lần lượt trên luồng này: chạy song song thì lambda đổi cổng đợi class khởi tạo.
+    // Khởi động lần lượt trên luồng này: chạy song song thì lambda đổi cổng đợi class khởi tạo xong.
     DATABASE.start();
     CACHE.start();
     BROKER.start();

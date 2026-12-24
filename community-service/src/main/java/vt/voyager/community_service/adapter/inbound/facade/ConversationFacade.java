@@ -19,7 +19,7 @@ import vt.voyager.community_service.domain.value.PageCursor;
 @Component
 @RequiredArgsConstructor
 public class ConversationFacade {
-  /** Đầu năm 10000: lớn hơn nữa thì PostgreSQL không nhận. */
+  /** Đầu năm 10000: không giờ gửi thật nào tới đây. */
   private static final long MAX_MICROS = 253_402_300_800_000_000L;
 
   private final ConversationPort conversations;
