@@ -222,6 +222,8 @@ describe('MessagesPage', () => {
 
     await vi.waitFor(() => expect(screen.queryByText('Chưa gửi được.')).toBeNull())
     expect(screen.getAllByText('mất phản hồi')).toHaveLength(1)
+    // Trước đó đã báo "Một tin chưa gửi được.": phải nói lại là tin đã đi.
+    expect(screen.queryByText('Đã gửi.')).not.toBeNull()
   })
 
   it('keeps the text on 429, says from when, and leaves the composer alone', async () => {

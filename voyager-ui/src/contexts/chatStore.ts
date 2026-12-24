@@ -680,11 +680,16 @@ export function createChatStore(me: string | undefined) {
     page,
     conversation,
     remove,
-    /** Cửa sổ tin vừa có những tin này: bản chờ tương ứng không còn cần. */
+    /** Cửa sổ tin vừa có những tin này: bản chờ tương ứng không còn cần.
+     *  Trả true nếu trong đó có tin từng báo chưa gửi được. */
     settle: (id: string, messages: ChatMessage[]) => {
       const stored = new Set(messages.map((it) => it.clientMessageId))
       const last = messages.at(-1)?.seq ?? 0
+      const saved = outbox
+        .get(id)
+        ?.some((it) => it.status === 'failed' && stored.has(it.clientMessageId))
       drop(id, (it) => stored.has(it.clientMessageId) || (!!it.seq && it.seq <= last))
+      return !!saved
     },
     dropSent: (id: string) => drop(id, (it) => it.status === 'sent'),
 

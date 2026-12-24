@@ -124,7 +124,7 @@ export function useChat(id: string, area: RefObject<ScrollArea | null>) {
       const allowed = store.admit(id, next)
       items.current = allowed
       setMessages(allowed)
-      store.settle(id, allowed)
+      if (store.settle(id, allowed)) setAnnouncement('Đã gửi.')
     },
     [id, store],
   )
