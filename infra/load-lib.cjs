@@ -1,4 +1,4 @@
-// Phần dùng chung của load-social.cjs và load-chat.cjs: đăng nhập, gọi API, đo thời gian. Không tự chạy.
+// Phần dùng chung của load-social.cjs và load-chat.cjs: đăng nhập, gọi API, mở WebSocket, đo thời gian. Không tự chạy.
 const { execFileSync } = require('node:child_process')
 const { loadavg } = require('node:os')
 const { monitorEventLoopDelay } = require('node:perf_hooks')
@@ -6,6 +6,7 @@ const { ADMIN_PASSWORD, USER_DB_CONTAINER } = process.env
 
 const KC = 'http://localhost:8180'
 const API = 'http://localhost:8080'
+const WEB = 'http://localhost:5173'
 // Trễ vòng lặp của chính máy đo: quá mức này thì số đo không đáng tin.
 const LOOP_LIMIT_MS = 50
 const PASSWORD = 'matkhau-tai-1'
@@ -55,6 +56,38 @@ async function call(i, method, path, payload) {
   } catch { /* status 0: mất kết nối hoặc quá 15 giây */ }
   return { ms: performance.now() - start, status, data }
 }
+
+// Mở một kết nối qua gateway bằng vé, như một tab. opened hỏng khi bắt tay không thành.
+// Callback chạy đồng bộ trong sự kiện của socket: open(), message(tin, lúc tới), close(mã).
+function openSocket(ticket, { open, message, close }) {
+  const socket = new WebSocket(`${API.replace('http', 'ws')}/ws?ticket=${encodeURIComponent(ticket)}`, { headers: { Origin: WEB } })
+  const slow = setTimeout(() => socket.close(), 15_000)
+  const opened = new Promise((done, fail) => {
+    socket.onopen = () => {
+      clearTimeout(slow)
+      open?.()
+      done()
+    }
+    socket.onclose = ({ code }) => {
+      clearTimeout(slow)
+      close?.(code)
+      fail(new Error(`bắt tay ${code}`))
+    }
+  })
+  socket.onmessage = ({ data }) => {
+    const at = performance.now()
+    message(JSON.parse(data), at)
+  }
+  return { socket, opened }
+}
+
+function quantiles(times) {
+  if (!times.length) return 'không có số đo'
+  const sorted = [...times].sort((a, b) => a - b)
+  const at = (p) => sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))].toFixed(0)
+  return `p50=${at(0.5)}ms p95=${at(0.95)}ms p99=${at(0.99)}ms max=${at(1)}ms min=${sorted[0].toFixed(0)}ms`
+}
+const p95 = (times) => [...times].sort((a, b) => a - b)[Math.min(times.length - 1, Math.floor(times.length * 0.95))]
 
 // Tạo client đăng nhập bằng mật khẩu và count tài khoản <prefix><i>@example.test, token vào tokens[i].
 async function accounts(count, prefix, each) {
@@ -113,4 +146,4 @@ async function watched(work) {
   return { ...result, reliable: late <= LOOP_LIMIT_MS }
 }
 
-module.exports = { sleep, sql, pool, tokens, call, accounts, measure, watched }
+module.exports = { sleep, sql, pool, tokens, call, accounts, measure, watched, openSocket, quantiles, p95 }
