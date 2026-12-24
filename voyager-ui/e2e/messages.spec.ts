@@ -206,22 +206,40 @@ test('TC-041 gửi lại khi lỗi, bị huỷ kết bạn và bị chặn thì 
     }
   }
 
-  // Server đã lưu nhưng phản hồi bị mất.
-  await an.page.route(
-    /\/messages$/,
-    async (route) => {
+  /** Server lưu tin nhưng phản hồi của lần gửi kế tiếp bị mất. `blind`: trang cũng không tải được gì
+   *  mới, nếu không nó tự thấy tin đã lưu trước khi kịp bấm Gửi lại. */
+  const loseAnswer = async (blind: boolean) => {
+    let lost = false
+    await an.page.route(/\/messages(\?|$)/, async (route) => {
+      if (route.request().method() !== 'POST') return blind ? route.abort() : route.continue()
+      if (lost) return route.continue()
+      lost = true
       await route.fetch()
       await route.abort()
-    },
-    { times: 1 },
-  )
+    })
+  }
+
+  // Phản hồi bị mất, realtime cũng không tới.
+  await loseAnswer(true)
   await write(an.page, 'mất phản hồi')
   await expect(failed).toBeVisible()
   await again.click()
   await expect(failed).toHaveCount(0)
   expect(keys).toHaveLength(2)
   expect(keys[1]).toBe(keys[0])
+  await an.page.unroute(/\/messages(\?|$)/)
   await exactlyOnce('mất phản hồi')
+
+  // Phản hồi bị mất nhưng realtime báo có tin: trang tự nhận ra, không gửi lần hai.
+  keys.length = 0
+  await loseAnswer(false)
+  await write(an.page, 'tự nhận ra')
+  await expect(region(an.page).getByText('tự nhận ra', { exact: true })).toHaveCount(1)
+  await expect(an.page.getByText('Đang gửi…')).toHaveCount(0)
+  await expect(failed).toHaveCount(0)
+  expect(keys).toHaveLength(1)
+  await an.page.unroute(/\/messages(\?|$)/)
+  await exactlyOnce('tự nhận ra')
 
   // Mất mạng trước khi gửi.
   keys.length = 0
@@ -249,7 +267,7 @@ test('TC-041 gửi lại khi lỗi, bị huỷ kết bạn và bị chặn thì 
       await person.page.goto(path)
       await expect(person.page.getByText(LOCKED)).toBeVisible()
       await expect(composer(person.page)).toHaveCount(0)
-      await expect(bubbles(person.page)).toHaveText(['mất phản hồi', 'mất mạng'])
+      await expect(bubbles(person.page)).toHaveText(['mất phản hồi', 'tự nhận ra', 'mất mạng'])
       await expect(person.page.getByRole('link', { name: 'Danh sách đã chặn' })).toHaveCount(
         person === blocker ? 1 : 0,
       )
