@@ -166,4 +166,16 @@ describe('PublicProfilePage', () => {
     expect(button.getAttribute('aria-disabled')).toBe('true')
     expect(socialService.follow).toHaveBeenCalledTimes(1)
   })
+
+  it('offers to write to friends only', async () => {
+    users.getByUsername.mockResolvedValue({ ...summary, relationship: 'FRIENDS' })
+    open()
+    expect(await screen.findByRole('button', { name: 'Nhắn tin' })).toBeTruthy()
+    cleanup()
+
+    users.getByUsername.mockResolvedValue(summary)
+    open()
+    await screen.findByRole('button', { name: 'Kết bạn' })
+    expect(screen.queryByRole('button', { name: 'Nhắn tin' })).toBeNull()
+  })
 })

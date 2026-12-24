@@ -1,0 +1,89 @@
+import { useEffect, type KeyboardEvent, type RefObject } from 'react'
+import { checkText, MAX_TEXT } from '@/utils/chat'
+import { cn } from '@/utils/cn'
+
+/** Từ mức này thì báo còn gõ được bao nhiêu. */
+const NEAR = MAX_TEXT - 200
+
+export function Composer({
+  value,
+  onChange,
+  onSend,
+  inputRef,
+}: {
+  value: string
+  onChange: (value: string) => void
+  onSend: (text: string) => void
+  inputRef: RefObject<HTMLTextAreaElement | null>
+}) {
+  const { length, visible, valid } = checkText(value)
+  const note =
+    (length > MAX_TEXT && `Vượt quá ${length - MAX_TEXT} ký tự`) ||
+    (length > 0 && !visible && 'Tin nhắn cần có ít nhất một ký tự nhìn thấy được.') ||
+    (length >= NEAR && `Còn ${MAX_TEXT - length} ký tự`)
+
+  // Mở cuộc từ nút Nhắn tin thì nút đó đã mất, tiêu điểm vào thẳng ô soạn.
+  useEffect(() => {
+    if (document.activeElement === document.body) inputRef.current?.focus()
+  }, [inputRef])
+
+  const submit = () => {
+    inputRef.current?.focus()
+    if (!valid) return
+    onSend(value)
+    onChange('')
+  }
+
+  const key = (event: KeyboardEvent) => {
+    // Enter chốt chữ của bộ gõ (Telex) không được gửi tin; Safari chỉ báo bằng keyCode 229.
+    if (event.key !== 'Enter' || event.shiftKey) return
+    if (event.nativeEvent.isComposing || event.keyCode === 229) return
+    event.preventDefault()
+    submit()
+  }
+
+  return (
+    <div className="border-t border-line p-3">
+      <form
+        className="flex items-end gap-2"
+        onSubmit={(event) => {
+          event.preventDefault()
+          submit()
+        }}
+      >
+        {/* Ô tự cao theo chữ bằng CSS: bản sao ẩn nằm cùng ô lưới quyết định chiều cao. Đo
+            scrollHeight bằng JS buộc trình duyệt dàn lại cả danh sách tin ở mỗi phím. */}
+        <div
+          data-value={value}
+          className="grid min-w-0 flex-1 after:invisible after:max-h-[min(7lh,25dvh)] after:overflow-hidden after:rounded-2xl after:border after:px-4 after:py-2 after:wrap-anywhere after:whitespace-pre-wrap after:content-[attr(data-value)_'_'] after:[grid-area:1/1]"
+        >
+          <textarea
+            ref={inputRef}
+            rows={1}
+            dir="auto"
+            aria-label="Tin nhắn"
+            aria-invalid={length > MAX_TEXT}
+            placeholder="Nhập tin nhắn…"
+            value={value}
+            onChange={(event) => onChange(event.target.value)}
+            onKeyDown={key}
+            className="size-full max-h-[min(7lh,25dvh)] min-w-0 resize-none rounded-2xl border border-line bg-white px-4 py-2 wrap-anywhere focus-visible:shadow-focus focus-visible:outline-none [grid-area:1/1]"
+          />
+        </div>
+        <button
+          type="submit"
+          aria-label="Gửi"
+          aria-disabled={!valid}
+          className="grid size-10 shrink-0 cursor-pointer place-items-center rounded-full bg-primary text-white shadow-raised hover:bg-primary-dark focus-visible:shadow-focus focus-visible:outline-none aria-disabled:opacity-40"
+        >
+          <span aria-hidden className="material-symbols-outlined">
+            send
+          </span>
+        </button>
+      </form>
+      {note && (
+        <p className={cn('mt-1 px-2 text-xs', valid ? 'text-ink-2' : 'text-danger')}>{note}</p>
+      )}
+    </div>
+  )
+}

@@ -1,0 +1,364 @@
+import { expect, test, type Browser, type Locator, type Page } from '@playwright/test'
+import { invite, register } from './people'
+
+const LOCKED = 'Bạn không thể gửi tin nhắn trong cuộc trò chuyện này.'
+
+interface Person {
+  page: Page
+  name: string
+  username: string
+}
+
+async function newPerson(page: Page, firstName: string): Promise<Person> {
+  await register(page, firstName)
+  const username = (await page.getByText(/^@user_/).textContent())!.trim().slice(1)
+  return { page, name: `${firstName} Nguyen`, username }
+}
+
+async function befriend(a: Person, b: Person) {
+  await invite(a.page, b.username)
+  await b.page.goto(`/u/${a.username}`)
+  await b.page.getByRole('button', { name: 'Chấp nhận' }).click()
+  await expect(b.page.getByRole('button', { name: 'Bạn bè', exact: true })).toBeVisible()
+}
+
+async function friends(page: Page, browser: Browser) {
+  const a = await newPerson(page, 'An')
+  const b = await newPerson(await (await browser.newContext()).newPage(), 'Binh')
+  await befriend(a, b)
+  return [a, b] as const
+}
+
+const composer = (page: Page) => page.getByRole('textbox', { name: 'Tin nhắn' })
+const region = (page: Page) => page.getByRole('region', { name: 'Nội dung cuộc trò chuyện' })
+const bubbles = (page: Page) => region(page).locator('[data-anchor]')
+
+async function write(page: Page, text: string) {
+  await composer(page).fill(text)
+  await composer(page).press('Enter')
+}
+
+async function chatFromProfile(me: Person, other: Person) {
+  await me.page.goto(`/u/${other.username}`)
+  await me.page.getByRole('button', { name: 'Nhắn tin' }).click()
+  await expect(composer(me.page)).toBeFocused()
+  return new URL(me.page.url()).pathname
+}
+
+async function chatFromFriends(me: Person, other: Person) {
+  await me.page.goto('/friends/all')
+  await me.page.getByRole('button', { name: `Nhắn tin ${other.name}` }).click()
+  await expect(composer(me.page)).toBeVisible()
+  return new URL(me.page.url()).pathname
+}
+
+/** Gửi thẳng qua API bằng phiên của tab, để tạo nhiều tin nhanh. */
+async function post(page: Page, path: string, text: string) {
+  const status = await page.evaluate(
+    async ({ url, text }) => {
+      const key = Object.keys(sessionStorage).find((it) => it.startsWith('oidc.user:'))!
+      const token = JSON.parse(sessionStorage.getItem(key)!).access_token
+      const answer = await fetch(url, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ clientMessageId: crypto.randomUUID(), text }),
+      })
+      return answer.status
+    },
+    { url: `/api/conversations/${path.split('/').pop()}/messages`, text },
+  )
+  expect(status, `gửi "${text}"`).toBe(201)
+}
+
+test('TC-001 mở từ hồ sơ và từ danh sách bạn, nhắn qua lại, tải lại vẫn đủ', async ({
+  page,
+  browser,
+}) => {
+  const [an, binh] = await friends(page, browser)
+
+  const path = await chatFromProfile(an, binh)
+  await expect(an.page.getByText('Hãy gửi lời chào đầu tiên.')).toBeVisible()
+  await write(an.page, 'Chào Bình')
+  await expect(an.page.getByText('Đang gửi…')).toHaveCount(0)
+  await composer(an.page).fill('Dòng một')
+  await composer(an.page).press('Shift+Enter')
+  await composer(an.page).pressSequentially('dòng hai')
+  await composer(an.page).press('Enter')
+  await expect(bubbles(an.page)).toHaveCount(2)
+
+  expect(await chatFromFriends(binh, an), 'cùng một cuộc trò chuyện').toBe(path)
+  await write(binh.page, 'Chào An 👋')
+  await expect(bubbles(binh.page)).toHaveCount(3)
+  // Một emoji mới của Unicode 17 là một tin bình thường.
+  await write(binh.page, '\u{1FAEA}')
+  await expect(bubbles(binh.page)).toHaveCount(4)
+  await expect(binh.page.getByText('Đang gửi…')).toHaveCount(0)
+
+  const all = ['Chào Bình', 'Dòng một\ndòng hai', 'Chào An 👋', '\u{1FAEA}']
+  for (const { page: tab } of [an, binh]) {
+    await tab.reload()
+    await expect(bubbles(tab)).toHaveText(all, { useInnerText: true })
+  }
+})
+
+test('TC-004 120 tin, kéo ngược tới đầu, đủ một lần và tin đang đọc không dịch', async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(180_000)
+  const [an, binh] = await friends(page, browser)
+  const path = await chatFromProfile(an, binh)
+  await chatFromFriends(binh, an)
+  // Mỗi người đúng 60 tin, vừa bằng giới hạn một phút.
+  const texts = Array.from({ length: 120 }, (_, i) => `tin số ${i + 1}`)
+  for (const [i, text] of texts.entries()) await post(i % 2 ? binh.page : an.page, path, text)
+
+  // Giữ trang cũ lại cho tới khi đo xong vị trí.
+  let release: (() => void) | undefined
+  await an.page.route(/\/messages\?before=/, async (route) => {
+    await new Promise<void>((resolve) => (release = resolve))
+    await route.continue()
+  })
+  await an.page.reload()
+  await expect(bubbles(an.page)).toHaveCount(50)
+  await expect(bubbles(an.page).last()).toBeInViewport()
+
+  for (const [first, count] of [
+    [71, 100],
+    [21, 120],
+  ]) {
+    const asked = an.page.waitForRequest(/\/messages\?before=/)
+    await region(an.page).evaluate((box) => (box.scrollTop = 0))
+    await asked
+    const reading = region(an.page).getByText(`tin số ${first}`, { exact: true })
+    const before = (await reading.boundingBox())!.y
+    await expect.poll(() => !!release).toBe(true)
+    release!()
+    release = undefined
+    await expect(bubbles(an.page)).toHaveCount(count)
+    const after = (await reading.boundingBox())!.y
+    expect(Math.abs(after - before), `tin số ${first} bị dịch`).toBeLessThanOrEqual(2)
+  }
+
+  await expect(bubbles(an.page)).toHaveText(texts)
+  await expect(an.page.getByText(/^Đầu cuộc trò chuyện với/)).toBeAttached()
+  await expect(an.page.getByRole('button', { name: 'Tải tin cũ hơn' })).toHaveCount(0)
+})
+
+test('TC-041 gửi lại khi lỗi, bị huỷ kết bạn và bị chặn thì khoá ô soạn', async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(300_000)
+  const [an, binh] = await friends(page, browser)
+  const path = await chatFromProfile(an, binh)
+  await chatFromFriends(binh, an)
+  const failed = an.page.getByText('Chưa gửi được.', { exact: true })
+  const again = an.page.getByRole('button', { name: 'Gửi lại' })
+  const keys: string[] = []
+  an.page.on('request', (request) => {
+    if (request.method() === 'POST' && request.url().endsWith('/messages')) {
+      keys.push(request.postDataJSON().clientMessageId)
+    }
+  })
+  const exactlyOnce = async (text: string) => {
+    for (const { page: tab } of [an, binh]) {
+      await tab.reload()
+      await expect(region(tab).getByText(text, { exact: true })).toHaveCount(1)
+    }
+  }
+
+  // Server đã lưu nhưng phản hồi bị mất.
+  await an.page.route(
+    /\/messages$/,
+    async (route) => {
+      await route.fetch()
+      await route.abort()
+    },
+    { times: 1 },
+  )
+  await write(an.page, 'mất phản hồi')
+  await expect(failed).toBeVisible()
+  await again.click()
+  await expect(failed).toHaveCount(0)
+  expect(keys).toHaveLength(2)
+  expect(keys[1]).toBe(keys[0])
+  await exactlyOnce('mất phản hồi')
+
+  // Mất mạng trước khi gửi.
+  keys.length = 0
+  await an.page.context().setOffline(true)
+  await write(an.page, 'mất mạng')
+  await expect(failed).toBeVisible()
+  await an.page.context().setOffline(false)
+  await again.click()
+  await expect(failed).toHaveCount(0)
+  expect(keys).toHaveLength(2)
+  expect(keys[1]).toBe(keys[0])
+  await exactlyOnce('mất mạng')
+
+  /** Người bị ảnh hưởng gửi từ trang đang mở sẵn: bị từ chối, ô soạn khoá, tin cũ còn. */
+  const refused = async (tab: Page) => {
+    // Chờ sự kiện xoá cache "được nhắn" (NFR: không quá 2 giây).
+    await tab.waitForTimeout(3_000)
+    await write(tab, 'còn đó không')
+    await expect(tab.getByText(LOCKED)).toBeVisible()
+    await expect(tab.getByText('Chưa gửi được.', { exact: true })).toBeVisible()
+    await expect(composer(tab)).toHaveCount(0)
+  }
+  const lockedForBoth = async (blocker?: Person) => {
+    for (const person of [an, binh]) {
+      await person.page.goto(path)
+      await expect(person.page.getByText(LOCKED)).toBeVisible()
+      await expect(composer(person.page)).toHaveCount(0)
+      await expect(bubbles(person.page)).toHaveText(['mất phản hồi', 'mất mạng'])
+      await expect(person.page.getByRole('link', { name: 'Danh sách đã chặn' })).toHaveCount(
+        person === blocker ? 1 : 0,
+      )
+    }
+  }
+
+  // Huỷ kết bạn: An huỷ ở một tab khác, Bình đang mở trang.
+  const elsewhere = await an.page.context().newPage()
+  await binh.page.goto(path)
+  await expect(composer(binh.page)).toBeVisible()
+  await elsewhere.goto(`/u/${binh.username}`)
+  await elsewhere.getByRole('button', { name: 'Bạn bè', exact: true }).click()
+  await elsewhere.getByRole('button', { name: 'Huỷ kết bạn' }).click()
+  await expect(elsewhere.getByRole('button', { name: 'Kết bạn' })).toBeVisible()
+  await refused(binh.page)
+  await lockedForBoth()
+
+  // Kết bạn lại rồi chặn.
+  await befriend(an, binh)
+  await binh.page.goto(path)
+  await expect(composer(binh.page)).toBeVisible()
+  await elsewhere.goto(`/u/${binh.username}`)
+  await elsewhere.getByRole('button', { name: 'Tuỳ chọn khác' }).click()
+  await elsewhere.getByRole('button', { name: 'Chặn' }).click()
+  await elsewhere.getByRole('button', { name: 'Chặn', exact: true }).click()
+  await expect(elsewhere.getByRole('button', { name: `Bỏ chặn ${binh.name}` })).toBeVisible()
+  await refused(binh.page)
+  await lockedForBoth(an)
+
+  // Bỏ chặn chưa đủ; kết bạn lại thì gửi được vào cuộc cũ.
+  await elsewhere.goto('/friends/blocked')
+  await elsewhere.getByRole('button', { name: `Bỏ chặn ${binh.name}` }).click()
+  await expect(elsewhere.getByRole('button', { name: `Bỏ chặn ${binh.name}` })).toHaveCount(0)
+  await lockedForBoth()
+  await befriend(an, binh)
+  expect(await chatFromProfile(an, binh)).toBe(path)
+  await write(an.page, 'lại là bạn')
+  await exactlyOnce('lại là bạn')
+})
+
+test('TC-042 cột theo bề rộng, hai phía, không có nút của chức năng chưa làm', async ({
+  page,
+  browser,
+}) => {
+  const [an, binh] = await friends(page, browser)
+  await chatFromProfile(an, binh)
+  await write(an.page, 'một')
+  await write(an.page, 'hai')
+  await expect(bubbles(an.page)).toHaveCount(2)
+  await chatFromFriends(binh, an)
+  await write(binh.page, 'ba')
+  await write(binh.page, 'bốn')
+  await expect(binh.page.getByText('Đang gửi…')).toHaveCount(0)
+  await an.page.reload()
+  await expect(bubbles(an.page)).toHaveCount(4)
+
+  const info = an.page.getByRole('complementary', { name: 'Thông tin' })
+  const open = an.page.getByRole('button', { name: 'Thông tin cuộc trò chuyện' })
+  await an.page.setViewportSize({ width: 1366, height: 800 })
+  await expect(info).toBeVisible()
+  await expect(open).toBeHidden()
+  const x = async (text: string) =>
+    (await region(an.page).getByText(text, { exact: true }).boundingBox())!.x
+  expect(await x('một'), 'tin của mình nằm bên phải').toBeGreaterThan(await x('ba'))
+  await expect(region(an.page).locator('[data-avatar]')).toHaveCount(1)
+  await expect(an.page.getByRole('button', { name: /Trả lời|Thu hồi|Gọi|Đính kèm/ })).toHaveCount(0)
+
+  for (const width of [900, 390]) {
+    await an.page.setViewportSize({ width, height: 800 })
+    await expect(info).toBeHidden()
+    await open.click()
+    await expect(info).toBeVisible()
+    await expect(composer(an.page)).toBeHidden()
+    await an.page.getByRole('button', { name: 'Đóng thông tin' }).click()
+    await expect(info).toBeHidden()
+    await expect(open).toBeFocused()
+  }
+  await an.page.getByRole('button', { name: 'Quay lại' }).click()
+  await expect(an.page).toHaveURL(/\/u\//)
+})
+
+/** Bấm Tab (hay Shift+Tab) tới khi đứng ở `target`, rồi kiểm có viền tiêu điểm nhìn thấy được. */
+async function tabTo(page: Page, target: Locator, key: 'Tab' | 'Shift+Tab' = 'Tab') {
+  await expect(target).toBeVisible()
+  const here = () => target.evaluate((it) => it === document.activeElement)
+  for (let i = 0; i < 40 && !(await here()); i++) await page.keyboard.press(key)
+  await expect(target).toBeFocused()
+  await expect(target).not.toHaveCSS('box-shadow', 'none')
+}
+
+test('TC-037 mở cuộc, gửi, gửi lại, tải lại, xem thông tin và quay lại chỉ bằng bàn phím', async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(180_000)
+  const [an, binh] = await friends(page, browser)
+  await an.page.setViewportSize({ width: 390, height: 600 })
+  await an.page.goto('/friends/all')
+  await tabTo(an.page, an.page.getByRole('button', { name: `Nhắn tin ${binh.name}` }))
+  await an.page.keyboard.press('Enter')
+  await expect(composer(an.page)).toBeFocused()
+  const path = new URL(an.page.url()).pathname
+
+  await an.page.keyboard.type('bằng bàn phím')
+  await an.page.keyboard.press('Enter')
+  await expect(bubbles(an.page)).toHaveText(['bằng bàn phím'])
+  await expect(composer(an.page)).toBeFocused()
+
+  // Gửi lại.
+  await an.page.context().setOffline(true)
+  await an.page.keyboard.type('mất mạng')
+  await an.page.keyboard.press('Enter')
+  await expect(an.page.getByText('Chưa gửi được.', { exact: true })).toBeVisible()
+  await an.page.context().setOffline(false)
+  await tabTo(an.page, an.page.getByRole('button', { name: 'Gửi lại' }), 'Shift+Tab')
+  await an.page.keyboard.press('Enter')
+  await expect(an.page.getByRole('button', { name: 'Gửi lại' })).toHaveCount(0)
+  await expect(composer(an.page)).toBeFocused()
+
+  // Thử lại khi tải lỗi.
+  await an.page.route(/\/messages$/, (route) => route.abort(), { times: 1 })
+  await an.page.reload()
+  await tabTo(an.page, an.page.getByRole('button', { name: 'Thử lại' }))
+  await an.page.keyboard.press('Enter')
+  await expect(bubbles(an.page)).toHaveCount(2)
+
+  // Tải tin cũ hơn. Chặn yêu cầu để nút không tự biến mất khi tiêu điểm kéo khung lên đầu.
+  await binh.page.goto(path)
+  for (let i = 0; i < 55; i++) await post(binh.page, path, `tin ${i}`)
+  await an.page.route(/\/messages\?before=/, (route) => route.abort())
+  await an.page.reload()
+  await expect(composer(an.page)).toBeFocused()
+  const older = an.page.getByRole('button', { name: /Tải tin cũ hơn|Đang tải|Thử tải lại tin cũ/ })
+  await tabTo(an.page, older, 'Shift+Tab')
+  await expect(an.page.getByRole('button', { name: 'Thử tải lại tin cũ' })).toBeFocused()
+  await an.page.unroute(/\/messages\?before=/)
+  await an.page.keyboard.press('Enter')
+  await expect(bubbles(an.page)).toHaveCount(57)
+
+  const info = an.page.getByRole('button', { name: 'Thông tin cuộc trò chuyện' })
+  await tabTo(an.page, info, 'Shift+Tab')
+  await an.page.keyboard.press('Enter')
+  await expect(an.page.getByRole('button', { name: 'Đóng thông tin' })).toBeFocused()
+  await an.page.keyboard.press('Escape')
+  await expect(info).toBeFocused()
+
+  await tabTo(an.page, an.page.getByRole('button', { name: 'Quay lại' }), 'Shift+Tab')
+  await an.page.keyboard.press('Enter')
+  await expect(an.page).toHaveURL(/\/friends\/all$/)
+})

@@ -13,8 +13,11 @@ export const PATHS = {
   notifications: '/notifications',
   people: '/people',
   publicProfile: '/u/:username',
+  messages: '/messages',
+  conversation: '/messages/:conversationId',
   adminUsers: '/admin/users',
   authCallback: '/auth/callback',
 } as const
 
 export const publicProfilePath = (username: string) => `/u/${encodeURIComponent(username)}`
+export const conversationPath = (id: string) => `/messages/${encodeURIComponent(id)}`

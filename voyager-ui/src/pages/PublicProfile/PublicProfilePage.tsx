@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, NavLink, useNavigate, useParams } from 'react-router'
+import { MessageButton } from '@/components/chat/MessageButton'
 import { HeroScene } from '@/components/common/HeroScene'
 import { PersonAvatar } from '@/components/common/PersonAvatar'
 import { EmptyState } from '@/components/social/EmptyState'
@@ -174,6 +175,9 @@ export function PublicProfilePage() {
                 </Link>
               ) : (
                 <div className="flex flex-wrap justify-center gap-2">
+                  {profile.relationship === 'FRIENDS' && (
+                    <MessageButton userId={profile.userId} name={profile.displayName} />
+                  )}
                   <FriendActions person={profile} onChange={reload} />
                   {(profile.styles || profile.following) && (
                     <FollowButton

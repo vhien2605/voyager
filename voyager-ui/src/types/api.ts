@@ -151,3 +151,45 @@ export interface NotificationPage {
   items: NotificationItem[]
   nextCursor: number | null
 }
+
+/** Người trong cuộc trò chuyện; tên trống khi tài khoản bị khoá hay không lấy được. */
+export interface ChatPerson {
+  userId: string
+  username: string | null
+  displayName: string | null
+  avatar: Pick<Avatar, 'url512' | 'url128'>
+}
+
+export interface ChatMember extends ChatPerson {
+  role: 'ADMIN' | 'MEMBER'
+  deliveredSeq: number
+  readSeq: number
+}
+
+export interface Conversation {
+  id: string
+  kind: 'DIRECT' | 'GROUP'
+  name: string | null
+  version: number
+  lastSeq: number
+  canSend: boolean
+  blockedByMe: boolean
+  members: ChatMember[]
+}
+
+export interface ChatMessage {
+  seq: number
+  senderId: string
+  kind: 'TEXT' | 'SYSTEM'
+  text: string
+  sentAt: string
+  /** Chỉ có ở tin của chính mình. */
+  clientMessageId?: string
+}
+
+export interface MessagePage {
+  items: ChatMessage[]
+  people: ChatPerson[]
+  lastSeq: number
+  unreadCount: number
+}

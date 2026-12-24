@@ -1,30 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-
-const PASSWORD = 'matkhau8'
-
-async function register(page: Page, name: string) {
-  const email = `social-${Date.now()}-${Math.floor(Math.random() * 1e6)}@example.test`
-  await page.goto('/')
-  await page.getByRole('button', { name: 'Đăng ký' }).click()
-  await page.locator('#email').fill(email)
-  await page.locator('#password').fill(PASSWORD)
-  await page.locator('#password-confirm').fill(PASSWORD)
-  await page.locator('#firstName').fill(name)
-  await page.locator('#lastName').fill('Nguyen')
-  await page.locator('[type=submit]').click()
-  await page.getByRole('link', { name: `${name} Nguyen` }).click()
-  await expect(page.getByText(email)).toBeVisible()
-  return email
-}
-
-async function login(page: Page, email: string) {
-  await page.goto('/')
-  await page.getByRole('button', { name: 'Đăng nhập' }).click()
-  await page.locator('#username').fill(email)
-  await page.locator('#password').fill(PASSWORD)
-  await page.locator('[type=submit]').click()
-  await expect(page.getByRole('button', { name: /^Thông báo/ })).toBeVisible()
-}
+import { invite, login, register } from './people'
 
 /** Kết nối realtime đang mở của một tab. */
 function realtimeSockets(page: Page) {
@@ -35,12 +10,6 @@ function realtimeSockets(page: Page) {
     socket.on('close', () => open.delete(socket))
   })
   return open
-}
-
-async function invite(page: Page, username: string) {
-  await page.goto(`/u/${username}`)
-  await page.getByRole('button', { name: 'Kết bạn' }).click()
-  await expect(page.getByRole('button', { name: 'Huỷ lời mời' })).toBeVisible()
 }
 
 test('TC-001 có sẵn @username, đổi được bằng bàn phím, lần sau phải chờ', async ({ page }) => {

@@ -27,6 +27,9 @@ const tab = ({ isActive }: { isActive: boolean }) =>
 /** Các màn cộng đồng trải hết bề ngang, nền xám nhạt, tự chia cột. */
 const COMMUNITY = /^\/(friends|people|u|notifications)(\/|$)/
 
+/** Khung chat cao đúng bằng cửa sổ: tin cuộn bên trong, ô soạn luôn thấy được. */
+const CHAT = /^\/messages(\/|$)/
+
 /** Màn hẹp chỉ hiện biểu tượng; nơi gọi đặt aria-label nên tên nút không đổi. */
 function Compact({ icon, text }: { icon: string; text: string }) {
   return (
@@ -46,6 +49,7 @@ export function MainLayout() {
   const { pathname } = useLocation()
   const atHome = pathname === PATHS.home
   const community = COMMUNITY.test(pathname)
+  const chat = CHAT.test(pathname)
   const [logoutFailed, setLogoutFailed] = useState(false)
 
   const logout = () => {
@@ -54,9 +58,15 @@ export function MainLayout() {
   }
 
   return (
-    <div className={cn('relative isolate min-h-screen', community && 'bg-canvas')}>
+    <div
+      className={cn(
+        'relative isolate',
+        chat ? 'flex h-dvh flex-col' : 'min-h-screen',
+        (community || chat) && 'bg-canvas',
+      )}
+    >
       {/* Cảnh mờ ở đáy cửa sổ để trang ít nội dung không trống. */}
-      {!atHome && !community && (
+      {!atHome && !community && !chat && (
         <div
           aria-hidden
           className="pointer-events-none fixed inset-x-0 bottom-0 -z-10 h-[45vh] mask-t-from-40% opacity-40"
@@ -164,7 +174,13 @@ export function MainLayout() {
         </div>
       </header>
       {/* Trang chủ trải hết bề ngang, các màn khác giữ cột đọc. */}
-      <main className={cn(atHome && 'p-4', !atHome && !community && 'mx-auto max-w-6xl p-6')}>
+      <main
+        className={cn(
+          atHome && 'p-4',
+          chat && 'flex min-h-0 flex-1 flex-col',
+          !atHome && !community && !chat && 'mx-auto max-w-6xl p-6',
+        )}
+      >
         {logoutFailed && (
           <p role="alert" className="mb-4 rounded-2xl bg-danger-c p-3 text-sm text-danger">
             Chưa đăng xuất được. Vui lòng thử lại sau ít phút.
