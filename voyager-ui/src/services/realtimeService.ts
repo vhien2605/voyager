@@ -27,6 +27,10 @@ const TYPES = [
   'notification.unread',
   'presence.snapshot',
   'presence.changed',
+  'chat.message',
+  'chat.changed',
+  'chat.conversation',
+  'chat.receipts',
 ]
 const REMEMBERED = 200
 

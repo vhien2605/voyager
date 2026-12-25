@@ -99,6 +99,20 @@ class ProfileUpdateIntegrationTest extends ApiTestSupport {
   }
 
   @Test
+  void refusesAnOversizedBodyBeforeReadingItAll() {
+    String valid = body("Tên mới", "", "USD", "1990-05-01");
+    String oversized = valid.replace("}", ",\"x\":\"" + "a".repeat(70 * 1024) + "\"}");
+
+    var response = send("PUT", "/api/users/me", token, oversized);
+
+    assertThat(response.statusCode()).isEqualTo(400);
+    assertThat(response.body()).contains("VALIDATION_FAILED");
+    assertThat(call("GET", "/api/users/me", token).body())
+        .contains("\"displayName\":\"Nguyen An\"");
+    assertThat(send("PUT", "/api/users/me", token, valid).statusCode()).isEqualTo(200);
+  }
+
+  @Test
   void rejectsABodyThatCannotBeRead() {
     var response = send("PUT", "/api/users/me", token, "{\"birthDate\":\"hôm qua\"}");
 

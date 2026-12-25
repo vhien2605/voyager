@@ -61,6 +61,21 @@ services:
       interval: 5s
       retries: 10
 
+  postgres-community:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: voyager_community
+      POSTGRES_USER: voyager
+      POSTGRES_PASSWORD: ${COMMUNITY_DB_PASSWORD:?đặt COMMUNITY_DB_PASSWORD trong infra/.env}
+    ports:
+      - "127.0.0.1:5436:5432"
+    volumes:
+      - postgres-community:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U voyager -d voyager_community"]
+      interval: 5s
+      retries: 10
+
   rabbitmq:
     image: rabbitmq:4.1-management-alpine
     # Tên máy cố định để RabbitMQ giữ được dữ liệu khi tạo lại container.
@@ -85,6 +100,21 @@ services:
       - "127.0.0.1:9000:9000"
     volumes:
       - rustfs:/data
+
+  # Cửa xem ảnh, video riêng tư của cuộc trò chuyện: kiểm link có chữ ký, rồi cache, rồi mới đọc RustFS.
+  cdn:
+    image: nginx:1.30.9-alpine
+    depends_on:
+      - rustfs
+    environment:
+      MEDIA_LINK_SECRET: ${MEDIA_LINK_SECRET:?đặt MEDIA_LINK_SECRET (ít nhất 32 ký tự) trong infra/.env}
+      S3_ACCESS_KEY: voyager
+      S3_SECRET_KEY: ${STORAGE_SECRET_KEY:?đặt STORAGE_SECRET_KEY (ít nhất 8 ký tự) trong infra/.env}
+    ports:
+      - "127.0.0.1:8090:80"
+    volumes:
+      - ./cdn/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./cdn/s3.js:/etc/nginx/s3.js:ro
 
   redis:
     image: redis:7.4.11-alpine
@@ -119,7 +149,7 @@ services:
       - ./keycloak/voyager-realm.json:/opt/keycloak/data/import/voyager-realm.json:ro
       - ./keycloak/themes/voyager:/opt/keycloak/themes/voyager:ro
 
-  # Tạo scope cho client ai-test và notification-service. Không khai trong file import realm được:
+  # Tạo scope và client cho ai-test, notification-service, community-service. Không khai trong file import realm được:
   # có clientScopes ở đó thì Keycloak bỏ luôn các scope dựng sẵn.
   keycloak-init:
     image: quay.io/keycloak/keycloak:26.8.1
@@ -129,6 +159,7 @@ services:
     environment:
       KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}
       KEYCLOAK_NOTIFICATION_CLIENT_SECRET: ${KEYCLOAK_NOTIFICATION_CLIENT_SECRET:?đặt KEYCLOAK_NOTIFICATION_CLIENT_SECRET trong infra/.env}
+      KEYCLOAK_COMMUNITY_CLIENT_SECRET: ${KEYCLOAK_COMMUNITY_CLIENT_SECRET:?đặt KEYCLOAK_COMMUNITY_CLIENT_SECRET trong infra/.env}
     volumes:
       - ./keycloak/init.sh:/init.sh:ro
 
@@ -137,5 +168,6 @@ volumes:
   postgres-place:
   postgres-media:
   postgres-notification:
+  postgres-community:
   rabbitmq:
   rustfs:

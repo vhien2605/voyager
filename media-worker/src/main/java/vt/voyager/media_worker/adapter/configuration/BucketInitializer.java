@@ -20,6 +20,8 @@ public class BucketInitializer implements ApplicationRunner {
   public void run(ApplicationArguments args) {
     create(storage.uploadBucket());
     create(storage.mediaBucket());
+    // Không đặt policy: chỉ đọc được khi có chữ ký.
+    create(StorageProperties.CHAT_BUCKET);
     s3.putBucketLifecycleConfiguration(
         b ->
             b.bucket(storage.uploadBucket())

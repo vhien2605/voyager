@@ -2,7 +2,17 @@ import type { PublicProfile } from '@/types/api'
 import { cn } from '@/utils/cn'
 
 /** Đơn vị spacing của Tailwind: ô `size-16` rộng 16 × 0.25 = 4rem. */
-const SIZES = { 12: 'size-12', 14: 'size-14', 15: 'size-15', 16: 'size-16', 36: 'size-36' }
+const SIZES = {
+  4: 'size-4',
+  6: 'size-6',
+  8: 'size-8',
+  10: 'size-10',
+  12: 'size-12',
+  14: 'size-14',
+  15: 'size-15',
+  16: 'size-16',
+  36: 'size-36',
+}
 
 type Files = PublicProfile['avatar']
 

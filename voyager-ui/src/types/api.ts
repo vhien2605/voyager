@@ -8,6 +8,10 @@ export interface ApiError {
   /** Thời điểm thử lại được, ISO 8601. */
   availableAt?: string
   retryAt?: string
+  /** Các file kho ảnh chưa có, với mã UPLOAD_MISSING. */
+  attachmentIds?: string[]
+  /** Những người làm yêu cầu về nhóm bị từ chối: NOT_MESSAGEABLE, ALREADY_MEMBER. */
+  userIds?: string[]
 }
 
 export type Visibility = 'MEMBERS' | 'FRIENDS' | 'ONLY_ME'
@@ -143,11 +147,178 @@ export type RealtimeEvent = { id: string } & (
   | { type: 'notification.unread'; data: { count: number } }
   | { type: 'presence.snapshot'; data: { known: boolean; online: string[] } }
   | { type: 'presence.changed'; data: { userId: string; online: boolean } }
+  | { type: 'chat.message'; data: { conversationId: string; seq: number } }
+  | { type: 'chat.changed'; data: { conversationId: string; seq: number } }
+  | { type: 'chat.conversation'; data: { conversationId: string } }
+  | { type: 'chat.receipts'; data: { conversationId: string; receipts: ChatReceipt[] } }
 )
 
 export type PresenceEvent = Extract<RealtimeEvent, { type: `presence.${string}` }>
+export type ChatEvent = Extract<RealtimeEvent, { type: `chat.${string}` }>
 
 export interface NotificationPage {
   items: NotificationItem[]
   nextCursor: number | null
+}
+
+/** Người trong cuộc trò chuyện; tên trống khi tài khoản bị khoá hay không lấy được. */
+export interface ChatPerson {
+  userId: string
+  username: string | null
+  displayName: string | null
+  avatar: Pick<Avatar, 'url512' | 'url128'>
+}
+
+export interface ChatMember extends ChatPerson {
+  /** Nhóm có đúng một ADMIN (quản trị viên nhóm); cuộc riêng toàn MEMBER. */
+  role: 'ADMIN' | 'MEMBER'
+  deliveredSeq: number
+  readSeq: number
+}
+
+export interface Conversation {
+  id: string
+  kind: 'DIRECT' | 'GROUP'
+  name: string | null
+  version: number
+  lastSeq: number
+  canSend: boolean
+  blockedByMe: boolean
+  /** Cài đặt của riêng người gọi. */
+  muted: boolean
+  members: ChatMember[]
+}
+
+export interface ConversationSummary {
+  id: string
+  kind: 'DIRECT' | 'GROUP'
+  name: string | null
+  /** Người kia của cuộc nhắn riêng; null với nhóm. */
+  peer: ChatPerson | null
+  /** Nhóm: hai thành viên đầu theo thứ tự vào, trừ mình; cuộc nhắn riêng: rỗng. */
+  faces: string[]
+  lastMessage: Omit<ChatMessage, 'clientMessageId' | 'replyTo' | 'attachments'> & {
+    /** Loại của file đầu; null khi không có hay đã thu hồi. */
+    attachment: AttachmentKind | null
+    attachments: number
+  }
+  unread: boolean
+  muted: boolean
+}
+
+export interface ConversationPage {
+  items: ConversationSummary[]
+  /** Của các nhóm: người trên ảnh, người gửi tin cuối và người dòng hệ thống nhắc tới. */
+  people: ChatPerson[]
+  nextCursor: string | null
+}
+
+/** Cuộc trò chuyện trong kết quả tìm; `faces` như ở danh sách. */
+export interface SearchFound {
+  id: string
+  kind: 'DIRECT' | 'GROUP'
+  name: string | null
+  peer: ChatPerson | null
+  faces: string[]
+}
+
+export interface SearchHit {
+  conversation: SearchFound
+  seq: number
+  senderId: string
+  sentAt: string
+  snippet: string
+}
+
+export interface SearchPage {
+  /** Chỉ có ở trang đầu khi tìm trong mọi cuộc. */
+  conversations: SearchFound[]
+  messages: SearchHit[]
+  /** Người gửi các tin và các `faces`. */
+  people: ChatPerson[]
+  nextCursor: string | null
+}
+
+export interface ChatReceipt {
+  userId: string
+  deliveredSeq: number
+  readSeq: number
+}
+
+/** Đọc từ tin gốc lúc máy chủ trả lời; chữ trống khi tin gốc đã thu hồi. */
+export interface ChatQuote {
+  seq: number
+  senderId: string
+  text: string
+  recalled: boolean
+  /** Loại của file đầu trong tin gốc. */
+  attachment: AttachmentKind | null
+}
+
+export type AttachmentKind = 'IMAGE' | 'VIDEO'
+
+export interface Attachment {
+  id: string
+  kind: AttachmentKind
+  status: 'PROCESSING' | 'READY' | 'FAILED'
+  width: number | null
+  height: number | null
+  durationMs: number | null
+  error: 'INVALID_FILE' | 'TOO_MANY_PIXELS' | 'TOO_LONG' | 'PROCESSING_FAILED' | null
+  /** Link ký sẵn tới CDN, sống 5 đến 10 phút; chỉ có khi READY. */
+  small: string | null
+  large: string | null
+}
+
+export interface UploadSlot {
+  attachmentId: string
+  uploadUrl: string
+  expiresAt: string
+}
+
+/** Một file trong cột "Ảnh đã gửi". */
+export interface SentAttachment {
+  seq: number
+  attachment: Attachment
+}
+
+export interface AttachmentPage {
+  items: SentAttachment[]
+  nextCursor: string | null
+}
+
+/** Dòng hệ thống của nhóm; người làm là `senderId`. Câu do trình duyệt viết. */
+export interface SystemInfo {
+  action: 'CREATED' | 'ADDED' | 'REMOVED' | 'LEFT' | 'RENAMED'
+  /** Nhiều nhất 3 người đầu; `count` là có bao nhiêu. */
+  userIds: string[]
+  count: number
+  /** Tên nhóm, với CREATED và RENAMED. */
+  name: string | null
+  /** Người lên thay, khi quản trị viên nhóm rời. */
+  newAdminId: string | null
+}
+
+export interface ChatMessage {
+  seq: number
+  senderId: string
+  kind: 'TEXT' | 'SYSTEM'
+  text: string
+  /** Null với tin chữ. */
+  system: SystemInfo | null
+  sentAt: string
+  /** Chỉ có ở tin của chính mình. */
+  clientMessageId?: string
+  replyTo: ChatQuote | null
+  /** Đã thu hồi: chữ trống, không còn trích dẫn. */
+  recalled: boolean
+  /** Đúng thứ tự người gửi chọn; trống với tin chữ và tin đã thu hồi. */
+  attachments: Attachment[]
+}
+
+export interface MessagePage {
+  items: ChatMessage[]
+  people: ChatPerson[]
+  lastSeq: number
+  unreadCount: number
 }

@@ -11,7 +11,7 @@ Nền tảng du lịch AI-native: khám phá địa điểm, lập và quản l�
 | Business services | user, place, trip, booking, finance, community, notification |
 | Internal services | agent (1 Orchestrator + 3 agent chuyên trách), knowledge (ontology, Graph-first RAG) |
 | Workers | knowledge-worker, media-worker |
-| Hạ tầng | API Gateway, Eureka Server, Keycloak, RabbitMQ, PostgreSQL, Redis, OpenSearch, Neo4j, RustFS |
+| Hạ tầng | API Gateway, Eureka Server, Keycloak, RabbitMQ, PostgreSQL, Redis, OpenSearch, Neo4j, RustFS, Nginx (CDN của ảnh, video riêng tư) |
 
 Agent gọi nghiệp vụ qua MCP tool tới API của service sở hữu, không truy cập database xuyên domain.
 
@@ -29,10 +29,11 @@ eureka-server/  Service registry
 api-gateway/    Spring Cloud Gateway: JWT, CORS, thu hồi phiên
 user-service/   Hồ sơ người dùng (domain, application, adapter)
 place-service/  Danh mục địa điểm công khai: tìm kiếm, chi tiết (domain, application, adapter)
-media-worker/   Xử lý ảnh đại diện (domain, application, adapter)
+media-worker/   Xử lý ảnh đại diện và ảnh trong tin nhắn (domain, application, adapter)
 notification-service/  Chuông thông báo (domain, application, adapter)
+community-service/     Nhắn tin (domain, application, adapter)
 voyager-ui/     Frontend React + TypeScript + Vite
-infra/          PostgreSQL, Redis, Keycloak, RabbitMQ, RustFS cho development
+infra/          PostgreSQL, Redis, Keycloak, RabbitMQ, RustFS, CDN cho development
 ```
 
 ## Chạy ở máy
@@ -40,11 +41,11 @@ infra/          PostgreSQL, Redis, Keycloak, RabbitMQ, RustFS cho development
 Cần JDK 25, Node 22, Docker.
 
 ```bash
-cd infra && cp .env.example .env    # điền chín mật khẩu/secret tuỳ chọn, mỗi cái ít nhất 8 ký tự
+cd infra && cp .env.example .env    # điền mười bốn mật khẩu/secret tuỳ chọn, mỗi cái ít nhất 8 ký tự, riêng MEDIA_LINK_SECRET ít nhất 32
 docker compose up -d && cd ..
 ```
 
-Sau đó mở sáu terminal ở thư mục gốc của repo, mỗi terminal chạy một dòng:
+Sau đó mở tám terminal ở thư mục gốc của repo, mỗi terminal chạy một dòng:
 
 ```bash
 cd eureka-server && ./mvnw spring-boot:run
@@ -53,6 +54,7 @@ cd user-service && set -a && . ../infra/.env && set +a && SPRING_PROFILES_ACTIVE
 cd place-service && set -a && . ../infra/.env && set +a && ./mvnw spring-boot:run    # cổng 8084
 cd media-worker && set -a && . ../infra/.env && set +a && ./mvnw spring-boot:run
 cd notification-service && set -a && . ../infra/.env && set +a && ./mvnw spring-boot:run
+cd community-service && set -a && . ../infra/.env && set +a && ./mvnw spring-boot:run
 cd voyager-ui && npm install && npm run dev    # http://localhost:5173
 ```
 
@@ -73,7 +75,11 @@ Client `ai-test` (client credentials, secret `KEYCLOAK_AI_TEST_CLIENT_SECRET`) g
 
 ### Ảnh đại diện
 
-Trình duyệt tải file thẳng lên RustFS (cổng 9000) bằng link ký sẵn; media-worker xử lý rồi user-service cập nhật hồ sơ. File trong bucket `voyager-uploads` là riêng tư và tự xoá sau một ngày; `voyager-media` chỉ cho đọc từng file. Xem hàng đợi ở http://localhost:15672 (user `voyager`, mật khẩu `RABBITMQ_PASSWORD`); message lỗi nằm trong `media.q.dlq` và `user.media-result.q.dlq`.
+Trình duyệt tải file thẳng lên RustFS (cổng 9000) bằng link ký sẵn; media-worker xử lý rồi user-service cập nhật hồ sơ. File trong bucket `voyager-uploads` là riêng tư và tự xoá sau một ngày; `voyager-media` chỉ cho đọc từng file. Xem hàng đợi ở http://localhost:15672 (user `voyager`, mật khẩu `RABBITMQ_PASSWORD`); message lỗi nằm trong các hàng có đuôi `.dlq`.
+
+### Ảnh trong tin nhắn
+
+Tải lên như ảnh đại diện. Bản đã xử lý nằm ở bucket riêng tư `voyager-chat` và chỉ xem được qua CDN (Nginx, cổng 8090, cấu hình ở `infra/cdn/`) bằng link có chữ ký, sống tối đa 10 phút. community-service ký link, CDN kiểm trước khi đọc cache hay RustFS; hai bên dùng chung `MEDIA_LINK_SECRET`.
 
 ### Quản trị
 
@@ -100,7 +106,7 @@ Kiểm tra dữ liệu mẫu sau khi user-service đã chạy: `infra/check-seed
 ./mvnw verify                         # trong từng service; cần Docker
 cd voyager-ui && npm test             # unit test
 npx playwright install chromium       # một lần
-npm run e2e                           # cần hạ tầng và bốn service đang chạy; nạp infra/.env để thử tài khoản mẫu
+npm run e2e                           # cần hạ tầng và sáu service Java ở trên đang chạy; nạp infra/.env để thử tài khoản mẫu
 ```
 
 ### End-to-end (Playwright)

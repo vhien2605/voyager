@@ -8,6 +8,8 @@ import tools.jackson.databind.json.JsonMapper;
 import vt.voyager.media_worker.adapter.outbound.persistence.jpa.entity.JpaOutboxEvent;
 import vt.voyager.media_worker.adapter.outbound.persistence.jpa.repository.SpringDataOutboxRepository;
 import vt.voyager.media_worker.domain.event.DomainEvent;
+import vt.voyager.media_worker.domain.event.MediaAttachmentFailed;
+import vt.voyager.media_worker.domain.event.MediaAttachmentReady;
 import vt.voyager.media_worker.domain.event.MediaFailed;
 import vt.voyager.media_worker.domain.event.MediaReady;
 import vt.voyager.media_worker.domain.port.EventPublisherPort;
@@ -25,6 +27,8 @@ public class OutboxEventPublisherAdapter implements EventPublisherPort {
         switch (event) {
           case MediaReady ignored -> "media.ready";
           case MediaFailed ignored -> "media.failed";
+          case MediaAttachmentReady ignored -> "media.attachment.ready";
+          case MediaAttachmentFailed ignored -> "media.attachment.failed";
         };
     outbox.save(
         new JpaOutboxEvent(

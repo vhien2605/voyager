@@ -11,10 +11,9 @@
 //   LOADTEST_DISPOSABLE=yes ADMIN_PASSWORD=<mật khẩu admin Keycloak> \
 //   USER_DB_CONTAINER=<container postgres của user-service> \
 //   NOTIFICATION_DB_CONTAINER=<container postgres của notification-service> node infra/load-social.cjs <lệnh>
-const { execFileSync, spawn } = require('node:child_process')
+const { spawn } = require('node:child_process')
 const { appendFileSync } = require('node:fs')
-const { loadavg } = require('node:os')
-const { monitorEventLoopDelay } = require('node:perf_hooks')
+const { sleep, sql, pool, tokens, call, accounts, measure: measureLoad, watched, openSocket, quantiles, p95 } = require('./load-lib.cjs')
 const { ADMIN_PASSWORD, USER_DB_CONTAINER, NOTIFICATION_DB_CONTAINER, LOADTEST_DISPOSABLE } = process.env
 const { NOTIFICATION_RESTART, SCAN_VALUES } = process.env
 const MODE = process.argv[2]
@@ -23,73 +22,13 @@ if (LOADTEST_DISPOSABLE !== 'yes' || !ADMIN_PASSWORD || !USER_DB_CONTAINER || !N
   console.error('Đặt LOADTEST_DISPOSABLE=yes, ADMIN_PASSWORD, USER_DB_CONTAINER, NOTIFICATION_DB_CONTAINER và chọn lệnh: api, burst, latency, full (full cần thêm NOTIFICATION_RESTART).')
   process.exit(2)
 }
-const KC = 'http://localhost:8180'
-const API = 'http://localhost:8080'
 const USERS = MODE === 'full' ? (TRIAL ? 40 : 1000) : TRIAL && MODE === 'latency' ? 20 : 500
 const NOTIFY_LIMIT_MS = Math.min(Number(process.env.NOTIFY_LIMIT_MS ?? 2000), 2000)
 const REVOKE_LIMIT_MS = 5000
 const RECONNECT_LIMIT_MS = 60_000
-// Trễ vòng lặp của chính máy đo: quá mức này thì số đo không đáng tin.
-const LOOP_LIMIT_MS = 50
 const note = (kind, value) => SCAN_VALUES && appendFileSync(SCAN_VALUES, `${kind}\t${value}\n`, { mode: 0o600 })
-const PASSWORD = 'matkhau-tai-1'
-const LIMIT_MS = 1000
-const LIMIT_ERRORS = 0.01
-const sleep = (ms) => new Promise((done) => setTimeout(done, ms))
-const sql = (text, container = USER_DB_CONTAINER, db = 'voyager_user') =>
-  execFileSync('docker', ['exec', '-i', container, 'psql', '-U', 'voyager', '-d', db, '-v', 'ON_ERROR_STOP=1', '-qAt'], { input: text, encoding: 'utf8' }).trim()
-
-const tokenCall = (realm, form) =>
-  fetch(`${KC}/realms/${realm}/protocol/openid-connect/token`, { method: 'POST', body: new URLSearchParams(form) })
-// Token admin sống 60 giây; dùng chung để tạo 1000 tài khoản không phải đăng nhập admin mỗi lần.
-let admin = { until: 0 }
-function adminToken() {
-  if (Date.now() < admin.until) return admin.token
-  admin = { until: Date.now() + 30_000, token: tokenCall('master', { grant_type: 'password', client_id: 'admin-cli', username: 'admin', password: ADMIN_PASSWORD }).then(async (r) => (await r.json()).access_token) }
-  return admin.token
-}
-async function kc(method, path, body) {
-  const access_token = await adminToken()
-  const r = await fetch(`${KC}/admin/realms/voyager${path}`, {
-    method,
-    headers: { Authorization: `Bearer ${access_token}`, 'Content-Type': 'application/json' },
-    body: body && JSON.stringify(body),
-  })
-  if (!r.ok && r.status !== 409) throw new Error(`${method} ${path} ${r.status}`)
-  return r.status === 200 ? r.json() : null
-}
-async function pool(n, width, work) {
-  let next = 0
-  await Promise.all(Array.from({ length: width }, async () => { while (next < n) await work(next++) }))
-}
-const tokens = []
-async function call(i, method, path, payload) {
-  const start = performance.now()
-  let status = 0
-  let data
-  try {
-    const r = await fetch(API + path, {
-      method,
-      headers: { Authorization: `Bearer ${tokens[i]}`, 'Content-Type': 'application/json' },
-      body: payload && JSON.stringify(payload),
-      signal: AbortSignal.timeout(15_000),
-    })
-    status = r.status
-    data = await r.json().catch(() => undefined)
-  } catch { /* status 0: mất kết nối hoặc quá 15 giây */ }
-  return { ms: performance.now() - start, status, data }
-}
-
 async function prepare() {
-  const [ui] = await kc('GET', '/clients?clientId=voyager-ui')
-  await kc('POST', '/clients', { clientId: 'loadtest', publicClient: true, directAccessGrantsEnabled: true, standardFlowEnabled: false, protocolMappers: (ui.protocolMappers ?? []).map(({ id, ...m }) => m) })
-  await kc('PUT', '', { accessTokenLifespan: 3600, ssoSessionIdleTimeout: 7200 })
-  await pool(USERS, 10, async (i) => {
-    const email = `social${i}@example.test`
-    await kc('POST', '/users', { username: email, email, firstName: 'Tai', lastName: String(i), emailVerified: true, enabled: true, credentials: [{ type: 'password', value: PASSWORD, temporary: false }] })
-    const r = await tokenCall('voyager', { grant_type: 'password', client_id: 'loadtest', username: email, password: PASSWORD, scope: 'openid' })
-    tokens[i] = (await r.json()).access_token
-    if (!tokens[i]) throw new Error(`đăng nhập người ${i} lỗi ${r.status}`)
+  await accounts(USERS, 'social', async (i) => {
     note('token', tokens[i])
     const me = await call(i, 'GET', '/api/users/me')
     ids[i] = me.data.userId
@@ -179,40 +118,19 @@ function mainAction(i) {
   return ['PUT me', 'PUT', '/api/users/me', { displayName: `Tai ${i}`, bio: 'do tai', language: 'vi', currency: 'VND', version: versions[i] }, [200]]
 }
 
-// apart: tên API thuộc service đang bị khởi động lại; báo riêng, không tính đạt hay không đạt.
-async function measure(label, seconds, { active = USERS, apart, stats } = {}) {
-  const seen = {}
-  const end = Date.now() + seconds * 1000
-  await Promise.all(Array.from({ length: active }, async (_, i) => {
-    await sleep(Math.random() * 5000)
-    while (Date.now() < end) {
-      const [name, method, path, body, expected] = nextAction(i)
-      const { ms, status, data } = await call(i, method, path, body)
+const measure = (label, seconds, { active = USERS, apart, stats } = {}) =>
+  measureLoad(label, seconds, {
+    active,
+    apart,
+    nextAction,
+    done(i, { name, method, path, status, data }) {
       // Như giao diện: lần lưu sau dùng phiên bản vừa nhận.
       if (status === 200 && method === 'PUT' && data?.version !== undefined) versions[i] = data.version
       if (name === 'GET chuông' && status === 200) bells[i] = data.items.map((it) => it.id)
       if (name === 'POST xin vé' && status === 201) note('ticket', data.ticket)
-      const row = (seen[name] ??= { times: [], bad: {} })
-      row.times.push(ms)
-      if (!expected.includes(status)) row.bad[status] = (row.bad[status] ?? 0) + 1
       if (stats) stats.other5xx += status >= 500 && !/^\/api\/(notifications|presence)/.test(path) ? 1 : 0
-      await sleep(3000 + Math.random() * 4000)
-    }
-  }))
-  console.log(label)
-  let passed = true
-  for (const [name, { times, bad }] of Object.entries(seen)) {
-    times.sort((a, b) => a - b)
-    const at = (p) => times[Math.min(times.length - 1, Math.floor(times.length * p))].toFixed(0)
-    const errors = Object.values(bad).reduce((a, b) => a + b, 0) / times.length
-    const ok = times[Math.floor(times.length * 0.95)] <= LIMIT_MS && errors < LIMIT_ERRORS
-    const separate = apart?.(name)
-    passed &&= separate || ok
-    console.log(`  ${separate ? 'GIÁN ĐOẠN (không tính đạt)' : ok ? 'ĐẠT ' : 'KHÔNG ĐẠT'} ${name}: n=${times.length} p50=${at(0.5)}ms p95=${at(0.95)}ms p99=${at(0.99)}ms max=${times.at(-1).toFixed(0)}ms lỗi=${(errors * 100).toFixed(2)}% ${JSON.stringify(bad)}`)
-  }
-  return passed
-}
-
+    },
+  })
 
 // 100 người gửi, mỗi người 10 lời mời, mỗi lượt tới những người nhận khác nhau.
 async function burst(round) {
@@ -244,25 +162,7 @@ async function burst(round) {
 
 // ---- Kết nối WebSocket ----
 
-function quantiles(times) {
-  if (!times.length) return 'không có số đo'
-  const sorted = [...times].sort((a, b) => a - b)
-  const at = (p) => sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))].toFixed(0)
-  return `p50=${at(0.5)}ms p95=${at(0.95)}ms p99=${at(0.99)}ms max=${at(1)}ms min=${sorted[0].toFixed(0)}ms`
-}
-const p95 = (times) => [...times].sort((a, b) => a - b)[Math.min(times.length - 1, Math.floor(times.length * 0.95))]
 const verdict = (ok) => (ok ? 'ĐẠT ' : 'KHÔNG ĐẠT')
-
-// Đo trễ vòng lặp của máy đo trong đúng khoảng chạy work.
-async function watched(work) {
-  const loop = monitorEventLoopDelay({ resolution: 10 })
-  loop.enable()
-  const result = await work()
-  loop.disable()
-  const late = loop.percentile(99) / 1e6
-  console.log(`  máy đo: trễ vòng lặp p99=${late.toFixed(1)}ms max=${(loop.max / 1e6).toFixed(1)}ms, load máy 1 phút=${loadavg()[0].toFixed(1)}${late > LOOP_LIMIT_MS ? ' — SỐ ĐO KHÔNG ĐÁNG TIN' : ''}`)
-  return { ...result, reliable: late <= LOOP_LIMIT_MS }
-}
 
 const connections = []
 let stopping = false
@@ -285,21 +185,14 @@ function tab(user, reconnect) {
       throw new Error(`xin vé ${status}`)
     }
     note('ticket', data.ticket)
-    await new Promise((done, fail) => {
-      const socket = new WebSocket(`ws://localhost:8080/ws?ticket=${encodeURIComponent(data.ticket)}`, { headers: { Origin: 'http://localhost:5173' } })
-      it.socket = socket
-      const slow = setTimeout(() => socket.close(), 15_000)
-      socket.onopen = () => {
-        clearTimeout(slow)
+    const { socket, opened } = openSocket(data.ticket, {
+      open() {
         it.open = true
         it.retried = false
         const lost = it.losses.at(-1)
         if (lost && lost.back === undefined) lost.back = performance.now()
-        done()
-      }
-      socket.onmessage = ({ data }) => {
-        const at = performance.now()
-        const message = JSON.parse(data)
+      },
+      message(message, at) {
         if (it.ids.has(message.id)) it.repeated++
         it.ids.add(message.id)
         if (message.type !== 'notification.created') return
@@ -307,19 +200,19 @@ function tab(user, reconnect) {
         const times = it.created.get(actor) ?? []
         times.push(at)
         it.created.set(actor, times)
-      }
-      socket.onclose = ({ code }) => {
-        clearTimeout(slow)
+      },
+      close(code) {
         if (it.open) {
           it.open = false
           it.losses.push({ at: performance.now(), code })
         } else {
           it.failed[`bắt tay ${code}`] = (it.failed[`bắt tay ${code}`] ?? 0) + 1
-          fail(new Error(`bắt tay ${code}`))
         }
         retry(code === 4429 ? 30_000 : undefined)
-      }
+      },
     })
+    it.socket = socket
+    await opened
   }
   connections.push(it)
   return it

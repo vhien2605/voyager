@@ -5,7 +5,8 @@ import vt.voyager.user_service.domain.exception.FriendRequestGoneException;
 import vt.voyager.user_service.domain.value.UserId;
 
 /** Quan hệ giữa hai User: lời mời đang chờ, hoặc đã là bạn. */
-public record Friendship(UUID requestId, UserId requester, UserId addressee, boolean accepted) {
+public record Friendship(UUID requestId, UserId requester, UserId addressee, boolean accepted)
+    implements Aggregate<UUID> {
 
   public static Friendship request(UserId requester, UserId addressee) {
     return new Friendship(UUID.randomUUID(), requester, addressee, false);
@@ -25,5 +26,10 @@ public record Friendship(UUID requestId, UserId requester, UserId addressee, boo
       throw new FriendRequestGoneException();
     }
     return new Friendship(requestId, requester, addressee, true);
+  }
+
+  @Override
+  public UUID id() {
+    return requestId;
   }
 }

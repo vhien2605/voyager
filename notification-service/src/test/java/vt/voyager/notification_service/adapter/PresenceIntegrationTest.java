@@ -44,6 +44,19 @@ class PresenceIntegrationTest extends RealtimeTestSupport {
   }
 
   @Test
+  void refusesAnOversizedBodyBeforeReadingItAll() {
+    String oversized = "{\"visible\":false,\"x\":\"" + "a".repeat(70 * 1024) + "\"}";
+
+    var response = send("PUT", "/api/presence/me", an.token(), oversized);
+
+    assertThat(response.statusCode()).isEqualTo(400);
+    assertThat(response.body()).contains("VALIDATION_FAILED");
+    assertThat(call("GET", "/api/presence/me", an.token()).body()).contains("\"visible\":true");
+    assertThat(send("PUT", "/api/presence/me", an.token(), "{\"visible\":false}").statusCode())
+        .isEqualTo(200);
+  }
+
+  @Test
   void friendsSeeEachOtherAndAStrangerHearsNothing() {
     var binhTab = ready(binh);
     var chiTab = ready(chi);

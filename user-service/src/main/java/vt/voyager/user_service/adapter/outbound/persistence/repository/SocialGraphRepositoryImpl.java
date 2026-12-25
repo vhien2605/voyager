@@ -2,6 +2,7 @@ package vt.voyager.user_service.adapter.outbound.persistence.repository;
 
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -12,6 +13,7 @@ import org.springframework.stereotype.Repository;
 import vt.voyager.user_service.domain.aggregate.Friendship;
 import vt.voyager.user_service.domain.repository.SocialGraphRepository;
 import vt.voyager.user_service.domain.value.InvitationQuota;
+import vt.voyager.user_service.domain.value.Messageable;
 import vt.voyager.user_service.domain.value.ProfileVisibility;
 import vt.voyager.user_service.domain.value.UserId;
 
@@ -160,6 +162,26 @@ public class SocialGraphRepositoryImpl implements SocialGraphRepository {
             + " where not u.locked",
         Map.of("user", user.value()),
         (row, number) -> new UserId(row.getObject("user_id", UUID.class)));
+  }
+
+  @Override
+  public List<Messageable> messageable(UserId user, Collection<UserId> others) {
+    return jdbc.query(
+        "select o.id,"
+            + " exists (select 1 from friendships f"
+            + " join users a on a.user_id = f.user_low and not a.locked"
+            + " join users b on b.user_id = f.user_high and not b.locked"
+            + " where f.status = 'ACCEPTED' and f.user_low = least(:user::uuid, o.id)"
+            + " and f.user_high = greatest(:user::uuid, o.id)) as allowed,"
+            + " exists (select 1 from user_blocks k"
+            + " where k.blocker_id = :user and k.blocked_id = o.id) as blocked_by_me"
+            + " from (select distinct id from unnest(array[ :others ]::uuid[]) as t (id)) o",
+        Map.of("user", user.value(), "others", others.stream().map(UserId::value).toList()),
+        (row, number) ->
+            new Messageable(
+                new UserId(row.getObject("id", UUID.class)),
+                row.getBoolean("allowed"),
+                row.getBoolean("blocked_by_me")));
   }
 
   @Override

@@ -6,8 +6,10 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 import vt.voyager.media_worker.application.dto.DeleteAssetCommand;
+import vt.voyager.media_worker.application.dto.ProcessAttachmentCommand;
 import vt.voyager.media_worker.application.dto.ProcessImageCommand;
 import vt.voyager.media_worker.application.port.inbound.MediaPort;
+import vt.voyager.media_worker.domain.value.MediaKind;
 
 /** Giữ ranh giới transaction: gọi storage và xử lý ảnh nằm ngoài, chỉ phần ghi database nằm trong. */
 @Slf4j
@@ -32,6 +34,52 @@ public class MediaFacade {
 
   public void abandon(UUID eventId, UUID userId, long requestSeq, String objectKey) {
     var command = new ProcessImageCommand(eventId, userId, requestSeq, objectKey);
+    transaction.executeWithoutResult(status -> media.abandon(command));
+    discardUnrecorded(eventId);
+  }
+
+  public void processAttachment(UUID eventId, UUID attachmentId, UUID ownerId, String objectKey) {
+    process(
+        new ProcessAttachmentCommand(eventId, attachmentId, ownerId, objectKey, MediaKind.IMAGE));
+  }
+
+  public void processVideo(UUID eventId, UUID attachmentId, UUID ownerId, String objectKey) {
+    process(
+        new ProcessAttachmentCommand(eventId, attachmentId, ownerId, objectKey, MediaKind.VIDEO));
+  }
+
+  /**
+   * Chết giữa các bước thì message được giao lại: chưa ghi thì làm lại (cùng khoá), đã ghi thì chỉ
+   * còn dọn file gốc và file thừa.
+   */
+  private void process(ProcessAttachmentCommand command) {
+    UUID eventId = command.eventId();
+    if (!media.isHandled(command)) {
+      try {
+        var outcome = media.upload(command);
+        transaction.executeWithoutResult(status -> media.record(command, outcome));
+      } catch (RuntimeException e) {
+        // Lần giao song song đã ghi xong và xoá file gốc thì lần này không còn việc gì.
+        if (!media.isHandled(command)) {
+          throw e;
+        }
+      }
+    }
+    discardUnrecorded(eventId);
+    try {
+      media.removeUpload(command);
+    } catch (RuntimeException e) {
+      // Kết quả đã ghi; bucket tải lên tự xoá sau một ngày.
+      log.warn("Chưa xoá được file gốc của {}: {}", eventId, e.getClass().getSimpleName());
+    }
+  }
+
+  /** File gốc giữ lại, bucket tải lên tự xoá sau một ngày. */
+  public void abandonAttachment(
+      UUID eventId, UUID attachmentId, UUID ownerId, String objectKey) {
+    // Bỏ cuộc không phụ thuộc loại file.
+    var command =
+        new ProcessAttachmentCommand(eventId, attachmentId, ownerId, objectKey, MediaKind.IMAGE);
     transaction.executeWithoutResult(status -> media.abandon(command));
     discardUnrecorded(eventId);
   }

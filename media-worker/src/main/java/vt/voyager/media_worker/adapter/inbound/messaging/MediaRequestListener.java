@@ -17,6 +17,7 @@ import tools.jackson.databind.json.JsonMapper;
 import vt.voyager.media_worker.adapter.configuration.MessagingConfig;
 import vt.voyager.media_worker.adapter.configuration.RetryProperties;
 import vt.voyager.media_worker.adapter.inbound.facade.MediaFacade;
+import vt.voyager.media_worker.domain.exception.ProcessingStoppedException;
 
 /**
  * Manual ack. Lỗi hạ tầng thì gửi bản sao sang hàng chờ rồi mới ack, nên consumer không bị chặn.
@@ -35,34 +36,61 @@ public class MediaRequestListener {
   private final RetryProperties retry;
   private final Clock clock;
 
+  /** Ảnh đại diện vẫn làm lần lượt như khi chỉ có một consumer; consumer kia dành cho ảnh chat. */
+  private final Object avatarTurn = new Object();
+
   @RabbitListener(queues = MessagingConfig.WORK_QUEUE, ackMode = "MANUAL")
   public void onRequest(Message message, Channel channel) throws IOException {
+    handle(message, channel, MessagingConfig.RETRY_QUEUE);
+  }
+
+  /** Mỗi lúc một video (mặc định), tách hàng nên không chặn ảnh. */
+  @RabbitListener(
+      queues = MessagingConfig.VIDEO_QUEUE,
+      ackMode = "MANUAL",
+      concurrency = "${MEDIA_VIDEO_CONCURRENCY:1}")
+  public void onVideoRequest(Message message, Channel channel) throws IOException {
+    handle(message, channel, MessagingConfig.VIDEO_RETRY_QUEUE);
+  }
+
+  private void handle(Message message, Channel channel, String retryQueue) throws IOException {
     long tag = message.getMessageProperties().getDeliveryTag();
     Request request;
     try {
       request = parse(json.readTree(message.getBody()));
     } catch (RuntimeException e) {
       // Không ghi nội dung message vào log.
-      log.error("Yêu cầu ảnh sai định dạng, chuyển DLQ: {}", e.getClass().getSimpleName());
+      log.error("Yêu cầu xử lý file sai định dạng, chuyển DLQ: {}", e.getClass().getSimpleName());
       channel.basicNack(tag, false, false);
       return;
     }
     try {
       if (request.assetId() != null) {
         media.delete(request.eventId(), request.assetId());
+      } else if (request.video()) {
+        media.processVideo(
+            request.eventId(), request.attachmentId(), request.userId(), request.objectKey());
+      } else if (request.attachmentId() != null) {
+        media.processAttachment(
+            request.eventId(), request.attachmentId(), request.userId(), request.objectKey());
       } else {
-        media.process(
-            request.eventId(), request.userId(), request.requestSeq(), request.objectKey());
+        synchronized (avatarTurn) {
+          media.process(
+              request.eventId(), request.userId(), request.requestSeq(), request.objectKey());
+        }
       }
       channel.basicAck(tag, false);
+    } catch (ProcessingStoppedException e) {
+      // Không ack: đóng channel thì message quay về hàng. Nack lúc này sẽ được giao lại ngay.
+      log.info("Đang dừng, yêu cầu {} trả về hàng", request.eventId());
     } catch (RuntimeException e) {
-      log.warn("Xử lý yêu cầu ảnh {} lỗi: {}", request.eventId(), e.getMessage());
-      retryOrGiveUp(request, message, channel);
+      log.warn("Yêu cầu xử lý file {} lỗi: {}", request.eventId(), e.getMessage());
+      retryOrGiveUp(request, message, channel, retryQueue);
     }
   }
 
-  private void retryOrGiveUp(Request request, Message message, Channel channel)
-      throws IOException {
+  private void retryOrGiveUp(
+      Request request, Message message, Channel channel, String retryQueue) throws IOException {
     var properties = message.getMessageProperties();
     long tag = properties.getDeliveryTag();
     long now = clock.millis();
@@ -78,7 +106,7 @@ public class MediaRequestListener {
     try {
       rabbit.invoke(
           operations -> {
-            operations.send("", MessagingConfig.RETRY_QUEUE, message);
+            operations.send("", retryQueue, message);
             operations.waitForConfirmsOrDie(CONFIRM_TIMEOUT_MS);
             return null;
           });
@@ -93,7 +121,10 @@ public class MediaRequestListener {
   /** false nếu chưa ghi được kết quả thất bại, khi đó phải thử tiếp chứ không bỏ. */
   private boolean giveUp(Request request) {
     try {
-      if (request.assetId() == null) {
+      if (request.attachmentId() != null) {
+        media.abandonAttachment(
+            request.eventId(), request.attachmentId(), request.userId(), request.objectKey());
+      } else if (request.assetId() == null) {
         media.abandon(
             request.eventId(), request.userId(), request.requestSeq(), request.objectKey());
       }
@@ -101,26 +132,49 @@ public class MediaRequestListener {
       log.warn("Chưa ghi được thất bại của {}: {}", request.eventId(), e.getMessage());
       return false;
     }
-    log.error("Bỏ cuộc với yêu cầu ảnh {}, chuyển DLQ", request.eventId());
+    log.error("Bỏ cuộc với yêu cầu xử lý file {}, chuyển DLQ", request.eventId());
     return true;
   }
 
   private static Request parse(JsonNode envelope) {
     UUID eventId = UUID.fromString(envelope.required("eventId").asString());
     JsonNode payload = envelope.required("payload");
-    if ("media.delete.requested".equals(envelope.required("type").asString())) {
+    String type = envelope.required("type").asString();
+    if ("media.delete.requested".equals(type)) {
       UUID assetId = UUID.fromString(payload.required("assetId").asString());
-      return new Request(eventId, assetId, null, 0, null);
+      return new Request(eventId, assetId, null, null, 0, null, false);
+    }
+    boolean video = "media.attachment.video.requested".equals(type);
+    if (video || "media.attachment.image.requested".equals(type)) {
+      return new Request(
+          eventId,
+          null,
+          UUID.fromString(payload.required("attachmentId").asString()),
+          UUID.fromString(payload.required("ownerId").asString()),
+          0,
+          payload.required("objectKey").asString(),
+          video);
     }
     return new Request(
         eventId,
         null,
+        null,
         UUID.fromString(payload.required("userId").asString()),
         payload.required("requestSeq").asLong(),
-        payload.required("objectKey").asString());
+        payload.required("objectKey").asString(),
+        false);
   }
 
-  /** {@code assetId} khác null là yêu cầu xoá. */
+  /**
+   * {@code assetId} khác null là yêu cầu xoá; {@code attachmentId} khác null là file của tin nhắn,
+   * khi đó {@code userId} là chủ file.
+   */
   private record Request(
-      UUID eventId, UUID assetId, UUID userId, long requestSeq, String objectKey) {}
+      UUID eventId,
+      UUID assetId,
+      UUID attachmentId,
+      UUID userId,
+      long requestSeq,
+      String objectKey,
+      boolean video) {}
 }

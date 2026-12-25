@@ -185,4 +185,18 @@ describe('PeopleGridPage', () => {
 
     expect(screen.getByText('Đang tải…')).toBeTruthy()
   })
+
+  it('offers to write from the friends list only, to friends only', async () => {
+    const an = { ...person('an'), relationship: 'FRIENDS' as const }
+    social.getConnections.mockResolvedValue({ items: [an, person('chi')], total: 2 })
+    open('friends')
+    expect(await screen.findByRole('button', { name: 'Nhắn tin Tên an' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Nhắn tin Tên chi' })).toBeNull()
+    cleanup()
+
+    social.getRequests.mockResolvedValue({ items: [an], total: 1 })
+    open()
+    await screen.findByText('@an')
+    expect(screen.queryByRole('button', { name: /Nhắn tin/ })).toBeNull()
+  })
 })

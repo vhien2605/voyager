@@ -1,4 +1,10 @@
 spring:
+  # Thân request được đọc hết vào bộ nhớ trước khi kiểm; vài request cỡ 90 MB là đủ làm hết bộ nhớ.
+  jackson:
+    factory:
+      constraints:
+        read:
+          max-document-length: 65536
   rabbitmq:
     host: ${RABBITMQ_HOST:localhost}
     port: ${RABBITMQ_PORT:5672}

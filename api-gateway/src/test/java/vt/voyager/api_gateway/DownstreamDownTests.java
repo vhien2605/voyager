@@ -70,6 +70,9 @@ class DownstreamDownTests {
     registry.add(
         "spring.cloud.discovery.client.simple.instances.notification-service[0].uri",
         () -> "http://localhost:1");
+    registry.add(
+        "spring.cloud.discovery.client.simple.instances.community-service[0].uri",
+        () -> "http://localhost:1");
     registry.add("spring.data.redis.host", () -> ApiGatewayApplicationTests.REDIS.getHost());
     registry.add(
         "spring.data.redis.port", () -> ApiGatewayApplicationTests.REDIS.getMappedPort(6379));
@@ -91,6 +94,13 @@ class DownstreamDownTests {
         .asString()
         .contains("WARN", "notification-service");
     assertThat(output).doesNotContain("\tat ", "bi-mat", token);
+  }
+
+  @Test
+  void answers503WhenCommunityServiceIsDown(CapturedOutput output) throws Exception {
+    assertUnavailable(get("/api/conversations/direct", ApiGatewayApplicationTests.token()));
+
+    assertThat(output).contains(WARNING + "community-service").doesNotContain("\tat ");
   }
 
   @Test

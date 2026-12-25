@@ -48,6 +48,10 @@ spring:
                 - Path=/api/places,/api/places/**
               filters:
                 - RemoveRequestHeader=Authorization
+            - id: community-service
+              uri: lb://community-service
+              predicates:
+                - Path=/api/conversations/**
             - id: user-service
               uri: lb://user-service
               predicates:

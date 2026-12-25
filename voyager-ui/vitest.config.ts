@@ -6,6 +6,9 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     include: ['src/**/*.test.{ts,tsx}'],
+    setupFiles: ['./vitest.setup.ts'],
+    // Mặc định chạy gần bằng số luồng CPU: các worker tranh nhau, test dài nhất vượt 5 giây.
+    maxWorkers: 4,
     coverage: {
       provider: 'v8',
       // Mã mới của TASK-002; khung sẵn có được đo khi sửa tới.
@@ -27,6 +30,12 @@ export default defineConfig({
         'src/components/place/**',
         'src/constants/places.ts',
         'src/utils/license.ts',
+        'src/components/chat/**',
+        'src/pages/Messages/**',
+        'src/hooks/useChat.ts',
+        'src/hooks/useChatStore.ts',
+        'src/components/common/ShortNotice.tsx',
+        'src/utils/chat.ts',
       ],
       thresholds: { lines: 90 },
     },

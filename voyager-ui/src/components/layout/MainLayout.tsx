@@ -2,12 +2,14 @@ import { useState } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router'
 import { Button } from '@/components/common/Button'
 import { HeroScene } from '@/components/common/HeroScene'
+import { ChatNotice } from '@/components/chat/ChatNotice'
 import { CountBadge } from '@/components/social/CountBadge'
 import { NotificationBell } from '@/components/social/NotificationBell'
 import { NotificationNotice } from '@/components/social/NotificationNotice'
 import { SearchBox } from '@/components/social/SearchBox'
 import { PATHS } from '@/constants/paths'
 import { useAuth } from '@/hooks/useAuth'
+import { useChatSelector } from '@/hooks/useChatStore'
 import { useNotifications } from '@/hooks/useNotifications'
 import { useRoleLevel } from '@/hooks/useRoleLevel'
 import { authService } from '@/services/authService'
@@ -26,6 +28,27 @@ const tab = ({ isActive }: { isActive: boolean }) =>
 
 /** Các màn cộng đồng trải hết bề ngang, nền xám nhạt, tự chia cột. */
 const COMMUNITY = /^\/(friends|people|u|notifications)(\/|$)/
+
+/** Khung chat cao đúng bằng cửa sổ: tin cuộn bên trong, ô soạn luôn thấy được. */
+const CHAT = /^\/messages(\/|$)/
+
+/** Tách riêng để số đổi không vẽ lại cả thanh đầu trang và chuông. */
+function MessagesTab() {
+  const unread = useChatSelector((it) => it.count())
+  return (
+    <NavLink
+      to={PATHS.messages}
+      aria-label={unread ? `Tin nhắn, ${unread} cuộc chưa đọc` : 'Tin nhắn'}
+      title="Tin nhắn"
+      className={tab}
+    >
+      <span aria-hidden className="relative flex">
+        <span className="material-symbols-outlined">chat</span>
+        <CountBadge count={unread} />
+      </span>
+    </NavLink>
+  )
+}
 
 /** Màn hẹp chỉ hiện biểu tượng; nơi gọi đặt aria-label nên tên nút không đổi. */
 function Compact({ icon, text }: { icon: string; text: string }) {
@@ -46,6 +69,7 @@ export function MainLayout() {
   const { pathname } = useLocation()
   const atHome = pathname === PATHS.home
   const community = COMMUNITY.test(pathname)
+  const chat = CHAT.test(pathname)
   const [logoutFailed, setLogoutFailed] = useState(false)
 
   const logout = () => {
@@ -54,9 +78,15 @@ export function MainLayout() {
   }
 
   return (
-    <div className={cn('relative isolate min-h-screen', community && 'bg-canvas')}>
+    <div
+      className={cn(
+        'relative isolate',
+        chat ? 'flex h-dvh flex-col' : 'min-h-screen',
+        (community || chat) && 'bg-canvas',
+      )}
+    >
       {/* Cảnh mờ ở đáy cửa sổ để trang ít nội dung không trống. */}
-      {!atHome && !community && (
+      {!atHome && !community && !chat && (
         <div
           aria-hidden
           className="pointer-events-none fixed inset-x-0 bottom-0 -z-10 h-[45vh] mask-t-from-40% opacity-40"
@@ -119,6 +149,7 @@ export function MainLayout() {
                     </span>
                   </NavLink>
                 ))}
+                <MessagesTab />
               </nav>
             </>
           )}
@@ -177,7 +208,13 @@ export function MainLayout() {
         </div>
       </header>
       {/* Trang chủ trải hết bề ngang, các màn khác giữ cột đọc. */}
-      <main className={cn(atHome && 'p-4', !atHome && !community && 'mx-auto max-w-6xl p-6')}>
+      <main
+        className={cn(
+          atHome && 'p-4',
+          chat && 'flex min-h-0 flex-1 flex-col',
+          !atHome && !community && !chat && 'mx-auto max-w-6xl p-6',
+        )}
+      >
         {logoutFailed && (
           <p role="alert" className="mb-4 rounded-2xl bg-danger-c p-3 text-sm text-danger">
             Chưa đăng xuất được. Vui lòng thử lại sau ít phút.
@@ -185,7 +222,16 @@ export function MainLayout() {
         )}
         <Outlet />
       </main>
-      <NotificationNotice />
+      {/* Hai loại thông báo ngắn xếp chồng ở góc dưới trái; ở trang tin nhắn thì nằm trên ô soạn. */}
+      <div
+        className={cn(
+          'pointer-events-none fixed right-4 left-4 z-50 flex flex-col gap-2 sm:right-auto sm:w-90',
+          chat ? 'bottom-24' : 'bottom-4',
+        )}
+      >
+        <NotificationNotice />
+        <ChatNotice />
+      </div>
     </div>
   )
 }
