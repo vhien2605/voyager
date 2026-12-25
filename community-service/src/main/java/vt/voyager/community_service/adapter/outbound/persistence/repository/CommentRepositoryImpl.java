@@ -126,6 +126,9 @@ public class CommentRepositoryImpl implements CommentRepository {
             .query(UUID.class)
             .list();
     MentionSql.removeOfSources(jdbc, ids);
+    jdbc.sql("delete from reactions where target_id = any(:ids::uuid[])")
+        .param("ids", ids.stream().map(UUID::toString).toArray(String[]::new))
+        .update();
     return ids.stream().map(CommentId::new).toList();
   }
 

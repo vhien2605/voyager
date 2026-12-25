@@ -30,7 +30,7 @@ public interface CommentRepository extends Repository<Comment> {
   void saveCounts(Comment comment);
 
   /**
-   * Xoá bình luận, gốc thì cả nhánh, kèm người được nhắc trong đó.
+   * Xoá bình luận, gốc thì cả nhánh, kèm người được nhắc và cảm xúc trong đó.
    *
    * @return mã các dòng đã xoá
    */

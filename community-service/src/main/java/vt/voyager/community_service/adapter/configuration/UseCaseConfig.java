@@ -226,7 +226,8 @@ public class UseCaseConfig {
       EventPublisherPort events,
       Clock clock,
       MentionUseCase mentions,
-      CommentersUseCase commenters) {
+      CommentersUseCase commenters,
+      ReactionQueryPort reactionReads) {
     return new CommentUseCase(
         access,
         commentAccess,
@@ -239,7 +240,8 @@ public class UseCaseConfig {
         events,
         clock,
         mentions,
-        commenters);
+        commenters,
+        reactionReads);
   }
 
   @Bean
@@ -270,9 +272,22 @@ public class UseCaseConfig {
       ActionQuotaPort quota,
       EventPublisherPort events,
       UserDirectoryPort directory,
-      Clock clock) {
+      Clock clock,
+      CommentAccessUseCase commentAccess,
+      CommentRepository comments,
+      CirclePort circles) {
     return new ReactionUseCase(
-        access, posts, reactions, reactionReads, quota, events, directory, clock);
+        access,
+        posts,
+        reactions,
+        reactionReads,
+        quota,
+        events,
+        directory,
+        clock,
+        commentAccess,
+        comments,
+        circles);
   }
 
   @Bean

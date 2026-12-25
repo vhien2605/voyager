@@ -2,7 +2,6 @@ package vt.voyager.community_service.domain.aggregate;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.util.EnumMap;
 import java.util.UUID;
 import vt.voyager.community_service.domain.exception.NotPostAuthorException;
 import vt.voyager.community_service.domain.exception.VersionConflictException;
@@ -211,17 +210,7 @@ public class Post implements Aggregate<PostId> {
     if (before == after) {
       return revision;
     }
-    var counts = new EnumMap<ReactionKind, Integer>(reactions.counts());
-    if (before != null) {
-      // Số âm nghĩa là cột đếm đã lệch khỏi số dòng: dừng, không che đi.
-      if (counts.merge(before, -1, Integer::sum) < 0) {
-        throw new IllegalStateException("Số cảm xúc không được âm");
-      }
-    }
-    if (after != null) {
-      counts.merge(after, 1, Integer::sum);
-    }
-    reactions = new ReactionCounts(counts);
+    reactions = reactions.moved(before, after);
     return ++revision;
   }
 

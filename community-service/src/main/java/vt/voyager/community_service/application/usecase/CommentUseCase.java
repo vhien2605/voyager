@@ -24,6 +24,7 @@ import vt.voyager.community_service.application.dto.MentionInput;
 import vt.voyager.community_service.application.dto.SentComment;
 import vt.voyager.community_service.application.port.inbound.CommentPort;
 import vt.voyager.community_service.application.port.outbound.CommentQueryPort;
+import vt.voyager.community_service.application.port.outbound.ReactionQueryPort;
 import vt.voyager.community_service.domain.aggregate.Comment;
 import vt.voyager.community_service.domain.aggregate.Post;
 import vt.voyager.community_service.domain.event.CommentCreated;
@@ -71,6 +72,7 @@ public class CommentUseCase implements CommentPort {
   private final Clock clock;
   private final MentionUseCase mentionRules;
   private final CommentersUseCase commenters;
+  private final ReactionQueryPort reactionStore;
 
   @Override
   public CommentCheck check(
@@ -437,18 +439,19 @@ public class CommentUseCase implements CommentPort {
     }
   }
 
-  /** Cảm xúc của mình và ảnh do story sau điền; người được nhắc hỏi một lần cho cả trang. */
+  /** Ảnh do story sau điền; cảm xúc của mình và người được nhắc hỏi một lần cho cả trang. */
   private List<CommentView> views(
       Viewer viewer, List<Comment> rows, Map<UserId, Person> people) {
     var ids = rows.stream().map(it -> it.id().value()).toList();
     var mentions = mentionRules.views(viewer, queries.mentions(ids));
+    var mine = reactionStore.kindsOf(viewer.user(), ids);
     return rows.stream()
         .map(
             it ->
                 new CommentView(
                     it,
                     people.get(it.authorId()),
-                    null,
+                    mine.get(it.id().value()),
                     null,
                     mentions.getOrDefault(it.id().value(), List.of())))
         .toList();
