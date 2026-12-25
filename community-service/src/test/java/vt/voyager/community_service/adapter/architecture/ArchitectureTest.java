@@ -2,11 +2,14 @@ package vt.voyager.community_service.adapter.architecture;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noFields;
 
 import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.junit.AnalyzeClasses;
 import com.tngtech.archunit.junit.ArchTest;
 import com.tngtech.archunit.lang.ArchRule;
+import vt.voyager.community_service.domain.aggregate.Entity;
+import vt.voyager.community_service.domain.repository.Repository;
 
 @AnalyzeClasses(
     packages = "vt.voyager.community_service",
@@ -70,6 +73,37 @@ class ArchitectureTest {
               "..domain.port",
               "..domain.event",
               "..domain.exception");
+
+  /** Có định danh thì ở aggregate, và ở aggregate thì phải có định danh. */
+  @ArchTest
+  static final ArchRule aggregate_package_holds_exactly_the_entities =
+      classes()
+          .that()
+          .resideInAPackage("..domain.aggregate")
+          .or()
+          .areAssignableTo(Entity.class)
+          .should()
+          .resideInAPackage("..domain.aggregate")
+          .andShould()
+          .beAssignableTo(Entity.class);
+
+  /** Repository chỉ dành cho aggregate; đọc cho màn hình đi qua cổng ở application. */
+  @ArchTest
+  static final ArchRule every_repository_belongs_to_an_aggregate =
+      classes()
+          .that()
+          .resideInAPackage("..domain.repository")
+          .should()
+          .beAssignableTo(Repository.class);
+
+  @ArchTest
+  static final ArchRule values_have_no_identity =
+      noFields()
+          .that()
+          .areDeclaredInClassesThat()
+          .resideInAPackage("..domain.value")
+          .should()
+          .haveName("id");
 
   /** Chỉ các thư mục đã duyệt của adapter; đặt sai chỗ là build fail. */
   @ArchTest

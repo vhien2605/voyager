@@ -19,7 +19,7 @@ import vt.voyager.user_service.domain.exception.RevocationUnavailableException;
 import vt.voyager.user_service.domain.exception.RoleHierarchyViolationException;
 import vt.voyager.user_service.domain.port.AccountAdminPort;
 import vt.voyager.user_service.domain.port.TokenRevocationPort;
-import vt.voyager.user_service.domain.repository.AccountRepository;
+import vt.voyager.user_service.application.port.outbound.AccountDirectoryPort;
 import vt.voyager.user_service.domain.repository.ActivityRepository;
 import vt.voyager.user_service.domain.repository.AuditRepository;
 import vt.voyager.user_service.domain.value.AccountEvent;
@@ -35,7 +35,7 @@ public class AdministrationUseCase implements AdministrationPort {
   private static final int MAX_SIZE = 100;
 
   private final AccountAdminPort identity;
-  private final AccountRepository accounts;
+  private final AccountDirectoryPort accounts;
   private final AuditRepository audits;
   private final ActivityRepository activities;
   private final TokenRevocationPort revocations;

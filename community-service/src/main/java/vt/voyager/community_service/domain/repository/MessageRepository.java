@@ -1,26 +1,18 @@
 package vt.voyager.community_service.domain.repository;
 
-import java.time.Instant;
-import java.util.List;
 import java.util.Optional;
-import java.util.UUID;
-import vt.voyager.community_service.domain.value.Message;
-import vt.voyager.community_service.domain.value.MessageWindow;
-import vt.voyager.community_service.domain.value.UserId;
+import vt.voyager.community_service.domain.aggregate.Message;
+import vt.voyager.community_service.domain.value.ConversationId;
+import vt.voyager.community_service.domain.value.MessageId;
 
-public interface MessageRepository {
-  /** Không ghi {@code message.replyTo()}: trích dẫn chỉ lưu số tin gốc. */
-  void add(UUID conversation, Message message, Long replyToSeq);
+public interface MessageRepository extends Repository<Message> {
+  void add(Message message);
 
-  /** Xoá chữ và trích dẫn của tin, đánh dấu đã thu hồi. */
-  void recall(UUID conversation, long seq, Instant at);
+  /** Ghi lại chữ, số tin được trả lời và giờ thu hồi. */
+  void save(Message message);
 
-  void removeAll(UUID conversation);
+  /** Chỉ dòng của tin, không có trích dẫn và file. */
+  Optional<Message> find(MessageId id);
 
-  Optional<Message> find(UUID conversation, long seq);
-
-  Optional<Message> findSent(UUID conversation, UserId sender, UUID clientMessageId);
-
-  /** Xếp theo số tăng dần. */
-  List<Message> find(UUID conversation, MessageWindow window);
+  void removeAll(ConversationId conversation);
 }

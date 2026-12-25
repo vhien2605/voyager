@@ -13,7 +13,8 @@ public record Avatar(
     UUID assetId,
     String url512,
     String url128,
-    String error) {
+    String error)
+    implements Aggregate<UserId> {
 
   public static Avatar none(UserId userId) {
     return new Avatar(userId, 0, AvatarStatus.NONE, null, null, null, null);
@@ -41,5 +42,10 @@ public record Avatar(
   /** Asset bị thay khi nhận {@code newAsset}. */
   public Optional<UUID> replacedBy(UUID newAsset) {
     return Optional.ofNullable(assetId).filter(current -> !current.equals(newAsset));
+  }
+
+  @Override
+  public UserId id() {
+    return userId;
   }
 }

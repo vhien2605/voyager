@@ -1,7 +1,5 @@
 package vt.voyager.community_service.adapter;
 
-import static org.assertj.core.api.Assertions.assertThat;
-
 import java.util.List;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -11,9 +9,13 @@ import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.testcontainers.postgresql.PostgreSQLContainer;
+import static org.assertj.core.api.Assertions.assertThat;
 import vt.voyager.community_service.adapter.outbound.persistence.repository.AttachmentRepositoryImpl;
+import vt.voyager.community_service.adapter.outbound.persistence.repository.ConversationQueryAdapter;
 import vt.voyager.community_service.adapter.outbound.persistence.repository.ConversationRepositoryImpl;
+import vt.voyager.community_service.adapter.outbound.persistence.repository.MessageQueryAdapter;
 import vt.voyager.community_service.adapter.outbound.persistence.repository.MessageRepositoryImpl;
+import vt.voyager.community_service.domain.value.ConversationId;
 import vt.voyager.community_service.domain.value.MessageWindow;
 import vt.voyager.community_service.domain.value.UserId;
 
@@ -92,20 +94,20 @@ class GroupQueryPlanTest {
               .single();
       var measured = JdbcClient.create(dataSource);
       var messages = new MessageRepositoryImpl(measured);
+      var shown = new MessageQueryAdapter(measured);
+      var list = new ConversationQueryAdapter(measured);
+      var group = new ConversationId(conversation);
       var files = new AttachmentRepositoryImpl(measured);
       var conversations = new ConversationRepositoryImpl(measured);
 
-      assertThat(conversations.summaries(new UserId(user), null, 21)).hasSize(20);
-      assertThat(messages.find(conversation, MessageWindow.of(null, null, null, 50))).hasSize(50);
-      assertThat(conversations.find(conversation)).isPresent();
+      assertThat(list.summaries(new UserId(user), null, 21)).hasSize(20);
+      assertThat(shown.find(group, MessageWindow.of(null, null, null, 50))).hasSize(50);
+      assertThat(conversations.find(group)).isPresent();
       assertThat(conversations.findGroup(new UserId(creator), request)).isPresent();
       // Xoá nhóm: file trước, rồi tin, thành viên, cuộc trò chuyện.
-      assertThat(files.removeAll(conversation)).hasSize(50);
-      messages.removeAll(conversation);
-      for (var member : conversations.find(conversation).orElseThrow().members()) {
-        conversations.removeMember(conversation, member.userId());
-      }
-      conversations.delete(conversation);
+      assertThat(files.removeAll(group)).hasSize(50);
+      messages.removeAll(group);
+      conversations.remove(group);
 
       var log = postgres.getLogs();
       System.out.println(log.substring(log.indexOf("duration:")));
