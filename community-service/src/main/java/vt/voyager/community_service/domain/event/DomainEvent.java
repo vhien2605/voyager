@@ -5,4 +5,5 @@ public sealed interface DomainEvent
         MessageChanged,
         ConversationChanged,
         ImageRequested,
+        VideoRequested,
         MediaDeleteRequested {}

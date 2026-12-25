@@ -25,8 +25,10 @@ public record MediaAsset(
     return new MediaAsset(assetId, ownerId, MediaKind.AVATAR, requestSeq, null, createdAt);
   }
 
-  public static MediaAsset image(UUID assetId, UUID ownerId, UUID attachmentId, Instant createdAt) {
-    return new MediaAsset(assetId, ownerId, MediaKind.IMAGE, null, attachmentId, createdAt);
+  /** Ảnh hoặc video của tin nhắn. */
+  public static MediaAsset attachment(
+      UUID assetId, UUID ownerId, MediaKind kind, UUID attachmentId, Instant createdAt) {
+    return new MediaAsset(assetId, ownerId, kind, null, attachmentId, createdAt);
   }
 
   /**

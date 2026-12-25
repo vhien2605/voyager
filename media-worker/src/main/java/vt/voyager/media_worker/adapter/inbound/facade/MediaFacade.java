@@ -9,6 +9,7 @@ import vt.voyager.media_worker.application.dto.DeleteAssetCommand;
 import vt.voyager.media_worker.application.dto.ProcessAttachmentCommand;
 import vt.voyager.media_worker.application.dto.ProcessImageCommand;
 import vt.voyager.media_worker.application.port.inbound.MediaPort;
+import vt.voyager.media_worker.domain.value.MediaKind;
 
 /** Giữ ranh giới transaction: gọi storage và xử lý ảnh nằm ngoài, chỉ phần ghi database nằm trong. */
 @Slf4j
@@ -37,12 +38,22 @@ public class MediaFacade {
     discardUnrecorded(eventId);
   }
 
+  public void processAttachment(UUID eventId, UUID attachmentId, UUID ownerId, String objectKey) {
+    process(
+        new ProcessAttachmentCommand(eventId, attachmentId, ownerId, objectKey, MediaKind.IMAGE));
+  }
+
+  public void processVideo(UUID eventId, UUID attachmentId, UUID ownerId, String objectKey) {
+    process(
+        new ProcessAttachmentCommand(eventId, attachmentId, ownerId, objectKey, MediaKind.VIDEO));
+  }
+
   /**
    * Chết giữa các bước thì message được giao lại: chưa ghi thì làm lại (cùng khoá), đã ghi thì chỉ
    * còn dọn file gốc và file thừa.
    */
-  public void processAttachment(UUID eventId, UUID attachmentId, UUID ownerId, String objectKey) {
-    var command = new ProcessAttachmentCommand(eventId, attachmentId, ownerId, objectKey);
+  private void process(ProcessAttachmentCommand command) {
+    UUID eventId = command.eventId();
     if (!media.isHandled(command)) {
       try {
         var outcome = media.upload(command);
@@ -66,7 +77,9 @@ public class MediaFacade {
   /** File gốc giữ lại, bucket tải lên tự xoá sau một ngày. */
   public void abandonAttachment(
       UUID eventId, UUID attachmentId, UUID ownerId, String objectKey) {
-    var command = new ProcessAttachmentCommand(eventId, attachmentId, ownerId, objectKey);
+    // Bỏ cuộc không phụ thuộc loại file.
+    var command =
+        new ProcessAttachmentCommand(eventId, attachmentId, ownerId, objectKey, MediaKind.IMAGE);
     transaction.executeWithoutResult(status -> media.abandon(command));
     discardUnrecorded(eventId);
   }

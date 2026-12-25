@@ -8,32 +8,34 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
-import vt.voyager.community_service.domain.event.ImageRequested;
-import vt.voyager.community_service.domain.event.MediaDeleteRequested;
-import vt.voyager.community_service.domain.exception.UploadMissingException;
-import vt.voyager.community_service.domain.port.ObjectStoragePort;
-import vt.voyager.community_service.domain.repository.AttachmentRepository;
-import vt.voyager.community_service.domain.value.Attachment;
-import vt.voyager.community_service.domain.value.StoredUpload;
 import vt.voyager.community_service.application.dto.Draft;
 import vt.voyager.community_service.application.dto.MessagePage;
 import vt.voyager.community_service.application.dto.SendCheck;
 import vt.voyager.community_service.application.dto.SentMessage;
 import vt.voyager.community_service.application.port.inbound.MessagePort;
 import vt.voyager.community_service.domain.aggregate.Conversation;
+import vt.voyager.community_service.domain.event.ImageRequested;
+import vt.voyager.community_service.domain.event.MediaDeleteRequested;
 import vt.voyager.community_service.domain.event.MessageChanged;
 import vt.voyager.community_service.domain.event.MessageCreated;
+import vt.voyager.community_service.domain.event.VideoRequested;
 import vt.voyager.community_service.domain.exception.InvalidFieldException;
 import vt.voyager.community_service.domain.exception.MessageLimitException;
 import vt.voyager.community_service.domain.exception.NotFoundException;
 import vt.voyager.community_service.domain.exception.NotMessageableException;
+import vt.voyager.community_service.domain.exception.UploadMissingException;
 import vt.voyager.community_service.domain.port.EventPublisherPort;
 import vt.voyager.community_service.domain.port.MessageablePort;
+import vt.voyager.community_service.domain.port.ObjectStoragePort;
 import vt.voyager.community_service.domain.port.ReceiptSignalPort;
 import vt.voyager.community_service.domain.port.SendQuotaPort;
 import vt.voyager.community_service.domain.port.UserDirectoryPort;
+import vt.voyager.community_service.domain.repository.AttachmentRepository;
 import vt.voyager.community_service.domain.repository.ConversationRepository;
 import vt.voyager.community_service.domain.repository.MessageRepository;
+import vt.voyager.community_service.domain.repository.VideoSendRepository;
+import vt.voyager.community_service.domain.value.Attachment;
+import vt.voyager.community_service.domain.value.AttachmentKind;
 import vt.voyager.community_service.domain.value.ConversationKind;
 import vt.voyager.community_service.domain.value.Message;
 import vt.voyager.community_service.domain.value.MessageKind;
@@ -41,6 +43,7 @@ import vt.voyager.community_service.domain.value.MessageText;
 import vt.voyager.community_service.domain.value.MessageWindow;
 import vt.voyager.community_service.domain.value.Person;
 import vt.voyager.community_service.domain.value.Quote;
+import vt.voyager.community_service.domain.value.StoredUpload;
 import vt.voyager.community_service.domain.value.SystemLine;
 import vt.voyager.community_service.domain.value.UserId;
 
@@ -55,6 +58,7 @@ public class MessageUseCase implements MessagePort {
   private final ReceiptSignalPort receipts;
   private final AttachmentRepository attachments;
   private final ObjectStoragePort storage;
+  private final VideoSendRepository videos;
   private final Clock clock;
 
   @Override
@@ -85,14 +89,20 @@ public class MessageUseCase implements MessagePort {
         && !messageable.between(sender, conversation.peerOf(sender)).allowed()) {
       throw new NotMessageableException();
     }
-    requireUploaded(conversationId, sender, files);
+    var video = requireUploaded(conversationId, sender, files);
     return new SendCheck(
         null,
-        new Draft(conversationId, sender, clientMessageId, content, replyToSeq, files));
+        new Draft(
+            conversationId, sender, clientMessageId, content, replyToSeq, files, video));
   }
 
   @Override
   public SentMessage store(Draft draft) {
+    // Gửi ở sát mốc 1 giờ trong khi xin thêm thành 21 lượt: tin có video khoá người như lúc xin,
+    // trước khoá cuộc trò chuyện (thứ tự cố định nên không deadlock).
+    if (draft.video()) {
+      videos.lock(draft.sender());
+    }
     // Trùng hoặc hở số và tin lặp khi gửi song song: khoá dòng conversations trước khi đọc last_seq
     // và kiểm clientMessageId; ràng buộc unique là lớp chặn cuối.
     var conversation =
@@ -118,6 +128,9 @@ public class MessageUseCase implements MessagePort {
             null,
             List.of());
     attach(draft, message.seq());
+    if (draft.video()) {
+      videos.markSent(draft.attachmentIds().getFirst(), message.sentAt());
+    }
     messages.add(draft.conversationId(), message, draft.replyToSeq());
     conversations.recordMessage(draft.conversationId(), message.seq(), message.sentAt());
     conversations.markSent(draft.conversationId(), draft.sender(), message.seq());
@@ -195,24 +208,33 @@ public class MessageUseCase implements MessagePort {
     events.publish(new MessageChanged(conversationId, seq, conversation.memberIds()));
   }
 
-  /** Hỏi kho, ngoài giao dịch. Id không còn dùng được thì không hỏi: lúc ghi sẽ bị từ chối. */
-  private void requireUploaded(UUID conversationId, UserId sender, List<UUID> ids) {
+  /**
+   * Kiểm loại và hỏi kho, ngoài giao dịch; trả {@code true} khi tin mang video. Id không còn dùng
+   * được thì không hỏi: lúc ghi sẽ bị từ chối.
+   */
+  private boolean requireUploaded(UUID conversationId, UserId sender, List<UUID> ids) {
     if (ids.isEmpty()) {
-      return;
+      return false;
     }
     var mine =
         attachments
             .sendable(conversationId, sender, ids, clock.instant().minus(Attachment.SEND_WITHIN))
             .stream()
-            .collect(Collectors.toMap(StoredUpload::attachmentId, StoredUpload::objectKey));
+            .collect(Collectors.toMap(StoredUpload::attachmentId, Function.identity()));
+    var kinds =
+        ids.stream().filter(mine::containsKey).map(it -> mine.get(it).kind()).toList();
+    if (!AttachmentKind.fitOneMessage(kinds)) {
+      throw new InvalidFieldException("attachmentIds");
+    }
     var missing =
         ids.stream()
             .filter(mine::containsKey)
-            .filter(it -> !storage.hasUpload(mine.get(it)))
+            .filter(it -> !storage.hasUpload(mine.get(it).objectKey()))
             .toList();
     if (!missing.isEmpty()) {
       throw new UploadMissingException(missing);
     }
+    return kinds.contains(AttachmentKind.VIDEO);
   }
 
   private void attach(Draft draft, long seq) {
@@ -234,10 +256,13 @@ public class MessageUseCase implements MessagePort {
     if (attached.size() != ids.size()) {
       throw new InvalidFieldException("attachmentIds");
     }
+    var owner = draft.sender().value();
     attached.forEach(
         it ->
             events.publish(
-                new ImageRequested(it.attachmentId(), draft.sender().value(), it.objectKey())));
+                it.kind() == AttachmentKind.VIDEO
+                    ? new VideoRequested(it.attachmentId(), owner, it.objectKey())
+                    : new ImageRequested(it.attachmentId(), owner, it.objectKey())));
   }
 
   private void requireQuotable(Draft draft) {

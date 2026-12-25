@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
 import { RemoteImage } from '@/components/chat/RemoteImage'
+import { VideoCell } from '@/components/chat/VideoCell'
 import type { LocalPicture } from '@/contexts/chatStore'
 import { useChatStore } from '@/hooks/useChatStore'
 import type { Attachment } from '@/types/api'
 import { cn } from '@/utils/cn'
+import { isVideo } from '@/utils/video'
 
 const REASONS = {
   INVALID_FILE: 'Không đọc được ảnh này',
@@ -133,6 +135,9 @@ export function MessagePictures({
   const single = count === 1
   const first = attachments?.[0] ?? sending?.[0]
   const ratio = first?.width && first.height ? first.width / first.height : 4 / 3
+  const video = attachments?.length
+    ? attachments[0].kind === 'VIDEO'
+    : !!sending?.length && isVideo(sending[0].file)
   return (
     <div
       data-pictures={count}
@@ -143,7 +148,15 @@ export function MessagePictures({
         !single && (count === 2 || count === 4 ? 'grid-cols-2' : 'grid-cols-3'),
       )}
     >
-      {Array.from({ length: count }, (_, i) => {
+      {video && (
+        <VideoCell
+          attachment={attachments?.[0]}
+          sending={sending?.[0]}
+          tabIndex={tabIndex}
+          renew={() => store.freshen(conversationId, seq!)}
+        />
+      )}
+      {Array.from({ length: video ? 0 : count }, (_, i) => {
         const attachment = attachments?.[i]
         return (
           <Cell

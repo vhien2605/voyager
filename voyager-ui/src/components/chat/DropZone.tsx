@@ -39,7 +39,7 @@ export function DropZone({
       {children}
       {over && (
         <div className="pointer-events-none absolute inset-2 z-20 grid place-items-center rounded-3xl border-4 border-dashed border-primary bg-white/90 font-display text-lg font-bold text-primary">
-          Thả ảnh vào đây
+          Thả ảnh hoặc video vào đây
         </div>
       )}
     </div>

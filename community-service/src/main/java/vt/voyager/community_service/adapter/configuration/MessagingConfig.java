@@ -79,6 +79,13 @@ public class MessagingConfig {
             .deadLetterExchange("")
             .deadLetterRoutingKey(workDead.getName())
             .build();
+    // Video xử lý lâu nên có hàng riêng; media-worker khai đúng như thế này.
+    Queue videoDead = QueueBuilder.durable("media.video.q.dlq").build();
+    Queue video =
+        QueueBuilder.durable("media.video.q")
+            .deadLetterExchange("")
+            .deadLetterRoutingKey(videoDead.getName())
+            .build();
     return new Declarables(
         requests,
         results,
@@ -87,6 +94,9 @@ public class MessagingConfig {
         retry,
         workDead,
         work,
+        videoDead,
+        video,
+        BindingBuilder.bind(video).to(requests).with("media.attachment.video.requested"),
         BindingBuilder.bind(resultsQueue).to(results).with("media.attachment.ready"),
         BindingBuilder.bind(resultsQueue).to(results).with("media.attachment.failed"),
         BindingBuilder.bind(work).to(requests).with("media.attachment.image.requested"),

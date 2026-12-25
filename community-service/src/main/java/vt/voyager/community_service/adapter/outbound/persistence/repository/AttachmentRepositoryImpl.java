@@ -48,14 +48,20 @@ public class AttachmentRepositoryImpl implements AttachmentRepository {
   }
 
   @Override
-  public void add(UUID conversation, UserId owner, List<Upload> uploads, Instant now) {
+  public void add(
+      UUID conversation,
+      UserId owner,
+      AttachmentKind kind,
+      List<Upload> uploads,
+      Instant now) {
     jdbc.sql(
             "insert into message_attachments"
                 + " (id, conversation_id, owner_id, kind, status, object_key, created_at)"
-                + " select t.id, :conversation, :owner, 'IMAGE', 'UPLOADING', t.key, :now"
+                + " select t.id, :conversation, :owner, :kind, 'UPLOADING', t.key, :now"
                 + " from unnest(:ids::uuid[], :keys::text[]) as t(id, key)")
         .param("conversation", conversation)
         .param("owner", owner.value())
+        .param("kind", kind.name())
         .param("now", at(now))
         .param("ids", array(uploads, it -> it.attachmentId().toString()))
         .param("keys", array(uploads, Upload::objectKey))
@@ -66,7 +72,7 @@ public class AttachmentRepositoryImpl implements AttachmentRepository {
   public List<StoredUpload> sendable(
       UUID conversation, UserId owner, List<UUID> ids, Instant askedAfter) {
     return jdbc.sql(
-            "select id as attachment_id, object_key from message_attachments"
+            "select id as attachment_id, kind, object_key from message_attachments"
                 + " where id = any(:ids::uuid[]) and"
                 + SENDABLE)
         .param("ids", array(ids, UUID::toString))
@@ -92,7 +98,7 @@ public class AttachmentRepositoryImpl implements AttachmentRepository {
                     + " from unnest(:ids::uuid[]) with ordinality as t(file, position)"
                     + " where a.id = t.file and"
                     + SENDABLE
-                    + " returning a.id as attachment_id, a.object_key")
+                    + " returning a.id as attachment_id, a.kind, a.object_key")
             .param("seq", seq)
             .param("now", at(now))
             .param("ids", array(ids, UUID::toString))

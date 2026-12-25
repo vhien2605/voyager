@@ -38,9 +38,10 @@ export interface LocalPicture {
   url: string
   width: number
   height: number
+  durationMs?: number
 }
 
-/** Cột "Ảnh đã gửi" của cuộc đang mở. */
+/** Cột "Ảnh và video đã gửi" của cuộc đang mở. */
 export interface FileWatcher {
   /** Vừa lấy được những tin này. */
   messages: (messages: ChatMessage[]) => void
@@ -56,6 +57,8 @@ export interface PendingMessage {
   /** `sent`: máy chủ đã lưu nhưng cửa sổ tin chưa nối tới. */
   status: 'sending' | 'failed' | 'limited' | 'sent'
   retryAt?: string
+  /** `limited` vì hết lượt video trong 24 giờ. */
+  videoLimit?: boolean
   /** Chỉ có khi `sent`. */
   seq?: number
   pictures?: LocalPicture[]
@@ -600,7 +603,7 @@ export function createChatStore(me: string | undefined) {
         ...newest,
         text: head(newest.text, 200),
         attachments: newest.attachments.length,
-        attachment: null,
+        attachment: newest.attachments[0]?.kind ?? null,
       },
       group,
       me ?? '',
@@ -766,6 +769,7 @@ export function createChatStore(me: string | undefined) {
     mark(id, clientMessageId, {
       status: error.status === 429 ? 'limited' : 'failed',
       retryAt: error.retryAt,
+      videoLimit: error.code === 'VIDEO_LIMIT',
       posting: false,
     })
     if (open?.id === id) open.refused(error)

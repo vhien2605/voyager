@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import vt.voyager.community_service.domain.value.AttachmentError;
+import vt.voyager.community_service.domain.value.AttachmentKind;
 import vt.voyager.community_service.domain.value.GalleryItem;
 import vt.voyager.community_service.domain.value.GalleryWindow;
 import vt.voyager.community_service.domain.value.MessageRef;
@@ -13,7 +14,12 @@ import vt.voyager.community_service.domain.value.Upload;
 import vt.voyager.community_service.domain.value.UserId;
 
 public interface AttachmentRepository {
-  void add(UUID conversation, UserId owner, List<Upload> uploads, Instant now);
+  void add(
+      UUID conversation,
+      UserId owner,
+      AttachmentKind kind,
+      List<Upload> uploads,
+      Instant now);
 
   /** Trong các id này, những file của người này, của cuộc trò chuyện này, còn gửi được. */
   List<StoredUpload> sendable(UUID conversation, UserId owner, List<UUID> ids, Instant askedAfter);

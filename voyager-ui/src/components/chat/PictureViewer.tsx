@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, type KeyboardEvent } from 'react'
 import { RemoteImage } from '@/components/chat/RemoteImage'
-import type { Attachment } from '@/types/api'
+import { VideoPlayer } from '@/components/chat/VideoPlayer'
+import type { Attachment, ChatMessage } from '@/types/api'
 import { messageTime } from '@/utils/chat'
 
 const BUTTON =
@@ -24,7 +25,7 @@ export function PictureViewer({
   id: string
   sender?: string
   sentAt?: string
-  renew: () => Promise<unknown>
+  renew: () => Promise<ChatMessage | undefined>
   onShow: (id: string) => void
   onClose: () => void
   onJump?: () => void
@@ -57,7 +58,12 @@ export function PictureViewer({
     const next = items[at + step]
     if (next) onShow(next.id)
   }
+  const video = shown?.kind === 'VIDEO'
+  const mixed = items.some((it) => it.kind === 'VIDEO')
+
   const key = (event: KeyboardEvent) => {
+    // Video đang giữ tiêu điểm thì phím mũi tên là của nó.
+    if ((event.target as Element).tagName === 'VIDEO') return
     if (event.key === 'ArrowLeft') move(-1)
     else if (event.key === 'ArrowRight') move(1)
     else return
@@ -83,7 +89,7 @@ export function PictureViewer({
   return (
     <dialog
       ref={box}
-      aria-label="Xem ảnh"
+      aria-label={video ? 'Xem video' : 'Xem ảnh'}
       onKeyDown={key}
       onCancel={(event) => {
         event.preventDefault()
@@ -128,9 +134,10 @@ export function PictureViewer({
           </button>
         </div>
         <div className="flex min-h-0 flex-1 items-center gap-1">
-          {arrow(-1, 'Ảnh trước', 'chevron_left')}
+          {arrow(-1, mixed ? 'Trước' : 'Ảnh trước', 'chevron_left')}
           <div className="relative h-full min-w-0 flex-1">
-            {shown?.large && (
+            {video && <VideoPlayer key={shown.id} attachment={shown} renew={renew} />}
+            {!video && shown?.large && (
               <RemoteImage
                 key={shown.id}
                 url={shown.large}
@@ -140,7 +147,7 @@ export function PictureViewer({
               />
             )}
           </div>
-          {arrow(1, 'Ảnh sau', 'chevron_right')}
+          {arrow(1, mixed ? 'Sau' : 'Ảnh sau', 'chevron_right')}
         </div>
       </div>
     </dialog>

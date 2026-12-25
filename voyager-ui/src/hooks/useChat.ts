@@ -394,7 +394,9 @@ export function useChat(id: string, area: RefObject<ScrollArea | null>) {
         if (document.visibilityState !== 'visible' || area.current?.visible() === false) return
         const find = (userId: string) =>
           members.current.find((it) => it.userId === userId) ?? store.person(userId)
-        const words = head(message.text, 200) || sentPictures(message.attachments.length)
+        const words =
+          head(message.text, 200) ||
+          sentPictures(message.attachments.length, message.attachments[0]?.kind)
         const line = message.system
           ? systemSentence(message.senderId, message.system, store.me ?? '', find)
           : `Tin mới từ ${personName(find(message.senderId))}: ${words}`
@@ -426,7 +428,11 @@ export function useChat(id: string, area: RefObject<ScrollArea | null>) {
       refused: (error) => {
         if (error.status === 404) return setMissing(true)
         if (error.status === 429) {
-          return setAnnouncement('Bạn gửi quá nhanh, một tin chưa được gửi.')
+          return setAnnouncement(
+            error.code === 'VIDEO_LIMIT'
+              ? 'Bạn đã gửi 20 video trong 24 giờ, một tin chưa được gửi.'
+              : 'Bạn gửi quá nhanh, một tin chưa được gửi.',
+          )
         }
         setAnnouncement('Một tin chưa gửi được.')
         if (error.code !== 'NOT_MESSAGEABLE') return

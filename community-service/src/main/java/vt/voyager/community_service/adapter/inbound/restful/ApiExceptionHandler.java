@@ -25,6 +25,7 @@ import vt.voyager.community_service.domain.exception.NotMessageSenderException;
 import vt.voyager.community_service.domain.exception.NotMessageableException;
 import vt.voyager.community_service.domain.exception.UploadMissingException;
 import vt.voyager.community_service.domain.exception.VersionConflictException;
+import vt.voyager.community_service.domain.exception.VideoLimitException;
 
 @Slf4j
 @RestControllerAdvice
@@ -95,6 +96,13 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
   @ExceptionHandler(MessageLimitException.class)
   ProblemDetail messageLimit(MessageLimitException e) {
     var problem = problem(HttpStatus.TOO_MANY_REQUESTS, "MESSAGE_LIMIT", e.getMessage());
+    problem.setProperty("retryAt", e.getRetryAt());
+    return problem;
+  }
+
+  @ExceptionHandler(VideoLimitException.class)
+  ProblemDetail videoLimit(VideoLimitException e) {
+    var problem = problem(HttpStatus.TOO_MANY_REQUESTS, "VIDEO_LIMIT", e.getMessage());
     problem.setProperty("retryAt", e.getRetryAt());
     return problem;
   }
