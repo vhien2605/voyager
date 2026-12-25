@@ -1,6 +1,7 @@
-package vt.voyager.user_service.domain.value;
+package vt.voyager.user_service.application.dto;
 
 import java.util.List;
+import vt.voyager.user_service.domain.value.UserId;
 
 /**
  * Quan hệ của một người, để service khác quyết ai xem được gì. Bạn bè và người đang theo dõi không

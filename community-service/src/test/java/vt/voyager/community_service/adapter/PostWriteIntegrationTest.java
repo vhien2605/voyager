@@ -81,7 +81,11 @@ class PostWriteIntegrationTest extends PostTestSupport {
     files.put("attachmentIds", List.of(UUID.randomUUID()));
     assertInvalid(publish(a, files), "attachmentIds");
     var mentions = draft(UUID.randomUUID(), "chữ", "PUBLIC");
-    mentions.put("mentions", List.of(Map.of("number", 1, "userId", UUID.randomUUID())));
+    var twice = UUID.randomUUID();
+    mentions.put("text", "@[1] @[2]");
+    mentions.put(
+        "mentions",
+        List.of(Map.of("number", 1, "userId", twice), Map.of("number", 2, "userId", twice)));
     assertInvalid(publish(a, mentions), "mentions");
     assertThat(postsOf(a) + sends(a)).isZero();
 
@@ -183,7 +187,11 @@ class PostWriteIntegrationTest extends PostTestSupport {
     files.put("attachmentIds", List.of(UUID.randomUUID()));
     assertInvalid(edit(a, id, files), "attachmentIds");
     var mentions = change(2, "chữ", "PUBLIC");
-    mentions.put("mentions", List.of(Map.of("number", 1, "userId", UUID.randomUUID())));
+    var twice = UUID.randomUUID();
+    mentions.put("text", "@[1] @[2]");
+    mentions.put(
+        "mentions",
+        List.of(Map.of("number", 1, "userId", twice), Map.of("number", 2, "userId", twice)));
     assertInvalid(edit(a, id, mentions), "mentions");
     var now = body(view(a, id));
     assertThat(now.path("text").asString()).isEqualTo("bản hai");
