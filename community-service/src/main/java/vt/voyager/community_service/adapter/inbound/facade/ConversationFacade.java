@@ -14,6 +14,7 @@ import vt.voyager.community_service.application.dto.ConversationList;
 import vt.voyager.community_service.application.port.inbound.ConversationPort;
 import vt.voyager.community_service.domain.exception.InvalidFieldException;
 import vt.voyager.community_service.domain.value.PageCursor;
+import vt.voyager.community_service.domain.value.UserId;
 
 @Component
 @RequiredArgsConstructor
@@ -102,7 +103,8 @@ public class ConversationFacade {
             it.attachments(),
             MessageFacade.system(last.system())),
         it.unread(),
-        it.muted());
+        it.muted(),
+        it.faces().stream().map(UserId::value).toList());
   }
 
   // Con trỏ trang: base64 của "micro giây:id". Chỉ nhận đúng chuỗi mà encode sinh ra.

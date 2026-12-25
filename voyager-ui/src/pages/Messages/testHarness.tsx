@@ -123,6 +123,11 @@ export function fakeServer(service: ReturnType<typeof vi.mocked<typeof messageSe
     if (!found?.members.some((it) => it.userId === 'me')) throw { status: 404 }
     return found
   }
+  const faces = (it: Stored) =>
+    (it.group?.members ?? [])
+      .map((member) => member.userId)
+      .filter((userId) => userId !== 'me')
+      .slice(0, 2)
   const summary = (it: Stored): ConversationSummary => {
     const { clientMessageId: _, replyToSeq: __, attachments, ...rest } = last(it)
     const lastMessage = {
@@ -136,6 +141,7 @@ export function fakeServer(service: ReturnType<typeof vi.mocked<typeof messageSe
       name: it.group?.name ?? null,
       peer: it.group ? null : it.peer,
       lastMessage,
+      faces: faces(it),
       unread: lastMessage.seq > it.read,
       muted: it.muted,
     }
@@ -365,14 +371,17 @@ export function fakeServer(service: ReturnType<typeof vi.mocked<typeof messageSe
       const items = rows.slice(from, from + 20)
       return {
         items,
-        people: peopleOf(
-          items
-            .filter((it) => it.kind === 'GROUP')
-            .map((it) => ({
-              senderId: it.lastMessage.senderId,
-              system: it.lastMessage.system,
-            })),
-        ),
+        people: [
+          ...peopleOf(
+            items
+              .filter((it) => it.kind === 'GROUP')
+              .map((it) => ({
+                senderId: it.lastMessage.senderId,
+                system: it.lastMessage.system,
+              })),
+          ),
+          ...items.flatMap((it) => it.faces).map(named),
+        ],
         nextCursor: rows.length > from + 20 ? String(from + 20) : null,
       }
     },

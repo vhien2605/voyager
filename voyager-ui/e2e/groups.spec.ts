@@ -146,6 +146,8 @@ test('TC-029 nhóm bốn người: tạo, xem, thêm, xoá, chặn nhau, quyền
   await expect(chi.page).toHaveURL(/\/messages$/, SOON)
   await expect(chi.page.getByText(/Bạn không còn ở trong nhóm/)).toBeVisible()
   await expect(row(chi.page, 'Da Nang')).toHaveCount(0)
+  // Hẹp hơn 85rem bảng đang mở che khung chat: đóng rồi mới xem.
+  await panel(an.page).getByRole('button', { name: 'Đóng thông tin' }).click()
   await expect(system(an.page).last()).toHaveText(
     sentence(`Bạn đã xoá {${chi.name}} khỏi nhóm`),
     SOON,
@@ -170,6 +172,7 @@ test('TC-029 nhóm bốn người: tạo, xem, thêm, xoá, chặn nhau, quyền
   ]) {
     await openPanel(me.page)
     const member = panel(me.page).getByRole('listitem').filter({ hasText: other.name })
+    await expect(member).toBeVisible()
     await expect(member.getByRole('img', { name: 'Đang online' })).toHaveCount(0)
     await me.page.goto(`/u/${other.username}`)
     await expect(me.page.getByRole('alert')).toContainText('Không tìm thấy')
@@ -216,6 +219,8 @@ test('TC-037 và TC-042 nhóm chỉ bằng bàn phím ở năm bề rộng', asy
   for (const width of WIDTHS) {
     await page.setViewportSize({ width, height: 600 })
     await page.goto('/messages')
+    // Chờ danh sách về (An rời hết nhóm nên lượt nào cũng trống), kẻo nút biến mất trước khi Enter.
+    await expect(page.getByText('Bạn chưa có cuộc trò chuyện nào')).toBeVisible()
     const create = page.getByRole('button', { name: 'Tạo nhóm' }).first()
     await press(page, create)
     await expect(dialog(page).getByRole('textbox', { name: 'Tên nhóm' })).toBeFocused()

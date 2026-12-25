@@ -22,7 +22,6 @@ import type {
   ApiError,
   Attachment,
   ChatEvent,
-  ChatMember,
   ChatMessage,
   ChatPerson,
   ChatQuote,
@@ -105,6 +104,8 @@ export interface ChatNoticeItem {
   conversationId: string
   name: string
   peer: ChatPerson | null
+  /** Người trên ảnh ghép của nhóm; không có với cuộc nhắn riêng. */
+  faces?: ChatPerson[]
   text: string
 }
 
@@ -154,9 +155,6 @@ export function createChatStore(me: string | undefined) {
   /** Cuộc đã trả 404, và lúc biết. */
   const removed = new Map<string, number>()
   const directory = new Map<string, ChatPerson>()
-  /** Thành viên của các nhóm, cho ảnh ghép; `asked` là các nhóm đang được hỏi. */
-  const faces = new Map<string, ChatMember[]>()
-  const asked = new Set<string>()
   const outbox = new Map<string, PendingMessage[]>()
   const queues = new Map<string, Promise<void>>()
   /** Cuộc đang được hỏi; true là có tín hiệu tới trong lúc chờ. */
@@ -374,7 +372,6 @@ export function createChatStore(me: string | undefined) {
 
   const remove = (id: string) => {
     removed.set(id, ticket())
-    faces.delete(id)
     if (notice?.conversationId === id) notice = undefined
     if (rows.delete(id)) publish()
   }
@@ -550,10 +547,12 @@ export function createChatStore(me: string | undefined) {
     const value = mutedFact(found.id, found.muted, at)
     const name = namedFact(found.id, found.name, at)
     learnPeople(found.members)
-    if (found.kind === 'GROUP') faces.set(found.id, found.members)
     const row = rows.get(found.id)?.row
     if (row) {
+      const others = found.members.filter((it) => it.userId !== me)
       patch(found.id, {
+        // Ảnh ghép của dòng theo thành viên mới, khỏi chờ tải lại danh sách.
+        faces: found.kind === 'GROUP' ? others.slice(0, 2).map((it) => it.userId) : [],
         muted: value,
         name,
         unread: row.unread && row.lastMessage.seq > readUpTo(found.id),
@@ -616,6 +615,7 @@ export function createChatStore(me: string | undefined) {
       conversationId: id,
       name: row.name ?? personName(row.peer ?? undefined),
       peer: row.peer,
+      faces: group ? row.faces.flatMap((it) => person(it) ?? []) : undefined,
       text: prefix + text,
     }
     emit()
@@ -865,20 +865,6 @@ export function createChatStore(me: string | undefined) {
     person,
     learnPeople,
     getMessages,
-    faces: (id: string) => faces.get(id),
-    /** Danh sách không kèm thành viên nhóm: hỏi một lần cho mỗi nhóm. */
-    askFaces: (id: string) => {
-      if (faces.has(id) || asked.has(id)) return
-      asked.add(id)
-      const at = ticket()
-      messageService
-        .getConversation(id)
-        .then(
-          (found) => !stopped && conversation(found, at),
-          (error: ApiError) => !stopped && lost(id)(error),
-        )
-        .finally(() => asked.delete(id))
-    },
     /** Vừa lập nhóm này: lấy dòng của nó mà không chờ tín hiệu. */
     created: (found: Conversation) => {
       learnPeople(found.members)

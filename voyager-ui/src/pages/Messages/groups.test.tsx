@@ -300,15 +300,55 @@ describe('tạo nhóm (brief 1)', () => {
   })
 })
 
+describe('hộp tạo nhóm khi trang đổi dạng', () => {
+  const kept = (input: HTMLElement) => {
+    expect((input as HTMLInputElement).value).toBe('Đà Nẵng')
+    expect(input.isConnected).toBe(true)
+    expect(document.activeElement).toBe(input)
+  }
+
+  it('keeps the text and the focus when the list turns out to be empty', async () => {
+    let answer!: () => void
+    const found = { items: [], people: [], nextCursor: null }
+    service.getConversations.mockReturnValue(new Promise((done) => (answer = () => done(found))))
+    await openCreate()
+    type(nameInput(), 'Đà Nẵng')
+    const input = nameInput()
+    input.focus()
+
+    await act(async () => answer())
+    await h.settle()
+
+    expect(screen.getByText(/Bạn chưa có cuộc trò chuyện nào/)).toBeTruthy()
+    kept(input)
+  })
+
+  it('keeps them when the first conversation arrives', async () => {
+    server = h.fakeServer(service)
+    await openCreate()
+    type(nameInput(), 'Đà Nẵng')
+    const input = nameInput()
+    input.focus()
+
+    server.add('c1', 'binh', 0)
+    server.write('c1')
+    await app.signal('c1', 1)
+    await h.settle()
+
+    expect(screen.queryByText(/Bạn chưa có cuộc trò chuyện nào/)).toBeNull()
+    kept(input)
+  })
+})
+
 describe('dòng của nhóm ở danh sách (brief 2)', () => {
   const line = () => plain(h.row('Đà Nẵng').textContent)
 
-  it('shows the name, two pictures and the first name of the sender', async () => {
+  it('shows the name, two pictures and the name of the sender', async () => {
     server.addGroup('g1', 'Đà Nẵng', ['binh', 'chi'])
     server.write('g1', 'chào', 'binh')
     await h.start('/messages')
 
-    expect(line()).toContain('Bình: chào')
+    expect(line()).toContain('Bình Trần: chào')
     expect(h.row('Đà Nẵng').querySelector('[data-faces]')!.textContent).toBe('BC')
     server.write('g1', 'chào nha', 'me')
     await app.signal('g1', 3)
@@ -317,12 +357,25 @@ describe('dòng của nhóm ở danh sách (brief 2)', () => {
     expect(line()).toContain('Bạn: chào nha')
   })
 
-  it('asks for the members of a group once, and never for a direct conversation', async () => {
-    server.addGroup('g1', 'Đà Nẵng', ['binh', 'chi'])
+  it('redraws the pictures when the members of a group that is not open change', async () => {
+    const group = server.addGroup('g1', 'Đà Nẵng', ['binh', 'chi', 'dung'])
+    await h.start('/messages')
+    group.group!.members = group.group!.members.filter((it) => it.userId !== 'binh')
+
+    await app.emit('chat.conversation', { conversationId: 'g1' })
+    await h.settle()
+
+    expect(h.row('Đà Nẵng').querySelector('[data-faces]')!.textContent).toBe('CD')
+  })
+
+  it('draws the pictures from the list itself and asks for no conversation', async () => {
+    server.addGroup('g1', 'Đà Nẵng', ['dung', 'chi', 'binh'])
+    server.write('g1', 'chào', 'binh')
     await h.start('/messages')
     await h.settle(1000)
 
-    expect(service.getConversation.mock.calls).toEqual([['g1']])
+    expect(h.row('Đà Nẵng').querySelector('[data-faces]')!.textContent).toBe('DC')
+    expect(service.getConversation).not.toHaveBeenCalled()
   })
 
   it('writes a System line as a sentence without prefix', async () => {
@@ -346,7 +399,7 @@ describe('dòng của nhóm ở danh sách (brief 2)', () => {
     server.write('g1', 'hi', 'chi')
     await app.signal('g1', 3)
     await h.settle()
-    expect(plain(h.notice()!.getAttribute('aria-label'))).toBe('Tin mới từ Đà Nẵng: Chi: hi')
+    expect(plain(h.notice()!.getAttribute('aria-label'))).toBe('Tin mới từ Đà Nẵng: Chi Lê: hi')
 
     await click(h.row('Đà Nẵng'))
     server.system('g1', 'binh', { action: 'LEFT' })
@@ -685,8 +738,6 @@ describe('bị đưa ra khỏi nhóm (brief 7)', () => {
     server.expel('g1', 'me', 'binh')
     await changed()
     await h.settle()
-    // Không để câu hỏi thành viên (cũng nhận 404) gỡ hộ dòng vừa bị đem trở lại.
-    service.getConversation.mockReturnValue(new Promise(() => {}))
     await act(async () => answer(old))
     await h.settle()
 
