@@ -23,6 +23,7 @@ const A: PlaceDetail = {
   province: { code: 'DA_NANG', label: 'Thành phố Đà Nẵng' },
   destination: { code: 'HOI_AN', label: 'Hội An' },
   address: '1 Đường Thử',
+  website: null,
   categories: ['CULTURE'],
   latitude: null,
   longitude: null,
@@ -44,6 +45,7 @@ const A: PlaceDetail = {
   photos: [],
   dataUpdatedOn: '2026-12-25',
   providerPhotosAvailable: false,
+  dataSources: [],
 }
 const B: PlaceDetail = {
   ...A,
@@ -76,6 +78,43 @@ function open(id: string) {
 describe('PlaceDetailPage', () => {
   beforeEach(() => vi.resetAllMocks())
   afterEach(cleanup)
+
+  it('place-ingest TC-022: empty description and address read neutrally; the website opens apart', async () => {
+    getPlace.mockResolvedValue({
+      ...B,
+      description: null,
+      address: null,
+      website: 'https://a.vn',
+    })
+    open(B.id)
+    await screen.findByRole('heading', { name: B.name })
+    expect(screen.getByText('Chưa có mô tả')).toBeTruthy()
+    expect(screen.getByText('Chưa có địa chỉ')).toBeTruthy()
+    const link = screen.getByRole('link', { name: 'https://a.vn' })
+    expect(link.getAttribute('href')).toBe('https://a.vn')
+    expect(link.getAttribute('target')).toBe('_blank')
+    expect(link.getAttribute('rel')).toBe('noopener noreferrer')
+  })
+
+  it('place-ingest TC-022: no website row without a website, and never a non-http link', async () => {
+    getPlace.mockResolvedValue({ ...A, website: 'javascript:alert(1)' })
+    open(A.id)
+    await screen.findByRole('heading', { name: A.name })
+    expect(screen.queryByText('Website')).toBeNull()
+    expect(screen.queryByText('javascript:alert(1)')).toBeNull()
+  })
+
+  it.each([
+    [['OSM'] as const, true],
+    [['WIKIDATA'] as const, false],
+    [[] as const, false],
+  ])('place-ingest TC-023: sources %j show the OSM attribution: %s', async (sources, shown) => {
+    getPlace.mockResolvedValue({ ...A, dataSources: [...sources] })
+    open(A.id)
+    await screen.findByRole('heading', { name: A.name })
+    const link = screen.queryByRole('link', { name: '© OpenStreetMap contributors' })
+    expect(link !== null).toBe(shown)
+  })
 
   it('TC-035 shows every field, the week and the reference-data notice', async () => {
     getPlace.mockResolvedValue(A)

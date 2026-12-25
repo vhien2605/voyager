@@ -12,10 +12,16 @@
  * Playwright (ví dụ SEED_PASSWORD cho test dùng tài khoản mẫu). JAVA_HOME_25 là tuỳ chọn: thư mục
  * JDK 25; nếu bỏ trống thì dùng JAVA_HOME của máy.
  *
+ * place-ingest (C-21): trước khi bật place-service, script sinh fixture OSM nhỏ của Đà Nẵng
+ * (DanangMiniFixtureWriterTest) và cho place-service nạp từ file đó thay vì tải Geofabrik. Token
+ * của /internal/ingest-runs được sinh ngẫu nhiên cho mỗi lần `up`, không lấy INGEST_ADMIN_TOKEN của
+ * infra/.env, và được lưu ở .stack/ingest-token để `e2e` chuyển cho Playwright.
+ *
  * STACK_SKIP (biến môi trường, tuỳ chọn): tên service cách nhau bằng dấu phẩy để không bật, ví dụ
  * STACK_SKIP=media-worker khi máy chưa cài FFmpeg. Test cần service bị bỏ qua sẽ fail.
  */
 import { spawn, spawnSync } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -25,6 +31,14 @@ const ROOT = resolve(UI_DIR, '..')
 const INFRA = join(ROOT, 'infra')
 const STATE_DIR = join(UI_DIR, '.stack')
 const PIDS_FILE = join(STATE_DIR, 'pids.json')
+const INGEST_TOKEN_FILE = join(STATE_DIR, 'ingest-token')
+const INGEST_FIXTURE = join(
+  ROOT,
+  'place-service',
+  'target',
+  'ingest-fixture',
+  'danang-mini.osm.pbf',
+)
 const IS_WIN = process.platform === 'win32'
 
 /** Thứ tự khởi động có ý nghĩa: registry trước, rồi các service đăng ký vào nó. */
@@ -41,6 +55,7 @@ const SERVICES = [
     // E2E không tải ảnh từ Commons và không gọi Google, kể cả khi infra/.env có key
     // (ADR-005, ADR-006, C-18): trang chỉ thấy ảnh mặc định.
     env: { VOYAGER_PHOTOS_IMPORT_ENABLED: 'false', GOOGLE_PLACES_API_KEY: '' },
+    prepare: prepareIngest,
   },
   { name: 'media-worker', ready: 'http://localhost:8761/eureka/apps/MEDIA-WORKER' },
   {
@@ -209,6 +224,7 @@ async function start() {
       log(`bỏ qua ${svc.name} (STACK_SKIP)`)
       continue
     }
+    const extraEnv = svc.prepare ? svc.prepare(childEnv) : {}
     const out = openSync(join(STATE_DIR, 'logs', `${svc.name}.log`), 'w')
     const cwd = join(ROOT, svc.name)
     // Đường dẫn tuyệt đối: cmd có thể bị cấm tìm lệnh trong thư mục hiện tại
@@ -216,7 +232,7 @@ async function start() {
     const mvnw = IS_WIN ? `"${join(cwd, 'mvnw.cmd')}"` : join(cwd, 'mvnw')
     const child = spawn(mvnw, ['-q', '-ntp', 'spring-boot:run'], {
       cwd,
-      env: { ...childEnv, ...svc.env },
+      env: { ...childEnv, ...svc.env, ...extraEnv },
       stdio: ['ignore', out, out],
       detached: true,
       shell: IS_WIN,
@@ -231,6 +247,33 @@ async function start() {
   log('stack sẵn sàng. Chạy test: npm run e2e  ·  tắt: npm run stack:down')
 }
 
+/**
+ * Sinh fixture OSM và token e2e cho place-service (TC-030). Trả về biến môi trường riêng của nó:
+ * nạp từ file fixture, poll nhanh để run bắt đầu trong vài giây.
+ */
+function prepareIngest(childEnv) {
+  log('sinh fixture OSM cho place-ingest (DanangMiniFixtureWriterTest)…')
+  const cwd = join(ROOT, 'place-service')
+  const mvnw = IS_WIN ? `"${join(cwd, 'mvnw.cmd')}"` : join(cwd, 'mvnw')
+  const res = spawnSync(mvnw, ['-q', '-ntp', 'test', '-Dtest=DanangMiniFixtureWriterTest'], {
+    cwd,
+    env: childEnv,
+    stdio: 'inherit',
+    shell: IS_WIN,
+    windowsHide: true,
+  })
+  if (res.status !== 0 || !existsSync(INGEST_FIXTURE))
+    fail('không sinh được fixture OSM của place-ingest.')
+  const token = randomBytes(32).toString('hex')
+  writeFileSync(INGEST_TOKEN_FILE, token)
+  return {
+    VOYAGER_INGEST_ENABLED: 'true',
+    VOYAGER_INGEST_SOURCE_FILE: INGEST_FIXTURE,
+    VOYAGER_INGEST_POLL_INTERVAL: '2s',
+    INGEST_ADMIN_TOKEN: token,
+  }
+}
+
 function down() {
   const pids = readPids()
   for (const [name, pid] of Object.entries(pids).reverse()) {
@@ -238,6 +281,7 @@ function down() {
     killTree(pid)
   }
   rmSync(PIDS_FILE, { force: true })
+  rmSync(INGEST_TOKEN_FILE, { force: true })
   if (existsSync(join(INFRA, '.env'))) {
     log('dừng container (dữ liệu được giữ lại)…')
     compose(['stop'])
@@ -265,7 +309,14 @@ async function e2e(args) {
   try {
     res = spawnSync('npx', ['playwright', 'test', ...args], {
       cwd: UI_DIR,
-      env: { ...process.env, ...readEnvFile(join(INFRA, '.env')) },
+      env: {
+        ...process.env,
+        ...readEnvFile(join(INFRA, '.env')),
+        // Token của lần `up` này; không có file (place-service bị bỏ qua) thì xoá token của .env.
+        INGEST_ADMIN_TOKEN: existsSync(INGEST_TOKEN_FILE)
+          ? readFileSync(INGEST_TOKEN_FILE, 'utf8')
+          : '',
+      },
       stdio: 'inherit',
       shell: IS_WIN,
     })

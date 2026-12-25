@@ -13,6 +13,7 @@ const PLACE: PlaceSummary = {
   destination: { code: 'HOI_AN', label: 'Hội An' },
   categories: ['CULTURE', 'ATTRACTION'],
   thumbnailUrl: 'http://localhost:9000/voyager-places/places/a/b-thumb',
+  dataSources: [],
 }
 
 function renderCard(place: PlaceSummary) {

@@ -1,17 +1,14 @@
 import { type FormEvent, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router'
+import { hasOsm } from '@/components/place/osm'
+import { OsmAttribution } from '@/components/place/OsmAttribution'
 import { PlaceCard } from '@/components/place/PlaceCard'
 import { type FilterValue, PlaceFilters } from '@/components/place/PlaceFilters'
 import { PLACE_CATEGORIES } from '@/constants/places'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { placeService } from '@/services/placeService'
 import type { ApiError } from '@/types/api'
-import type {
-  PlaceCategory,
-  PlaceFilterOptions,
-  PlacePage,
-  PlaceSearch,
-} from '@/types/place'
+import type { PlaceCategory, PlaceFilterOptions, PlacePage, PlaceSearch } from '@/types/place'
 
 type State = { kind: 'loading' } | { kind: 'ready'; result: PlacePage } | { kind: 'failed' }
 
@@ -253,6 +250,7 @@ function Results({
           </li>
         ))}
       </ul>
+      {items.some((place) => hasOsm(place.dataSources)) && <OsmAttribution />}
       {pages > 1 && (
         <nav aria-label="Phân trang" className="flex items-center justify-center gap-3">
           <button

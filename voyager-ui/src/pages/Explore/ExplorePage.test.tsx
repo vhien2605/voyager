@@ -51,6 +51,7 @@ const OLD_TOWN: PlaceSummary = {
   destination: { code: 'HOI_AN', label: 'Hội An' },
   categories: ['CULTURE', 'ATTRACTION'],
   thumbnailUrl: null,
+  dataSources: [],
 }
 
 function page(items: PlaceSummary[], total = items.length, at = 0): PlacePage {
@@ -135,6 +136,22 @@ describe('ExplorePage', () => {
     await screen.findByText('Phố cổ Hội An')
     fireEvent.click(within(filters).getByRole('radio', { name: 'Tất cả khu vực' }))
     expect(url()).toBe('/explore?category=BEACH&openNow=true')
+  })
+
+  it('place-ingest TC-023: the OSM attribution sits under a list that holds an OSM place', async () => {
+    searchPlaces.mockResolvedValue(
+      page([OLD_TOWN, { ...OLD_TOWN, id: 'x', name: 'Quán OSM', dataSources: ['OSM'] }]),
+    )
+    open()
+    await screen.findByText('Quán OSM')
+    expect(screen.getByRole('link', { name: '© OpenStreetMap contributors' })).toBeTruthy()
+  })
+
+  it('place-ingest TC-023: no OSM attribution when no place in the list came from OSM', async () => {
+    searchPlaces.mockResolvedValue(page([{ ...OLD_TOWN, dataSources: ['WIKIDATA'] }]))
+    open()
+    await screen.findByText('Phố cổ Hội An')
+    expect(screen.queryByRole('link', { name: '© OpenStreetMap contributors' })).toBeNull()
   })
 
   it('still offers the filters when their list cannot be loaded', async () => {

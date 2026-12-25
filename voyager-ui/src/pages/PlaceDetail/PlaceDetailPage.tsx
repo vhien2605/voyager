@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { OpeningHoursTable } from '@/components/place/OpeningHoursTable'
+import { hasOsm } from '@/components/place/osm'
+import { OsmAttribution } from '@/components/place/OsmAttribution'
 import { PhotoGallery } from '@/components/place/PhotoGallery'
 import { ProviderPhotoGallery } from '@/components/place/ProviderPhotoGallery'
 import { ReferenceDataNotice } from '@/components/place/ReferenceDataNotice'
@@ -24,6 +26,9 @@ function price({ minVnd, maxVnd }: { minVnd: number; maxVnd: number }) {
     ? `${vnd.format(minVnd)} ₫`
     : `${vnd.format(minVnd)} – ${vnd.format(maxVnd)} ₫`
 }
+
+/** Chỉ nhận http(s), dù API đã lọc (RULE-09). */
+const isWebUrl = (url: string | null): url is string => url !== null && /^https?:\/\//i.test(url)
 
 function duration(minutes: number) {
   const hours = Math.floor(minutes / 60)
@@ -130,7 +135,11 @@ export function PlaceDetailPage() {
             ))}
           </ul>
         </header>
-        <p className="whitespace-pre-line">{place.description}</p>
+        {place.description ? (
+          <p className="whitespace-pre-line">{place.description}</p>
+        ) : (
+          <p className="text-ink-2">Chưa có mô tả</p>
+        )}
       </div>
       <aside className="space-y-4">
         <section className="rounded-3xl bg-white p-5 shadow-card">
@@ -144,8 +153,27 @@ export function PlaceDetailPage() {
             </div>
             <div>
               <dt className="font-semibold text-ink-2">Địa chỉ</dt>
-              <dd>{place.address}</dd>
+              {place.address ? (
+                <dd>{place.address}</dd>
+              ) : (
+                <dd className="text-ink-2">Chưa có địa chỉ</dd>
+              )}
             </div>
+            {isWebUrl(place.website) && (
+              <div>
+                <dt className="font-semibold text-ink-2">Website</dt>
+                <dd className="break-all">
+                  <a
+                    href={place.website}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-primary underline"
+                  >
+                    {place.website}
+                  </a>
+                </dd>
+              </div>
+            )}
             {place.ticketPrice && (
               <div>
                 <dt className="font-semibold text-ink-2">Giá vé tham khảo</dt>
@@ -170,6 +198,7 @@ export function PlaceDetailPage() {
           )}
         </section>
         <ReferenceDataNotice updatedOn={place.dataUpdatedOn} />
+        {hasOsm(place.dataSources) && <OsmAttribution className="px-1" />}
       </aside>
     </article>
   )

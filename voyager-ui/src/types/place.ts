@@ -7,6 +7,9 @@ export type PlaceCategory =
 /** Mã khu vực cũ (deprecated): API vẫn trả `area`, client mới dùng `province`/`destination`. */
 export type PlaceArea = 'DA_NANG' | 'HOI_AN'
 
+/** Nguồn dữ liệu của một Place; `OSM` thì phải hiện OSM Attribution (RULE-05). */
+export type DataSource = 'GOOGLE' | 'OSM' | 'WIKIDATA'
+
 /** Province hoặc Destination; `label` lấy từ API, FE không giữ bảng nhãn riêng. */
 export interface RegionRef {
   code: string
@@ -49,12 +52,16 @@ export interface ProviderPhoto {
 export interface PlaceDetail {
   id: string
   name: string
-  description: string
+  /** null khi chưa có mô tả (Place nạp từ OSM). */
+  description: string | null
   /** Deprecated: bằng `destination.code` nếu có, ngược lại `province.code`. */
   area: string
   province: RegionRef
   destination: RegionRef | null
-  address: string
+  /** null khi chưa có địa chỉ. */
+  address: string | null
+  /** Chỉ http(s); null khi không có. */
+  website: string | null
   categories: PlaceCategory[]
   latitude: number | null
   longitude: number | null
@@ -65,6 +72,7 @@ export interface PlaceDetail {
   /** YYYY-MM-DD */
   dataUpdatedOn: string
   providerPhotosAvailable: boolean
+  dataSources: DataSource[]
 }
 
 /** Một dòng của `GET /api/places`. */
@@ -76,6 +84,7 @@ export interface PlaceSummary {
   destination: RegionRef | null
   categories: PlaceCategory[]
   thumbnailUrl: string | null
+  dataSources: DataSource[]
 }
 
 export interface PlacePage {
