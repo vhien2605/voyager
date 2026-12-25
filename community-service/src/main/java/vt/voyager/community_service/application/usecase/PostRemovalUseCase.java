@@ -2,6 +2,7 @@ package vt.voyager.community_service.application.usecase;
 
 import lombok.RequiredArgsConstructor;
 import vt.voyager.community_service.domain.aggregate.Post;
+import vt.voyager.community_service.domain.repository.CommentRepository;
 import vt.voyager.community_service.domain.repository.PostRepository;
 
 /**
@@ -12,10 +13,12 @@ import vt.voyager.community_service.domain.repository.PostRepository;
 @RequiredArgsConstructor
 public class PostRemovalUseCase {
   private final PostRepository posts;
+  private final CommentRepository comments;
 
   public void remove(Post locked) {
     // Chỗ duy nhất xoá theo bài: cảm xúc, bình luận, file, hashtag, người được nhắc, lượt chia sẻ
     // của story sau gọi thêm ở đây, trước khi xoá dòng bài.
+    comments.deleteOfPost(locked.id());
     posts.remove(locked.id());
   }
 }

@@ -10,12 +10,15 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import tools.jackson.databind.json.JsonMapper;
 import vt.voyager.community_service.domain.event.ContentRemoved;
+import vt.voyager.community_service.domain.event.CommentCreated;
+import vt.voyager.community_service.domain.event.CommentsDeleted;
 import vt.voyager.community_service.domain.event.ConversationChanged;
 import vt.voyager.community_service.domain.event.DomainEvent;
 import vt.voyager.community_service.domain.event.ImageRequested;
 import vt.voyager.community_service.domain.event.MediaDeleteRequested;
 import vt.voyager.community_service.domain.event.MessageChanged;
 import vt.voyager.community_service.domain.event.MessageCreated;
+import vt.voyager.community_service.domain.event.PostMentioned;
 import vt.voyager.community_service.domain.event.VideoRequested;
 import vt.voyager.community_service.domain.port.EventPublisherPort;
 
@@ -38,6 +41,9 @@ public class OutboxEventPublisherAdapter implements EventPublisherPort {
           case VideoRequested ignored -> "media.attachment.video.requested";
           case MediaDeleteRequested ignored -> "media.delete.requested";
           case ContentRemoved ignored -> "post.content.removed";
+          case CommentCreated ignored -> "post.comment.created";
+          case CommentsDeleted ignored -> "post.comment.deleted";
+          case PostMentioned ignored -> "post.mentioned";
         };
     jdbc.sql(
             "insert into outbox_events (event_id, type, payload, created_at)"

@@ -32,7 +32,22 @@ class PostViewingMatrixIntegrationTest extends PostTestSupport {
   }
 
   private List<Path> paths() {
-    return List.of(new Path("GET bài", false, this::view));
+    return List.of(
+        new Path("GET bài", false, this::view),
+        new Path("GET bình luận", false, this::rootComments),
+        new Path("viết bình luận", true, this::writeComment));
+  }
+
+  private HttpResponse<String> rootComments(Member me, UUID post) {
+    return call("GET", POSTS + "/" + post + "/comments", me.token());
+  }
+
+  private HttpResponse<String> writeComment(Member me, UUID post) {
+    return send(
+        "POST",
+        POSTS + "/" + post + "/comments",
+        me.token(),
+        "{\"clientCommentId\":\"" + UUID.randomUUID() + "\",\"text\":\"x\"}");
   }
 
   /** Đường gỡ của kiểm duyệt viên. */
@@ -96,7 +111,10 @@ class PostViewingMatrixIntegrationTest extends PostTestSupport {
           var where = path.name() + ", " + actor.name() + ", " + post.getKey();
           if (allowed) {
             if (response.statusCode() >= 300
-                || !path.writes() && body(response).path("readOnly").asBoolean() != (cell == 'R')) {
+                // Chỉ thân của bài mang readOnly; việc nó luôn có mặt được test ở dưới.
+                || !path.writes()
+                    && body(response).has("readOnly")
+                    && body(response).path("readOnly").asBoolean() != (cell == 'R')) {
               wrong.add(where + ": " + response.statusCode() + " " + response.body());
             }
           } else if (response.statusCode() != 404 || !response.body().equals(unknown.body())) {
@@ -272,5 +290,35 @@ class PostViewingMatrixIntegrationTest extends PostTestSupport {
     USERS.unlock(a.id());
     redis.delete("community:user-summary:" + a.id());
     assertThat(view(viewer, id).statusCode()).isEqualTo(200);
+  }
+
+  /** Danh sách theo hashtag: chỉ người đủ quyền thấy; kiểm duyệt viên đang bị chặn cũng không. */
+  @Test
+  void theHashtagListHasExactlyTheAllowedCells() {
+    var a = named("An");
+    var tag = "matran" + UUID.randomUUID().toString().substring(0, 8);
+    var ids = new LinkedHashMap<PostVisibility, UUID>();
+    for (var visibility : PostVisibility.values()) {
+      var created = publish(a, draft(UUID.randomUUID(), "#" + tag, visibility.name()));
+      ids.put(visibility, UUID.fromString(body(created).path("id").asString()));
+    }
+
+    var wrong = new ArrayList<String>();
+    for (var actor : actors(a)) {
+      var response =
+          send(
+              "POST",
+              "/api/hashtags/posts",
+              actor.member().token(),
+              "{\"tag\":\"" + tag + "\"}");
+      for (var post : ids.entrySet()) {
+        boolean listed = actor.expected().charAt(post.getKey().ordinal()) == 'F';
+        if (response.statusCode() != 200
+            || response.body().contains(post.getValue().toString()) != listed) {
+          wrong.add(actor.name() + ", " + post.getKey() + ": " + response.body());
+        }
+      }
+    }
+    assertThat(wrong).isEmpty();
   }
 }

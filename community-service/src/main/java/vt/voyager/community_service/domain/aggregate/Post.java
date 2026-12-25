@@ -144,6 +144,18 @@ public class Post implements Aggregate<PostId> {
     version++;
   }
 
+  /** Tắt hoặc bật bình luận; version của nội dung không đổi. */
+  public void setCommenting(boolean open) {
+    commentsOpen = open;
+  }
+
+  public void countComments(int change) {
+    if (commentCount + change < 0) {
+      throw new IllegalStateException("Số bình luận không hợp lệ");
+    }
+    commentCount += change;
+  }
+
   @Override
   public PostId id() {
     return id;

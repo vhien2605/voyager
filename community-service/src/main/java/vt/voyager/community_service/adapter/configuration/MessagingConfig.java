@@ -56,6 +56,28 @@ public class MessagingConfig {
   }
 
   /**
+   * Hàng của chuông, khai y hệt notification-service (ADR-006): event nằm chờ cả khi bên đó chưa
+   * chạy lần nào. Hàng thử lại và DLQ do bên nhận khai.
+   */
+  @Bean
+  Declarables postMessaging() {
+    var exchange = new TopicExchange("voyager.community");
+    Queue queue =
+        QueueBuilder.durable("notification.post.q")
+            .deadLetterExchange("")
+            .deadLetterRoutingKey("notification.post.q.dlq")
+            .build();
+    return new Declarables(
+        exchange,
+        queue,
+        BindingBuilder.bind(queue).to(exchange).with("post.reaction.changed"),
+        BindingBuilder.bind(queue).to(exchange).with("post.comment.created"),
+        BindingBuilder.bind(queue).to(exchange).with("post.comment.deleted"),
+        BindingBuilder.bind(queue).to(exchange).with("post.mentioned"),
+        BindingBuilder.bind(queue).to(exchange).with("post.content.removed"));
+  }
+
+  /**
    * Hàng nhận kết quả của media-worker, và hàng việc của nó khai giống hệt bên đó: yêu cầu gửi khi
    * worker chưa chạy không bị bỏ.
    */
