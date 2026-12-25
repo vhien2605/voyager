@@ -263,6 +263,21 @@ class PostWriteIntegrationTest extends PostTestSupport {
     assertThat(sends(a)).isZero();
   }
 
+  /** Token còn được nhận mà tài khoản đã khoá: vẫn không được trả 500. */
+  @Test
+  void aLockedAuthorWhoseTokenStillWorksNeverGetsAServerError() {
+    var a = named("An");
+    var client = UUID.randomUUID();
+    USERS.lock(a.id());
+
+    var created = publish(a, draft(client, "chữ", "PUBLIC"));
+    var repeated = publish(a, draft(client, "chữ", "PUBLIC"));
+    var edited = edit(a, id(created), change(1, "chữ mới", "PUBLIC"));
+
+    assertThat(List.of(created.statusCode(), repeated.statusCode(), edited.statusCode()))
+        .containsExactly(201, 200, 200);
+  }
+
   @Test
   void onlyModeratorsAndAboveReachTheModerationPaths() {
     var path = "/api/moderation/posts/" + UUID.randomUUID();

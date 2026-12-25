@@ -119,7 +119,9 @@ public class PostWriteUseCase implements PostWritePort {
 
   @Override
   public PostView view(PostWrite write) {
-    return views.of(write.viewer(), List.of(write.post())).getFirst();
+    return views.of(write.viewer(), List.of(write.post())).stream()
+        .findFirst()
+        .orElseThrow(PostUnavailableException::new);
   }
 
   @Override
