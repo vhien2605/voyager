@@ -9,6 +9,7 @@ import vt.voyager.place_service.domain.value.OpeningHours;
 import vt.voyager.place_service.domain.value.PlaceCategory;
 import vt.voyager.place_service.domain.value.PlaceId;
 import vt.voyager.place_service.domain.value.PlacePhoto;
+import vt.voyager.place_service.domain.value.ProviderReference;
 import vt.voyager.place_service.domain.value.TicketPrice;
 
 /** Một địa điểm trong danh mục của Voyager. Không mang giá phòng hay offer (RULE-03, RULE-09). */
@@ -24,10 +25,12 @@ public record Place(
     Integer suggestedDurationMinutes,
     OpeningHours openingHours,
     LocalDate dataUpdatedOn,
-    List<PlacePhoto> photos) {
+    List<PlacePhoto> photos,
+    List<ProviderReference> references) {
 
   public Place {
     Objects.requireNonNull(id);
+    references = List.copyOf(references);
     // Chỉ ảnh STORED, theo thứ tự hiển thị.
     photos = photos.stream().sorted(java.util.Comparator.comparingInt(PlacePhoto::position)).toList();
     categories = categories.stream().sorted().toList();
@@ -35,4 +38,23 @@ public record Place(
       throw new IllegalArgumentException("Place cần ít nhất một danh mục");
     }
   }
+
+  /** Mã của Place bên {@code provider}, hoặc {@code null}. */
+  public String externalId(String provider) {
+    return references.stream()
+        .filter(r -> r.provider().equals(provider))
+        .map(ProviderReference::externalId)
+        .findFirst()
+        .orElse(null);
+  }
+
+  /** FR-011: có HOTEL, RESTAURANT hoặc CAFE, có mã GOOGLE và chưa có ảnh CC đã lưu. */
+  public boolean providerPhotosEligible() {
+    return categories.stream().anyMatch(PROVIDER_PHOTO_CATEGORIES::contains)
+        && externalId(ProviderReference.GOOGLE) != null
+        && photos.isEmpty();
+  }
+
+  private static final java.util.Set<PlaceCategory> PROVIDER_PHOTO_CATEGORIES =
+      java.util.EnumSet.of(PlaceCategory.HOTEL, PlaceCategory.RESTAURANT, PlaceCategory.CAFE);
 }

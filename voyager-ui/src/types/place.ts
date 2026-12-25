@@ -28,6 +28,15 @@ export interface PlacePhoto {
   source: string
 }
 
+/** Ảnh Google lấy lúc xem (ADR-006); `url` có hạn ngắn, không lưu. */
+export interface ProviderPhoto {
+  url: string
+  widthPx: number
+  heightPx: number
+  /** Ghi công bắt buộc của Google; `uri` có thể trống. */
+  attributions: { displayName: string; uri: string | null }[]
+}
+
 export interface PlaceDetail {
   id: string
   name: string

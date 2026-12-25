@@ -1,13 +1,17 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { DEFAULT_PHOTOS } from '@/components/place/defaultPhotos'
 import { PlaceDetailPage } from '@/pages/PlaceDetail/PlaceDetailPage'
 import { placeService } from '@/services/placeService'
 import type { PlaceDetail } from '@/types/place'
 
-vi.mock('@/services/placeService', () => ({ placeService: { getPlace: vi.fn() } }))
+vi.mock('@/services/placeService', () => ({
+  placeService: { getPlace: vi.fn(), getProviderPhotos: vi.fn() },
+}))
 
 const getPlace = vi.mocked(placeService.getPlace)
+const getProviderPhotos = vi.mocked(placeService.getProviderPhotos)
 const closedWeek = [2, 3, 4, 5, 6, 7].map((dayOfWeek) => ({ dayOfWeek, periods: [] }))
 
 /** Fixture A, B, C của TC-011, ở dạng JSON của API. */
@@ -163,5 +167,80 @@ describe('PlaceDetailPage', () => {
 
     expect(await screen.findByRole('heading', { name: 'Bảo tàng thử nghiệm' })).toBeTruthy()
     expect(getPlace).toHaveBeenCalledTimes(2)
+  })
+
+  describe('TC-037 ảnh Google', () => {
+    const cafe: PlaceDetail = { ...C, providerPhotosAvailable: true }
+    const googlePhoto = (n: number) => ({
+      url: `https://lh3.example/P${n}`,
+      widthPx: 1280,
+      heightPx: 960,
+      attributions: [{ displayName: 'Trần B', uri: 'https://maps.google.com/x' }],
+    })
+
+    it('(a) never asks for Google photos when the place has none', async () => {
+      getPlace.mockResolvedValue(C)
+      open(C.id)
+
+      await screen.findByRole('heading', { name: C.name })
+      expect(getProviderPhotos).not.toHaveBeenCalled()
+    })
+
+    it('(b) shows the page first, then the Google photos with their attribution', async () => {
+      let resolve: (photos: ReturnType<typeof googlePhoto>[]) => void = () => {}
+      getProviderPhotos.mockReturnValue(new Promise((r) => (resolve = r)))
+      getPlace.mockResolvedValue(cafe)
+      open(cafe.id)
+
+      await screen.findByRole('heading', { name: cafe.name })
+      expect(getProviderPhotos).toHaveBeenCalledWith(cafe.id)
+      expect(screen.queryByText(/Trần B/)).toBeNull()
+
+      resolve([googlePhoto(1), googlePhoto(2)])
+
+      const credits = await screen.findAllByRole('link', { name: 'Trần B' })
+      expect(credits).toHaveLength(2)
+      credits.forEach((link) => expect(link.getAttribute('href')).toBe('https://maps.google.com/x'))
+      expect(screen.getAllByText(/^Ảnh:/)).toHaveLength(2)
+      const images = screen.getAllByRole('img', { name: cafe.name })
+      expect(images.map((img) => img.getAttribute('src'))).toEqual([
+        'https://lh3.example/P1',
+        'https://lh3.example/P2',
+      ])
+    })
+
+    it('(c) keeps the default photo and says nothing when Google fails', async () => {
+      getProviderPhotos.mockRejectedValue({ status: 503 })
+      getPlace.mockResolvedValue(cafe)
+      open(cafe.id)
+
+      await screen.findByRole('heading', { name: cafe.name })
+      await vi.waitFor(() => expect(getProviderPhotos).toHaveBeenCalled())
+      const img = screen.getByRole('img', { name: cafe.name })
+      expect(img.getAttribute('src')).toBe(DEFAULT_PHOTOS.CAFE)
+      expect(screen.queryByText(/Ảnh:/)).toBeNull()
+      expect(screen.queryByText(/lỗi|Không tải được/i)).toBeNull()
+    })
+
+    it('attribution without a link is plain text, and a broken Google image falls back', async () => {
+      getProviderPhotos.mockResolvedValue([
+        { ...googlePhoto(1), attributions: [{ displayName: 'Lê C', uri: null }] },
+      ])
+      getPlace.mockResolvedValue(cafe)
+      open(cafe.id)
+
+      expect(
+        await screen.findByText(
+          (_, el) => el?.tagName === 'FIGCAPTION' && el.textContent === 'Ảnh: Lê C',
+        ),
+      ).toBeTruthy()
+      expect(screen.queryByRole('link', { name: 'Lê C' })).toBeNull()
+
+      fireEvent.error(screen.getByRole('img', { name: cafe.name }))
+      expect(screen.getByRole('img', { name: cafe.name }).getAttribute('src')).toBe(
+        DEFAULT_PHOTOS.CAFE,
+      )
+      expect(screen.queryByText(/Ảnh:/)).toBeNull()
+    })
   })
 })

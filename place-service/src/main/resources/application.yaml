@@ -28,6 +28,11 @@ voyager:
       interval: ${VOYAGER_PHOTOS_IMPORT_INTERVAL:10m}
       # Liên hệ cho User-Agent theo chính sách Wikimedia; đặt trong infra/.env.
       contact: ${PHOTO_IMPORT_CONTACT:}
+  # Ảnh Google cho HOTEL, RESTAURANT, CAFE thiếu ảnh CC (ADR-006). Không có key thì tắt.
+  google:
+    api-key: ${GOOGLE_PLACES_API_KEY:}
+    base-url: ${GOOGLE_PLACES_BASE_URL:https://places.googleapis.com}
+    monthly-call-limit: ${GOOGLE_PLACES_MONTHLY_CALL_LIMIT:3000}
 server:
   port: ${PORT:8084}
   # Chỉ nghe trên máy này, giống các service khác: chỉ gateway gọi vào.

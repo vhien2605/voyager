@@ -13,6 +13,7 @@ import vt.voyager.place_service.application.usecase.PlaceFiltersUseCase;
 import vt.voyager.place_service.application.usecase.SearchPlacesUseCase;
 import vt.voyager.place_service.domain.port.PhotoSourceFetcher;
 import vt.voyager.place_service.domain.port.PhotoStorage;
+import vt.voyager.place_service.domain.port.ProviderPhotoSource;
 import vt.voyager.place_service.domain.repository.PlacePhotoRepository;
 import vt.voyager.place_service.domain.repository.PlaceRepository;
 
@@ -27,8 +28,9 @@ public class UseCaseConfig {
   }
 
   @Bean
-  PlaceQueryPort placeQueryPort(PlaceRepository places, PhotoStorage storage) {
-    return new PlaceDetailUseCase(places, storage);
+  PlaceQueryPort placeQueryPort(
+      PlaceRepository places, PhotoStorage storage, ProviderPhotoSource providerPhotos) {
+    return new PlaceDetailUseCase(places, storage, providerPhotos);
   }
 
   @Bean

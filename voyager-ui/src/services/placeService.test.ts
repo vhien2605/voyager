@@ -29,6 +29,21 @@ describe('placeService.getPlace', () => {
   })
 })
 
+/** ADR-006: ảnh Google tải riêng, sau khi trang chi tiết đã hiện. */
+describe('placeService.getProviderPhotos', () => {
+  beforeEach(() => vi.resetAllMocks())
+
+  it('reads the photos list of one place', async () => {
+    const photo = { url: 'https://lh3/x', widthPx: 1, heightPx: 1, attributions: [] }
+    get.mockResolvedValue({ data: { photos: [photo] } })
+
+    const photos = await placeService.getProviderPhotos('a/b')
+
+    expect(get).toHaveBeenCalledWith('/places/a%2Fb/provider-photos')
+    expect(photos).toEqual([photo])
+  })
+})
+
 /** TC-033, phần tìm kiếm: mọi bộ lọc đi qua query string, category lặp lại. */
 describe('placeService.searchPlaces', () => {
   beforeEach(() => vi.resetAllMocks())

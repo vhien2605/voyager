@@ -20,6 +20,7 @@ import vt.voyager.place_service.domain.value.PlaceCategory;
 import vt.voyager.place_service.domain.value.PlaceId;
 import vt.voyager.place_service.domain.value.PlacePage;
 import vt.voyager.place_service.domain.value.PlacePhoto;
+import vt.voyager.place_service.domain.value.ProviderReference;
 import vt.voyager.place_service.domain.value.PlaceSummary;
 import vt.voyager.place_service.domain.value.TicketPrice;
 
@@ -69,12 +70,17 @@ public class JdbcPlaceRepository implements PlaceRepository {
                         rs.getString("thumb_key"),
                         rs.getString("display_key")))
             .list();
+    var references =
+        jdbc.sql("select provider, external_id from place_provider_refs where place_id = ?")
+            .param(key)
+            .query((rs, n) -> new ProviderReference(rs.getString(1), rs.getString(2)))
+            .list();
     return jdbc.sql(
             "select id, name, description, area, address, latitude, longitude,"
                 + " ticket_price_min_vnd, ticket_price_max_vnd, ticket_note,"
                 + " suggested_duration_minutes, data_updated_on from places where id = ?")
         .param(key)
-        .query((rs, n) -> place(rs, categories, periods, photos))
+        .query((rs, n) -> place(rs, categories, periods, photos, references))
         .optional();
   }
 
@@ -157,7 +163,11 @@ public class JdbcPlaceRepository implements PlaceRepository {
   }
 
   private static Place place(
-      ResultSet rs, List<PlaceCategory> categories, List<OpeningPeriod> periods, List<PlacePhoto> photos)
+      ResultSet rs,
+      List<PlaceCategory> categories,
+      List<OpeningPeriod> periods,
+      List<PlacePhoto> photos,
+      List<ProviderReference> references)
       throws SQLException {
     // numeric(9,6): đọc qua BigDecimal, pgjdbc không đổi thẳng sang Double.
     BigDecimal latitude = rs.getBigDecimal("latitude");
@@ -178,7 +188,8 @@ public class JdbcPlaceRepository implements PlaceRepository {
         rs.getObject("suggested_duration_minutes", Integer.class),
         new OpeningHours(periods),
         rs.getObject("data_updated_on", java.time.LocalDate.class),
-        photos);
+        photos,
+        references);
   }
 
   private static OpeningPeriod period(ResultSet rs, int n) throws SQLException {

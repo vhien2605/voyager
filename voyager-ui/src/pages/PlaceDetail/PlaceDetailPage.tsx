@@ -2,13 +2,14 @@ import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { OpeningHoursTable } from '@/components/place/OpeningHoursTable'
 import { PhotoGallery } from '@/components/place/PhotoGallery'
+import { ProviderPhotoGallery } from '@/components/place/ProviderPhotoGallery'
 import { ReferenceDataNotice } from '@/components/place/ReferenceDataNotice'
 import { PATHS } from '@/constants/paths'
 import { PLACE_AREAS, PLACE_CATEGORIES } from '@/constants/places'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { placeService } from '@/services/placeService'
 import type { ApiError } from '@/types/api'
-import type { PlaceDetail } from '@/types/place'
+import type { PlaceDetail, ProviderPhoto } from '@/types/place'
 
 type State =
   | { kind: 'loading' }
@@ -37,6 +38,8 @@ export function PlaceDetailPage() {
   const [state, setState] = useState<State>({ kind: 'loading' })
   // Mỗi lần bấm "Thử lại" tăng attempt để effect tải lại.
   const [attempt, setAttempt] = useState(0)
+  // Ảnh Google tải sau khi trang đã hiện; lỗi thì giữ ảnh mặc định, không báo gì (ADR-006).
+  const [providerPhotos, setProviderPhotos] = useState<ProviderPhoto[]>([])
   useDocumentTitle(state.kind === 'ready' ? state.place.name : 'Địa điểm')
 
   useEffect(() => {
@@ -52,6 +55,21 @@ export function PlaceDetailPage() {
       current = false
     }
   }, [placeId, attempt])
+
+  const wantsProviderPhotos =
+    state.kind === 'ready' && state.place.providerPhotosAvailable && state.place.photos.length === 0
+  useEffect(() => {
+    if (!wantsProviderPhotos) return
+    let current = true
+    placeService.getProviderPhotos(placeId).then(
+      (photos) => current && setProviderPhotos(photos),
+      () => {},
+    )
+    return () => {
+      current = false
+      setProviderPhotos([])
+    }
+  }, [placeId, wantsProviderPhotos])
 
   const retry = () => {
     setState({ kind: 'loading' })
@@ -89,7 +107,19 @@ export function PlaceDetailPage() {
   return (
     <article className="mx-auto grid max-w-5xl gap-6 p-4 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] md:p-6">
       <div className="space-y-4">
-        <PhotoGallery photos={place.photos} category={place.categories[0]} placeName={place.name} />
+        {providerPhotos.length > 0 ? (
+          <ProviderPhotoGallery
+            photos={providerPhotos}
+            category={place.categories[0]}
+            placeName={place.name}
+          />
+        ) : (
+          <PhotoGallery
+            photos={place.photos}
+            category={place.categories[0]}
+            placeName={place.name}
+          />
+        )}
         <header>
           <h1 className="font-display text-3xl font-bold">{place.name}</h1>
           <ul className="mt-2 flex flex-wrap gap-2">

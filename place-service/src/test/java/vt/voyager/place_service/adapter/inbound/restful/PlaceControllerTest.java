@@ -21,6 +21,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import vt.voyager.place_service.adapter.inbound.facade.PlaceQueryFacade;
+import vt.voyager.place_service.adapter.inbound.facade.ProviderPhotoFacade;
 import vt.voyager.place_service.adapter.inbound.restful.controller.PlaceController;
 import vt.voyager.place_service.adapter.inbound.restful.dto.response.PlacePageResponse;
 import vt.voyager.place_service.domain.criteria.PlaceSearchCriteria;
@@ -37,6 +38,15 @@ class PlaceControllerTest {
 
   @Autowired MockMvc mvc;
   @MockitoBean PlaceQueryFacade facade;
+  @MockitoBean ProviderPhotoFacade providerPhotos;
+
+  @Test
+  void malformedPlaceIdOnProviderPhotosIsRejectedBeforeTheFacade() throws Exception {
+    mvc.perform(get("/api/places/abc/provider-photos"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("INVALID_PLACE_ID"));
+    verify(providerPhotos, never()).providerPhotos(any());
+  }
 
   @Test
   void malformedPlaceIdsAreRejectedBeforeTheFacade() throws Exception {

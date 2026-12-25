@@ -35,8 +35,9 @@ const SERVICES = [
   {
     name: 'place-service',
     ready: 'http://localhost:8761/eureka/apps/PLACE-SERVICE',
-    // E2E không tải ảnh từ Commons: trang chỉ thấy ảnh mặc định (ADR-005).
-    env: { VOYAGER_PHOTOS_IMPORT_ENABLED: 'false' },
+    // E2E không tải ảnh từ Commons và không gọi Google, kể cả khi infra/.env có key
+    // (ADR-005, ADR-006, C-18): trang chỉ thấy ảnh mặc định.
+    env: { VOYAGER_PHOTOS_IMPORT_ENABLED: 'false', GOOGLE_PLACES_API_KEY: '' },
   },
   { name: 'media-worker', ready: 'http://localhost:8761/eureka/apps/MEDIA-WORKER' },
   {

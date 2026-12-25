@@ -5,16 +5,20 @@ import vt.voyager.place_service.application.dto.PlaceDetailResult;
 import vt.voyager.place_service.application.port.inbound.PlaceQueryPort;
 import vt.voyager.place_service.domain.exception.PlaceNotFoundException;
 import vt.voyager.place_service.domain.port.PhotoStorage;
+import vt.voyager.place_service.domain.port.ProviderPhotoSource;
 import vt.voyager.place_service.domain.repository.PlaceRepository;
 import vt.voyager.place_service.domain.value.PlaceId;
 
 public class PlaceDetailUseCase implements PlaceQueryPort {
   private final PlaceRepository places;
   private final PhotoStorage storage;
+  private final ProviderPhotoSource providerPhotos;
 
-  public PlaceDetailUseCase(PlaceRepository places, PhotoStorage storage) {
+  public PlaceDetailUseCase(
+      PlaceRepository places, PhotoStorage storage, ProviderPhotoSource providerPhotos) {
     this.places = places;
     this.storage = storage;
+    this.providerPhotos = providerPhotos;
   }
 
   @Override
@@ -47,6 +51,7 @@ public class PlaceDetailUseCase implements PlaceQueryPort {
         place.suggestedDurationMinutes(),
         place.dataUpdatedOn(),
         photos,
-        false);
+        // Chỉ báo có ảnh provider; bản thân ảnh tải riêng (ADR-006).
+        place.providerPhotosEligible() && providerPhotos.enabled());
   }
 }

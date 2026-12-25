@@ -131,5 +131,9 @@ class SchemaConstraintTest extends ApiTestSupport {
 
     assertThat(columns).isNotEmpty().noneMatch(c -> forbidden.matcher(c).find());
     assertThat(columns).filteredOn(c -> c.contains("google")).isEmpty();
+    // Bộ đếm quota không mang gì ngoài tháng và số lời gọi (RULE-08).
+    assertThat(columns)
+        .filteredOn(c -> c.startsWith("provider_photo_quota."))
+        .containsExactlyInAnyOrder("provider_photo_quota.month", "provider_photo_quota.calls");
   }
 }

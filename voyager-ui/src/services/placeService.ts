@@ -1,5 +1,11 @@
 import { http } from './http'
-import type { PlaceDetail, PlaceFilterOptions, PlacePage, PlaceSearch } from '@/types/place'
+import type {
+  PlaceDetail,
+  PlaceFilterOptions,
+  PlacePage,
+  PlaceSearch,
+  ProviderPhoto,
+} from '@/types/place'
 
 /** Query string của tìm kiếm: `category` lặp lại, không dùng `category[]` (bảng operation). */
 function searchParams({ q, categories = [], area, openNow, page }: PlaceSearch) {
@@ -19,4 +25,11 @@ export const placeService = {
   getPlaceFilters: async () => (await http.get<PlaceFilterOptions>('/places/filters')).data,
   getPlace: async (id: string) =>
     (await http.get<PlaceDetail>(`/places/${encodeURIComponent(id)}`)).data,
+  /** Gọi riêng sau khi trang chi tiết đã hiện (ADR-006). */
+  getProviderPhotos: async (id: string) =>
+    (
+      await http.get<{ photos: ProviderPhoto[] }>(
+        `/places/${encodeURIComponent(id)}/provider-photos`,
+      )
+    ).data.photos,
 }

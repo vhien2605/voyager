@@ -11,9 +11,11 @@ import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import vt.voyager.place_service.adapter.inbound.facade.PlaceQueryFacade;
+import vt.voyager.place_service.adapter.inbound.facade.ProviderPhotoFacade;
 import vt.voyager.place_service.adapter.inbound.restful.dto.response.PlaceDetailResponse;
 import vt.voyager.place_service.adapter.inbound.restful.dto.response.PlaceFiltersResponse;
 import vt.voyager.place_service.adapter.inbound.restful.dto.response.PlacePageResponse;
+import vt.voyager.place_service.adapter.inbound.restful.dto.response.ProviderPhotosResponse;
 import vt.voyager.place_service.domain.criteria.PlaceSearchCriteria;
 import vt.voyager.place_service.domain.value.PlaceId;
 
@@ -22,9 +24,11 @@ import vt.voyager.place_service.domain.value.PlaceId;
 @RequestMapping("/api/places")
 public class PlaceController {
   private final PlaceQueryFacade facade;
+  private final ProviderPhotoFacade providerPhotos;
 
-  public PlaceController(PlaceQueryFacade facade) {
+  public PlaceController(PlaceQueryFacade facade, ProviderPhotoFacade providerPhotos) {
     this.facade = facade;
+    this.providerPhotos = providerPhotos;
   }
 
   /**
@@ -52,6 +56,12 @@ public class PlaceController {
   public PlaceDetailResponse detail(@PathVariable String placeId) {
     // Kiểm định dạng trước khi vào facade: request sai không chạm tới use case.
     return facade.detail(PlaceId.parse(placeId));
+  }
+
+  /** Gọi riêng sau khi trang chi tiết đã hiện; lỗi của Google không thành mã lỗi (ADR-006). */
+  @GetMapping("/{placeId}/provider-photos")
+  public ProviderPhotosResponse providerPhotos(@PathVariable String placeId) {
+    return providerPhotos.providerPhotos(PlaceId.parse(placeId));
   }
 
   @RequestMapping(

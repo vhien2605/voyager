@@ -7,14 +7,18 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import vt.voyager.place_service.domain.aggregate.Place;
 import vt.voyager.place_service.domain.exception.InvalidPlaceInputException;
 import vt.voyager.place_service.domain.value.Area;
 import vt.voyager.place_service.domain.value.OpeningHours;
 import vt.voyager.place_service.domain.value.PlaceCategory;
 import vt.voyager.place_service.domain.value.PlaceId;
+import vt.voyager.place_service.domain.value.PlacePhoto;
+import vt.voyager.place_service.domain.value.ProviderReference;
 
-/** Bất biến của Place và PlaceId (RULE-15, EC-010). */
+/** Bất biến của Place và PlaceId (RULE-15, EC-010); điều kiện ảnh provider (TC-004). */
 class PlaceTest {
 
   static final PlaceId ID = new PlaceId(UUID.fromString("7e570000-0000-4000-8000-0000000000a1"));
@@ -44,9 +48,46 @@ class PlaceTest {
     assertThat(PlaceId.parse("7E570000-0000-4000-8000-0000000000A1")).hasToString(ID.toString());
   }
 
+  /**
+   * TC-004. {@code Place.photos} chỉ chứa ảnh STORED (repository lọc), nên "chỉ có ảnh FAILED"
+   * là danh sách ảnh rỗng.
+   */
+  @ParameterizedTest(name = "{0}, ref GOOGLE {1}, ảnh {2} → {3}")
+  @CsvSource({
+    "CAFE, true, NONE, true",
+    "HOTEL, true, NONE, true",
+    "RESTAURANT, true, NONE, true",
+    "BEACH, true, NONE, false",
+    "CAFE, false, NONE, false",
+    "CAFE, true, STORED, false",
+    "CAFE, true, ONLY_FAILED, true",
+  })
+  void providerPhotosEligibility(
+      PlaceCategory category, boolean googleRef, String photo, boolean expected) {
+    var refs =
+        googleRef ? List.of(new ProviderReference("GOOGLE", "ChIJ-test")) : List.<ProviderReference>of();
+    var photos =
+        photo.equals("STORED")
+            ? List.of(
+                new PlacePhoto(
+                    UUID.randomUUID(), 0, "WIKIMEDIA_COMMONS", "https://commons/x", "A",
+                    "CC-BY-4.0", "https://cc/by/4.0/", "t", "d"))
+            : List.<PlacePhoto>of();
+
+    var place = place(List.of(category), photos, refs);
+
+    assertThat(place.providerPhotosEligible()).isEqualTo(expected);
+    assertThat(place.externalId("GOOGLE")).isEqualTo(googleRef ? "ChIJ-test" : null);
+  }
+
   private static Place place(List<PlaceCategory> categories) {
+    return place(categories, List.of(), List.of());
+  }
+
+  private static Place place(
+      List<PlaceCategory> categories, List<PlacePhoto> photos, List<ProviderReference> refs) {
     return new Place(
         ID, "Tên", "Mô tả", Area.HOI_AN, categories, "Địa chỉ", null, null, null,
-        new OpeningHours(List.of()), LocalDate.of(2026, 12, 25), List.of());
+        new OpeningHours(List.of()), LocalDate.of(2026, 12, 25), photos, refs);
   }
 }
