@@ -10,22 +10,20 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Component;
-import vt.voyager.community_service.domain.port.SendQuotaPort;
-import vt.voyager.community_service.domain.value.SendLimit;
+import vt.voyager.community_service.domain.port.ActionQuotaPort;
+import vt.voyager.community_service.domain.value.ActionLimit;
 import vt.voyager.community_service.domain.value.UserId;
 
 /**
  * Cửa sổ trượt trên sorted set. Đếm rồi thêm trong một script nguyên tử, nên gửi song song không lọt
  * quá giới hạn. Không dùng RedisRateLimiter của Spring Cloud Gateway: nó nạp lại theo giây (ADR-003).
- * Redis ngừng thì cho gửi.
+ * Mỗi loại việc và mỗi người một khoá. Redis ngừng thì cho làm.
  */
 @Slf4j
 @Component
 @RequiredArgsConstructor
-public class RedisSendQuotaAdapter implements SendQuotaPort {
-  private static final String KEY = "community:send-quota:";
-
-  /** Trả 0 khi được gửi, ngược lại giờ (mili giây) lần cũ nhất ra khỏi cửa sổ. */
+public class RedisActionQuotaAdapter implements ActionQuotaPort {
+  /** Trả 0 khi được làm, ngược lại giờ (mili giây) lần cũ nhất ra khỏi cửa sổ. */
   private static final RedisScript<Long> TAKE =
       RedisScript.of(
           """
@@ -43,20 +41,38 @@ public class RedisSendQuotaAdapter implements SendQuotaPort {
   private final StringRedisTemplate redis;
 
   @Override
-  public Optional<Instant> take(UserId sender, Instant now) {
+  public Optional<Instant> take(ActionLimit limit, UserId user, Instant now) {
     try {
       long retryAt =
           redis.execute(
               TAKE,
-              List.of(KEY + sender.value()),
+              List.of(key(limit) + user.value()),
               Long.toString(now.toEpochMilli()),
-              Long.toString(SendLimit.WINDOW.toMillis()),
-              Integer.toString(SendLimit.MAX),
+              Long.toString(limit.window().toMillis()),
+              Integer.toString(limit.max()),
               UUID.randomUUID().toString());
       return retryAt == 0 ? Optional.empty() : Optional.of(Instant.ofEpochMilli(retryAt));
     } catch (DataAccessException e) {
-      log.warn("Redis chưa trả lời, bỏ giới hạn 60 tin một phút cho lần gửi này");
+      log.warn("Redis chưa trả lời, bỏ giới hạn {} cho lần này", name(limit));
       return Optional.empty();
     }
+  }
+
+  private static String key(ActionLimit limit) {
+    return switch (limit) {
+      // Khoá của tin nhắn giữ như cũ, để lượt đã đếm không mất khi nâng cấp.
+      case MESSAGE -> "community:send-quota:";
+      case COMMENT -> "community:comment-quota:";
+      case REACTION -> "community:reaction-quota:";
+    };
+  }
+
+  private static String name(ActionLimit limit) {
+    return limit.max()
+        + switch (limit) {
+          case MESSAGE -> " tin một phút";
+          case COMMENT -> " bình luận một phút";
+          case REACTION -> " cảm xúc một phút";
+        };
   }
 }

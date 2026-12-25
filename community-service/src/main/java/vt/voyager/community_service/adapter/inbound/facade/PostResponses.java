@@ -1,0 +1,73 @@
+package vt.voyager.community_service.adapter.inbound.facade;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import org.springframework.stereotype.Component;
+import vt.voyager.community_service.adapter.inbound.restful.dto.response.PostResponse;
+import vt.voyager.community_service.application.dto.PostView;
+import vt.voyager.community_service.domain.value.Attachment;
+import vt.voyager.community_service.domain.value.ReactionKind;
+
+/** Đổi {@link PostView} thành JSON; mọi facade trả bài đều đi qua đây. */
+@Component
+public class PostResponses {
+
+  public PostResponse of(PostView view) {
+    var post = view.post();
+    var shared = view.sharedPost();
+    return new PostResponse(
+        post.id(),
+        MessageFacade.person(view.author()),
+        post.text(),
+        post.visibility().name(),
+        post.createdAt(),
+        post.editedAt(),
+        post.version(),
+        post.commentsOpen(),
+        post.commentCount(),
+        post.shareCount(),
+        reactions(view),
+        view.attachments().stream().map(PostResponses::file).toList(),
+        view.mentions().stream()
+            .map(
+                it ->
+                    new PostResponse.Mention(
+                        it.number(),
+                        it.person() == null ? null : MessageFacade.person(it.person())))
+            .toList(),
+        shared == null
+            ? null
+            : new PostResponse.SharedPost(
+                shared.available(), shared.post() == null ? null : of(shared.post())),
+        view.readOnly());
+  }
+
+  public List<PostResponse> of(List<PostView> views) {
+    return views.stream().map(this::of).toList();
+  }
+
+  private static PostResponse.Reactions reactions(PostView view) {
+    var counts = new LinkedHashMap<String, Integer>();
+    for (var kind : ReactionKind.values()) {
+      counts.put(kind.name(), view.post().reactions().of(kind));
+    }
+    var mine = view.myReaction();
+    return new PostResponse.Reactions(
+        view.post().reactions().total(), counts, mine == null ? null : mine.name());
+  }
+
+  /** Link ký và cỡ ảnh do story ảnh, video điền. */
+  private static PostResponse.File file(Attachment it) {
+    return new PostResponse.File(
+        it.id(),
+        it.kind().name(),
+        it.status().name(),
+        it.width(),
+        it.height(),
+        it.durationMs(),
+        it.error() == null ? null : it.error().name(),
+        null,
+        null,
+        null);
+  }
+}

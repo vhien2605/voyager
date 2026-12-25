@@ -154,6 +154,31 @@ class OutageIntegrationTest extends HttpTestSupport {
   }
 
   @Test
+  void redisDownStillAnswersPostsFromUserService() {
+    var a = member();
+    var b = member();
+    USERS.befriend(a.id(), b.id());
+    USERS.name(a.id(), "An");
+    var id = UUID.randomUUID();
+    jdbc.update(
+        "insert into posts (id, author_id, client_post_id, body, visibility, created_at)"
+            + " values (?, ?, gen_random_uuid(), 'bài', 'FRIENDS', now())",
+        id,
+        a.id());
+
+    stop(CACHE);
+    try {
+      var response = call("GET", "/api/posts/" + id, b.token());
+      assertThat(response.statusCode()).isEqualTo(200);
+      USERS.unfriend(a.id(), b.id());
+      assertThat(call("GET", "/api/posts/" + id, b.token()).statusCode()).isEqualTo(404);
+    } finally {
+      start(CACHE);
+    }
+    await(Duration.ofSeconds(30), this::reachable);
+  }
+
+  @Test
   void rabbitDownDoesNotSlowSendingAndTheEventLeavesOnceWhenItIsBack(CapturedOutput output)
       throws Exception {
     var members = IntStream.range(0, 50).mapToObj(i -> member()).toList();

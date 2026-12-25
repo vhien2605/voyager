@@ -10,6 +10,10 @@ import vt.voyager.community_service.application.port.inbound.SocialEventPort;
 public class SocialEventFacade {
   private final SocialEventPort events;
 
+  public void relationshipBegan(UUID one, UUID other) {
+    events.relationshipBegan(one, other);
+  }
+
   public void relationshipEnded(UUID one, UUID other) {
     events.relationshipEnded(one, other);
   }

@@ -1,5 +1,6 @@
 package vt.voyager.community_service.adapter.inbound.restful;
 
+import java.net.URI;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DataAccessResourceFailureException;
@@ -23,6 +24,7 @@ import vt.voyager.community_service.domain.exception.NotFoundException;
 import vt.voyager.community_service.domain.exception.NotGroupAdminException;
 import vt.voyager.community_service.domain.exception.NotMessageSenderException;
 import vt.voyager.community_service.domain.exception.NotMessageableException;
+import vt.voyager.community_service.domain.exception.PostUnavailableException;
 import vt.voyager.community_service.domain.exception.UploadMissingException;
 import vt.voyager.community_service.domain.exception.VersionConflictException;
 import vt.voyager.community_service.domain.exception.VideoLimitException;
@@ -54,6 +56,14 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
   @ExceptionHandler(NotFoundException.class)
   ProblemDetail notFound(NotFoundException e) {
     return problem(HttpStatus.NOT_FOUND, "NOT_FOUND", e.getMessage());
+  }
+
+  @ExceptionHandler(PostUnavailableException.class)
+  ProblemDetail postUnavailable(PostUnavailableException e) {
+    var problem = problem(HttpStatus.NOT_FOUND, "POST_UNAVAILABLE", e.getMessage());
+    // Mặc định Spring ghi đường dẫn đã gọi vào instance; đặt cố định để mọi thân 404 giống hệt nhau.
+    problem.setInstance(URI.create("/api/posts"));
+    return problem;
   }
 
   @ExceptionHandler(NotMessageableException.class)
