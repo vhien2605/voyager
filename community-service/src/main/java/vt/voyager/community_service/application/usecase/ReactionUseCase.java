@@ -9,6 +9,8 @@ import lombok.RequiredArgsConstructor;
 import vt.voyager.community_service.application.dto.ReactionDraft;
 import vt.voyager.community_service.application.dto.ReactionPeople;
 import vt.voyager.community_service.application.port.inbound.ReactionPort;
+import vt.voyager.community_service.application.port.outbound.ReactionQueryPort;
+import vt.voyager.community_service.domain.aggregate.Reaction;
 import vt.voyager.community_service.domain.event.PostReactionChanged;
 import vt.voyager.community_service.domain.exception.ReactionLimitException;
 import vt.voyager.community_service.domain.port.ActionQuotaPort;
@@ -16,9 +18,10 @@ import vt.voyager.community_service.domain.port.EventPublisherPort;
 import vt.voyager.community_service.domain.port.UserDirectoryPort;
 import vt.voyager.community_service.domain.repository.ReactionRepository;
 import vt.voyager.community_service.domain.value.ActionLimit;
+import vt.voyager.community_service.domain.value.ReactionId;
 import vt.voyager.community_service.domain.value.ReactionKind;
-import vt.voyager.community_service.domain.value.ReactionState;
-import vt.voyager.community_service.domain.value.Reactor;
+import vt.voyager.community_service.application.dto.ReactionState;
+import vt.voyager.community_service.application.dto.Reactor;
 import vt.voyager.community_service.domain.value.ReactorCursor;
 import vt.voyager.community_service.domain.value.ReactorWindow;
 import vt.voyager.community_service.domain.value.UserId;
@@ -31,6 +34,7 @@ public class ReactionUseCase implements ReactionPort {
 
   private final PostAccessUseCase access;
   private final ReactionRepository reactions;
+  private final ReactionQueryPort queries;
   private final ActionQuotaPort quota;
   private final EventPublisherPort events;
   private final UserDirectoryPort directory;
@@ -72,16 +76,21 @@ public class ReactionUseCase implements ReactionPort {
     // Hai cảm xúc của một người, đếm sai (lost update), ghi vào bài vừa thu hẹp mức xem: khoá
     // dòng bài, kiểm lại quyền rồi mới đọc loại cũ (ADR-004).
     var post = access.lock(draft.viewer(), draft.postId());
-    var before = reactions.find(post.id(), me).orElse(null);
+    var id = new ReactionId(post.id(), me);
+    var mine = reactions.find(id).orElse(null);
+    var before = mine == null ? null : mine.kind();
     var after = draft.kind();
     if (before == after) {
       return new ReactionState(post.reactions(), after);
     }
     if (after == null) {
-      reactions.remove(post.id(), me);
+      reactions.remove(id);
+    } else if (mine == null) {
+      reactions.add(
+          Reaction.first(id, post.id(), after, clock.instant().truncatedTo(ChronoUnit.MICROS)));
     } else {
-      reactions.put(
-          post.id(), post.id(), me, after, clock.instant().truncatedTo(ChronoUnit.MICROS));
+      mine.change(after);
+      reactions.save(mine);
     }
     var tally = reactions.countOnPost(post.id(), before, after);
     // Chuông không hiện loại: chỉ báo khi bắt đầu hoặc thôi bày tỏ. Người đăng luôn xem được
@@ -115,7 +124,7 @@ public class ReactionUseCase implements ReactionPort {
     var last = window.after();
     for (int read = 0; read < READS; read++) {
       var rows =
-          reactions.newest(
+          queries.newest(
               post.id(), only, viewer.circle().blocked(), last, window.size() + 1);
       var people =
           directory.require(rows.stream().map(Reactor::user).collect(Collectors.toSet()));

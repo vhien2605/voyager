@@ -10,7 +10,7 @@ import vt.voyager.community_service.application.dto.AttachmentView;
 import vt.voyager.community_service.application.dto.PostView;
 import vt.voyager.community_service.domain.aggregate.Post;
 import vt.voyager.community_service.domain.port.UserDirectoryPort;
-import vt.voyager.community_service.domain.repository.ReactionRepository;
+import vt.voyager.community_service.application.port.outbound.ReactionQueryPort;
 import vt.voyager.community_service.domain.value.Access;
 import vt.voyager.community_service.domain.value.Person;
 import vt.voyager.community_service.domain.value.ReactionKind;
@@ -23,7 +23,7 @@ import vt.voyager.community_service.domain.value.Viewer;
 @RequiredArgsConstructor
 public class PostViewUseCase {
   private final UserDirectoryPort directory;
-  private final ReactionRepository reactionStore;
+  private final ReactionQueryPort reactionStore;
 
   /** Giữ thứ tự; bỏ bài của người đăng đang bị khoá. */
   public List<PostView> of(Viewer viewer, List<Post> posts) {

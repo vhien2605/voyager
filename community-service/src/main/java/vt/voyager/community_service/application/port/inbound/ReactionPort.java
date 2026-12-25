@@ -3,7 +3,7 @@ package vt.voyager.community_service.application.port.inbound;
 import java.util.UUID;
 import vt.voyager.community_service.application.dto.ReactionDraft;
 import vt.voyager.community_service.application.dto.ReactionPeople;
-import vt.voyager.community_service.domain.value.ReactionState;
+import vt.voyager.community_service.application.dto.ReactionState;
 import vt.voyager.community_service.domain.value.ReactorCursor;
 
 public interface ReactionPort {

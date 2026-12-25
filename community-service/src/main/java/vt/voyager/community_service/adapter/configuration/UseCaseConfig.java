@@ -5,6 +5,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import vt.voyager.community_service.domain.repository.PostRepository;
 import vt.voyager.community_service.domain.repository.ReactionRepository;
+import vt.voyager.community_service.application.port.outbound.ReactionQueryPort;
 import vt.voyager.community_service.application.port.inbound.ReactionPort;
 import vt.voyager.community_service.application.usecase.ReactionUseCase;
 import vt.voyager.community_service.domain.port.CirclePort;
@@ -152,7 +153,7 @@ public class UseCaseConfig {
   }
 
   @Bean
-  PostViewUseCase postViews(UserDirectoryPort directory, ReactionRepository reactions) {
+  PostViewUseCase postViews(UserDirectoryPort directory, ReactionQueryPort reactions) {
     return new PostViewUseCase(directory, reactions);
   }
 
@@ -160,11 +161,13 @@ public class UseCaseConfig {
   ReactionPort reactionPort(
       PostAccessUseCase access,
       ReactionRepository reactions,
+      ReactionQueryPort reactionReads,
       ActionQuotaPort quota,
       EventPublisherPort events,
       UserDirectoryPort directory,
       Clock clock) {
-    return new ReactionUseCase(access, reactions, quota, events, directory, clock);
+    return new ReactionUseCase(
+        access, reactions, reactionReads, quota, events, directory, clock);
   }
 
   @Bean

@@ -198,7 +198,7 @@ class PostViewingRightIntegrationTest extends PostTestSupport {
   }
 
   @Autowired TransactionTemplate transactions;
-  @Autowired vt.voyager.community_service.domain.repository.ReactionRepository reactions;
+  @Autowired vt.voyager.community_service.application.port.outbound.ReactionQueryPort reactions;
 
   private PostAccessUseCase gate(Set<UserId> locked) {
     // Cửa không tự hỏi Circle khi đã được đưa Viewer.
