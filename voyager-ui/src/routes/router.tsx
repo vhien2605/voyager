@@ -6,6 +6,7 @@ import { AuthCallbackPage } from '@/pages/AuthCallback/AuthCallbackPage'
 import { ActivityPage } from '@/pages/Activity/ActivityPage'
 import { AdminUsersPage } from '@/pages/AdminUsers/AdminUsersPage'
 import { AiConsentPage } from '@/pages/AiConsent/AiConsentPage'
+import { ExplorePage } from '@/pages/Explore/ExplorePage'
 import { BlockedPage } from '@/pages/Friends/BlockedPage'
 import { PeopleGridPage } from '@/pages/Friends/PeopleGridPage'
 import { NotificationsPage } from '@/pages/Notifications/NotificationsPage'
@@ -25,6 +26,7 @@ export const router = createBrowserRouter([
       { path: PATHS.home, element: <HomePage /> },
       { path: PATHS.authCallback, element: <AuthCallbackPage /> },
       // Công khai: khách chưa đăng nhập vẫn xem được (FR-013).
+      { path: PATHS.explore, element: <ExplorePage /> },
       { path: PATHS.placeDetail, element: <PlaceDetailPage /> },
       {
         element: <RequireAuth />,

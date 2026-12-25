@@ -2,9 +2,36 @@ import { expect, test } from '@playwright/test'
 
 /**
  * M02 Khám phá địa điểm, khách chưa đăng nhập. Tên test theo TC của
- * docs/features/place-explore/06-testcases.md. TC-039 và TC-041 được thêm ở TASK-004, TASK-008.
+ * docs/features/place-explore/06-testcases.md. Bước lọc của TC-039 thêm ở TASK-005, TC-041 ở
+ * TASK-008.
  */
 test.describe('place-explore (khách)', () => {
+  test('TC-039 khách tìm, lọc và mở chi tiết', async ({ page }) => {
+    const toKeycloak: string[] = []
+    const unauthorized: string[] = []
+    page.on('request', (r) => {
+      if (r.url().includes('localhost:8180')) toKeycloak.push(r.url())
+    })
+    page.on('response', (r) => {
+      if (r.status() === 401) unauthorized.push(r.url())
+    })
+
+    await page.goto('/explore')
+    const box = page.getByRole('searchbox', { name: 'Tìm địa điểm' })
+    await box.fill('hoi an')
+    await box.press('Enter')
+
+    await expect(page).toHaveURL(/[?&]q=hoi\+an/)
+    await page.getByRole('link', { name: /Phố cổ Hội An/ }).click()
+
+    await expect(page.getByRole('heading', { name: 'Phố cổ Hội An' })).toBeVisible()
+    await expect(page.getByRole('table', { name: 'Giờ mở cửa' })).toBeVisible()
+    await expect(page.getByText(/Giờ mở cửa và giá vé có thể thay đổi/)).toBeVisible()
+    expect(page.url()).not.toContain('/realms/')
+    expect(toKeycloak).toEqual([])
+    expect(unauthorized).toEqual([])
+  })
+
   test('TC-040 lỗi quan trọng của khách: địa điểm lạ và API khác vẫn cần đăng nhập', async ({
     page,
   }) => {

@@ -9,6 +9,7 @@ import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import vt.voyager.place_service.domain.aggregate.Place;
+import vt.voyager.place_service.domain.criteria.PlaceSearchCriteria;
 import vt.voyager.place_service.domain.repository.PlaceRepository;
 import vt.voyager.place_service.domain.value.Area;
 import vt.voyager.place_service.domain.value.Coordinates;
@@ -16,6 +17,8 @@ import vt.voyager.place_service.domain.value.OpeningHours;
 import vt.voyager.place_service.domain.value.OpeningPeriod;
 import vt.voyager.place_service.domain.value.PlaceCategory;
 import vt.voyager.place_service.domain.value.PlaceId;
+import vt.voyager.place_service.domain.value.PlacePage;
+import vt.voyager.place_service.domain.value.PlaceSummary;
 import vt.voyager.place_service.domain.value.TicketPrice;
 
 @Repository
@@ -51,6 +54,55 @@ public class JdbcPlaceRepository implements PlaceRepository {
         .param(key)
         .query((rs, n) -> place(rs, categories, periods))
         .optional();
+  }
+
+  @Override
+  public PlacePage search(PlaceSearchCriteria criteria) {
+    // Điều kiện được ghép theo criteria; mọi giá trị đều là tham số bind (03-design.md).
+    var where = new StringBuilder(" from places p where true");
+    var params = new java.util.LinkedHashMap<String, Object>();
+    String order = " order by p.name_key, p.id";
+    if (criteria.query() != null) {
+      where.append(" and p.name_key like '%' || like_literal(fold_text(:q)) || '%' escape '\\'");
+      params.put("q", criteria.query());
+      order = " order by similarity(p.name_key, fold_text(:q)) desc, p.name_key, p.id";
+    }
+    var rows =
+        jdbc.sql(
+                "select p.id, p.name, p.area,"
+                    + " array(select c.category from place_category_links c"
+                    + " where c.place_id = p.id order by c.category) as categories,"
+                    + " count(*) over () as total"
+                    + where
+                    + order
+                    + " limit :size offset :offset")
+            .params(params)
+            .param("size", criteria.size())
+            .param("offset", criteria.offset())
+            .query(JdbcPlaceRepository::summaryRow)
+            .list();
+    if (rows.isEmpty()) {
+      // Trang vượt cuối vẫn phải trả tổng đúng (FR-004, EC-009).
+      long total = jdbc.sql("select count(*)" + where).params(params).query(Long.class).single();
+      return new PlacePage(List.of(), total);
+    }
+    return new PlacePage(rows.stream().map(SummaryRow::summary).toList(), rows.getFirst().total());
+  }
+
+  private record SummaryRow(PlaceSummary summary, long total) {}
+
+  private static SummaryRow summaryRow(ResultSet rs, int n) throws SQLException {
+    var categories = new java.util.ArrayList<PlaceCategory>();
+    for (Object code : (Object[]) rs.getArray("categories").getArray()) {
+      categories.add(PlaceCategory.valueOf((String) code));
+    }
+    return new SummaryRow(
+        new PlaceSummary(
+            new PlaceId(rs.getObject("id", UUID.class)),
+            rs.getString("name"),
+            Area.valueOf(rs.getString("area")),
+            categories),
+        rs.getLong("total"));
   }
 
   private static Place place(ResultSet rs, List<PlaceCategory> categories, List<OpeningPeriod> periods)

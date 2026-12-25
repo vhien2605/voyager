@@ -45,3 +45,24 @@ export interface PlaceDetail {
   dataUpdatedOn: string
   providerPhotosAvailable: boolean
 }
+
+/** Một dòng của `GET /api/places`. */
+export interface PlaceSummary {
+  id: string
+  name: string
+  area: PlaceArea
+  categories: PlaceCategory[]
+  thumbnailUrl: string | null
+}
+
+export interface PlacePage {
+  items: PlaceSummary[]
+  page: number
+  size: number
+  total: number
+}
+
+export interface PlaceSearch {
+  q?: string
+  page?: number
+}

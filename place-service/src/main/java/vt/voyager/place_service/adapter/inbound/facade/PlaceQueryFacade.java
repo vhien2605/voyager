@@ -4,8 +4,11 @@ import java.time.format.DateTimeFormatter;
 import java.util.List;
 import org.springframework.stereotype.Component;
 import vt.voyager.place_service.adapter.inbound.restful.dto.response.PlaceDetailResponse;
+import vt.voyager.place_service.adapter.inbound.restful.dto.response.PlacePageResponse;
+import vt.voyager.place_service.domain.criteria.PlaceSearchCriteria;
 import vt.voyager.place_service.application.dto.PlaceDetailResult;
 import vt.voyager.place_service.application.port.inbound.PlaceQueryPort;
+import vt.voyager.place_service.application.port.inbound.SearchPlacesPort;
 import vt.voyager.place_service.domain.value.DayHours;
 import vt.voyager.place_service.domain.value.OpeningPeriod;
 import vt.voyager.place_service.domain.value.PlaceId;
@@ -16,9 +19,27 @@ public class PlaceQueryFacade {
   private static final DateTimeFormatter HH_MM = DateTimeFormatter.ofPattern("HH:mm");
 
   private final PlaceQueryPort port;
+  private final SearchPlacesPort searchPort;
 
-  public PlaceQueryFacade(PlaceQueryPort port) {
+  public PlaceQueryFacade(PlaceQueryPort port, SearchPlacesPort searchPort) {
     this.port = port;
+    this.searchPort = searchPort;
+  }
+
+  public PlacePageResponse search(PlaceSearchCriteria criteria) {
+    var result = searchPort.search(criteria);
+    var items =
+        result.items().stream()
+            .map(
+                i ->
+                    new PlacePageResponse.Item(
+                        i.id().toString(),
+                        i.name(),
+                        i.area().name(),
+                        i.categories().stream().map(Enum::name).toList(),
+                        i.thumbnailUrl()))
+            .toList();
+    return new PlacePageResponse(items, result.page(), result.size(), result.total());
   }
 
   public PlaceDetailResponse detail(PlaceId id) {

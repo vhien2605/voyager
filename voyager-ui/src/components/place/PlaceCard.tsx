@@ -1,0 +1,33 @@
+import { Link } from 'react-router'
+import { DEFAULT_PHOTOS } from '@/components/place/defaultPhotos'
+import { PATHS } from '@/constants/paths'
+import { PLACE_AREAS, PLACE_CATEGORIES } from '@/constants/places'
+import type { PlaceSummary } from '@/types/place'
+
+/** Thẻ của một Place trong danh sách; cả thẻ là link tới trang chi tiết. */
+export function PlaceCard({ place }: { place: PlaceSummary }) {
+  return (
+    <Link
+      to={PATHS.placeDetail.replace(':placeId', place.id)}
+      className="block overflow-hidden rounded-3xl bg-white shadow-card transition hover:shadow-raised"
+    >
+      <img
+        src={place.thumbnailUrl ?? DEFAULT_PHOTOS[place.categories[0]]}
+        alt=""
+        loading="lazy"
+        className="aspect-video w-full object-cover"
+      />
+      <div className="space-y-2 p-4">
+        <h2 className="font-display text-lg font-bold">{place.name}</h2>
+        <p className="text-sm text-ink-2">{PLACE_AREAS[place.area]}</p>
+        <ul className="flex flex-wrap gap-1">
+          {place.categories.map((code) => (
+            <li key={code} className="rounded-full bg-pc px-2 py-0.5 text-xs text-primary">
+              {PLACE_CATEGORIES[code]}
+            </li>
+          ))}
+        </ul>
+      </div>
+    </Link>
+  )
+}

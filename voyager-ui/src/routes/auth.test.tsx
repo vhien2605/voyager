@@ -51,6 +51,7 @@ function open(path: string) {
         <Routes>
           <Route element={<MainLayout />}>
             <Route path="/" element={<p>Trang chủ</p>} />
+            <Route path="/explore" element={<p>Trang khám phá</p>} />
             <Route path="/auth/callback" element={<AuthCallbackPage />} />
             <Route element={<RequireAuth />}>
               <Route path="/profile" element={<ProfilePage />} />
@@ -78,6 +79,18 @@ describe('authentication screens', () => {
 
     expect(auth.login).toHaveBeenCalled()
     expect(auth.register).toHaveBeenCalled()
+  })
+
+  it('lets a guest open Explore from the header', async () => {
+    auth.currentUser.mockResolvedValue(null)
+    open('/')
+
+    const link = await screen.findByRole('link', { name: 'Khám phá' })
+    expect(link.className).not.toContain('bg-pc text-primary')
+    fireEvent.click(link)
+
+    await screen.findByText('Trang khám phá')
+    expect(screen.getByRole('link', { name: 'Khám phá' }).className).toContain('bg-pc text-primary')
   })
 
   it('sends a guest asking for the profile to sign in', async () => {

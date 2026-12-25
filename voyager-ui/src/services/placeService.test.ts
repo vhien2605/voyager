@@ -6,7 +6,7 @@ vi.mock('@/services/http', () => ({ http: { get: vi.fn() } }))
 
 const get = vi.mocked(http.get)
 
-/** TC-033, phần getPlace. Các hàm tìm kiếm và bộ lọc thuộc TASK-004, TASK-005. */
+/** TC-033, phần getPlace. Bộ lọc thuộc TASK-005. */
 describe('placeService.getPlace', () => {
   beforeEach(() => vi.resetAllMocks())
 
@@ -26,5 +26,33 @@ describe('placeService.getPlace', () => {
     await placeService.getPlace('a/../b')
 
     expect(get).toHaveBeenCalledWith('/places/a%2F..%2Fb')
+  })
+})
+
+/** TC-033, phần tìm kiếm: q và page đi qua query string. */
+describe('placeService.searchPlaces', () => {
+  beforeEach(() => vi.resetAllMocks())
+
+  it('sends the keyword and page as query parameters', async () => {
+    get.mockResolvedValue({ data: { items: [], page: 1, size: 20, total: 0 } })
+
+    const page = await placeService.searchPlaces({ q: 'hoi an', page: 1 })
+
+    expect(get).toHaveBeenCalledTimes(1)
+    const [url, config] = get.mock.calls[0]
+    expect(url).toBe('/places')
+    const params = config?.params as URLSearchParams
+    expect(params.get('q')).toBe('hoi an')
+    expect(params.get('page')).toBe('1')
+    expect(page.total).toBe(0)
+  })
+
+  it('leaves out what was not given', async () => {
+    get.mockResolvedValue({ data: { items: [], page: 0, size: 20, total: 0 } })
+
+    await placeService.searchPlaces({})
+
+    const params = get.mock.calls[0][1]?.params as URLSearchParams
+    expect([...params.keys()]).toEqual([])
   })
 })

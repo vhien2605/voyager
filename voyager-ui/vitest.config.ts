@@ -23,6 +23,7 @@ export default defineConfig({
         'src/pages/AuthCallback/**',
         'src/components/layout/**',
         'src/pages/PlaceDetail/**',
+        'src/pages/Explore/**',
         'src/components/place/**',
         'src/constants/places.ts',
         'src/utils/license.ts',

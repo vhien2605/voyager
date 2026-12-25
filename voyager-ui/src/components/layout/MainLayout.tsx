@@ -122,6 +122,19 @@ export function MainLayout() {
               </nav>
             </>
           )}
+          {/* Khám phá là trang công khai nên có cả khi chưa đăng nhập (FR-013). */}
+          <NavLink
+            to={PATHS.explore}
+            aria-label="Khám phá"
+            className={({ isActive }) =>
+              cn(
+                'grid h-10 min-w-10 shrink-0 place-items-center rounded-full font-display text-sm font-semibold hover:bg-pc lg:px-4',
+                isActive ? 'bg-pc text-primary' : 'text-ink-2',
+              )
+            }
+          >
+            <Compact icon="travel_explore" text="Khám phá" />
+          </NavLink>
           {!loading && (
             <nav aria-label="Tài khoản" className="flex min-w-0 items-center gap-1 sm:gap-2">
               {user ? (
