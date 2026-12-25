@@ -141,7 +141,7 @@ function createActiveRow() {
       const seq = seqOf(event.target)
       if (seq === undefined || shiftKey || ctrlKey || altKey || metaKey) return
       event.preventDefault()
-      const all = [...event.currentTarget.querySelectorAll<HTMLElement>('[data-seq]')]
+      const all = [...event.currentTarget.querySelectorAll<HTMLElement>('[data-seq][tabindex]')]
       const here = all.findIndex((it) => it.dataset.seq === String(seq))
       const to = { ArrowUp: here - 1, ArrowDown: here + 1, Home: 0, End: all.length - 1 }
       all[to[key as keyof typeof to]]?.focus()

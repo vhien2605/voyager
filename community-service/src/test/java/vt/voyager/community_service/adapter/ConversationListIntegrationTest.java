@@ -121,7 +121,7 @@ class ConversationListIntegrationTest extends ApiTestSupport {
 
     var first = item(page(me, "?size=20"), talks.getLast().id());
     assertThat(first.propertyNames())
-        .containsExactlyInAnyOrder("id", "kind", "name", "peer", "lastMessage", "unread", "muted");
+        .containsExactlyInAnyOrder("id", "kind", "name", "peer", "lastMessage", "unread", "muted", "faces");
     assertThat(first.path("kind").asString()).isEqualTo("DIRECT");
     assertThat(first.path("name").isNull()).isTrue();
     assertThat(first.path("peer").path("userId").asString())
@@ -129,7 +129,8 @@ class ConversationListIntegrationTest extends ApiTestSupport {
     assertThat(first.path("peer").path("displayName").asString()).startsWith("Bạn ");
     assertThat(first.path("lastMessage").propertyNames())
         .containsExactlyInAnyOrder(
-            "seq", "senderId", "kind", "text", "sentAt", "recalled", "attachment", "attachments");
+            "seq", "senderId", "kind", "text", "sentAt", "recalled", "attachment", "attachments",
+            "system");
     assertThat(first.path("lastMessage").path("recalled").asBoolean(true)).isFalse();
     assertThat(first.path("lastMessage").path("text").asString()).isEqualTo("tin 43");
     var hidden =

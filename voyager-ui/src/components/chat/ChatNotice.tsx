@@ -1,5 +1,5 @@
 import { Link } from 'react-router'
-import { ChatAvatar } from '@/components/chat/ChatAvatar'
+import { ChatAvatar, GroupAvatar } from '@/components/chat/ChatAvatar'
 import { ShortNotice } from '@/components/common/ShortNotice'
 import { conversationPath } from '@/constants/paths'
 import { useChatSelector, useChatStore } from '@/hooks/useChatStore'
@@ -18,7 +18,11 @@ export function ChatNotice() {
             onClick={store.dismissNotice}
             className="flex min-w-0 flex-1 items-center gap-3 rounded-2xl p-1 hover:bg-canvas focus-visible:shadow-focus"
           >
-            <ChatAvatar key={notice.key} person={notice.peer ?? undefined} size={10} />
+            {notice.faces ? (
+              <GroupAvatar key={notice.key} people={notice.faces} />
+            ) : (
+              <ChatAvatar key={notice.key} person={notice.peer ?? undefined} size={10} />
+            )}
             <span className="min-w-0 text-sm">
               <bdi className="block truncate font-bold">{notice.name}</bdi>
               <span dir="auto" className="block truncate">

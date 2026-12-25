@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
-import { ChatAvatar } from '@/components/chat/ChatAvatar'
+import { ChatAvatar, GroupAvatar } from '@/components/chat/ChatAvatar'
 import { DropZone } from '@/components/chat/DropZone'
 import { InfoPanel } from '@/components/chat/InfoPanel'
 import { MessageList } from '@/components/chat/MessageList'
@@ -16,7 +16,7 @@ import { useChat } from '@/hooks/useChat'
 import { useChatSelector, useChatStore } from '@/hooks/useChatStore'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { Notice } from '@/pages/Messages/Notice'
-import { head, personName, RECALLED } from '@/utils/chat'
+import { head, isolate, personName, RECALLED } from '@/utils/chat'
 import { cn } from '@/utils/cn'
 
 const ICON_BUTTON =
@@ -28,8 +28,14 @@ export function Chat({ id }: { id: string }) {
   const area = useRef<ScrollArea>(null)
   const chat = useChat(id, area)
   const { conversation, messages, pending, older } = chat
-  const other = conversation?.members.find((it) => it.userId !== myId)
-  const name = conversation ? personName(other) : 'Tin nhắn'
+  const group = conversation?.kind === 'GROUP'
+  const others = conversation?.members.filter((it) => it.userId !== myId)
+  const other = group ? undefined : others?.[0]
+  const name = !conversation
+    ? 'Tin nhắn'
+    : group
+      ? (conversation.name ?? 'Nhóm')
+      : personName(other)
   useDocumentTitle(name)
   const [info, setInfo] = useState(false)
   const input = useRef<HTMLTextAreaElement>(null)
@@ -38,6 +44,25 @@ export function Chat({ id }: { id: string }) {
   const navigate = useNavigate()
   const store = useChatStore()
   const { arrived, replyTo, reply } = chat
+  /** Người theo mã: thành viên, hoặc người đã rời mà một câu trả lời từng nhắc tới. */
+  const find = (userId: string) =>
+    conversation?.members.find((it) => it.userId === userId) ?? store.person(userId)
+
+  // Bị đưa ra, hoặc đã rời ở tab khác, lúc đang mở nhóm: về danh sách kèm một câu. Link tới một
+  // nhóm mình không ở trong thì chưa từng tải được gì, giữ trang báo như cũ.
+  const leaving = useRef(false)
+  const toList = useCallback(
+    (words: string) => {
+      store.remove(id)
+      const gone = `${words} “${isolate(name)}”.`
+      void navigate(PATHS.messages, { replace: true, state: { gone } })
+    },
+    [store, id, name, navigate],
+  )
+  const expelled = chat.missing && group
+  useEffect(() => {
+    if (expelled) toList(leaving.current ? 'Bạn đã rời nhóm' : 'Bạn không còn ở trong nhóm')
+  }, [expelled, toList])
 
   const filesRef = useRef<((files: File[]) => void) | null>(null)
   const addFiles = useCallback((files: File[]) => filesRef.current?.(files), [])
@@ -122,6 +147,7 @@ export function Chat({ id }: { id: string }) {
   const back = () => void (fromList ? navigate(-1) : navigate(PATHS.messages, { replace: true }))
 
   if (chat.missing) {
+    if (group) return null
     return (
       <Notice
         title="Không có cuộc trò chuyện này"
@@ -132,10 +158,7 @@ export function Chat({ id }: { id: string }) {
 
   const loaded = conversation && messages
   const replyName =
-    replyTo &&
-    (replyTo.senderId === myId
-      ? 'chính mình'
-      : personName(conversation?.members.find((it) => it.userId === replyTo.senderId)))
+    replyTo && (replyTo.senderId === myId ? 'chính mình' : personName(find(replyTo.senderId)))
 
   return (
     <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] gap-3 min-[85rem]:grid-cols-[minmax(0,1fr)_20rem]">
@@ -160,10 +183,18 @@ export function Chat({ id }: { id: string }) {
                 arrow_back
               </span>
             </button>
-            {conversation && <ChatAvatar person={other} size={10} />}
-            <h1 className="min-w-0 flex-1 truncate font-display text-lg font-bold">
-              <bdi>{name}</bdi>
-            </h1>
+            {conversation &&
+              (group ? <GroupAvatar people={others} /> : <ChatAvatar person={other} size={10} />)}
+            <div className="min-w-0 flex-1">
+              <h1 className="truncate font-display text-lg font-bold">
+                <bdi>{name}</bdi>
+              </h1>
+              {group && (
+                <p className="truncate text-xs text-ink-2">
+                  {conversation.members.length} thành viên
+                </p>
+              )}
+            </div>
             {conversation && (
               <button
                 ref={infoButton}
@@ -243,12 +274,17 @@ export function Chat({ id }: { id: string }) {
                 )}
                 {messages[0]?.seq === 1 && (
                   <p className="mb-3 text-center text-sm wrap-anywhere text-ink-2">
-                    Đầu cuộc trò chuyện với <bdi>{name}</bdi>
+                    {group ? 'Đầu cuộc trò chuyện của nhóm' : 'Đầu cuộc trò chuyện với'}{' '}
+                    <bdi>{name}</bdi>
                   </p>
                 )}
                 {messages.length + pending.length === 0 && (
                   <div className="m-auto flex max-w-full flex-col items-center gap-2 text-center">
-                    <ChatAvatar person={other} size={16} />
+                    {group ? (
+                      <GroupAvatar people={others} />
+                    ) : (
+                      <ChatAvatar person={other} size={16} />
+                    )}
                     <p className="max-w-full font-display text-lg font-bold wrap-anywhere">
                       <bdi>{name}</bdi>
                     </p>
@@ -259,6 +295,8 @@ export function Chat({ id }: { id: string }) {
                   conversationId={id}
                   myId={myId}
                   other={other}
+                  group={group ? name : undefined}
+                  find={find}
                   members={conversation.members}
                   pointers={chat.pointers}
                   lastSeq={chat.lastSeq}
@@ -303,11 +341,7 @@ export function Chat({ id }: { id: string }) {
         <PictureViewer
           items={viewable}
           id={viewing.id}
-          sender={
-            viewed.senderId === myId
-              ? 'Bạn'
-              : personName(conversation?.members.find((it) => it.userId === viewed.senderId))
-          }
+          sender={viewed.senderId === myId ? 'Bạn' : personName(find(viewed.senderId))}
           sentAt={viewed.sentAt}
           renew={() => store.freshen(id, viewing.seq)}
           onShow={(next) => setViewing({ ...viewing, id: next })}
@@ -325,12 +359,14 @@ export function Chat({ id }: { id: string }) {
       )}
       {conversation && (
         <InfoPanel
-          conversationId={id}
+          conversation={conversation}
           myId={myId}
-          members={conversation.members}
           open={info}
           onClose={closeInfo}
           onJump={jumpFromInfo}
+          onChanged={chat.changed}
+          onLeaving={(value) => (leaving.current = value)}
+          onLeft={() => toList('Bạn đã rời nhóm')}
         />
       )}
     </div>

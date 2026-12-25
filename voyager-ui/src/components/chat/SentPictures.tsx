@@ -221,7 +221,10 @@ export function SentPictures({
             sender &&
             (sender.senderId === myId
               ? 'Bạn'
-              : personName(members.find((it) => it.userId === sender.senderId)))
+              : personName(
+                  members.find((it) => it.userId === sender.senderId) ??
+                    store.person(sender.senderId),
+                ))
           }
           sentAt={sender?.sentAt}
           renew={() => store.freshen(conversationId, viewed.seq)}

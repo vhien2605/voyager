@@ -33,6 +33,9 @@ public interface AttachmentRepository {
   /** Xoá file của một tin; trả asset của những file đã có kết quả. */
   List<UUID> removeOf(UUID conversation, long seq);
 
+  /** Xoá file của cả cuộc trò chuyện, kể cả file chưa gửi; trả asset của những file đã có. */
+  List<UUID> removeAll(UUID conversation);
+
   /** Trả {@code false} khi event này đã xử lý rồi. */
   boolean firstTime(UUID eventId);
 

@@ -7,6 +7,7 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -20,6 +21,8 @@ import vt.voyager.community_service.domain.value.Message;
 import vt.voyager.community_service.domain.value.MessageKind;
 import vt.voyager.community_service.domain.value.MessageWindow;
 import vt.voyager.community_service.domain.value.Quote;
+import vt.voyager.community_service.domain.value.SystemAction;
+import vt.voyager.community_service.domain.value.SystemLine;
 import vt.voyager.community_service.domain.value.UserId;
 
 @Repository
@@ -28,7 +31,11 @@ public class MessageRepositoryImpl implements MessageRepository {
   // Trích dẫn đọc từ tin gốc theo khoá chính trong cùng câu lệnh, nên luôn khớp với tin gốc. Đây là
   // chỗ duy nhất cắt chữ trích dẫn; left() của PostgreSQL đếm theo điểm mã.
   private static final String SELECT =
-      "select m.seq, m.sender_id, m.client_message_id, m.kind, m.body, m.sent_at,"
+      "select m.seq, m.sender_id, m.client_message_id, m.kind, m.sent_at,"
+          // Body của System line là tên nhóm, không phải chữ của tin.
+          + " case when m.kind = 'SYSTEM' then '' else m.body end as body,"
+          + " case when m.kind = 'SYSTEM' then nullif(m.body, '') end as system_name,"
+          + " m.action, m.subjects, m.new_admin,"
           + " m.recalled_at is not null as recalled, q.seq as quote_seq,"
           + " q.sender_id as quote_sender_id, left(q.body, "
           + Quote.MAX_CHARS
@@ -58,17 +65,28 @@ public class MessageRepositoryImpl implements MessageRepository {
 
   @Override
   public void add(UUID conversation, Message message, Long replyToSeq) {
+    var line = message.system();
     jdbc.sql(
             "insert into messages"
                 + " (conversation_id, seq, sender_id, client_message_id, kind, body, sent_at,"
-                + " reply_to_seq) values (:conversation, :seq, :sender, :client, :kind, :body, :at,"
-                + " :replyTo)")
+                + " reply_to_seq, action, subjects, new_admin) values (:conversation, :seq, :sender,"
+                + " :client, :kind, :body, :at, :replyTo, :action, :subjects::uuid[], :newAdmin)")
         .param("conversation", conversation)
         .param("seq", message.seq())
         .param("sender", message.senderId().value())
         .param("client", message.clientMessageId())
         .param("kind", message.kind().name())
-        .param("body", message.text())
+        .param("body", line == null || line.name() == null ? message.text() : line.name())
+        .param("action", line == null ? null : line.action().name(), Types.VARCHAR)
+        .param(
+            "subjects",
+            line == null
+                ? null
+                : line.userIds().stream().map(it -> it.value().toString()).toArray(String[]::new))
+        .param(
+            "newAdmin",
+            line == null || line.newAdminId() == null ? null : line.newAdminId().value(),
+            Types.OTHER)
         .param("at", message.sentAt().atOffset(ZoneOffset.UTC))
         .param("replyTo", replyToSeq, Types.BIGINT)
         .update();
@@ -83,6 +101,13 @@ public class MessageRepositoryImpl implements MessageRepository {
         .param("conversation", conversation)
         .param("seq", seq)
         .param("at", at.atOffset(ZoneOffset.UTC))
+        .update();
+  }
+
+  @Override
+  public void removeAll(UUID conversation) {
+    jdbc.sql("delete from messages where conversation_id = :conversation")
+        .param("conversation", conversation)
         .update();
   }
 
@@ -160,6 +185,26 @@ public class MessageRepositoryImpl implements MessageRepository {
         rs.getObject("sent_at", OffsetDateTime.class).toInstant(),
         rs.getBoolean("recalled"),
         quote,
-        files);
+        files,
+        systemLine(rs));
+  }
+
+  /** Đọc các cột action, subjects, system_name, new_admin; null cho tin của người dùng. */
+  static SystemLine systemLine(ResultSet rs) throws SQLException {
+    var action = rs.getString("action");
+    if (action == null) {
+      return null;
+    }
+    var subjects = rs.getArray("subjects");
+    var newAdmin = rs.getObject("new_admin", UUID.class);
+    return new SystemLine(
+        SystemAction.valueOf(action),
+        subjects == null
+            ? List.of()
+            : Arrays.stream((Object[]) subjects.getArray())
+                .map(it -> new UserId((UUID) it))
+                .toList(),
+        rs.getString("system_name"),
+        newAdmin == null ? null : new UserId(newAdmin));
   }
 }

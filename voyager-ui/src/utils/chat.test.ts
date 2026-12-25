@@ -1,18 +1,21 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   checkText,
+  systemSentence,
   listTime,
   mergeMessages,
   mergePointers,
   receiptMarks,
   type Pointers,
 } from '@/utils/chat'
+import type { SystemInfo } from '@/types/api'
 
 const message = (seq: number) => ({
   seq,
   senderId: 'a',
   kind: 'TEXT' as const,
   text: `tin ${seq}`,
+  system: null,
   sentAt: '2026-12-24T00:00:00Z',
   replyTo: null,
   recalled: false,
@@ -167,5 +170,65 @@ describe('who is drawn where', () => {
         ['b', 11],
       ]).seen,
     ).toEqual({ 11: ['b', 'c'] })
+  })
+})
+
+describe('câu của dòng hệ thống', () => {
+  const people: Record<string, string> = {
+    an: 'An',
+    binh: 'Bình',
+    chi: 'Chi',
+    dung: 'Dũng',
+  }
+  const who = (id: string) =>
+    people[id] === undefined
+      ? undefined
+      : {
+          userId: id,
+          username: id,
+          displayName: people[id],
+          avatar: { url512: null, url128: null },
+        }
+  const plain = (text: string) => text.replace(/[\u2068\u2069]/g, '')
+  const info = (action: SystemInfo['action'], more: Partial<SystemInfo> = {}): SystemInfo => ({
+    action,
+    userIds: [],
+    count: more.userIds?.length ?? 0,
+    name: null,
+    newAdminId: null,
+    ...more,
+  })
+
+  it.each([
+    [info('CREATED', { name: 'Đà Nẵng', userIds: ['binh'] }), 'An đã tạo nhóm “Đà Nẵng”'],
+    [info('ADDED', { userIds: ['binh', 'chi'] }), 'An đã thêm Bình, Chi'],
+    [
+      info('ADDED', { userIds: ['binh', 'chi', 'dung'], count: 49 }),
+      'An đã thêm Bình, Chi, Dũng và 46 người khác',
+    ],
+    [info('REMOVED', { userIds: ['binh'] }), 'An đã xoá Bình khỏi nhóm'],
+    [info('LEFT'), 'An đã rời nhóm'],
+    [info('LEFT', { newAdminId: 'binh' }), 'An đã rời nhóm, Bình là quản trị viên mới'],
+    [info('RENAMED', { name: 'Huế' }), 'An đã đổi tên nhóm thành “Huế”'],
+  ])('writes %j', (system, sentence) => {
+    expect(plain(systemSentence('an', system, 'toi', who))).toBe(sentence)
+  })
+
+  it('writes "Bạn" as the actor and "bạn" as the person', () => {
+    const removed = info('REMOVED', { userIds: ['binh'] })
+    expect(plain(systemSentence('an', removed, 'an', who))).toBe('Bạn đã xoá Bình khỏi nhóm')
+    expect(plain(systemSentence('an', removed, 'binh', who))).toBe('An đã xoá bạn khỏi nhóm')
+    expect(plain(systemSentence('an', info('LEFT', { newAdminId: 'chi' }), 'chi', who))).toBe(
+      'An đã rời nhóm, bạn là quản trị viên mới',
+    )
+  })
+
+  it('isolates names and falls back for a person without a name', () => {
+    const line = systemSentence('an', info('REMOVED', { userIds: ['khoa'] }), 'toi', who)
+    expect(line).toContain('\u2068An\u2069')
+    expect(line).toContain('\u2068Người dùng Voyager\u2069')
+    expect(systemSentence('an', info('RENAMED', { name: 'x\u202ey' }), 'toi', who)).toContain(
+      '\u2068x\u202ey\u2069',
+    )
   })
 })

@@ -3,13 +3,15 @@ import { ChatAvatar } from '@/components/chat/ChatAvatar'
 import { MessagePictures } from '@/components/chat/MessagePictures'
 import type { PendingMessage } from '@/contexts/chatStore'
 import { useActiveRow, useRowState, type ActiveRow } from '@/hooks/useActiveRow'
-import type { Attachment, ChatMember, ChatMessage, ChatQuote } from '@/types/api'
+import type { Attachment, ChatMember, ChatMessage, ChatPerson, ChatQuote } from '@/types/api'
 import {
   messageTime,
   needsSeparator,
   personName,
   quoteWords,
   receiptMarks,
+  systemSentence,
+  type FindPerson,
   RECALLED,
   RECALLED_MINE,
   today,
@@ -153,14 +155,18 @@ interface RowProps {
   /** Tin cuối của một loạt tin liền nhau. */
   last: boolean
   waiting?: PendingMessage
-  other?: ChatMember
+  other?: ChatPerson
+  /** Tên người gửi, trên bong bóng đầu của một loạt trong nhóm. */
+  sender?: string
+  /** Câu của dòng hệ thống; có thì dòng chỉ là câu này, không bong bóng, không nút. */
+  system?: string
   status?: string
   seen?: ChatMember[]
   on: RowActions
 }
 
 // `GET /{id}` trả đối tượng mới cho cùng một người: so theo cái được vẽ.
-const samePerson = (a?: ChatMember, b?: ChatMember) =>
+const samePerson = (a?: ChatPerson, b?: ChatPerson) =>
   a?.userId === b?.userId &&
   a?.displayName === b?.displayName &&
   a?.avatar.url128 === b?.avatar.url128 &&
@@ -211,6 +217,8 @@ const MessageRow = memo(function MessageRow({
   last,
   waiting,
   other,
+  sender,
+  system,
   status,
   seen,
   on,
@@ -228,6 +236,27 @@ const MessageRow = memo(function MessageRow({
   // Tin chỉ có ảnh không có bong bóng rỗng: điểm đứng của tin phủ lên các ảnh.
   const bare = count > 0 && !text
   const cancellable = !!sending && !!state && !(state === 'sending' && waiting.posting)
+  if (system !== undefined) {
+    return (
+      <li data-row={seq} className="mb-2">
+        {separated && (
+          <p aria-hidden className="py-2 text-center text-xs font-semibold text-ink-2">
+            {time}
+          </p>
+        )}
+        {/* Không có `tabIndex`: không nằm trong đường đi của phím mũi tên. */}
+        <p
+          data-system
+          data-seq={seq}
+          title={time}
+          className="px-4 py-1 text-center text-xs wrap-anywhere text-ink-2"
+        >
+          {system}
+        </p>
+        {seen && <SeenBy people={seen} />}
+      </li>
+    )
+  }
   return (
     <li data-row={seq} className={cn(last && 'mb-2')}>
       {separated && (
@@ -254,6 +283,16 @@ const MessageRow = memo(function MessageRow({
           <span className="sr-only">
             {mine ? 'Bạn' : personName(other)}, {time}:
           </span>
+          {/* Trình đọc màn hình đã đọc tên ở dòng trên, mọi tin. */}
+          {sender && (
+            <p
+              data-sender
+              aria-hidden
+              className="order-[-3] max-w-full truncate px-2 text-xs font-semibold text-ink-2"
+            >
+              <bdi>{sender}</bdi>
+            </p>
+          )}
           {/* Khung định vị cho nút nổi, và để bong bóng đè lên mép trích dẫn. Chỉ ở dòng cần nó:
               mỗi khung là một lớp vẽ, 2.000 khung làm từng phím gõ chậm hẳn. */}
           <div
@@ -392,6 +431,8 @@ export function MessageList({
   conversationId,
   myId,
   other,
+  group,
+  find,
   members,
   pointers,
   lastSeq,
@@ -408,7 +449,12 @@ export function MessageList({
 }: {
   conversationId: string
   myId: string
+  /** Người kia của cuộc riêng. */
   other?: ChatMember
+  /** Tên nhóm; không có là cuộc riêng. */
+  group?: string
+  /** Người theo mã, kể cả người đã rời nhóm. */
+  find: FindPerson
   members: ChatMember[]
   pointers: Pointers
   lastSeq: number
@@ -460,44 +506,50 @@ export function MessageList({
   })
   const people = new Map(members.map((it) => [it.userId, it]))
   const now = today()
-  const newest = messages.at(-1)?.seq
+  const newest = messages.findLast((it) => it.kind !== 'SYSTEM')?.seq
   /** Ai trả lời ai, nhìn từ phía người đang đọc. */
   const who = (sender: string, quote: ChatQuote | null | undefined) =>
     quote && {
       quote,
-      by: sender === myId ? 'Bạn' : personName(people.get(sender)),
+      by: sender === myId ? 'Bạn' : personName(find(sender)),
       whom:
         quote.senderId === sender
           ? 'chính mình'
           : quote.senderId === myId
             ? 'bạn'
-            : personName(people.get(quote.senderId)),
+            : personName(find(quote.senderId)),
     }
   const items = [
     ...messages.map((it) => ({
       key: it.clientMessageId ?? String(it.seq),
       seq: it.seq as number | undefined,
+      senderId: it.senderId,
       mine: it.senderId === myId,
       text: it.text,
       at: it.sentAt,
       recalled: it.recalled,
       attachments: it.attachments as Attachment[] | undefined,
       canReply: canReply && it.kind !== 'SYSTEM',
-      // Dòng hệ thống không thu hồi được.
-      system: it.kind === 'SYSTEM',
+      system:
+        it.kind !== 'SYSTEM'
+          ? undefined
+          : it.system
+            ? systemSentence(it.senderId, it.system, myId, find)
+            : '',
       reply: who(it.senderId, it.replyTo),
       waiting: undefined as PendingMessage | undefined,
     })),
     ...waitingRows.map((it) => ({
       key: it.clientMessageId,
       seq: undefined,
+      senderId: myId,
       mine: true,
       text: it.text,
       at: it.createdAt,
       recalled: false,
       attachments: undefined,
       canReply: false,
-      system: false,
+      system: undefined,
       reply: who(myId, it.replyTo),
       waiting: it,
     })),
@@ -505,12 +557,17 @@ export function MessageList({
 
   return (
     <ol
-      aria-label={`Tin nhắn với ${personName(other)}`}
+      aria-label={group ? `Tin nhắn trong nhóm ${group}` : `Tin nhắn với ${personName(other)}`}
       className="flex flex-col gap-0.5"
       {...activeRow.handlers}
     >
-      {items.map(({ key, reply, system, ...row }, i) => {
+      {items.map(({ key, reply, senderId, ...row }, i) => {
         const next = items[i + 1]
+        const previous = items[i - 1]
+        const separated = needsSeparator(previous?.at, row.at)
+        // Trong nhóm, loạt tin liền nhau là của một người và bị dòng hệ thống cắt ngang.
+        const first = !previous || previous.senderId !== senderId || !!previous.system || separated
+        const author = row.mine ? undefined : group ? find(senderId) : other
         const stored = row.seq ?? row.waiting?.seq
         const here = row.seq !== undefined
         return (
@@ -520,11 +577,17 @@ export function MessageList({
             {...row}
             {...reply}
             now={now}
-            separated={needsSeparator(items[i - 1]?.at, row.at)}
-            last={!next || next.mine !== row.mine || needsSeparator(row.at, next.at)}
-            other={row.mine ? undefined : other}
+            separated={separated}
+            last={
+              !next ||
+              next.senderId !== senderId ||
+              !!next.system ||
+              needsSeparator(row.at, next.at)
+            }
+            other={author}
+            sender={group && !row.mine && first ? personName(author) : undefined}
             rows={activeRow}
-            pickable={here && !system}
+            pickable={here}
             newest={here && row.seq === newest}
             marked={here && row.seq === marked}
             status={stored && marks.status?.seq === stored ? marks.status.text : undefined}

@@ -46,6 +46,7 @@ const message = (seq: number, senderId = 'binh', more: Partial<ChatMessage> = {}
   senderId,
   kind: 'TEXT',
   text: `tin ${seq}`,
+  system: null,
   sentAt: new Date(Date.UTC(2026, 11, 24, 3, 0, seq)).toISOString(),
   replyTo: null,
   recalled: false,
@@ -114,7 +115,7 @@ describe('MessagesPage', () => {
     vi.resetAllMocks()
     service.getConversation.mockResolvedValue(conversation())
     service.getMessages.mockResolvedValue(page([]))
-    service.getConversations.mockResolvedValue({ items: [], nextCursor: null })
+    service.getConversations.mockResolvedValue({ items: [], people: [], nextCursor: null })
     service.getUnreadCount.mockResolvedValue(0)
     service.markRead.mockResolvedValue()
     service.getAttachments.mockResolvedValue({ items: [], nextCursor: null })

@@ -15,6 +15,8 @@ public interface MessageRepository {
   /** Xoá chữ và trích dẫn của tin, đánh dấu đã thu hồi. */
   void recall(UUID conversation, long seq, Instant at);
 
+  void removeAll(UUID conversation);
+
   Optional<Message> find(UUID conversation, long seq);
 
   Optional<Message> findSent(UUID conversation, UserId sender, UUID clientMessageId);

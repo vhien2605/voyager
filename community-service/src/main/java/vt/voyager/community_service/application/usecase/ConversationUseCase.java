@@ -6,7 +6,9 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import vt.voyager.community_service.application.dto.ConversationList;
 import vt.voyager.community_service.application.dto.ConversationView;
@@ -29,6 +31,7 @@ import vt.voyager.community_service.domain.value.Member;
 import vt.voyager.community_service.domain.value.Messageable;
 import vt.voyager.community_service.domain.value.PageCursor;
 import vt.voyager.community_service.domain.value.Person;
+import vt.voyager.community_service.domain.value.SystemLine;
 import vt.voyager.community_service.domain.value.UserId;
 
 @RequiredArgsConstructor
@@ -97,9 +100,27 @@ public class ConversationUseCase implements ConversationPort {
     if (!moved.isEmpty()) {
       conversations.markDelivered(reader, moved).forEach(id -> receipts.changed(id, reader));
     }
+    // Nhóm không có peer: cần người gửi tin cuối, những người trong System line và faces.
+    var inGroups =
+        page.stream()
+            .filter(it -> it.kind() == ConversationKind.GROUP)
+            .flatMap(
+                it ->
+                    Stream.of(
+                            Stream.of(it.lastMessage().senderId()),
+                            Stream.ofNullable(it.lastMessage().system())
+                                .flatMap(SystemLine::people),
+                            it.faces().stream())
+                        .flatMap(Function.identity()))
+            .distinct()
+            .toList();
     var names =
         directory.find(
-            page.stream().map(ConversationSummary::peer).filter(Objects::nonNull).toList());
+            Stream.concat(
+                    page.stream().map(ConversationSummary::peer).filter(Objects::nonNull),
+                    inGroups.stream())
+                .distinct()
+                .toList());
     var items =
         page.stream()
             .map(
@@ -111,7 +132,9 @@ public class ConversationUseCase implements ConversationPort {
                             : names.getOrDefault(it.peer(), Person.unknown(it.peer()))))
             .toList();
     return new ConversationList(
-        items, found.size() > window.size() ? page.getLast().cursor() : null);
+        items,
+        inGroups.stream().map(it -> names.getOrDefault(it, Person.unknown(it))).toList(),
+        found.size() > window.size() ? page.getLast().cursor() : null);
   }
 
   @Override

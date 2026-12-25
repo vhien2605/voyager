@@ -1,20 +1,27 @@
 // Đo tải M19 (TC-039, NFR-003). Node 22, không cần cài thêm gì.
-//   api: 500 người nhắn riêng, trả lời, thu hồi tin của mình; mỗi người thao tác cách 3 đến 7 giây trong 60 giây; đạt khi mọi lời gọi
-//        p95 ≤ 1 giây, lỗi < 1%, tin đã thu hồi không còn chữ trong database (TC-039).
+//   api: 500 người nhắn riêng và nhóm (50 nhóm 20 người, 200 tin cũ), trả lời, thu hồi tin của mình; tải ảnh lên, gửi ảnh, xem
+//        cột ảnh đã gửi, lấy ảnh qua CDN; tạo nhóm 3, đổi tên, thêm, xoá, rời; mỗi người thao tác cách 3 đến 7 giây trong
+//        60 giây; đạt khi mọi lời gọi p95 ≤ 1 giây, lỗi < 1%, tin đã thu hồi không còn chữ và ảnh, không file nào kẹt
+//        PROCESSING quá 30 giây, mỗi nhóm đúng một ADMIN (TC-039). 409 do hai người cùng sửa một nhóm được đếm, không là lỗi.
 //   latency: 10 cặp bạn, mỗi người 2 kết nối WebSocket, 200 tin lần lượt; đo từ lúc POST trả lời tới lúc người nhận có nội dung;
 //            đạt khi p95 ≤ 2 giây, không thiếu tín hiệu, người ngoài không nhận gì (TC-010, NFR-005 a).
-//   steady: 1000 người (500 cặp bạn), mỗi người 1 kết nối WebSocket, 1 triệu tin cũ; 50 tin riêng một giây, hai lượt, mỗi lượt
-//           15 giây làm nóng rồi 60 giây đo; người nhận lấy tin (after hoặc size=1) và báo Đã xem như app. Đạt khi mọi lời gọi
-//           p95 ≤ 1 giây, lỗi < 1%, tin và Đã xem tới nơi p95 ≤ 2 giây, không mất, không lặp, không lạc người, con trỏ đúng
-//           (TC-031, TC-039, NFR-003, NFR-005 b; tin nhóm chưa có). Máy đo không giữ được nhịp hoặc trễ quá 100 ms thì
-//           KHÔNG HỢP LỆ, mã thoát 3 (0 đạt, 1 không đạt, 2 gọi sai).
+//   steady: 1000 người (500 cặp bạn, 20 nhóm 50 người), mỗi người 1 kết nối WebSocket, 1 triệu tin cũ; 50 tin một giây (40 riêng,
+//           10 nhóm), hai lượt, mỗi lượt 15 giây làm nóng rồi 60 giây đo. Người số chẵn mở cuộc riêng, số lẻ mở nhóm: cuộc đang
+//           mở thì after, 300 ms sau PUT read; cuộc kia thì size=1. Đạt khi mọi lời gọi p95 ≤ 1 giây, lỗi < 1%, tin và Đã xem
+//           tới nơi p95 ≤ 2 giây, không mất, không lặp, không lạc người, con trỏ đúng (TC-031, TC-039, NFR-003, NFR-005 b).
+//           Mất: thành viên không có nội dung ở cuộc đang mở, hoặc ở cuộc kia không nhận trang nào có seq mới nhất tới tin đó.
+//   burst: chuẩn bị như steady; hai lượt, cách nhau 30 giây yên: 1000 người mỗi người 1 tin trong cùng 1 giây (800 riêng, 200
+//          nhóm); 409 CONFLICT hoặc 503 thì gửi lại cùng clientMessageId sau 1, 2, 4... giây, tối đa 60 giây. Đạt khi database
+//          thêm đúng 1000 tin mỗi lượt, seq liền nhau, ai cũng có mỗi tin mới của hai cuộc đúng một lần (TC-032, NFR-004).
+// Máy đo không giữ được nhịp hoặc trễ quá 100 ms thì KHÔNG HỢP LỆ, mã thoát 3 (0 đạt, 1 không đạt, 2 gọi sai).
 // Tuỳ chọn: TRIAL=yes chạy số nhỏ để thử script (không phải bằng chứng); API_LIMIT_MS chỉ cho phép siết ngưỡng 1000 ms,
 // NOTIFY_LIMIT_MS chỉ cho phép siết ngưỡng 2000 ms. TRIAL_KC_URL, TRIAL_API_URL (chỉ cùng TRIAL=yes): máy chủ giả.
 // Script tạo tài khoản, quan hệ bạn bè và tin giả thẳng vào database:
 // CHỈ chạy trên stack dùng xong bỏ (compose project riêng, xong thì `docker compose down -v`).
 //   LOADTEST_DISPOSABLE=yes ADMIN_PASSWORD=<mật khẩu admin Keycloak> \
 //   USER_DB_CONTAINER=<container postgres của user-service> \
-//   COMMUNITY_DB_CONTAINER=<container postgres của community-service> node infra/load-chat.cjs <api|latency|steady>
+//   COMMUNITY_DB_CONTAINER=<container postgres của community-service> node infra/load-chat.cjs <api|latency|steady|burst>
+// steady và burst cần mỗi lệnh một stack mới.
 const { randomUUID } = require('node:crypto')
 const { readFileSync } = require('node:fs')
 const { cpus, totalmem } = require('node:os')
@@ -22,17 +29,21 @@ const { sleep, sql, pool, tokens, call, accounts, measure, watched, openSocket, 
 const { ADMIN_PASSWORD, USER_DB_CONTAINER, COMMUNITY_DB_CONTAINER, LOADTEST_DISPOSABLE } = process.env
 const MODE = process.argv[2]
 const TRIAL = process.env.TRIAL === 'yes'
-if (LOADTEST_DISPOSABLE !== 'yes' || !ADMIN_PASSWORD || !USER_DB_CONTAINER || !COMMUNITY_DB_CONTAINER || !['api', 'latency', 'steady'].includes(MODE)) {
-  console.error('Đặt LOADTEST_DISPOSABLE=yes, ADMIN_PASSWORD, USER_DB_CONTAINER, COMMUNITY_DB_CONTAINER và chọn lệnh: api, latency, steady.')
+if (LOADTEST_DISPOSABLE !== 'yes' || !ADMIN_PASSWORD || !USER_DB_CONTAINER || !COMMUNITY_DB_CONTAINER || !['api', 'latency', 'steady', 'burst'].includes(MODE)) {
+  console.error('Đặt LOADTEST_DISPOSABLE=yes, ADMIN_PASSWORD, USER_DB_CONTAINER, COMMUNITY_DB_CONTAINER và chọn lệnh: api, latency, steady, burst.')
   process.exit(2)
 }
 // latency: người i và i + PAIRS là một cặp. 200 tin chia 10 người gửi, dưới hạn 60 tin một phút (FR-005).
 const PAIRS = TRIAL ? 3 : 10
 const SAMPLES = TRIAL ? 12 : 200
 // api: vòng bạn bè cần hơn 10 người.
-const USERS = MODE === 'steady' ? (TRIAL ? 20 : 1000) : MODE === 'latency' ? PAIRS * 2 : TRIAL ? 20 : 500
-const SECONDS = TRIAL ? 20 : 60
+const CROWD = MODE === 'steady' || MODE === 'burst'
+const USERS = CROWD ? (TRIAL ? 20 : 1000) : MODE === 'latency' ? PAIRS * 2 : TRIAL ? 20 : 500
+const SECONDS = TRIAL ? 45 : 60
 const OLD_MESSAGES = 200
+// Nhóm có sẵn. steady, burst: người i ở nhóm floor(i / GROUP).
+const GROUP = MODE === 'api' ? (TRIAL ? 10 : 20) : TRIAL ? 5 : 50
+const GROUPS = CROWD ? USERS / GROUP : TRIAL ? 4 : 50
 const LIMIT_MS = Math.min(Number(process.env.API_LIMIT_MS ?? 1000), 1000)
 const NOTIFY_LIMIT_MS = Math.min(Number(process.env.NOTIFY_LIMIT_MS ?? 2000), 2000)
 const community = (text) => sql(text, COMMUNITY_DB_CONTAINER, 'voyager_community')
@@ -40,7 +51,7 @@ const any = (list) => list[Math.floor(Math.random() * list.length)]
 const upTo = (n) => 1 + Math.floor(Math.random() * n)
 
 const ids = []
-// Cuộc trò chuyện của từng người: { id, other, last }; mỗi thành viên một bản riêng, last là số cuối chính họ biết.
+// Cuộc trò chuyện của từng người: { id, other, last, group }; mỗi thành viên một bản riêng, last là số cuối chính họ biết.
 const mine = Array.from({ length: USERS }, () => [])
 // Trang sau của danh sách mà từng người đang cầm.
 const cursors = []
@@ -65,7 +76,7 @@ const uuids = () => ids.map((id) => `'${id}'::uuid`).join(',')
 // Tin cũ: hai người gửi xen kẽ, con trỏ của mỗi người ít nhất tới tin cuối của chính họ.
 const oldMessages = (per) => `with fresh as (
          update conversations set last_seq = ${per}, last_message_at = now() - interval '1 minute'
-         where last_seq = 0 returning id, direct_low, direct_high),
+         where last_seq = 0 and kind = 'DIRECT' returning id, direct_low, direct_high),
        old as (
          insert into messages (conversation_id, seq, sender_id, client_message_id, kind, body, sent_at)
          select f.id, n, case when n % 2 = 0 then f.direct_low else f.direct_high end, gen_random_uuid(), 'TEXT',
@@ -75,6 +86,21 @@ const oldMessages = (per) => `with fresh as (
          read_seq = case when m.user_id = f.direct_low then ${per} else ${per - 1} end
        from fresh f where m.conversation_id = f.id;
        analyze;`
+// Nhóm vào thẳng database: thành viên đầu là ADMIN, người gửi tin cũ xoay vòng, ai cũng còn đúng tin cuối chưa xem
+// (người gửi nó thì đã xem). Không cần dòng SYSTEM.
+function insertGroups(groups, per) {
+  const rows = groups.map(({ id, members }) => ({ id, users: members.map((u) => `'${ids[u]}'`) }))
+  community(`begin;
+    insert into conversations (id, kind, name, last_seq, last_message_at, created_at, created_by, client_request_id) values
+      ${rows.map((g, n) => `('${g.id}', 'GROUP', 'nhom ${n}', ${per}, now() - interval '1 minute', now(), ${g.users[0]}, gen_random_uuid())`).join(',')};
+    insert into conversation_members (conversation_id, user_id, role, joined_at, joined_seq, joined_position, delivered_seq, read_seq) values
+      ${rows.flatMap((g) => g.users.map((user, k) => `('${g.id}', ${user}, '${k ? 'MEMBER' : 'ADMIN'}', now(), 0, ${k}, ${per}, ${k === per % g.users.length ? per : per - 1})`)).join(',')};
+    insert into messages (conversation_id, seq, sender_id, client_message_id, kind, body, sent_at)
+      select g.id, n, g.users[1 + n % cardinality(g.users)], gen_random_uuid(), 'TEXT', 'tin cu so ' || n, now() - make_interval(mins => ${per + 1} - n)
+      from (values ${rows.map((g) => `('${g.id}'::uuid, array[${g.users.join(',')}]::uuid[])`).join(',')}) g (id, users), generate_series(1, ${per}) n;
+    commit;
+    analyze;`)
+}
 // Người i và i + half là một cặp bạn.
 const befriendPairs = (half) =>
   sql(`with p as (select a, row_number() over () - 1 as i from unnest(array[${uuids()}]) a)
@@ -102,31 +128,171 @@ async function prepare() {
     mine[to].push({ ...conversation, other: ids[from] })
   })
   community(oldMessages(OLD_MESSAGES))
+  // Nửa sau các nhóm lệch nửa nhóm để không trùng thành viên với nửa đầu; mỗi người ở hai nhóm.
+  const groups = Array.from({ length: GROUPS }, (_, g) => ({
+    id: randomUUID(),
+    members: Array.from({ length: GROUP }, (_, k) => (g * GROUP + k + (g >= GROUPS / 2 ? GROUP >> 1 : 0)) % USERS),
+  }))
+  insertGroups(groups, OLD_MESSAGES)
+  groups.forEach(({ id, members }) => members.forEach((u) => mine[u].push({ id, last: OLD_MESSAGES, group: true })))
   console.log(`chuẩn bị: ${USERS} người đăng nhập, ${community('select count(*) from conversations')} cuộc trò chuyện, ${community('select count(*) from messages')} tin cũ`)
 }
 
-// Mỗi thao tác trả [tên, method, path, body, các mã coi là đúng].
+// JPEG 32×32 (tạo một lần), thêm đoạn chú thích sau APP0 cho đủ khoảng 60 KB: vẫn là JPEG hợp lệ.
+const TINY_JPEG = Buffer.from('/9j/4AAQSkZJRgABAgAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAAgACADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDjqKKK/RD589Yooor+bT9RPJ6KKK/pI/Lj1iiiiv5tP1E//9k=', 'base64')
+const JPEG = (() => {
+  const at = 4 + TINY_JPEG.readUInt16BE(4)
+  const comment = Buffer.alloc(60_000 - TINY_JPEG.length, 0x20)
+  comment.writeUInt16BE(0xfffe, 0)
+  comment.writeUInt16BE(comment.length - 2, 2)
+  return Buffer.concat([TINY_JPEG.subarray(0, at), comment, TINY_JPEG.subarray(at)])
+})()
+// Phần thao tác dành cho ảnh và nhóm; phần còn lại là tin nhắn như trước.
+const SHARE = TRIAL ? { picture: 0.12, gallery: 0.08, cdn: 0.12, group: 0.12 } : { picture: 0.04, gallery: 0.03, cdn: 0.03, group: 0.015 }
+const NEW_ROWS = ['POST xin link tải', 'PUT tải ảnh lên kho', 'POST gửi ảnh', 'GET ảnh đã gửi', 'GET ảnh từ CDN',
+  'GET cuộc trò chuyện nhóm', 'GET trang mới nhất nhóm', 'POST trả lời nhóm', 'POST gửi tin nhóm',
+  'POST tạo nhóm', 'PATCH đổi tên nhóm', 'POST thêm người', 'DELETE xoá người', 'DELETE rời nhóm']
+// 409 mà hợp đồng cho phép khi hai người cùng sửa một nhóm.
+const GROUP_CONFLICTS = ['VERSION_CONFLICT', 'ALREADY_MEMBER', 'GROUP_FULL', 'CONFLICT']
+const conflicts = {}
+// Các bước còn dở của từng người, và việc làm với câu trả lời của thao tác đang chạy.
+const queue = Array.from({ length: USERS }, () => [])
+const after = []
+// Link ảnh người i đã thấy, cuộc đã có ảnh, tin đã xin thu hồi (ảnh của nó được phép không còn).
+const links = Array.from({ length: USERS }, () => [])
+const withPictures = new Set()
+const recalled = new Set()
+const names = new Set()
+let pictures = 0
+
+// Gọi ra ngoài gateway: kho file và CDN, theo link đã ký.
+async function direct(url, init) {
+  const start = performance.now()
+  let status = 0
+  try {
+    const r = await fetch(url, { ...init, signal: AbortSignal.timeout(15_000) })
+    await r.arrayBuffer()
+    status = r.status
+  } catch { /* status 0: mất kết nối hoặc quá 15 giây */ }
+  return { ms: performance.now() - start, status }
+}
+
+function remember(i, conversation, seq, attachments = []) {
+  for (const it of attachments) {
+    if (!it.small) continue
+    withPictures.add(conversation)
+    links[i].push({ key: `${conversation}/${seq}`, url: it.small })
+    if (links[i].length > 20) links[i].shift()
+  }
+}
+
+// Một ảnh: xin link, PUT vào kho, gửi tin không chữ; ba thao tác liên tiếp của cùng người.
+function picture(i) {
+  const path = `/api/conversations/${any(mine[i]).id}`
+  after[i] = (status, data) => {
+    if (status !== 201) return
+    const [slot] = data.items
+    queue[i].push(
+      () => {
+        after[i] = (put) => {
+          if (put !== 200) queue[i] = []
+        }
+        const send = () => direct(slot.uploadUrl, { method: 'PUT', headers: { 'Content-Type': 'image/jpeg' }, body: JPEG })
+        return ['PUT tải ảnh lên kho', 'PUT', slot.uploadUrl, undefined, [200], send]
+      },
+      () => ['POST gửi ảnh', 'POST', `${path}/messages`, { clientMessageId: randomUUID(), text: '', attachmentIds: [slot.attachmentId] }, [201]],
+    )
+  }
+  return ['POST xin link tải', 'POST', `${path}/attachments`, { files: [{ kind: 'IMAGE', contentType: 'image/jpeg', size: JPEG.length }] }, [201]]
+}
+
+const gallery = (i) => {
+  const known = mine[i].filter((it) => withPictures.has(it.id))
+  return ['GET ảnh đã gửi', 'GET', `/api/conversations/${any(known.length ? known : mine[i]).id}/attachments`, undefined, [200]]
+}
+
+function fromCdn(i) {
+  // Chưa thấy ảnh nào thì mượn link người khác đã thấy (link ký không gắn với người), để CDN có đủ mẫu.
+  const known = (links[i].length ? links[i] : links.flat()).filter((it) => !recalled.has(it.key))
+  // Chưa ai có link thì xem cột ảnh để lấy.
+  if (!known.length) return gallery(i)
+  const { key, url } = any(known)
+  const send = async () => {
+    const answer = await direct(url)
+    // Tin bị thu hồi trong lúc đang lấy: file đã xoá là đúng.
+    return answer.status !== 200 && recalled.has(key) ? { ...answer, status: 200 } : answer
+  }
+  return ['GET ảnh từ CDN', 'GET', url, undefined, [200], send]
+}
+
+// Một nhóm tạm của người i: tạo với hai người kế, đổi tên, thêm người thứ ba, xoá một người, rồi rời (người vào trước lên thay).
+function newGroup(i) {
+  const friend = (k) => ids[(i + k) % USERS]
+  let group
+  const step = (name, method, path, body, expected) => {
+    const send = async () => {
+      const answer = await call(i, method, path(), body?.())
+      if (answer.status !== 409 || !GROUP_CONFLICTS.includes(answer.data?.code)) return answer
+      conflicts[answer.data.code] = (conflicts[answer.data.code] ?? 0) + 1
+      return { ...answer, status: expected, conflict: true }
+    }
+    return [name, method, path(), undefined, [expected], send]
+  }
+  const next = (make) => () => {
+    after[i] = (status) => {
+      if (status !== make.expected) queue[i] = []
+    }
+    return step(...make.args, make.expected)
+  }
+  const at = () => `/api/conversations/${group.id}`
+  after[i] = (status, data) => {
+    if (status !== 201) return
+    group = data
+    queue[i].push(...[
+      { expected: 200, args: ['PATCH đổi tên nhóm', 'PATCH', at, () => ({ name: 'nhom doi ten', version: group.version })] },
+      { expected: 200, args: ['POST thêm người', 'POST', () => `${at()}/members`, () => ({ userIds: [friend(3)] })] },
+      { expected: 204, args: ['DELETE xoá người', 'DELETE', () => `${at()}/members/${friend(1)}`, undefined] },
+      { expected: 204, args: ['DELETE rời nhóm', 'DELETE', () => `${at()}/members/${ids[i]}`, undefined] },
+    ].map(next))
+  }
+  return ['POST tạo nhóm', 'POST', '/api/conversations/groups', { clientRequestId: randomUUID(), name: 'nhom tam', memberIds: [friend(1), friend(2)] }, [201]]
+}
+
+// Mỗi thao tác trả [tên, method, path, body, các mã coi là đúng, hàm gọi riêng nếu không đi qua call].
 function nextAction(i) {
+  after[i] = undefined
+  if (queue[i].length) return queue[i].shift()()
   // Vừa nhận một trang còn nữa thì lần thao tác kế cuộn xuống lấy trang sau.
   const cursor = cursors[i]
   if (cursor) {
     cursors[i] = undefined
     return ['GET danh sách trang sau', 'GET', `/api/conversations?size=2&cursor=${encodeURIComponent(cursor)}`, undefined, [200]]
   }
+  let roll = Math.random()
+  for (const [share, action] of [[SHARE.picture, picture], [SHARE.gallery, gallery], [SHARE.cdn, fromCdn], [SHARE.group, newGroup]]) {
+    if (roll < share) return action(i)
+    roll -= share
+  }
   const conversation = any(mine[i])
   const path = `/api/conversations/${conversation.id}`
+  const of = conversation.group ? ' nhóm' : ''
   const dice = Math.random()
-  if (dice < 0.2) return ['POST gửi tin', 'POST', `${path}/messages`, { clientMessageId: randomUUID(), text: 'tin do tai' }, [201]]
-  if (dice < 0.27) return ['POST trả lời', 'POST', `${path}/messages`, { clientMessageId: randomUUID(), text: 'tin do tai', replyToSeq: upTo(conversation.last) }, [201]]
+  if (dice < 0.2) return [`POST gửi tin${of}`, 'POST', `${path}/messages`, { clientMessageId: randomUUID(), text: 'tin do tai' }, [201]]
+  if (dice < 0.27) return [`POST trả lời${of}`, 'POST', `${path}/messages`, { clientMessageId: randomUUID(), text: 'tin do tai', replyToSeq: upTo(conversation.last) }, [201]]
   // Chưa có tin nào để thu hồi thì lần này lấy trang mới nhất.
-  if (dice < 0.3 && own[i].length) return ['DELETE thu hồi', 'DELETE', own[i].splice(upTo(own[i].length) - 1, 1)[0], undefined, [204]]
-  if (dice < 0.52) return ['GET trang mới nhất', 'GET', `${path}/messages`, undefined, [200]]
+  if (dice < 0.3 && own[i].length) {
+    const target = own[i].splice(upTo(own[i].length) - 1, 1)[0]
+    const [, , , id, , seq] = target.split('/')
+    recalled.add(`${id}/${seq}`)
+    return ['DELETE thu hồi', 'DELETE', target, undefined, [204]]
+  }
+  if (dice < 0.52) return [`GET trang mới nhất${of}`, 'GET', `${path}/messages`, undefined, [200]]
   if (dice < 0.59) return ['GET trang before', 'GET', `${path}/messages?before=${1 + upTo(conversation.last)}`, undefined, [200]]
   if (dice < 0.63) return ['GET trang around', 'GET', `${path}/messages?around=${upTo(conversation.last)}`, undefined, [200]]
   if (dice < 0.67) return ['GET một tin', 'GET', `${path}/messages/${upTo(conversation.last)}`, undefined, [200]]
-  if (dice < 0.74) return ['GET cuộc trò chuyện', 'GET', path, undefined, [200]]
-  if (dice < 0.78) return ['POST mở lại tin riêng', 'POST', '/api/conversations/direct', { userId: conversation.other }, [200]]
-  // Mỗi người chỉ có 4 cuộc trò chuyện, dưới cỡ trang 20: thỉnh thoảng xin trang 2 để có trang sau.
+  if (dice < 0.74) return [`GET cuộc trò chuyện${of}`, 'GET', path, undefined, [200]]
+  if (dice < 0.78) return ['POST mở lại tin riêng', 'POST', '/api/conversations/direct', { userId: any(mine[i].filter((it) => !it.group)).other }, [200]]
+  // Mỗi người có ít cuộc trò chuyện hơn cỡ trang 20: thỉnh thoảng xin trang 2 để có trang sau.
   if (dice < 0.88) return ['GET danh sách', 'GET', Math.random() < 0.7 ? '/api/conversations' : '/api/conversations?size=2', undefined, [200]]
   if (dice < 0.93) return ['GET số chưa đọc', 'GET', '/api/conversations/unread-count', undefined, [200]]
   if (dice < 0.99) return ['PUT đã xem', 'PUT', `${path}/read`, { seq: conversation.last }, [204]]
@@ -139,23 +305,34 @@ function saw(i, id, seq) {
   if (conversation && seq > conversation.last) conversation.last = seq
 }
 
-function done(i, { method, path, body, status, data }) {
+function done(i, { name, method, path, body, status, data }) {
+  names.add(name)
+  after[i]?.(status, data)
   if (status === 200 && method === 'GET' && data) {
-    if (data.nextCursor) cursors[i] = data.nextCursor
-    if (data.nextCursor !== undefined) data.items.forEach((it) => saw(i, it.id, it.lastMessage.seq))
-    else if (data.lastSeq !== undefined) saw(i, path.split(/[/?]/)[3], data.lastSeq)
+    const id = path.split(/[/?]/)[3]
+    if (name.startsWith('GET danh sách')) {
+      if (data.nextCursor) cursors[i] = data.nextCursor
+      data.items.forEach((it) => saw(i, it.id, it.lastMessage.seq))
+    } else if (name === 'GET ảnh đã gửi') data.items.forEach((it) => remember(i, id, it.seq, [it.attachment]))
+    else if (data.lastSeq !== undefined) {
+      saw(i, id, data.lastSeq)
+      data.items?.forEach((it) => remember(i, id, it.seq, it.attachments))
+    }
   }
-  if (status === 204 && method === 'DELETE') recalls++
-  if (status !== 201) return
+  if (status === 204 && method === 'DELETE' && path.includes('/messages/')) recalls++
+  if (status !== 201 || !path.endsWith('/messages')) return
   own[i].push(`${path}/${data.seq}`)
   if ((data.replyTo?.seq ?? null) !== (body.replyToSeq ?? null)) wrongQuotes++
+  if (body.attachmentIds) pictures++
   const id = path.split('/')[3]
   sent.push(`('${id}'::uuid, '${ids[i]}'::uuid, '${body.clientMessageId}'::uuid, ${Number(data.seq)}::bigint)`)
   saw(i, id, data.seq)
 }
 
 // Mỗi 201 có đúng một dòng mang đúng seq đã trả; mỗi cuộc trò chuyện có seq 1..n liền nhau và last_seq = n;
-// số tin đã thu hồi bằng số lần thu hồi thành công, đúng những tin đó không còn chữ.
+// số tin đã thu hồi bằng số lần thu hồi thành công. Tin TEXT đã thu hồi thì không còn chữ và file, chưa thu hồi thì còn chữ
+// hoặc file; dòng SYSTEM chỉ có chữ khi là CREATED, RENAMED. Mỗi nhóm đúng một ADMIN, tối đa 50 người; ai đã bị xoá hoặc đã
+// rời thì không có tin nào sau dòng báo đó, cho tới dòng thêm lại.
 function stored() {
   const wrong = sent.length
     ? Number(community(`select count(*) from (values ${sent.join(',')}) t (c, s, k, n)
@@ -167,11 +344,23 @@ function stored() {
       on m.conversation_id = c.id;`).split('|').map(Number)
   const pointers = Number(community(`select count(*) from conversation_members m join conversations c on c.id = m.conversation_id
     where m.read_seq > m.delivered_seq or m.delivered_seq > c.last_seq;`))
-  const [allRecalled, uneven] = community(`select count(recalled_at), count(*) filter (where (recalled_at is null) = (body = '')) from messages;`).split('|').map(Number)
-  const recalled = allRecalled - recalledBefore
-  const ok = sent.length > 0 && wrong === 0 && broken === 0 && pointers === 0 && wrongQuotes === 0 && (TRIAL || recalls > 0) && recalled === recalls && uneven === 0
-  console.log(`  ${ok ? 'ĐẠT ' : 'KHÔNG ĐẠT'} database: ${sent.length} câu trả lời 201, không đúng một dòng ${wrong}; ${conversations} cuộc trò chuyện, ${messages} tin, seq hở hoặc last_seq lệch ${broken}; thành viên có read_seq > delivered_seq hoặc delivered_seq > last_seq: ${pointers}`)
-  console.log(`  trả lời kèm trích dẫn sai tin ${wrongQuotes}; ${recalls} lần thu hồi trả 204, ${recalled} tin bị thu hồi trong lượt đo theo database; tin đã thu hồi còn chữ hoặc tin thường mất chữ: ${uneven}`)
+  const [allRecalled, uneven, system] = community(`select count(m.recalled_at),
+      count(*) filter (where m.kind = 'TEXT' and case when m.recalled_at is null then m.body = '' and a.seq is null else m.body <> '' or a.seq is not null end),
+      count(*) filter (where m.kind = 'SYSTEM' and ((m.body <> '') <> (m.action in ('CREATED', 'RENAMED')) or m.recalled_at is not null or a.seq is not null))
+    from messages m left join (select distinct conversation_id, seq from message_attachments where seq is not null) a using (conversation_id, seq);`).split('|').map(Number)
+  const groups = Number(community(`select count(*) from conversations c where c.kind = 'GROUP'
+    and (select count(*) filter (where role = 'ADMIN') <> 1 or count(*) > 50 from conversation_members m where m.conversation_id = c.id);`))
+  // Đi từ các dòng xoá và rời (ít), không đi từ một triệu tin.
+  const ghosts = Number(community(`with gone as (select conversation_id c, seq, case action when 'LEFT' then sender_id else subjects[1] end u
+      from messages where action in ('LEFT', 'REMOVED'))
+    select count(*) from gone g join messages m on m.conversation_id = g.c and m.seq > g.seq and m.sender_id = g.u
+    where not exists (select 1 from messages a where a.conversation_id = g.c and a.seq > g.seq and a.seq < m.seq
+      and a.action in ('ADDED', 'CREATED') and g.u = any(a.subjects));`))
+  const recalledNow = allRecalled - recalledBefore
+  const ok = sent.length > 0 && wrong === 0 && broken === 0 && pointers === 0 && wrongQuotes === 0 && (MODE !== 'api' || TRIAL || recalls > 0)
+    && recalledNow === recalls && uneven === 0 && system === 0 && groups === 0 && ghosts === 0
+  console.log(`  ${ok ? 'ĐẠT ' : 'KHÔNG ĐẠT'} database: ${sent.length} câu trả lời gửi tin, không đúng một dòng ${wrong}; ${conversations} cuộc trò chuyện, ${messages} tin, seq hở hoặc last_seq lệch ${broken}; thành viên có read_seq > delivered_seq hoặc delivered_seq > last_seq: ${pointers}`)
+  console.log(`  trả lời kèm trích dẫn sai tin ${wrongQuotes}; ${recalls} lần thu hồi trả 204, ${recalledNow} tin bị thu hồi trong lượt đo theo database; tin TEXT sai luật chữ và file: ${uneven}; dòng SYSTEM sai: ${system}; nhóm không đúng một ADMIN hoặc quá 50 người: ${groups}; tin của người sau khi họ bị xoá hoặc rời: ${ghosts}`)
   return ok
 }
 
@@ -271,140 +460,237 @@ async function latency() {
   return ok
 }
 
-// ---- steady (TC-031, NFR-003, NFR-005 b) ----
+// ---- steady (TC-031, NFR-003, NFR-005 b) và burst (TC-032, NFR-004) ----
 
 const RATE = TRIAL ? 5 : 50
 const WARMUP = TRIAL ? 3 : 15
 const STEADY = TRIAL ? 10 : 60
-const OLD_PER_PAIR = TRIAL ? 200 : 2000
+const OLD_PER_PAIR = TRIAL ? 200 : 1600
+const OLD_PER_GROUP = TRIAL ? 500 : 10_000
 // Máy đo chậm quá mức này (vòng lặp, hoặc gửi trễ nhịp) thì số đo không dùng được.
 const OWN_LAG_MS = 100
 // Báo đã xem sau khi có tin, như READ_DELAY của chatStore.
 const READ_DELAY = 300
 // Đo trên PostgreSQL 16 với migration hiện tại: dòng messages cùng hai chỉ mục, sau khi chèn.
 const BYTES_PER_MESSAGE = 280
+// Đợt dồn: mỗi nhóm có ngần này người gửi vào nhóm (một phần năm), còn lại gửi vào cặp.
+const GROUP_SENDERS = GROUP / 5
+const QUIET_BETWEEN = TRIAL ? 3 : 30
 const RUN = `tai ${Date.now()}`
+const PAIR = 'riêng'
+const CROWDED = 'nhóm'
 const freeMB = () => Number(/MemAvailable:\s+(\d+)/.exec(readFileSync('/proc/meminfo', 'utf8'))[1]) / 1024
 const powerProfile = () => {
   try { return readFileSync('/sys/firmware/acpi/platform_profile', 'utf8').trim() } catch { return 'không đọc được' }
 }
+const machine = (lowest) => `RAM còn trống thấp nhất ${lowest.toFixed(0)} MB trên ${(totalmem() / 2 ** 20).toFixed(0)} MB, ${cpus().length} CPU; máy đo dùng ${(process.memoryUsage().rss / 2 ** 20).toFixed(0)} MB; chế độ nguồn ${powerProfile()}`
 
-async function prepareSteady() {
+async function prepareCrowd() {
   await signIn()
   const half = USERS / 2
   befriendPairs(half)
-  const conversationOf = []
+  const pairOf = []
   await pool(half, 10, async (n) => {
     const { status, data } = await call(n, 'POST', '/api/conversations/direct', { userId: ids[n + half] })
     if (status !== 200) throw new Error(`mở cuộc trò chuyện lỗi ${status}`)
-    conversationOf[n] = conversationOf[n + half] = data.id
+    pairOf[n] = pairOf[n + half] = data.id
   })
-  const total = half * OLD_PER_PAIR
+  const total = half * OLD_PER_PAIR + GROUPS * OLD_PER_GROUP
   console.log(`chèn ${total} tin cũ: cần khoảng ${Math.ceil((total * BYTES_PER_MESSAGE) / 1e6)} MB đĩa cho database, thêm tới 1 GB WAL`)
   const started = performance.now()
   community(oldMessages(OLD_PER_PAIR))
+  const groups = Array.from({ length: GROUPS }, (_, g) => ({ id: randomUUID(), members: Array.from({ length: GROUP }, (_, k) => g * GROUP + k) }))
+  insertGroups(groups, OLD_PER_GROUP)
+  const groupOf = Array.from({ length: USERS }, (_, u) => groups[Math.floor(u / GROUP)].id)
   const [old, size] = community(`select count(*), pg_database_size(current_database()) from messages
-    where conversation_id in (${[...new Set(conversationOf)].map((id) => `'${id}'`).join(',')});`).split('|').map(Number)
-  console.log(`  xong trong ${((performance.now() - started) / 1000).toFixed(0)} giây, database ${(size / 1e6).toFixed(0)} MB`)
-  // Thiếu là chèn hỏng, thừa là stack này đã chạy steady: cả hai đều làm sai số seq mà máy đo giả định.
+    where conversation_id in (${[...new Set([...pairOf, ...groupOf])].map((id) => `'${id}'`).join(',')});`).split('|').map(Number)
+  console.log(`  xong trong ${((performance.now() - started) / 1000).toFixed(0)} giây, database ${(size / 1e6).toFixed(0)} MB; ${GROUPS} nhóm ${GROUP} người`)
+  // Thiếu là chèn hỏng, thừa là stack này đã chạy steady hoặc burst: cả hai đều làm sai số seq mà máy đo giả định.
   if (old !== total) throw new Error(`có ${old} tin trong các cuộc trò chuyện, cần đúng ${total} tin cũ: cần stack mới`)
-  return conversationOf
+  return { pairOf, groupOf }
 }
 
-async function steady(conversationOf) {
-  const half = USERS / 2
-  const peer = (u) => (u + half) % USERS
-  // Chỗ chọn người gửi và cuộc trò chuyện cho tin thứ n: quay vòng, nên không ai tới 60 tin một phút (FR-005).
-  const pick = (n) => ({ from: n % USERS, to: peer(n % USERS), id: conversationOf[n % USERS] })
+// Cặp [seq, lúc] nối đuôi trong một mảng số, seq tăng dần: lúc đầu tiên đã có số từ seq trở lên.
+const firstAt = (list, seq) => {
+  for (let i = 0; i < (list?.length ?? 0); i += 2) if (list[i] >= seq) return list[i + 1]
+}
+const rise = (list, seq, at) => {
+  if (!list.length || seq > list[list.length - 2]) list.push(seq, at)
+}
 
-  const known = Array(USERS).fill(OLD_PER_PAIR)
-  const asked = Array.from({ length: USERS }, () => new Set())
-  // Những lần PUT read được trả 204 và những Đã xem tới nơi, theo người.
-  const reads = Array.from({ length: USERS }, () => [])
-  const receipts = Array.from({ length: USERS }, () => [])
-  const byText = new Map()
-  // Mọi tin đã được báo tới từng người; client tự lấy bù được tin mất tín hiệu nên phải đếm riêng.
-  const signalled = Array.from({ length: USERS }, () => new Set())
-  const doubled = new Set()
-  let strangers = 0
-  let repeated = 0
-  let lost = 0
-  let fetches = 0
-  let measureFrom = Infinity
-  let calls = {}
-  // Những lượt lấy tin và báo đã xem còn dở.
-  const busy = new Set()
-  // Đã xem tới muộn quá nửa khoảng giữa hai lần đọc của một người là của tin sau: tín hiệu của tin này đã mất.
-  const LOST_MS = ((USERS / RATE) * 1000) / 2
+// Mỗi người một kết nối và một cuộc đang mở (số chẵn: cuộc riêng, số lẻ: nhóm), phản ứng với tín hiệu như app.
+async function connect({ pairOf, groupOf }) {
+  const people = Array.from({ length: USERS }, (_, u) => {
+    const pair = { id: pairOf[u], kind: PAIR, old: OLD_PER_PAIR }
+    const group = { id: groupOf[u], kind: CROWDED, old: OLD_PER_GROUP }
+    const [open, aside] = u % 2 ? [group, pair] : [pair, group]
+    return {
+      u,
+      // loaded: tin liền nhau cuối cùng đã có của cuộc đang mở; top: seq mới nhất đã biết của cuộc kia.
+      open: { ...open, loaded: open.old, readUp: 0 },
+      aside: { ...aside, top: aside.old },
+      // Nội dung đã có ở cuộc đang mở, theo chữ; các trang size=1 của cuộc kia; PUT read được trả 204; Đã xem của người khác.
+      got: new Map(),
+      seen: [],
+      reads: [],
+      receipts: new Map(),
+      signals: new Set(),
+      running: new Set(),
+      again: new Set(),
+    }
+  })
+  const indexOf = new Map(ids.map((id, u) => [id, u]))
+  const net = { people, strangers: 0, repeated: 0, dropped: 0, frames: 0, doubled: new Set(), calls: {}, from: Infinity, busy: new Set(), flying: 0, last: performance.now() }
 
-  // Mọi lời gọi bắt đầu sau phần làm nóng đều được tính.
-  async function timed(name, expected, user, method, path, body) {
-    const counted = performance.now() >= measureFrom
-    const into = calls
-    const answer = await call(user, method, path, body)
+  // Mọi lời gọi bắt đầu từ net.from đều được tính.
+  net.timed = async (name, expected, p, method, path, body) => {
+    const counted = performance.now() >= net.from
+    const into = net.calls
+    net.flying++
+    const answer = await call(p.u, method, path, body)
+    net.flying--
+    net.last = performance.now()
     if (counted) {
       const row = (into[name] ??= { times: [], bad: {} })
       row.times.push(answer.ms)
-      if (answer.status !== expected) row.bad[answer.status] = (row.bad[answer.status] ?? 0) + 1
+      if (![expected].flat().includes(answer.status)) row.bad[answer.status] = (row.bad[answer.status] ?? 0) + 1
     }
     return answer
   }
 
-  // Tab của người u, đang mở cuộc trò chuyện của họ và đứng ở cuối.
-  async function heard(u, seq) {
-    if (seq <= known[u]) return
-    if (asked[u].has(seq)) return void repeated++
-    asked[u].add(seq)
-    const path = `/api/conversations/${conversationOf[u]}`
-    const newest = fetches++ % 2 === 1
-    const { status, data } = await timed(newest ? 'GET size=1' : 'GET after', 200, u, 'GET', `${path}/messages?${newest ? 'size=1' : `after=${known[u]}`}`)
-    if (status !== 200) return void asked[u].delete(seq)
-    const at = performance.now()
-    let top = 0
-    for (const item of data.items) {
-      known[u] = Math.max(known[u], item.seq)
-      if (item.senderId === ids[u]) continue
-      top = Math.max(top, item.seq)
-      const message = byText.get(item.text)
-      if (!message) continue
-      if (message.textSeq === undefined) Object.assign(message, { textSeq: item.seq, textAt: at })
-      else if (message.textSeq !== item.seq) doubled.add(item.text)
-    }
-    if (!top) return
-    await sleep(READ_DELAY)
-    const put = await timed('PUT đã xem', 204, u, 'PUT', `${path}/read`, { seq: top })
-    if (put.status === 204) reads[u].push({ seq: top, at: performance.now() })
+  net.keep = (p, item, at) => {
+    const known = p.got.get(item.text)
+    if (!known) p.got.set(item.text, { seq: item.seq, at })
+    else if (known.seq !== item.seq) net.doubled.add(`${p.u} ${item.text}`)
   }
 
-  const connectStart = performance.now()
+  // Cuộc đang mở: after tới khi đủ, rồi sau READ_DELAY báo Đã xem tin mới nhất của người khác.
+  async function opened(p) {
+    const path = `/api/conversations/${p.open.id}`
+    let top = 0
+    for (;;) {
+      const from = p.open.loaded
+      const { status, data } = await net.timed(`GET after ${p.open.kind}`, 200, p, 'GET', `${path}/messages?after=${from}`)
+      if (status !== 200) return
+      const at = performance.now()
+      const page = new Set()
+      for (const item of data.items) {
+        if (page.has(item.seq)) net.doubled.add(`${p.u} ${item.text}`)
+        page.add(item.seq)
+        p.open.loaded = Math.max(p.open.loaded, item.seq)
+        net.keep(p, item, at)
+        if (item.senderId !== ids[p.u]) top = Math.max(top, item.seq)
+      }
+      if (!data.items.length || p.open.loaded >= data.lastSeq) break
+    }
+    if (top <= p.open.readUp) return
+    await sleep(READ_DELAY)
+    const put = await net.timed(`PUT đã xem ${p.open.kind}`, 204, p, 'PUT', `${path}/read`, { seq: top })
+    if (put.status !== 204) return
+    p.open.readUp = top
+    p.reads.push(top, performance.now())
+  }
+
+  // Cuộc không mở: chỉ lấy tin mới nhất cho dòng trong danh sách, không báo Đã xem.
+  async function aside(p) {
+    const { status, data } = await net.timed(`GET size=1 ${p.aside.kind}`, 200, p, 'GET', `/api/conversations/${p.aside.id}/messages?size=1`)
+    if (status !== 200 || !data.items.length) return
+    const seq = data.items.at(-1).seq
+    p.aside.top = Math.max(p.aside.top, seq)
+    rise(p.seen, seq, performance.now())
+  }
+
+  // Tín hiệu tới lúc đang lấy hoặc đang báo cho cùng cuộc thì gộp vào lượt kế.
+  function wake(p, work) {
+    if (p.running.has(work)) return void p.again.add(work)
+    p.running.add(work)
+    const job = (async () => {
+      do {
+        p.again.delete(work)
+        await work(p)
+      } while (p.again.has(work))
+      p.running.delete(work)
+    })().finally(() => net.busy.delete(job))
+    net.busy.add(job)
+  }
+
+  // Câu trả lời của chính mình: nối liền thì có luôn, hở thì lấy phần giữa.
+  net.own = (p, id, seq, text) => {
+    if (id !== p.open.id) return void (p.aside.top = Math.max(p.aside.top, seq))
+    net.keep(p, { seq, text }, performance.now())
+    if (seq === p.open.loaded + 1) p.open.loaded = seq
+    else if (seq > p.open.loaded) wake(p, opened)
+  }
+
+  const started = performance.now()
   await pool(USERS, 50, async (u) => {
+    const p = people[u]
     // Vé sống 30 giây, nên xin xong là mở ngay.
     const { status, data } = await call(u, 'POST', '/api/notifications/ws-tickets')
     if (status !== 201) throw new Error(`xin vé ${status}`)
-    const { socket, opened } = openSocket(data.ticket, {
+    const { socket, opened: ready } = openSocket(data.ticket, {
       message({ type, data }, at) {
         if (!type.startsWith('chat.')) return
-        if (data.conversationId !== conversationOf[u]) return void strangers++
+        net.frames++
+        net.last = at
+        const { conversationId, seq } = data
+        if (conversationId !== p.open.id && conversationId !== p.aside.id) return void net.strangers++
         if (type === 'chat.message') {
-          signalled[u].add(data.seq)
-          const work = heard(u, data.seq).finally(() => busy.delete(work))
-          busy.add(work)
+          const key = `${conversationId}/${seq}`
+          if (p.signals.has(key)) net.repeated++
+          p.signals.add(key)
+          if (conversationId === p.open.id) {
+            if (seq > p.open.loaded) wake(p, opened)
+          } else if (seq > p.aside.top) wake(p, aside)
         }
         if (type === 'chat.receipts') {
-          for (const it of data.receipts) if (it.userId === ids[peer(u)]) receipts[u].push({ seq: it.readSeq, at })
+          for (const it of data.receipts) {
+            // Chỉ giữ Đã xem của người đang mở đúng cuộc này.
+            const v = indexOf.get(it.userId)
+            if (v === undefined || v === u || people[v].open.id !== conversationId) continue
+            let list = p.receipts.get(v)
+            if (!list) p.receipts.set(v, (list = []))
+            rise(list, it.readSeq, at)
+          }
         }
       },
-      close() { if (!stopping) lost++ },
+      close() { if (!stopping) net.dropped++ },
     })
     sockets.push(socket)
-    await opened
+    await ready
   })
-  console.log(`mở ${USERS} kết nối trong ${((performance.now() - connectStart) / 1000).toFixed(1)} giây`)
+  console.log(`mở ${USERS} kết nối trong ${((performance.now() - started) / 1000).toFixed(1)} giây`)
   await sleep(1000)
+  return net
+}
 
-  const readAt = (m) => reads[m.to].find((it) => it.seq >= m.seq)?.at
-  const receiptAt = (m) => receipts[m.from].find((it) => it.seq >= m.seq)?.at
-  const arrived = (m) => m.textAt !== undefined && receiptAt(m) !== undefined
+const membersOf = (net, id) => net.people.filter((p) => p.open.id === id || p.aside.id === id)
+
+async function steady(prep) {
+  const net = await connect(prep)
+  const members = new Map([...new Set([...prep.pairOf, ...prep.groupOf])].map((id) => [id, membersOf(net, id)]))
+  // Năm tin thì bốn vào cặp, một vào nhóm; quay vòng người gửi và nhóm, nên không ai tới 60 tin một phút (FR-005).
+  const pick = (n) => {
+    const g = Math.floor(n / 5)
+    if (n % 5 !== 4) {
+      const from = (n - g) % USERS
+      return { from, id: prep.pairOf[from], kind: PAIR }
+    }
+    const from = (g % GROUPS) * GROUP + (Math.floor(g / GROUPS) % GROUP)
+    return { from, id: prep.groupOf[from], kind: CROWDED }
+  }
+  // Đã xem tới muộn quá nửa khoảng giữa hai tin của một cặp là của tin sau: tín hiệu của tin này đã mất.
+  const LOST_MS = ((USERS / RATE) * 1000) / 2
+  const reader = (m, p) => p.u !== m.from && p.open.id === m.id
+  const contentAt = (m, p) => {
+    if (p.open.id !== m.id) return firstAt(p.seen, m.seq)
+    const found = p.got.get(m.text)
+    return found?.seq === m.seq ? found.at : undefined
+  }
+  const readAt = (m, p) => firstAt(p.reads, m.seq)
+  const receiptAt = (m, p) => firstAt(net.people[m.from].receipts.get(p.u), m.seq)
+  const arrived = (m) => members.get(m.id).every((p) => p.u === m.from
+    || (contentAt(m, p) !== undefined && (!reader(m, p) || receiptAt(m, p) !== undefined)))
 
   let lowest = freeMB()
   const memory = setInterval(() => (lowest = Math.min(lowest, freeMB())), 1000)
@@ -415,24 +701,26 @@ async function steady(conversationOf) {
 
   async function send(message, at) {
     const clientMessageId = randomUUID()
+    const p = net.people[message.from]
     sentAt[message.from].push(at)
-    const { status, data } = await timed('POST gửi tin', 201, message.from, 'POST', `/api/conversations/${message.id}/messages`, { clientMessageId, text: message.text })
+    const { status, data } = await net.timed(`POST gửi tin ${message.kind}`, 201, p, 'POST', `/api/conversations/${message.id}/messages`, { clientMessageId, text: message.text })
     if (status !== 201) return
     message.answered = performance.now()
     message.seq = data.seq
-    known[message.from] = Math.max(known[message.from], data.seq)
     sent.push(`('${message.id}'::uuid, '${ids[message.from]}'::uuid, '${clientMessageId}'::uuid, ${Number(data.seq)}::bigint)`)
+    net.own(p, message.id, data.seq, message.text)
   }
 
   for (const round of [1, 2]) {
-    calls = {}
+    net.calls = {}
     const messages = []
     const posts = []
     const late = []
     const start = performance.now()
-    measureFrom = start + WARMUP * 1000
+    net.from = start + WARMUP * 1000
     let first
     let last
+    let framesBefore
     for (let k = 0; k < (WARMUP + STEADY) * RATE; k++) {
       const due = start + (k * 1000) / RATE
       const wait = due - performance.now()
@@ -441,22 +729,24 @@ async function steady(conversationOf) {
       const message = { ...pick(n), text: `${RUN} ${n}`, counted: k >= WARMUP * RATE }
       n++
       if (message.counted) {
+        framesBefore ??= net.frames
         first ??= at
         last = at
         late.push(at - due)
       }
-      byText.set(message.text, message)
       messages.push(message)
       posts.push(send(message, at))
     }
+    const frames = (net.frames - framesBefore) / STEADY
     await Promise.all(posts)
     const stored201 = messages.filter((m) => m.seq !== undefined)
-    for (const end = Date.now() + 10_000; Date.now() < end && !stored201.every(arrived); ) await sleep(50)
+    let waiting = stored201
+    for (const end = Date.now() + 10_000; Date.now() < end && (waiting = waiting.filter((m) => !arrived(m))).length; ) await sleep(500)
     // Chờ thêm để tín hiệu lặp hoặc đi lạc kịp tới.
     await sleep(2000)
     // Lời gọi còn dở (call bỏ sau 15 giây) cũng phải vào p95 và tỷ lệ lỗi của lượt; chờ thêm cho Đã xem của nó kịp tới.
-    while (busy.size) {
-      await Promise.all(busy)
+    while (net.busy.size) {
+      await Promise.all(net.busy)
       await sleep(2000)
     }
 
@@ -464,29 +754,45 @@ async function steady(conversationOf) {
     const kept = rate >= RATE * 0.99 && p95(late) <= OWN_LAG_MS
     valid &&= kept
     console.log(`lượt ${round}: nhịp gửi đạt ${rate.toFixed(1)}/${RATE} tin mỗi giây trong ${STEADY} giây, gửi trễ nhịp p95=${p95(late).toFixed(0)}ms max=${Math.max(...late).toFixed(0)}ms${kept ? '' : ' — MÁY ĐO KHÔNG GIỮ ĐƯỢC NHỊP'}`)
-    for (const name of ['POST gửi tin', 'GET after', 'GET size=1', 'PUT đã xem']) {
-      const { times, bad } = calls[name] ?? { times: [], bad: {} }
+    const calls = Object.values(net.calls).reduce((sum, row) => sum + row.times.length, 0)
+    console.log(`  tải: khoảng ${(calls / STEADY).toFixed(0)} lời gọi HTTP và ${frames.toFixed(0)} tin WebSocket mỗi giây`)
+    for (const name of ['POST gửi tin', 'GET after', 'GET size=1', 'PUT đã xem'].flatMap((it) => [`${it} ${PAIR}`, `${it} ${CROWDED}`])) {
+      const { times, bad } = net.calls[name] ?? { times: [], bad: {} }
       const errors = Object.values(bad).reduce((a, b) => a + b, 0) / times.length
       const ok = times.length > 0 && p95(times) <= LIMIT_MS && errors < 0.01
       passed &&= ok
       console.log(`  ${ok ? 'ĐẠT ' : 'KHÔNG ĐẠT'} ${name}: n=${times.length} ${quantiles(times)} lỗi=${(errors * 100).toFixed(2)}% ${JSON.stringify(bad)} (ngưỡng p95 ≤ ${LIMIT_MS}ms, lỗi < 1%)`)
     }
-    const measured = stored201.filter((m) => m.counted)
-    const arrivals = [
-      ['từ lúc POST trả lời tới lúc người nhận có nội dung', measured.filter((m) => m.textAt !== undefined).map((m) => m.textAt - m.answered)],
-      ['từ lúc PUT read trả lời tới lúc người gửi có Đã xem', measured.filter((m) => readAt(m) !== undefined && receiptAt(m) !== undefined).map((m) => receiptAt(m) - readAt(m))],
-    ]
-    for (const [label, times] of arrivals) {
-      const ok = times.length > 0 && p95(times) <= NOTIFY_LIMIT_MS
-      passed &&= ok
-      console.log(`  ${ok ? 'ĐẠT ' : 'KHÔNG ĐẠT'} ${label}: n=${times.length} ${quantiles(times)} (ngưỡng p95 ≤ ${NOTIFY_LIMIT_MS}ms)`)
+
+    const count = { [PAIR]: { content: [], receipt: [] }, [CROWDED]: { content: [], receipt: [] } }
+    let noSignal = 0
+    let lostContent = 0
+    let lostPage = 0
+    let noReceipt = 0
+    for (const m of stored201) {
+      for (const p of members.get(m.id)) {
+        if (!p.signals.has(`${m.id}/${m.seq}`)) noSignal++
+        if (p.u === m.from) continue
+        const at = contentAt(m, p)
+        if (at === undefined) p.open.id === m.id ? lostContent++ : lostPage++
+        else if (m.counted) count[m.kind].content.push(at - m.answered)
+        if (!reader(m, p) || readAt(m, p) === undefined) continue
+        const took = receiptAt(m, p) - readAt(m, p)
+        if (!(took <= LOST_MS)) noReceipt++
+        if (m.counted && !Number.isNaN(took)) count[m.kind].receipt.push(took)
+      }
     }
-    const noText = stored201.filter((m) => m.textAt === undefined).length
-    const noReceipt = stored201.filter((m) => readAt(m) !== undefined && !(receiptAt(m) - readAt(m) <= LOST_MS)).length
-    const noSignal = stored201.filter((m) => !signalled[m.to].has(m.seq)).length
-    const all = noSignal === 0 && noText === 0 && noReceipt === 0
+    for (const [key, label] of [['content', 'từ lúc POST trả lời tới lúc người nhận có tin'], ['receipt', 'từ lúc PUT read trả lời tới lúc người gửi có Đã xem']]) {
+      for (const kind of [PAIR, CROWDED]) {
+        const times = count[kind][key]
+        const ok = times.length > 0 && p95(times) <= NOTIFY_LIMIT_MS
+        passed &&= ok
+        console.log(`  ${ok ? 'ĐẠT ' : 'KHÔNG ĐẠT'} ${label}, ${kind}: n=${times.length} ${quantiles(times)} (ngưỡng p95 ≤ ${NOTIFY_LIMIT_MS}ms)`)
+      }
+    }
+    const all = stored201.length > 0 && noSignal === 0 && lostContent === 0 && lostPage === 0 && noReceipt === 0
     passed &&= all
-    console.log(`  ${all ? 'ĐẠT ' : 'KHÔNG ĐẠT'} ${stored201.length}/${messages.length} tin được lưu (kể cả làm nóng): người nhận không có tín hiệu ${noSignal}, không có nội dung ${noText}, người gửi mất Đã xem (không tới, hoặc tới sau PUT read trả lời quá ${LOST_MS / 1000} giây) ${noReceipt}`)
+    console.log(`  ${all ? 'ĐẠT ' : 'KHÔNG ĐẠT'} ${stored201.length}/${messages.length} tin được lưu (kể cả làm nóng): thành viên không có tín hiệu ${noSignal}, mất nội dung ở cuộc đang mở ${lostContent}, mất ở cuộc kia (không trang nào tới seq đó) ${lostPage}, người gửi mất Đã xem (không tới, hoặc tới sau PUT read trả lời quá ${LOST_MS / 1000} giây) ${noReceipt}`)
   }
   clearInterval(memory)
   disconnectAll()
@@ -494,45 +800,185 @@ async function steady(conversationOf) {
   // Số tin nhiều nhất một tài khoản gửi trong 60 giây bất kỳ.
   const perMinute = Math.max(...sentAt.map((times) => Math.max(0, ...times.map((from, i) => times.filter((t, j) => j >= i && t - from < 60_000).length))))
   valid &&= perMinute <= 60
-  const machine = `RAM còn trống thấp nhất ${lowest.toFixed(0)} MB trên ${(totalmem() / 2 ** 20).toFixed(0)} MB, ${cpus().length} CPU; máy đo dùng ${(process.memoryUsage().rss / 2 ** 20).toFixed(0)} MB; chế độ nguồn ${powerProfile()}`
+  const described = machine(lowest)
   // Đối chiếu database gọi psql đồng bộ, chặn vòng lặp: chạy sau khi đã thôi đo trễ của máy đo.
   const verify = () => {
     const twice = Number(community(`select count(*) from (select 1 from messages where body like '${RUN} %' group by conversation_id, body having count(*) > 1) t;`))
-    const top = conversationOf.flatMap((id, u) => (reads[u].length ? [`('${id}'::uuid, '${ids[u]}'::uuid, ${Math.max(...reads[u].map((it) => it.seq))}::bigint)`] : []))
+    const top = net.people.flatMap((p) => (p.reads.length ? [`('${p.open.id}'::uuid, '${ids[p.u]}'::uuid, ${p.open.readUp}::bigint)`] : []))
     const behind = top.length
       ? Number(community(`select count(*) from (values ${top.join(',')}) t (c, u, n)
           left join conversation_members m on m.conversation_id = t.c and m.user_id = t.u where m.read_seq is null or m.read_seq < t.n;`))
       : 0
-    const clean = doubled.size === 0 && twice === 0 && strangers === 0 && lost === 0 && behind === 0
-    console.log(`  ${clean ? 'ĐẠT ' : 'KHÔNG ĐẠT'} tin lặp: ở người nhận ${doubled.size}, trong database ${twice}; tín hiệu tới sai người ${strangers}; kết nối bị mất ${lost}/${USERS}; con trỏ đã xem thấp hơn số đã được trả 204: ${behind}; tín hiệu chat.message lặp (được phép) ${repeated}`)
+    const clean = net.doubled.size === 0 && twice === 0 && net.strangers === 0 && net.dropped === 0 && behind === 0
+    console.log(`  ${clean ? 'ĐẠT ' : 'KHÔNG ĐẠT'} tin lặp: ở người nhận ${net.doubled.size}, trong database ${twice}; tín hiệu tới sai người ${net.strangers}; kết nối bị mất ${net.dropped}/${USERS}; con trỏ đã xem thấp hơn số đã được trả 204: ${behind}; tín hiệu chat.message lặp (được phép) ${net.repeated}`)
     const database = stored()
-    console.log(`  một tài khoản gửi nhiều nhất ${perMinute} tin trong 60 giây (hạn 60); ${machine}`)
+    console.log(`  một tài khoản gửi nhiều nhất ${perMinute} tin trong 60 giây (hạn 60); ${described}`)
     return passed && clean && database
   }
   return { verify, valid }
+}
+
+async function burst(prep) {
+  const net = await connect(prep)
+  let lowest = freeMB()
+  const memory = setInterval(() => (lowest = Math.min(lowest, freeMB())), 1000)
+  const conversations = [...new Set([...prep.pairOf, ...prep.groupOf])]
+  const list = conversations.map((id) => `'${id}'`).join(',')
+  let passed = true
+  let valid = true
+
+  for (const round of [1, 2]) {
+    if (round === 2) await sleep(QUIET_BETWEEN * 1000)
+    net.calls = {}
+    net.from = 0
+    const answers = []
+    const counts = { 409: 0, 503: 0, repeats: 0 }
+    const failed = {}
+    let first
+    let last
+
+    // Gửi một tin; 409 CONFLICT hoặc 503 thì gửi lại cùng clientMessageId sau 1, 2, 4... giây, không quá 60 giây.
+    async function post(p, to, text) {
+      const clientMessageId = randomUUID()
+      const giveUp = performance.now() + 60_000
+      for (let wait = 1000; ; wait *= 2) {
+        const { status, data, ms } = await net.timed('POST gửi tin', [200, 201], p, 'POST', `/api/conversations/${to.id}/messages`, { clientMessageId, text })
+        answers.push(ms)
+        if (status === 201 || status === 200) {
+          sent.push(`('${to.id}'::uuid, '${ids[p.u]}'::uuid, '${clientMessageId}'::uuid, ${Number(data.seq)}::bigint)`)
+          return net.own(p, to.id, data.seq, text)
+        }
+        const busy = status === 409 && data?.code === 'CONFLICT'
+        if (busy) counts[409]++
+        if (status === 503) counts[503]++
+        if ((!busy && status !== 503) || performance.now() + wait > giveUp) {
+          failed[status] = (failed[status] ?? 0) + 1
+          return
+        }
+        await sleep(wait)
+        counts.repeats++
+      }
+    }
+
+    const posts = []
+    const start = performance.now()
+    for (const p of net.people) {
+      const due = start + (p.u * 1000) / USERS
+      const wait = due - performance.now()
+      if (wait > 1) await sleep(wait)
+      const inGroup = p.u % GROUP < GROUP_SENDERS
+      const to = [p.open, p.aside].find((it) => it.kind === (inGroup ? CROWDED : PAIR))
+      last = performance.now()
+      first ??= last
+      posts.push(post(p, to, `${RUN} ${round} ${p.u}`))
+    }
+    await Promise.all(posts)
+    const quiet = () => net.flying === 0 && net.busy.size === 0 && performance.now() - net.last >= 3000
+    for (const end = Date.now() + 120_000; Date.now() < end && !quiet(); ) await sleep(200)
+    // Ai cũng mở cuộc còn lại: trang mới nhất.
+    const view = []
+    await pool(USERS, 50, async (u) => {
+      const p = net.people[u]
+      const { status, data } = await net.timed('GET mở cuộc kia', 200, p, 'GET', `/api/conversations/${p.aside.id}/messages`)
+      view[u] = status === 200 ? data.items : []
+    })
+
+    const took = last - first
+    const kept = took <= 1100
+    valid &&= kept
+    console.log(`lượt ${round}: ${USERS} lời gửi trong ${took.toFixed(0)} ms${kept ? '' : ' — MÁY ĐO KHÔNG GỬI KỊP TRONG 1 GIÂY'}`)
+    const rows = community(`select conversation_id, seq, body from messages where conversation_id in (${list}) and body not like 'tin cu so %';`)
+      .split('\n').filter(Boolean).map((line) => line.split('|')).map(([id, seq, text]) => ({ id, seq: Number(seq), text }))
+    const fresh = rows.filter((it) => it.text.startsWith(`${RUN} ${round} `))
+    const distinct = new Set(fresh.map((it) => it.text)).size
+    const exact = rows.length === USERS * round && fresh.length === USERS && distinct === USERS
+    const byConversation = Map.groupBy(rows, (it) => it.id)
+    let missing = 0
+    let extra = 0
+    let lastContent = 0
+    let noSignal = 0
+    for (const p of net.people) {
+      const inOpen = byConversation.get(p.open.id) ?? []
+      for (const row of inOpen) {
+        const found = p.got.get(row.text)
+        if (found?.seq !== row.seq) missing++
+        else if (row.text.startsWith(`${RUN} ${round} `) && !row.text.endsWith(` ${p.u}`)) lastContent = Math.max(lastContent, found.at - first)
+      }
+      // Nội dung của lượt đo mà database không có.
+      const known = new Set(inOpen.map((it) => it.text))
+      extra += [...p.got.keys()].filter((text) => text.startsWith(`${RUN} `) && !known.has(text)).length
+      const newest = view[p.u].filter((it) => it.text.startsWith(`${RUN} `))
+      const inAside = byConversation.get(p.aside.id) ?? []
+      for (const row of inAside) {
+        const times = newest.filter((it) => it.seq === row.seq && it.text === row.text).length
+        if (times === 0) missing++
+        else extra += times - 1
+      }
+      extra += Math.max(0, newest.length - new Set(newest.map((it) => it.text)).size)
+      noSignal += [...inOpen, ...inAside].filter((row) => !p.signals.has(`${row.id}/${row.seq}`)).length
+    }
+    const ok = exact && missing === 0 && extra === 0 && net.doubled.size === 0
+    passed &&= ok
+    console.log(`  ${ok ? 'ĐẠT ' : 'KHÔNG ĐẠT'} database thêm ${fresh.length}/${USERS} tin của lượt (${distinct} chữ khác nhau, cộng dồn ${rows.length}/${USERS * round}); người nhận thiếu ${missing}, thừa ${extra}, lặp ${net.doubled.size}`)
+    console.log(`  từ lời gửi đầu tới khi người cuối đang mở có nội dung: ${lastContent.toFixed(0)} ms; trả lời gửi tin: p95=${p95(answers).toFixed(0)}ms chậm nhất=${Math.max(...answers).toFixed(0)}ms (không đặt ngưỡng)`)
+    console.log(`  409 CONFLICT ${counts[409]}, 503 ${counts[503]}, gửi lại ${counts.repeats} lần; bỏ cuộc hoặc lỗi khác theo mã ${JSON.stringify(failed)}; tín hiệu chat.message không tới ${noSignal} (được phép mất)`)
+    const reads = Object.entries(net.calls).filter(([name]) => !name.startsWith('POST'))
+    for (const [name, { times, bad }] of reads) console.log(`    ${name}: n=${times.length} ${quantiles(times)} ${JSON.stringify(bad)}`)
+  }
+  clearInterval(memory)
+  disconnectAll()
+  const described = machine(lowest)
+  const verify = () => {
+    const clean = net.strangers === 0 && net.dropped === 0
+    console.log(`  ${clean ? 'ĐẠT ' : 'KHÔNG ĐẠT'} tín hiệu tới sai người ${net.strangers}; kết nối bị mất ${net.dropped}/${USERS}`)
+    const database = stored()
+    console.log(`  ${described}`)
+    return passed && clean && database
+  }
+  return { verify, valid }
+}
+
+// Không file nào được ở PROCESSING quá 30 giây; chờ tới khi hết hoặc có file quá hạn.
+async function settled() {
+  let waiting
+  let stuck
+  for (;;) {
+    ;[waiting, stuck] = community(`select count(*), count(*) filter (where processing_started_at is null or processing_started_at < now() - interval '30 seconds')
+      from message_attachments where status = 'PROCESSING';`).split('|').map(Number)
+    if (!waiting || stuck) break
+    await sleep(1000)
+  }
+  const [ready, failed] = community(`select count(*) filter (where status = 'READY'), count(*) filter (where status = 'FAILED') from message_attachments;`).split('|').map(Number)
+  const ok = stuck === 0 && failed === 0 && (TRIAL || ready > 0)
+  console.log(`  ${ok ? 'ĐẠT ' : 'KHÔNG ĐẠT'} ảnh: ${pictures} tin ảnh được gửi; file READY ${ready}, FAILED ${failed}, còn PROCESSING ${waiting}, kẹt quá 30 giây ${stuck}`)
+  return ok
 }
 
 async function api() {
   const load = await watched(async () => ({
     ok: await measure(`${USERS} người, nghỉ 3-7 giây, ${SECONDS} giây (ngưỡng p95 ≤ ${LIMIT_MS}ms)`, SECONDS, { active: USERS, nextAction, done, limitMs: LIMIT_MS }),
   }))
-  return stored() && load.ok && load.reliable
+  console.log(`  409 do cùng sửa nhóm (được phép, không tính lỗi): ${JSON.stringify(conflicts)}`)
+  const unseen = NEW_ROWS.filter((name) => !names.has(name))
+  if (unseen.length) console.log(`  ${TRIAL ? 'chưa' : 'KHÔNG ĐẠT: chưa'} có lượt nào của: ${unseen.join(', ')}`)
+  const files = await settled()
+  return stored() && files && load.ok && load.reliable && (TRIAL || !unseen.length)
 }
 
 ;(async () => {
   if (TRIAL) console.log('CHẠY THỬ với số nhỏ: không phải bằng chứng')
   const started = performance.now()
-  let conversationOf
-  if (MODE === 'steady') conversationOf = await prepareSteady()
+  let prep
+  if (CROWD) prep = await prepareCrowd()
   else await (MODE === 'api' ? prepare() : signIn())
   recalledBefore = Number(community('select count(recalled_at) from messages;'))
   console.log(`chuẩn bị mất ${((performance.now() - started) / 1000).toFixed(0)} giây`)
   let passed
-  if (MODE === 'steady') {
-    const result = await watched(() => steady(conversationOf), OWN_LAG_MS)
+  if (CROWD) {
+    const result = await watched(() => (MODE === 'steady' ? steady : burst)(prep), OWN_LAG_MS)
     const ok = result.verify()
     if (!result.valid || !result.reliable) {
-      console.log('KẾT QUẢ steady: KHÔNG HỢP LỆ (máy đo), không tính đạt hay không đạt')
+      console.log(`KẾT QUẢ ${MODE}: KHÔNG HỢP LỆ (máy đo), không tính đạt hay không đạt`)
       process.exitCode = 3
       return
     }

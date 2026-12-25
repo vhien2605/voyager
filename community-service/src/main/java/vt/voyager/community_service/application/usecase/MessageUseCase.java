@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
@@ -40,6 +41,7 @@ import vt.voyager.community_service.domain.value.MessageText;
 import vt.voyager.community_service.domain.value.MessageWindow;
 import vt.voyager.community_service.domain.value.Person;
 import vt.voyager.community_service.domain.value.Quote;
+import vt.voyager.community_service.domain.value.SystemLine;
 import vt.voyager.community_service.domain.value.UserId;
 
 @RequiredArgsConstructor
@@ -142,14 +144,16 @@ public class MessageUseCase implements MessagePort {
         && conversations.markDelivered(conversationId, reader, last)) {
       receipts.changed(conversationId, reader);
     }
-    // Người gửi của tin được trích dẫn có thể không có tin nào trong trang.
+    // Người được trích dẫn hay được nói tới trong System line có thể không có tin nào trong trang.
     var senders =
         items.stream()
             .flatMap(
                 it ->
-                    Stream.concat(
-                        Stream.of(it.senderId()),
-                        Stream.ofNullable(it.replyTo()).map(Quote::senderId)))
+                    Stream.of(
+                            Stream.of(it.senderId()),
+                            Stream.ofNullable(it.replyTo()).map(Quote::senderId),
+                            Stream.ofNullable(it.system()).flatMap(SystemLine::people))
+                        .flatMap(Function.identity()))
             .distinct()
             .toList();
     // Tin có thể tới giữa hai câu truy vấn, nên lastSeq không được nhỏ hơn tin vừa đọc.

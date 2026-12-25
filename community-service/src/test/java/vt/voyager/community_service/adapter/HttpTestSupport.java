@@ -158,13 +158,15 @@ abstract class HttpTestSupport {
   void insert(String conversation, long seq, Member sender, String kind, String text) {
     jdbc.update(
         "insert into messages"
-            + " (conversation_id, seq, sender_id, client_message_id, kind, body, sent_at)"
-            + " values (?::uuid, ?, ?, gen_random_uuid(), ?, ?, now())",
+            + " (conversation_id, seq, sender_id, client_message_id, kind, body, sent_at, action)"
+            + " values (?::uuid, ?, ?, gen_random_uuid(), ?, ?, now(), ?)",
         conversation,
         seq,
         sender.id(),
         kind,
-        text);
+        text,
+        // Dòng hệ thống nào cũng phải có action.
+        "SYSTEM".equals(kind) ? "LEFT" : null);
     jdbc.update(
         "update conversations set last_seq = greatest(last_seq, ?), last_message_at = now()"
             + " where id = ?::uuid",

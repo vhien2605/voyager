@@ -35,6 +35,7 @@ public class UserDirectoryClient implements UserDirectoryPort {
   private static final Duration TTL = Duration.ofSeconds(60);
   private static final Duration MAX_WAIT = Duration.ofMillis(500);
   private static final String KEY = "community:user-summary:";
+  private static final int MAX_IDS = 100;
 
   /** Nhớ cả người không có, để không hỏi lại liên tục về tài khoản bị khoá. */
   private static final String ABSENT = "-";
@@ -64,9 +65,9 @@ public class UserDirectoryClient implements UserDirectoryPort {
         found.put(ids.get(i), person(json.readValue(value, Summary.class)));
       }
     }
-    // Nhiều nhất là một trang 50 tin, mỗi tin trích dẫn một người khác: đúng mức 100 id của API.
-    if (!missing.isEmpty()) {
-      ask(missing, found);
+    // API nhận tối đa 100 id; một trang có System line có thể cần nhiều hơn.
+    for (int from = 0; from < missing.size(); from += MAX_IDS) {
+      ask(missing.subList(from, Math.min(from + MAX_IDS, missing.size())), found);
     }
     return found;
   }

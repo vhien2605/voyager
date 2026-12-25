@@ -123,6 +123,24 @@ public class AttachmentRepositoryImpl implements AttachmentRepository {
   }
 
   @Override
+  public List<UUID> removeAll(UUID conversation) {
+    // Hai nửa dùng hai chỉ mục một phần: file đã gửi theo cuộc trò chuyện, file còn dở dang theo
+    // trạng thái (chưa gửi thì chưa có seq).
+    return jdbc
+        .sql(
+            "delete from message_attachments"
+                + " where (conversation_id = :conversation and seq is not null)"
+                + " or (conversation_id = :conversation and status = 'UPLOADING')"
+                + " returning asset_id")
+        .param("conversation", conversation)
+        .query((rs, row) -> Optional.ofNullable(rs.getObject("asset_id", UUID.class)))
+        .list()
+        .stream()
+        .flatMap(Optional::stream)
+        .toList();
+  }
+
+  @Override
   public boolean firstTime(UUID eventId) {
     return jdbc.sql(
                 "insert into inbox_messages (event_id) values (:id) on conflict do nothing")

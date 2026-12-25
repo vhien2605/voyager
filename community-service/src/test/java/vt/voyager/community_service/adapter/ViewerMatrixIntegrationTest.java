@@ -2,6 +2,8 @@ package vt.voyager.community_service.adapter;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.net.URI;
+import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.util.List;
 import java.util.UUID;
@@ -48,7 +50,16 @@ class ViewerMatrixIntegrationTest extends ApiTestSupport {
                 BASE + "/" + id + "/messages",
                 token,
                 "{\"clientMessageId\":\"%s\",\"attachmentIds\":[\"%s\"]}"
-                    .formatted(replayed, UUID.randomUUID())));
+                    .formatted(replayed, UUID.randomUUID())),
+        // Nhóm (STORY-006): đổi tên, thêm, xoá, rời.
+        (token, id) -> send("PATCH", BASE + "/" + id, token, "{\"name\":\"chen\",\"version\":0}"),
+        (token, id) ->
+            send(
+                "POST",
+                BASE + "/" + id + "/members",
+                token,
+                "{\"userIds\":[\"%s\"]}".formatted(UUID.randomUUID())),
+        (token, id) -> call("DELETE", BASE + "/" + id + "/members/" + UUID.randomUUID(), token));
   }
 
   private HttpResponse<String> message(String token, String id, UUID clientId, String text) {
@@ -66,7 +77,9 @@ class ViewerMatrixIntegrationTest extends ApiTestSupport {
             "select * from conversation_members where conversation_id = ?::uuid order by user_id",
             conversation),
         jdbc.queryForList(
-            "select * from messages where conversation_id = ?::uuid order by seq", conversation),
+            // Đổi sang chữ: cột mảng của System line không so bằng được.
+            "select to_jsonb(m)::text from messages m where conversation_id = ?::uuid order by seq",
+            conversation),
         jdbc.queryForList(
             "select * from message_attachments where conversation_id = ?::uuid order by id",
             conversation));
@@ -107,6 +120,81 @@ class ViewerMatrixIntegrationTest extends ApiTestSupport {
       }
     }
     assertThat(snapshot(chat.id())).isEqualTo(before);
+  }
+
+  @Test
+  void whoLeftOrWasRemovedFromAGroupIsAnOutsiderAlsoForRequestsThatOnceSucceeded() {
+    var creator = member();
+    var removed = member();
+    var third = member();
+    USERS.befriend(creator.id(), removed.id());
+    USERS.befriend(creator.id(), third.id());
+    var groupKey = UUID.randomUUID();
+    var creation =
+        "{\"clientRequestId\":\"%s\",\"name\":\"nhóm kín\",\"memberIds\":[\"%s\",\"%s\"]}"
+            .formatted(groupKey, removed.id(), third.id());
+    var created = send("POST", BASE + "/groups", creator.token(), creation);
+    assertThat(created.statusCode()).as(created.body()).isEqualTo(201);
+    var id = body(created).path("id").asString();
+    message(creator.token(), id, UUID.randomUUID(), "bí mật");
+    var replayed = UUID.randomUUID();
+    var file =
+        body(
+                send(
+                    "POST",
+                    BASE + "/" + id + "/attachments",
+                    removed.token(),
+                    "{\"files\":[{\"kind\":\"IMAGE\",\"contentType\":\"image/png\",\"size\":1}]}"))
+            .path("items")
+            .get(0);
+    var request =
+        HttpRequest.newBuilder(URI.create(file.path("uploadUrl").asString()))
+            .header("Content-Type", "image/png")
+            .PUT(HttpRequest.BodyPublishers.ofByteArray(new byte[1]))
+            .build();
+    assertThat(put(request)).isEqualTo(200);
+    var reply =
+        "{\"clientMessageId\":\"%s\",\"text\":\"kèm ảnh\",\"replyToSeq\":2,\"attachmentIds\":[\"%s\"]}"
+            .formatted(replayed, file.path("attachmentId").asString());
+    var sent = send("POST", BASE + "/" + id + "/messages", removed.token(), reply);
+    assertThat(sent.statusCode()).as(sent.body()).isEqualTo(201);
+    assertThat(
+            call("DELETE", BASE + "/" + id + "/members/" + removed.id(), creator.token())
+                .statusCode())
+        .isEqualTo(204);
+    assertThat(
+            call("DELETE", BASE + "/" + id + "/members/" + creator.id(), creator.token())
+                .statusCode())
+        .isEqualTo(204);
+    var before = snapshot(id);
+
+    for (var token : List.of(removed.token(), creator.token())) {
+      for (var operation : operations(replayed)) {
+        var real = operation.apply(token, id);
+        var unknown = operation.apply(token, UUID.randomUUID().toString());
+
+        assertThat(real.statusCode()).as(real.body()).isEqualTo(404);
+        assertThat(withoutInstance(real)).isEqualTo(withoutInstance(unknown));
+      }
+    }
+    for (var again :
+        List.of(
+            send("POST", BASE + "/" + id + "/messages", removed.token(), reply),
+            send("POST", BASE + "/groups", creator.token(), creation))) {
+      assertThat(again.statusCode()).as(again.body()).isEqualTo(404);
+      assertThat(again.body()).doesNotContain("bí mật", "kèm ảnh", "nhóm kín", "voyager-chat");
+    }
+    assertThat(snapshot(id)).isEqualTo(before);
+    // Người còn lại không thấy thiết lập riêng nào của người đã đi.
+    assertThat(body(call("GET", BASE + "/" + id, third.token())).path("members")).hasSize(1);
+  }
+
+  private int put(HttpRequest request) {
+    try {
+      return http.send(request, HttpResponse.BodyHandlers.discarding()).statusCode();
+    } catch (java.io.IOException | InterruptedException e) {
+      throw new IllegalStateException(e);
+    }
   }
 
   @Test
@@ -181,6 +269,13 @@ class ViewerMatrixIntegrationTest extends ApiTestSupport {
           .isEqualTo(403);
     }
     var open = "{\"userId\":\"" + chat.b().id() + "\"}";
+    var group = "{\"clientRequestId\":\"" + UUID.randomUUID() + "\",\"name\":\"n\",\"memberIds\":[]}";
+    assertThat(send("POST", BASE + "/groups", null, group).statusCode()).isEqualTo(401);
+    assertThat(send("POST", BASE + "/groups", session, group).statusCode()).isEqualTo(401);
+    assertThat(
+            send("POST", BASE + "/groups", serviceToken("social.internal.read"), group)
+                .statusCode())
+        .isEqualTo(403);
     assertThat(send("POST", BASE + "/direct", null, open).statusCode()).isEqualTo(401);
     assertThat(send("POST", BASE + "/direct", session, open).statusCode()).isEqualTo(401);
     assertThat(
@@ -222,7 +317,10 @@ class ViewerMatrixIntegrationTest extends ApiTestSupport {
             "body",
             "sent_at",
             "reply_to_seq",
-            "recalled_at");
+            "recalled_at",
+            "action",
+            "subjects",
+            "new_admin");
   }
 
   @Test

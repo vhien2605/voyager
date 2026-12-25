@@ -15,7 +15,14 @@ import type { messageService } from '@/services/messageService'
 import type { notificationService } from '@/services/notificationService'
 import type { realtimeService, RealtimeHandlers } from '@/services/realtimeService'
 import type { socialService } from '@/services/socialService'
-import type { Attachment, ChatMessage, ChatPerson, ConversationSummary } from '@/types/api'
+import type {
+  Attachment,
+  ChatMessage,
+  ChatPerson,
+  Conversation,
+  ConversationSummary,
+  SystemInfo,
+} from '@/types/api'
 
 export const person = (userId: string, displayName: string | null): ChatPerson => ({
   userId,
@@ -23,7 +30,13 @@ export const person = (userId: string, displayName: string | null): ChatPerson =
   displayName,
   avatar: { url512: null, url128: null },
 })
-const NAMES: Record<string, string> = { binh: 'Bình Trần', chi: 'Chi Lê', dung: 'Dũng Phạm' }
+const NAMES: Record<string, string> = {
+  me: 'An Nguyễn',
+  binh: 'Bình Trần',
+  chi: 'Chi Lê',
+  dung: 'Dũng Phạm',
+}
+export const named = (id: string) => person(id, NAMES[id] ?? `Bạn ${id}`)
 
 type Saved = Omit<ChatMessage, 'replyTo'> & { replyToSeq?: number }
 interface Stored {
@@ -32,6 +45,14 @@ interface Stored {
   messages: Saved[]
   read: number
   muted: boolean
+  group?: Group
+}
+
+interface Group {
+  name: string
+  version: number
+  /** Theo thứ tự vào nhóm. */
+  members: { userId: string; role: 'ADMIN' | 'MEMBER'; read: number; delivered: number }[]
 }
 
 export function fakeServer(service: ReturnType<typeof vi.mocked<typeof messageService>>) {
@@ -84,6 +105,25 @@ export function fakeServer(service: ReturnType<typeof vi.mocked<typeof messageSe
             },
     }
   }
+  const peopleOf = (messages: Pick<ChatMessage, 'senderId' | 'system'>[]) => {
+    const ids = messages.flatMap((it) => [
+      it.senderId,
+      ...(it.system?.userIds ?? []),
+      ...(it.system?.newAdminId ? [it.system.newAdminId] : []),
+    ])
+    return [...new Set(ids)].map(named)
+  }
+  const groupOf = (id: string) => {
+    const found = of(id).group
+    // Người không còn trong nhóm nhận đúng câu trả lời của cuộc không tồn tại.
+    if (!found?.members.some((it) => it.userId === 'me')) throw { status: 404 }
+    return found
+  }
+  const faces = (it: Stored) =>
+    (it.group?.members ?? [])
+      .map((member) => member.userId)
+      .filter((userId) => userId !== 'me')
+      .slice(0, 2)
   const summary = (it: Stored): ConversationSummary => {
     const { clientMessageId: _, replyToSeq: __, attachments, ...rest } = last(it)
     const lastMessage = {
@@ -93,10 +133,11 @@ export function fakeServer(service: ReturnType<typeof vi.mocked<typeof messageSe
     }
     return {
       id: it.id,
-      kind: 'DIRECT',
-      name: null,
-      peer: it.peer,
+      kind: it.group ? 'GROUP' : 'DIRECT',
+      name: it.group?.name ?? null,
+      peer: it.group ? null : it.peer,
       lastMessage,
+      faces: faces(it),
       unread: lastMessage.seq > it.read,
       muted: it.muted,
     }
@@ -126,6 +167,7 @@ export function fakeServer(service: ReturnType<typeof vi.mocked<typeof messageSe
         senderId: from ?? it.peer.userId,
         kind: 'TEXT',
         text: text ?? `${id} tin ${seq}`,
+        system: null,
         sentAt: new Date((clock += 1000)).toISOString(),
         recalled: false,
         attachments: [],
@@ -181,8 +223,92 @@ export function fakeServer(service: ReturnType<typeof vi.mocked<typeof messageSe
       if (!found) throw { status: 404 }
       return view(it, found)
     },
-    conversation: (id: string) => {
+    /** Nhóm với `others` và mình; `admin` là quản trị viên. Kèm dòng "đã tạo nhóm". */
+    addGroup(id: string, name: string, others: string[], admin = 'me') {
+      const ids = ['me', ...others]
+      all.set(id, {
+        id,
+        peer: named(others[0]),
+        messages: [],
+        read: 0,
+        muted: false,
+        group: {
+          name,
+          version: 0,
+          members: ids.map((userId) => ({
+            userId,
+            role: userId === admin ? 'ADMIN' : 'MEMBER',
+            read: 0,
+            delivered: 0,
+          })),
+        },
+      })
+      server.system(id, admin, {
+        action: 'CREATED',
+        userIds: ids.filter((it) => it !== admin).slice(0, 3),
+        count: ids.length - 1,
+        name,
+      })
+      return of(id)
+    },
+    /** Một dòng hệ thống do `actor` làm; không phát tín hiệu. */
+    system(id: string, actor: string, info: Partial<SystemInfo> & Pick<SystemInfo, 'action'>) {
+      const message = server.write(id, '', actor)
+      Object.assign(of(id).messages.at(-1)!, {
+        kind: 'SYSTEM',
+        system: { userIds: [], count: 0, name: null, newAdminId: null, ...info },
+      })
+      return server.message(id, message.seq)
+    },
+    /** Đưa một người (kể cả mình) ra khỏi nhóm; người làm là `actor`. */
+    expel(id: string, userId: string, actor = userId) {
+      const { members } = of(id).group!
+      const gone = members.find((it) => it.userId === userId)!
+      members.splice(members.indexOf(gone), 1)
+      let newAdminId: string | null = null
+      if (gone.role === 'ADMIN' && members.length) {
+        members[0].role = 'ADMIN'
+        newAdminId = members[0].userId
+      }
+      if (actor !== userId) {
+        server.system(id, actor, { action: 'REMOVED', userIds: [userId], count: 1 })
+      } else if (members.length) server.system(id, actor, { action: 'LEFT', newAdminId })
+      else all.delete(id)
+    },
+    rename(id: string, name: string, actor = 'me') {
+      const group = of(id).group!
+      group.name = name
+      group.version++
+      server.system(id, actor, { action: 'RENAMED', name })
+    },
+    join(id: string, userIds: string[], actor = 'me') {
+      of(id).group!.members.push(
+        ...userIds.map((userId) => ({ userId, role: 'MEMBER' as const, read: 0, delivered: 0 })),
+      )
+      const count = userIds.length
+      server.system(id, actor, { action: 'ADDED', userIds: userIds.slice(0, 3), count })
+    },
+    conversation: (id: string): Conversation => {
       const it = of(id)
+      if (it.group) {
+        const group = groupOf(id)
+        return {
+          id,
+          kind: 'GROUP',
+          name: group.name,
+          version: group.version,
+          lastSeq: it.messages.at(-1)?.seq ?? 0,
+          canSend: true,
+          blockedByMe: false,
+          muted: it.muted,
+          members: group.members.map(({ userId, role, read, delivered }) => ({
+            ...named(userId),
+            role,
+            readSeq: userId === 'me' ? it.read : read,
+            deliveredSeq: userId === 'me' ? it.read : Math.max(read, delivered),
+          })),
+        }
+      }
       const member = (who: ChatPerson, readSeq: number) => ({
         ...who,
         role: 'MEMBER' as const,
@@ -191,7 +317,7 @@ export function fakeServer(service: ReturnType<typeof vi.mocked<typeof messageSe
       })
       return {
         id,
-        kind: 'DIRECT' as const,
+        kind: 'DIRECT',
         name: null,
         version: 0,
         lastSeq: it.messages.at(-1)?.seq ?? 0,
@@ -203,6 +329,7 @@ export function fakeServer(service: ReturnType<typeof vi.mocked<typeof messageSe
     },
     page(id: string, params: Record<string, number> = {}) {
       const it = of(id)
+      if (it.group) groupOf(id)
       const { messages } = it
       const size = params.size ?? 50
       let items = messages.slice(-size)
@@ -215,7 +342,7 @@ export function fakeServer(service: ReturnType<typeof vi.mocked<typeof messageSe
       return {
         // Bản sao, như qua mạng: sửa ở "máy chủ" không tự đổi cái giao diện đang giữ.
         items: items.map((one) => view(it, one)),
-        people: [],
+        people: it.group ? peopleOf(items) : [],
         lastSeq: messages.at(-1)?.seq ?? 0,
         unreadCount: unreadCount(),
       }
@@ -226,8 +353,20 @@ export function fakeServer(service: ReturnType<typeof vi.mocked<typeof messageSe
         .sort((a, b) => last(b).sentAt.localeCompare(last(a).sentAt))
         .map(summary)
       const from = Number(cursor ?? 0)
+      const items = rows.slice(from, from + 20)
       return {
-        items: rows.slice(from, from + 20),
+        items,
+        people: [
+          ...peopleOf(
+            items
+              .filter((it) => it.kind === 'GROUP')
+              .map((it) => ({
+                senderId: it.lastMessage.senderId,
+                system: it.lastMessage.system,
+              })),
+          ),
+          ...items.flatMap((it) => it.faces).map(named),
+        ],
         nextCursor: rows.length > from + 20 ? String(from + 20) : null,
       }
     },
@@ -246,6 +385,23 @@ export function fakeServer(service: ReturnType<typeof vi.mocked<typeof messageSe
   })
   service.setMuted.mockImplementation(async (id, muted) => {
     of(id).muted = muted
+  })
+  service.createGroup?.mockImplementation(async (_, name, memberIds) => {
+    server.addGroup('g-new', name, memberIds)
+    return server.conversation('g-new')
+  })
+  service.rename?.mockImplementation(async (id, name, version) => {
+    if (groupOf(id).version !== version) throw { status: 409, code: 'VERSION_CONFLICT' }
+    server.rename(id, name)
+    return server.conversation(id)
+  })
+  service.addMembers?.mockImplementation(async (id, userIds) => {
+    server.join(id, userIds)
+    return server.conversation(id)
+  })
+  service.removeMember?.mockImplementation(async (id, userId) => {
+    groupOf(id)
+    server.expel(id, userId, 'me')
   })
   service.getAttachments?.mockImplementation(async (id, cursor) => server.attachments(id, cursor))
   service.requestUploads?.mockImplementation(async (_, files) =>
