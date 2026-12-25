@@ -212,6 +212,8 @@ export function PostComposer({
       title={post ? 'Sửa bài viết' : shared ? 'Chia sẻ bài viết' : 'Tạo bài viết'}
       busy={busy}
       onClose={close}
+      // Tiêu đề và hàng nút đăng luôn thấy; chỉ khúc giữa cuộn.
+      className="max-h-[calc(100dvh-2rem)] flex-col overflow-hidden open:flex"
     >
       <button
         type="button"
@@ -224,118 +226,126 @@ export function PostComposer({
         </span>
       </button>
       <DropZone onFiles={addFiles}>
-        <form onSubmit={(event) => void send(event)}>
-          <div className="mt-4 flex items-center gap-3">
-            <PersonAvatar
-              person={{
-                displayName: name,
-                avatar: author?.avatar ?? { url128: null, url512: null },
+        <form onSubmit={(event) => void send(event)} className="flex min-h-0 flex-1 flex-col">
+          {/* Lề âm bằng lề của hộp: vòng tiêu điểm và khay ảnh không bị khung cuộn cắt. */}
+          <div className="-mx-5 min-h-0 flex-1 overflow-y-auto overscroll-contain px-5">
+            <div className="mt-4 flex items-center gap-3">
+              <PersonAvatar
+                person={{
+                  displayName: name,
+                  avatar: author?.avatar ?? { url128: null, url512: null },
+                }}
+                size={10}
+              />
+              <p className="min-w-0 font-display font-bold wrap-anywhere">{name}</p>
+            </div>
+            <MentionField
+              inputRef={textBox}
+              data-safe
+              dir="auto"
+              aria-label="Nội dung bài viết"
+              aria-invalid={length > MAX_POST}
+              placeholder={`${name} ơi, chuyến đi của bạn thế nào?`}
+              value={draft}
+              readOnly={busy}
+              onChange={setDraft}
+              postId={post?.id}
+              // Dán chữ để nguyên, kể cả khi bảng nhớ tạm kèm một ảnh chụp của chính chữ đó.
+              onPaste={(event) => {
+                const pasted = [...event.clipboardData.files]
+                if (!pasted.length || event.clipboardData.getData('text/plain') || !addFiles) return
+                event.preventDefault()
+                addFiles(pasted)
               }}
-              size={10}
+              wrapperClassName="mt-3"
+              boxClassName="rounded-2xl border px-4 py-3 wrap-anywhere"
+              className="block field-sizing-content max-h-[40dvh] min-h-32 w-full resize-none border-line focus-visible:shadow-focus focus-visible:outline-none"
             />
-            <p className="min-w-0 font-display font-bold wrap-anywhere">{name}</p>
-          </div>
-          <MentionField
-            inputRef={textBox}
-            data-safe
-            dir="auto"
-            aria-label="Nội dung bài viết"
-            aria-invalid={length > MAX_POST}
-            placeholder={`${name} ơi, chuyến đi của bạn thế nào?`}
-            value={draft}
-            readOnly={busy}
-            onChange={setDraft}
-            postId={post?.id}
-            // Dán chữ để nguyên, kể cả khi bảng nhớ tạm kèm một ảnh chụp của chính chữ đó.
-            onPaste={(event) => {
-              const pasted = [...event.clipboardData.files]
-              if (!pasted.length || event.clipboardData.getData('text/plain') || !addFiles) return
-              event.preventDefault()
-              addFiles(pasted)
-            }}
-            wrapperClassName="mt-3"
-            boxClassName="rounded-2xl border px-4 py-3 wrap-anywhere"
-            className="block field-sizing-content max-h-[40dvh] min-h-32 w-full resize-none border-line focus-visible:shadow-focus focus-visible:outline-none"
-          />
-          {limit && (
-            <p role="status" className="mt-1 text-xs text-danger">
-              {limit}
-            </p>
-          )}
-          {inside && (
-            // Chỉ để nhìn: bấm link ở đây là rời trang, mất chữ đang viết.
-            <div inert className="max-h-[25dvh] overflow-hidden">
-              <SharedPostBox shared={inside} />
-            </div>
-          )}
-          {note && (
-            <p
-              className={cn('text-right text-xs', length > MAX_POST ? 'text-danger' : 'text-ink-2')}
-            >
-              {note}
-            </p>
-          )}
-          {/* Hộp tự cuộn, để câu từ chối file không bị giấu trong khung cuộn con của khay. */}
-          <div className="-mx-3 mt-2 empty:hidden *:max-h-none!">
-            <PictureTray
-              tray={files.tray}
-              stored={files.kept.map((it) => ({
-                id: it.id,
-                url: it.small,
-                video: it.kind === 'VIDEO',
-              }))}
-              onRemove={files.remove}
-              onRemoveStored={files.removeStored}
-              onEmpty={() => textBox.current?.focus()}
-              label="Ảnh và video trong bài"
-              fullText="Mỗi bài tối đa 10 mục; các mục sau không được thêm."
-              progress={files.progress}
-              locked={busy}
-            />
-          </div>
-          {error && (
-            <p role="alert" className="mt-2 text-sm text-danger">
-              {error}
-            </p>
-          )}
-          {newer && (
-            <div className="mt-2 max-h-[20dvh] overflow-y-auto rounded-2xl bg-canvas p-3 text-sm">
-              <p className="font-semibold">Bản mới trên máy chủ</p>
-              <p dir="auto" className="whitespace-pre-wrap wrap-anywhere">
-                {viewOf(draftOf(newer.text, newer.mentions)).text}
+            {limit && (
+              <p role="status" className="mt-1 text-xs text-danger">
+                {limit}
               </p>
+            )}
+            {inside && (
+              // Chỉ để nhìn: bấm link ở đây là rời trang, mất chữ đang viết.
+              <div inert className="max-h-[25dvh] overflow-hidden">
+                <SharedPostBox shared={inside} />
+              </div>
+            )}
+            {/* Khúc giữa tự cuộn, để câu từ chối file không bị giấu trong khung cuộn con của khay. */}
+            <div className="-mx-3 mt-2 empty:hidden *:max-h-none!">
+              <PictureTray
+                tray={files.tray}
+                stored={files.kept.map((it) => ({
+                  id: it.id,
+                  url: it.small,
+                  video: it.kind === 'VIDEO',
+                }))}
+                onRemove={files.remove}
+                onRemoveStored={files.removeStored}
+                onEmpty={() => textBox.current?.focus()}
+                label="Ảnh và video trong bài"
+                fullText="Mỗi bài tối đa 10 mục; các mục sau không được thêm."
+                progress={files.progress}
+                locked={busy}
+              />
             </div>
-          )}
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-            {/* Đang gửi thì mức xem đã chốt: không cho đổi mà không có tác dụng. */}
-            <fieldset disabled={busy} className="flex flex-wrap items-center gap-2">
-              <VisibilityMenu value={visibility} onChange={setPicked} />
-              {takesFiles && (
-                <>
-                  <Button variant="ghost" onClick={() => picker.current?.click()}>
-                    <span aria-hidden className="material-symbols-outlined mr-1">
-                      add_photo_alternate
-                    </span>
-                    Ảnh/video
-                  </Button>
-                  <input
-                    ref={picker}
-                    type="file"
-                    hidden
-                    multiple
-                    accept={[...PICTURE_TYPES, ...VIDEO_TYPES].join(',')}
-                    onChange={(event) => {
-                      addFiles?.([...(event.target.files ?? [])])
-                      // Cho phép chọn lại đúng file đó.
-                      event.target.value = ''
-                    }}
-                  />
-                </>
-              )}
-            </fieldset>
-            <Button type="submit" aria-disabled={busy || !ready} className="min-w-28 grow">
-              {post ? 'Lưu' : 'Đăng'}
-            </Button>
+            {newer && (
+              <div className="mt-2 max-h-[20dvh] overflow-y-auto rounded-2xl bg-canvas p-3 text-sm">
+                <p className="font-semibold">Bản mới trên máy chủ</p>
+                <p dir="auto" className="whitespace-pre-wrap wrap-anywhere">
+                  {viewOf(draftOf(newer.text, newer.mentions)).text}
+                </p>
+              </div>
+            )}
+          </div>
+          <div className="max-h-[60dvh] shrink-0 overflow-y-auto">
+            {note && (
+              <p
+                className={cn(
+                  'text-right text-xs',
+                  length > MAX_POST ? 'text-danger' : 'text-ink-2',
+                )}
+              >
+                {note}
+              </p>
+            )}
+            {error && (
+              <p role="alert" className="mt-2 text-sm text-danger">
+                {error}
+              </p>
+            )}
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+              {/* Đang gửi thì mức xem đã chốt: không cho đổi mà không có tác dụng. */}
+              <fieldset disabled={busy} className="flex flex-wrap items-center gap-2">
+                <VisibilityMenu value={visibility} onChange={setPicked} />
+                {takesFiles && (
+                  <>
+                    <Button variant="ghost" onClick={() => picker.current?.click()}>
+                      <span aria-hidden className="material-symbols-outlined mr-1">
+                        add_photo_alternate
+                      </span>
+                      Ảnh/video
+                    </Button>
+                    <input
+                      ref={picker}
+                      type="file"
+                      hidden
+                      multiple
+                      accept={[...PICTURE_TYPES, ...VIDEO_TYPES].join(',')}
+                      onChange={(event) => {
+                        addFiles?.([...(event.target.files ?? [])])
+                        // Cho phép chọn lại đúng file đó.
+                        event.target.value = ''
+                      }}
+                    />
+                  </>
+                )}
+              </fieldset>
+              <Button type="submit" aria-disabled={busy || !ready} className="min-w-28 grow">
+                {post ? 'Lưu' : 'Đăng'}
+              </Button>
+            </div>
           </div>
         </form>
       </DropZone>
