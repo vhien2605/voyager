@@ -3,9 +3,11 @@ package vt.voyager.community_service.adapter.configuration;
 import java.time.Clock;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import vt.voyager.community_service.application.port.outbound.PostQueryPort;
 import vt.voyager.community_service.application.usecase.PostWriteUseCase;
 import vt.voyager.community_service.application.usecase.PostRemovalUseCase;
 import vt.voyager.community_service.application.port.inbound.PostWritePort;
+import vt.voyager.community_service.domain.repository.PostQuotaRepository;
 import vt.voyager.community_service.domain.repository.PostRepository;
 import vt.voyager.community_service.domain.port.CirclePort;
 import vt.voyager.community_service.application.usecase.PostViewUseCase;
@@ -155,14 +157,17 @@ public class UseCaseConfig {
   }
 
   @Bean
-  PostViewUseCase postViews(UserDirectoryPort directory, PostRepository posts) {
-    return new PostViewUseCase(directory, posts);
+  PostViewUseCase postViews(UserDirectoryPort directory, PostQueryPort query) {
+    return new PostViewUseCase(directory, query);
   }
 
   @Bean
   PostShareUseCase postShares(
-      PostRepository posts, PostAccessUseCase access, PostViewUseCase views) {
-    return new PostShareUseCase(posts, access, views);
+      PostRepository posts,
+      PostQueryPort query,
+      PostAccessUseCase access,
+      PostViewUseCase views) {
+    return new PostShareUseCase(posts, query, access, views);
   }
 
   @Bean
@@ -173,12 +178,13 @@ public class UseCaseConfig {
   @Bean
   PostWritePort postWritePort(
       PostRepository posts,
+      PostQuotaRepository quotas,
       PostAccessUseCase access,
       PostViewUseCase views,
       PostRemovalUseCase removal,
       PostShareUseCase shares,
       Clock clock) {
-    return new PostWriteUseCase(posts, access, views, removal, shares, clock);
+    return new PostWriteUseCase(posts, quotas, access, views, removal, shares, clock);
   }
 
   @Bean

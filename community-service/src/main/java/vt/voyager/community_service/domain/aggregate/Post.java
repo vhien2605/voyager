@@ -5,33 +5,69 @@ import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 import vt.voyager.community_service.domain.exception.NotPostAuthorException;
 import vt.voyager.community_service.domain.exception.VersionConflictException;
+import vt.voyager.community_service.domain.value.PostId;
 import vt.voyager.community_service.domain.value.PostVisibility;
 import vt.voyager.community_service.domain.value.ReactionCounts;
 import vt.voyager.community_service.domain.value.UserId;
 
 /**
- * Một bài viết. {@code broken}: bài không có chữ mà mọi file đều hỏng, chỉ người đăng thấy.
+ * Một bài viết. {@code broken}: bài không có chữ mà mọi file đều hỏng, chỉ người đăng thấy. {@code
+ * version} là bản của nội dung, người sửa phải đọc đúng bản; {@code revision} là bản của các số đếm.
  */
-public record Post(
-    UUID id,
-    UserId authorId,
-    UUID clientPostId,
-    String text,
-    PostVisibility visibility,
-    UUID sharedPostId,
-    boolean commentsOpen,
-    boolean broken,
-    long version,
-    Instant createdAt,
-    Instant editedAt,
-    ReactionCounts reactions,
-    int commentCount,
-    int shareCount) {
+public class Post implements Aggregate<PostId> {
+  private final PostId id;
+  private final UserId authorId;
+  private final UUID clientPostId;
+  private final UUID sharedPostId;
+  private final Instant createdAt;
+  private String text;
+  private PostVisibility visibility;
+  private long version;
+  private Instant editedAt;
+  private boolean commentsOpen;
+  private boolean broken;
+  private ReactionCounts reactions;
+  private int commentCount;
+  private int shareCount;
+  private long revision;
+
+  private Post(
+      PostId id,
+      UserId authorId,
+      UUID clientPostId,
+      String text,
+      PostVisibility visibility,
+      UUID sharedPostId,
+      boolean commentsOpen,
+      boolean broken,
+      long version,
+      Instant createdAt,
+      Instant editedAt,
+      ReactionCounts reactions,
+      int commentCount,
+      int shareCount,
+      long revision) {
+    this.id = id;
+    this.authorId = authorId;
+    this.clientPostId = clientPostId;
+    this.text = text;
+    this.visibility = visibility;
+    this.sharedPostId = sharedPostId;
+    this.commentsOpen = commentsOpen;
+    this.broken = broken;
+    this.version = version;
+    this.createdAt = createdAt;
+    this.editedAt = editedAt;
+    this.reactions = reactions;
+    this.commentCount = commentCount;
+    this.shareCount = shareCount;
+    this.revision = revision;
+  }
 
   public static Post published(
       UUID clientPostId, UserId author, String text, PostVisibility visibility, Instant now) {
     return new Post(
-        UUID.randomUUID(),
+        new PostId(UUID.randomUUID()),
         author,
         clientPostId,
         text,
@@ -45,44 +81,53 @@ public record Post(
         null,
         ReactionCounts.NONE,
         0,
+        0,
         0);
   }
 
-  /** Bản nháp này thành bài chia sẻ trỏ tới {@code original}. */
-  public Post sharing(UUID original) {
+  /** Bài chia sẻ: một bài mới như mọi bài, trỏ tới {@code original} (luôn là bài không chia sẻ). */
+  public static Post sharing(
+      UUID clientPostId,
+      UserId author,
+      String text,
+      PostVisibility visibility,
+      UUID original,
+      Instant now) {
     return new Post(
-        id,
-        authorId,
+        new PostId(UUID.randomUUID()),
+        author,
         clientPostId,
         text,
         visibility,
         original,
-        commentsOpen,
-        broken,
-        version,
-        createdAt,
-        editedAt,
-        reactions,
-        commentCount,
-        shareCount);
+        true,
+        false,
+        1,
+        now.truncatedTo(ChronoUnit.MICROS),
+        null,
+        ReactionCounts.NONE,
+        0,
+        0,
+        0);
   }
 
-  public void requireAuthor(UserId user) {
-    if (!authorId.equals(user)) {
-      throw new NotPostAuthorException();
-    }
-  }
-
-  /**
-   * Bản sửa. Chỉ chữ đổi mới tính là "đã chỉnh sửa" (P7), đổi mức xem thì không; giờ đăng giữ
-   * nguyên.
-   *
-   * @param seenVersion bản mà người sửa đã đọc
-   */
-  public Post edited(long seenVersion, String text, PostVisibility visibility, Instant now) {
-    if (seenVersion != version) {
-      throw new VersionConflictException();
-    }
+  /** Cho repository đọc lại từ kho. */
+  public static Post reconstitute(
+      PostId id,
+      UserId authorId,
+      UUID clientPostId,
+      String text,
+      PostVisibility visibility,
+      UUID sharedPostId,
+      boolean commentsOpen,
+      boolean broken,
+      long version,
+      Instant createdAt,
+      Instant editedAt,
+      ReactionCounts reactions,
+      int commentCount,
+      int shareCount,
+      long revision) {
     return new Post(
         id,
         authorId,
@@ -92,11 +137,112 @@ public record Post(
         sharedPostId,
         commentsOpen,
         broken,
-        version + 1,
+        version,
         createdAt,
-        text.equals(this.text) ? editedAt : now.truncatedTo(ChronoUnit.MICROS),
+        editedAt,
         reactions,
         commentCount,
-        shareCount);
+        shareCount,
+        revision);
+  }
+
+  public void requireAuthor(UserId user) {
+    if (!authorId.equals(user)) {
+      throw new NotPostAuthorException();
+    }
+  }
+
+  /**
+   * Sửa bài. Chỉ chữ đổi mới tính là "đã chỉnh sửa" (P7), đổi mức xem thì không; giờ đăng giữ
+   * nguyên.
+   *
+   * @param seenVersion bản mà người sửa đã đọc
+   */
+  public void edit(long seenVersion, String text, PostVisibility visibility, Instant now) {
+    if (seenVersion != version) {
+      throw new VersionConflictException();
+    }
+    if (!text.equals(this.text)) {
+      editedAt = now.truncatedTo(ChronoUnit.MICROS);
+    }
+    this.text = text;
+    this.visibility = visibility;
+    version++;
+  }
+
+  /** Thêm hay bớt lượt chia sẻ, không xuống dưới không; nội dung và revision giữ nguyên. */
+  public void countShares(int change) {
+    shareCount = Math.max(0, shareCount + change);
+  }
+
+  @Override
+  public PostId id() {
+    return id;
+  }
+
+  public UserId authorId() {
+    return authorId;
+  }
+
+  public UUID clientPostId() {
+    return clientPostId;
+  }
+
+  public String text() {
+    return text;
+  }
+
+  public PostVisibility visibility() {
+    return visibility;
+  }
+
+  public UUID sharedPostId() {
+    return sharedPostId;
+  }
+
+  public boolean commentsOpen() {
+    return commentsOpen;
+  }
+
+  public boolean broken() {
+    return broken;
+  }
+
+  public long version() {
+    return version;
+  }
+
+  public Instant createdAt() {
+    return createdAt;
+  }
+
+  public Instant editedAt() {
+    return editedAt;
+  }
+
+  public ReactionCounts reactions() {
+    return reactions;
+  }
+
+  public int commentCount() {
+    return commentCount;
+  }
+
+  public int shareCount() {
+    return shareCount;
+  }
+
+  public long revision() {
+    return revision;
+  }
+
+  @Override
+  public boolean equals(Object other) {
+    return other instanceof Post it && id.equals(it.id);
+  }
+
+  @Override
+  public int hashCode() {
+    return id.hashCode();
   }
 }

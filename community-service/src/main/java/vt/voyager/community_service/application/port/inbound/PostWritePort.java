@@ -3,6 +3,7 @@ package vt.voyager.community_service.application.port.inbound;
 import java.util.UUID;
 import vt.voyager.community_service.application.dto.NewPost;
 import vt.voyager.community_service.application.dto.PostChange;
+import vt.voyager.community_service.application.dto.PostEdit;
 import vt.voyager.community_service.application.dto.PostView;
 import vt.voyager.community_service.application.dto.PostWrite;
 import vt.voyager.community_service.domain.aggregate.Post;
@@ -17,10 +18,10 @@ public interface PostWritePort {
   /** Trong giao dịch. {@code stored} khi lần gửi song song cùng mã đã lưu trước. */
   PostWrite create(PostWrite write);
 
-  PostWrite prepareEdit(UUID me, boolean moderator, UUID postId, PostChange change);
+  PostEdit prepareEdit(UUID me, boolean moderator, UUID postId, PostChange change);
 
   /** Trong giao dịch. */
-  PostWrite edit(PostWrite write, long seenVersion);
+  PostWrite edit(PostEdit edit, long seenVersion);
 
   void authorizeDelete(UUID me, boolean moderator, UUID postId);
 

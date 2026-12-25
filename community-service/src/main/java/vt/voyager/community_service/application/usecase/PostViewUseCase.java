@@ -12,7 +12,7 @@ import vt.voyager.community_service.application.dto.AttachmentView;
 import vt.voyager.community_service.application.dto.PostView;
 import vt.voyager.community_service.domain.aggregate.Post;
 import vt.voyager.community_service.domain.port.UserDirectoryPort;
-import vt.voyager.community_service.domain.repository.PostRepository;
+import vt.voyager.community_service.application.port.outbound.PostQueryPort;
 import vt.voyager.community_service.domain.value.Access;
 import vt.voyager.community_service.domain.value.Person;
 import vt.voyager.community_service.domain.value.ReactionKind;
@@ -25,7 +25,7 @@ import vt.voyager.community_service.domain.value.Viewer;
 @RequiredArgsConstructor
 public class PostViewUseCase {
   private final UserDirectoryPort directory;
-  private final PostRepository repository;
+  private final PostQueryPort query;
 
   /** Giữ thứ tự; bỏ bài của người đăng đang bị khoá. */
   public List<PostView> of(Viewer viewer, List<Post> posts) {
@@ -34,7 +34,7 @@ public class PostViewUseCase {
     var shown =
         posts.stream()
             .filter(
-                it -> it.authorId().equals(viewer.id()) || people.containsKey(it.authorId()))
+                it -> it.authorId().equals(viewer.user()) || people.containsKey(it.authorId()))
             .toList();
     var files = files(shown);
     var reactions = myReactions(viewer, shown);
@@ -48,10 +48,10 @@ public class PostViewUseCase {
               post,
               author,
               viewer.access(post, true, true) == Access.READ_ONLY,
-              reactions.get(post.id()),
-              files.getOrDefault(post.id(), List.of()),
-              mentions.getOrDefault(post.id(), List.of()),
-              originals.get(post.id())));
+              reactions.get(post.id().value()),
+              files.getOrDefault(post.id().value(), List.of()),
+              mentions.getOrDefault(post.id().value(), List.of()),
+              originals.get(post.id().value())));
     }
     return views;
   }
@@ -81,13 +81,13 @@ public class PostViewUseCase {
       return Map.of();
     }
     var found =
-        of(viewer, repository.findVisible(viewer, ids)).stream()
-            .collect(Collectors.toMap(it -> it.post().id(), Function.identity()));
+        of(viewer, query.findVisible(viewer, ids)).stream()
+            .collect(Collectors.toMap(it -> it.post().id().value(), Function.identity()));
     return posts.stream()
         .filter(it -> it.sharedPostId() != null)
         .collect(
             Collectors.toMap(
-                Post::id,
+                it -> it.id().value(),
                 it -> {
                   var original = found.get(it.sharedPostId());
                   return new PostView.SharedPost(original != null, original);

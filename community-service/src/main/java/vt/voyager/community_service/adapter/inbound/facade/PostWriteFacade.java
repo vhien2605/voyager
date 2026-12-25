@@ -42,7 +42,7 @@ public class PostWriteFacade {
   }
 
   public PostResponse edit(UUID me, boolean moderator, UUID postId, EditPostRequest request) {
-    var write =
+    var edit =
         posts.prepareEdit(
             me,
             moderator,
@@ -53,7 +53,7 @@ public class PostWriteFacade {
                 request.visibility(),
                 request.attachmentIds(),
                 mentions(request.mentions())));
-    var edited = transactions.execute(status -> posts.edit(write, request.version()));
+    var edited = transactions.execute(status -> posts.edit(edit, request.version()));
     return responses.of(posts.view(edited));
   }
 
