@@ -22,6 +22,7 @@ import vt.voyager.community_service.application.usecase.PostViewUseCase;
 import vt.voyager.community_service.domain.aggregate.Post;
 import vt.voyager.community_service.domain.exception.PostUnavailableException;
 import vt.voyager.community_service.domain.port.UserDirectoryPort;
+import vt.voyager.community_service.domain.repository.FeedRepository;
 import vt.voyager.community_service.domain.value.Access;
 import vt.voyager.community_service.domain.value.Circle;
 import vt.voyager.community_service.domain.value.Person;
@@ -190,6 +191,56 @@ class PostViewingRightIntegrationTest extends PostTestSupport {
             wrong.add(
                 "%s %s present=%s broken=%s: listed=%s"
                     .formatted(who, post.visibility(), present, post.broken(), !expected));
+          }
+        }
+      }
+    }
+    assertThat(wrong).isEmpty();
+  }
+
+  @Autowired FeedRepository lists;
+
+  /** Ba câu của bảng tin và trang cá nhân, từng câu một, theo cùng bảng. */
+  @Test
+  void theFeedQueriesMatchTheSameTable() {
+    var wrong = new ArrayList<String>();
+    for (var who : Who.values()) {
+      var author = UUID.randomUUID();
+      var written = new ArrayList<Post>();
+      for (var visibility : PostVisibility.values()) {
+        for (boolean broken : new boolean[] {false, true}) {
+          var post = post(author, visibility, broken);
+          posts.add(post);
+          written.add(post);
+        }
+      }
+      var viewer = viewer(who, new UserId(author));
+      var known = viewer.acquaintances();
+      var writer = Set.of(new UserId(author));
+      // Người đăng ở trong số người quen hay không thì bài thuộc phần CIRCLE hay PUBLIC.
+      boolean acquainted = known.contains(new UserId(author));
+      var queries =
+          Map.of(
+              "bước 1",
+              lists.amongNewest(viewer, acquainted ? known : writer, null, 6),
+              "bước 2",
+              lists.byAuthors(viewer, acquainted ? known : writer, null, 50),
+              "trang cá nhân",
+              lists.byAuthors(viewer, writer, null, 50),
+              "người khác",
+              lists.fromOthers(viewer, acquainted ? Set.of(viewer.id()) : known, null, 50));
+      for (var query : queries.entrySet()) {
+        var listed = query.getValue().stream().map(Post::id).collect(Collectors.toSet());
+        for (var post : written) {
+          boolean expected =
+              expected(who, post.visibility(), true, post.broken(), IN_A_LIST) == Access.FULL
+                  // Phần PUBLIC không có bài của chính mình.
+                  && !(who == Who.SELF && query.getKey().equals("người khác"));
+          if (listed.contains(post.id()) != expected) {
+            wrong.add(
+                "%s %s %s broken=%s: listed=%s"
+                    .formatted(
+                        query.getKey(), who, post.visibility(), post.broken(), !expected));
           }
         }
       }

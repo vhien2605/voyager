@@ -13,10 +13,13 @@ import vt.voyager.community_service.domain.value.Viewer;
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class PostVisibilitySql {
+  // "in (select unnest(…))" được băm một lần cho cả câu. Viết "= any(:friends::uuid[])" thì kế hoạch
+  // chung đổi mảng chữ sang uuid[] lại cho từng dòng (500 bạn: khoảng 55 µs mỗi dòng).
   static final String VISIBLE =
-      "(p.author_id = :me or (not p.broken and p.author_id <> all(:blocked::uuid[])"
-          + " and (p.visibility = 'PUBLIC'"
-          + " or (p.visibility = 'FRIENDS' and p.author_id = any(:friends::uuid[])))))";
+      "(p.author_id = :me or (not p.broken"
+          + " and p.author_id not in (select unnest(:blocked::uuid[]))"
+          + " and (p.visibility = 'PUBLIC' or (p.visibility = 'FRIENDS'"
+          + " and p.author_id in (select unnest(:friends::uuid[]))))))";
 
   /** Gắn ba tham số của {@link #VISIBLE}. */
   static StatementSpec bind(StatementSpec statement, Viewer viewer) {
