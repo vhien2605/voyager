@@ -2,7 +2,6 @@ package vt.voyager.community_service.application.dto;
 
 import java.util.List;
 import vt.voyager.community_service.domain.aggregate.Post;
-import vt.voyager.community_service.domain.value.Attachment;
 import vt.voyager.community_service.domain.value.Person;
 import vt.voyager.community_service.domain.value.ReactionKind;
 
@@ -15,7 +14,7 @@ public record PostView(
     Person author,
     boolean readOnly,
     ReactionKind myReaction,
-    List<Attachment> attachments,
+    List<AttachmentView> attachments,
     List<Mention> mentions,
     SharedPost sharedPost) {
 

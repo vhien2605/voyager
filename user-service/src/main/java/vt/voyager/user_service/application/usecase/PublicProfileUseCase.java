@@ -11,9 +11,9 @@ import vt.voyager.user_service.application.port.inbound.PublicProfilePort;
 import vt.voyager.user_service.domain.exception.InvalidFieldException;
 import vt.voyager.user_service.domain.exception.UserNotFoundException;
 import vt.voyager.user_service.domain.repository.PreferenceRepository;
-import vt.voyager.user_service.domain.repository.PublicProfileRepository;
+import vt.voyager.user_service.application.port.outbound.PublicProfileQueryPort;
 import vt.voyager.user_service.domain.value.PlainText;
-import vt.voyager.user_service.domain.value.PublicProfile;
+import vt.voyager.user_service.application.dto.PublicProfile;
 import vt.voyager.user_service.domain.value.TravelPreference;
 import vt.voyager.user_service.domain.value.UserId;
 
@@ -22,7 +22,7 @@ public class PublicProfileUseCase implements PublicProfilePort {
   private static final int MIN_TEXT = 2;
   private static final int MAX_SIZE = 20;
 
-  private final PublicProfileRepository people;
+  private final PublicProfileQueryPort people;
   private final PreferenceRepository preferences;
 
   @Override

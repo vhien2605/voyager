@@ -14,4 +14,10 @@ public record AuditEntry(
     AuditAction action,
     String role,
     AuditResult result,
-    Instant occurredAt) {}
+    Instant occurredAt)
+    implements Aggregate<UUID> {
+  @Override
+  public UUID id() {
+    return entryId;
+  }
+}

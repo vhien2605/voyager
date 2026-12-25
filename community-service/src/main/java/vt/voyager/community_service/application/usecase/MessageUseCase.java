@@ -10,10 +10,16 @@ import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import vt.voyager.community_service.application.dto.Draft;
 import vt.voyager.community_service.application.dto.MessagePage;
+import vt.voyager.community_service.application.dto.MessageView;
+import vt.voyager.community_service.application.dto.Quote;
 import vt.voyager.community_service.application.dto.SendCheck;
 import vt.voyager.community_service.application.dto.SentMessage;
 import vt.voyager.community_service.application.port.inbound.MessagePort;
+import vt.voyager.community_service.application.port.outbound.ConversationQueryPort;
+import vt.voyager.community_service.application.port.outbound.MessageQueryPort;
+import vt.voyager.community_service.domain.aggregate.Attachment;
 import vt.voyager.community_service.domain.aggregate.Conversation;
+import vt.voyager.community_service.domain.aggregate.Message;
 import vt.voyager.community_service.domain.event.ImageRequested;
 import vt.voyager.community_service.domain.event.MediaDeleteRequested;
 import vt.voyager.community_service.domain.event.MessageChanged;
@@ -33,25 +39,25 @@ import vt.voyager.community_service.domain.port.UserDirectoryPort;
 import vt.voyager.community_service.domain.repository.AttachmentRepository;
 import vt.voyager.community_service.domain.repository.ConversationRepository;
 import vt.voyager.community_service.domain.repository.MessageRepository;
-import vt.voyager.community_service.domain.repository.VideoSendRepository;
+import vt.voyager.community_service.domain.repository.VideoQuotaRepository;
 import vt.voyager.community_service.domain.value.ActionLimit;
-import vt.voyager.community_service.domain.value.Attachment;
+import vt.voyager.community_service.domain.value.AttachmentId;
 import vt.voyager.community_service.domain.value.AttachmentKind;
+import vt.voyager.community_service.domain.value.ConversationId;
 import vt.voyager.community_service.domain.value.ConversationKind;
-import vt.voyager.community_service.domain.value.Message;
-import vt.voyager.community_service.domain.value.MessageKind;
+import vt.voyager.community_service.domain.value.MessageId;
 import vt.voyager.community_service.domain.value.MessageText;
 import vt.voyager.community_service.domain.value.MessageWindow;
 import vt.voyager.community_service.domain.value.Person;
-import vt.voyager.community_service.domain.value.Quote;
-import vt.voyager.community_service.domain.value.StoredUpload;
 import vt.voyager.community_service.domain.value.SystemLine;
 import vt.voyager.community_service.domain.value.UserId;
 
 @RequiredArgsConstructor
 public class MessageUseCase implements MessagePort {
   private final ConversationRepository conversations;
+  private final ConversationQueryPort conversationQuery;
   private final MessageRepository messages;
+  private final MessageQueryPort messageQuery;
   private final MessageablePort messageable;
   private final UserDirectoryPort directory;
   private final ActionQuotaPort quota;
@@ -59,7 +65,7 @@ public class MessageUseCase implements MessagePort {
   private final ReceiptSignalPort receipts;
   private final AttachmentRepository attachments;
   private final ObjectStoragePort storage;
-  private final VideoSendRepository videos;
+  private final VideoQuotaRepository videos;
   private final PostShareUseCase shares;
   private final Clock clock;
 
@@ -77,9 +83,10 @@ public class MessageUseCase implements MessagePort {
     Attachment.requireSendable(files);
     shares.refuseFiles(sharedPostId, files);
     var content = MessageText.bodyOf(text, !files.isEmpty() || sharedPostId != null);
-    var conversation = conversationOf(sender, conversationId);
+    var id = new ConversationId(conversationId);
+    var conversation = conversationOf(sender, id);
     // Tin đã lưu thì trả lại, không kiểm gì thêm: người gửi chỉ mất câu trả lời.
-    var stored = messages.findSent(conversationId, sender, clientMessageId);
+    var stored = messageQuery.findSent(id, sender, clientMessageId);
     if (stored.isPresent()) {
       return new SendCheck(stored.get(), null);
     }
@@ -94,7 +101,7 @@ public class MessageUseCase implements MessagePort {
     }
     // Sau quyền của chat: ai không gửi được vào đây thì không dò được bài.
     var post = sharedPostId == null ? null : shares.originalToSend(sender, sharedPostId);
-    var video = requireUploaded(conversationId, sender, files);
+    var video = requireUploaded(id, sender, files);
     return new SendCheck(
         null,
         new Draft(
@@ -105,50 +112,45 @@ public class MessageUseCase implements MessagePort {
   public SentMessage store(Draft draft) {
     // Gửi ở sát mốc 1 giờ trong khi xin thêm thành 21 lượt: tin có video khoá người như lúc xin,
     // trước khoá cuộc trò chuyện (thứ tự cố định nên không deadlock).
-    if (draft.video()) {
-      videos.lock(draft.sender());
-    }
+    var quotaOfSender = draft.video() ? videos.lock(draft.sender()) : null;
     // Trùng hoặc hở số và tin lặp khi gửi song song: khoá dòng conversations trước khi đọc last_seq
     // và kiểm clientMessageId; ràng buộc unique là lớp chặn cuối.
-    var conversation =
-        conversations.lock(draft.conversationId()).orElseThrow(NotFoundException::new);
+    var id = new ConversationId(draft.conversationId());
+    var conversation = conversations.lock(id).orElseThrow(NotFoundException::new);
     conversation.member(draft.sender());
-    var stored =
-        messages.findSent(draft.conversationId(), draft.sender(), draft.clientMessageId());
+    var stored = messageQuery.findSent(id, draft.sender(), draft.clientMessageId());
     if (stored.isPresent()) {
       return new SentMessage(stored.get(), false);
     }
     // Thu hồi cùng lúc với trả lời: kiểm tin gốc và đọc trích dẫn dưới cùng khoá với thu hồi.
-    requireQuotable(draft);
+    requireQuotable(id, draft.replyToSeq());
     var message =
-        new Message(
-            conversation.nextSeq(),
+        conversation.write(
             draft.sender(),
             draft.clientMessageId(),
-            MessageKind.TEXT,
             draft.text(),
+            draft.replyToSeq(),
             // Cắt về độ chính xác của database, để lần đọc sau trả đúng giờ này.
-            clock.instant().truncatedTo(ChronoUnit.MICROS),
-            false,
-            null,
-            List.of(),
-            null,
-            draft.sharedPostId());
-    attach(draft, message.seq());
+            draft.sharedPostId(),
+            clock.instant().truncatedTo(ChronoUnit.MICROS));
+    attach(draft, message.id());
     if (draft.video()) {
-      videos.markSent(draft.attachmentIds().getFirst(), message.sentAt());
+      // Lượt đã đọc dưới khoá người ở đầu giao dịch nên không ai đổi chen vào.
+      quotaOfSender.markSent(
+          new AttachmentId(draft.attachmentIds().getFirst()), message.sentAt());
+      videos.save(quotaOfSender);
     }
-    messages.add(draft.conversationId(), message, draft.replyToSeq());
-    conversations.recordMessage(draft.conversationId(), message.seq(), message.sentAt());
-    conversations.markSent(draft.conversationId(), draft.sender(), message.seq());
+    // Đang giữ khoá dòng conversations nên số tin và last_seq không bị ghi chen.
+    messages.add(message);
+    conversations.save(conversation);
     events.publish(
         new MessageCreated(
-            draft.conversationId(), message.seq(), conversation.memberIds()));
+            draft.conversationId(), message.id().seq(), conversation.memberIds()));
     // Trích dẫn và file đọc lại như mọi lần đọc khác, vẫn dưới khoá.
     return new SentMessage(
         draft.replyToSeq() == null && draft.attachmentIds().isEmpty()
-            ? message
-            : messages.find(draft.conversationId(), message.seq()).orElseThrow(),
+            ? MessageView.of(message)
+            : messageQuery.find(message.id()).orElseThrow(),
         true);
   }
 
@@ -157,11 +159,12 @@ public class MessageUseCase implements MessagePort {
       UUID me, UUID conversationId, Long before, Long after, Long around, Integer size) {
     var window = MessageWindow.of(before, after, around, size);
     var reader = new UserId(me);
-    var conversation = conversationOf(reader, conversationId);
-    var items = messages.find(conversationId, window);
+    var id = new ConversationId(conversationId);
+    var conversation = conversationOf(reader, id);
+    var items = messageQuery.find(id, window);
     long last = items.isEmpty() ? 0 : items.getLast().seq();
     if (last > conversation.member(reader).deliveredSeq()
-        && conversations.markDelivered(conversationId, reader, last)) {
+        && conversations.markDelivered(id, reader, last)) {
       receipts.changed(conversationId, reader);
     }
     // Người được trích dẫn hay được nói tới trong System line có thể không có tin nào trong trang.
@@ -181,14 +184,15 @@ public class MessageUseCase implements MessagePort {
         items,
         people(senders),
         Math.max(conversation.lastSeq(), last),
-        conversations.unreadCount(reader));
+        conversationQuery.unreadCount(reader));
   }
 
   @Override
-  public Message get(UUID me, UUID conversationId, long seq) {
+  public MessageView get(UUID me, UUID conversationId, long seq) {
     requirePositive(seq);
-    conversationOf(new UserId(me), conversationId);
-    return messages.find(conversationId, seq).orElseThrow(NotFoundException::new);
+    var id = new ConversationId(conversationId);
+    conversationOf(new UserId(me), id);
+    return messageQuery.find(new MessageId(id, seq)).orElseThrow(NotFoundException::new);
   }
 
   @Override
@@ -196,21 +200,22 @@ public class MessageUseCase implements MessagePort {
     requirePositive(seq);
     var user = new UserId(me);
     // Người ngoài bị từ chối ngay, không phải chờ và không giữ được khoá.
-    conversationOf(user, conversationId);
+    var id = new ConversationId(conversationId);
+    conversationOf(user, id);
     // Trả lời hoặc thu hồi lần hai cùng lúc (đọc trạng thái cũ, báo hai lần): khoá dòng
     // conversations như store rồi mới đọc tin; xét lại thành viên vì có thể vừa đổi.
-    var conversation = conversations.lock(conversationId).orElseThrow(NotFoundException::new);
+    var conversation = conversations.lock(id).orElseThrow(NotFoundException::new);
     conversation.member(user);
-    var message = messages.find(conversationId, seq).orElseThrow(NotFoundException::new);
-    message.requireRecallableBy(user);
-    if (message.recalled()) {
+    var message =
+        messages.find(new MessageId(id, seq)).orElseThrow(NotFoundException::new);
+    if (!message.recallBy(user, clock.instant())) {
       return;
     }
-    messages.recall(conversationId, seq, clock.instant());
+    messages.save(message);
     // Kết quả xử lý ghi cùng lúc (mất assetId, file mồ côi): xoá và lấy assetId trong một câu lệnh,
     // khoá dòng file xếp thứ tự; file chưa có kết quả thì kết quả tới sau tự xin xoá.
     attachments
-        .removeOf(conversationId, seq)
+        .removeOf(message.id())
         .forEach(asset -> events.publish(new MediaDeleteRequested(asset)));
     events.publish(new MessageChanged(conversationId, seq, conversation.memberIds()));
   }
@@ -219,15 +224,15 @@ public class MessageUseCase implements MessagePort {
    * Kiểm loại và hỏi kho, ngoài giao dịch; trả {@code true} khi tin mang video. Id không còn dùng
    * được thì không hỏi: lúc ghi sẽ bị từ chối.
    */
-  private boolean requireUploaded(UUID conversationId, UserId sender, List<UUID> ids) {
+  private boolean requireUploaded(ConversationId conversation, UserId sender, List<UUID> ids) {
     if (ids.isEmpty()) {
       return false;
     }
+    var now = clock.instant();
     var mine =
-        attachments
-            .sendable(conversationId, sender, ids, clock.instant().minus(Attachment.SEND_WITHIN))
-            .stream()
-            .collect(Collectors.toMap(StoredUpload::attachmentId, Function.identity()));
+        attachments.find(sender, attachmentIds(ids)).stream()
+            .filter(it -> it.sendable(conversation, sender, now))
+            .collect(Collectors.toMap(it -> it.id().value(), Function.identity()));
     var kinds =
         ids.stream().filter(mine::containsKey).map(it -> mine.get(it).kind()).toList();
     if (!AttachmentKind.fitOneMessage(kinds)) {
@@ -244,41 +249,46 @@ public class MessageUseCase implements MessagePort {
     return kinds.contains(AttachmentKind.VIDEO);
   }
 
-  private void attach(Draft draft, long seq) {
+  private void attach(Draft draft, MessageId message) {
     var ids = draft.attachmentIds();
     if (ids.isEmpty()) {
       return;
     }
-    // Hai tin cùng dùng một file, file quá hạn: một UPDATE có điều kiện; thiếu dòng nào thì cả
-    // giao dịch rollback, không hở số.
-    var now = clock.instant();
-    var attached =
-        attachments.attach(
-            draft.conversationId(),
-            draft.sender(),
-            ids,
-            seq,
-            now.minus(Attachment.SEND_WITHIN),
-            now);
-    if (attached.size() != ids.size()) {
+    // Hai tin cùng dùng một file, file quá hạn (lost update): khoá các dòng file rồi mới xét trạng
+    // thái; thiếu hay không gửi được một file thì cả giao dịch rollback, không hở số.
+    var locked =
+        attachments.lock(draft.sender(), attachmentIds(ids)).stream()
+            .collect(Collectors.toMap(it -> it.id().value(), Function.identity()));
+    if (locked.size() != ids.size()) {
       throw new InvalidFieldException("attachmentIds");
     }
+    var now = clock.instant();
+    var files = ids.stream().map(locked::get).toList();
+    int position = 1;
+    for (var file : files) {
+      file.sendIn(message, draft.sender(), position++, now);
+    }
+    attachments.save(files);
     var owner = draft.sender().value();
-    attached.forEach(
+    files.forEach(
         it ->
             events.publish(
                 it.kind() == AttachmentKind.VIDEO
-                    ? new VideoRequested(it.attachmentId(), owner, it.objectKey())
-                    : new ImageRequested(it.attachmentId(), owner, it.objectKey())));
+                    ? new VideoRequested(it.id().value(), owner, it.objectKey())
+                    : new ImageRequested(it.id().value(), owner, it.objectKey())));
   }
 
-  private void requireQuotable(Draft draft) {
-    if (draft.replyToSeq() != null) {
+  private void requireQuotable(ConversationId conversation, Long replyToSeq) {
+    if (replyToSeq != null) {
       messages
-          .find(draft.conversationId(), draft.replyToSeq())
+          .find(new MessageId(conversation, replyToSeq))
           .filter(Message::quotable)
           .orElseThrow(() -> new InvalidFieldException("replyToSeq"));
     }
+  }
+
+  private static List<AttachmentId> attachmentIds(List<UUID> ids) {
+    return ids.stream().map(AttachmentId::new).toList();
   }
 
   private static void requirePositive(long seq) {
@@ -287,7 +297,7 @@ public class MessageUseCase implements MessagePort {
     }
   }
 
-  private Conversation conversationOf(UserId user, UUID id) {
+  private Conversation conversationOf(UserId user, ConversationId id) {
     var conversation = conversations.find(id).orElseThrow(NotFoundException::new);
     conversation.member(user);
     return conversation;

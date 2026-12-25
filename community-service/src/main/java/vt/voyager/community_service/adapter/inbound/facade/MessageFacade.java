@@ -9,10 +9,10 @@ import vt.voyager.community_service.adapter.inbound.restful.dto.response.Convers
 import vt.voyager.community_service.adapter.inbound.restful.dto.response.MessagePageResponse;
 import vt.voyager.community_service.adapter.inbound.restful.dto.response.MessageResponse;
 import vt.voyager.community_service.adapter.inbound.restful.dto.response.SystemResponse;
+import vt.voyager.community_service.application.dto.MessageView;
 import vt.voyager.community_service.application.dto.SentMessage;
 import vt.voyager.community_service.application.port.inbound.MessagePort;
 import vt.voyager.community_service.domain.value.AttachmentKind;
-import vt.voyager.community_service.domain.value.Message;
 import vt.voyager.community_service.domain.value.Person;
 import vt.voyager.community_service.domain.value.SystemLine;
 import vt.voyager.community_service.domain.value.UserId;
@@ -63,7 +63,7 @@ public class MessageFacade {
     transactions.executeWithoutResult(status -> messages.recall(me, conversation, seq));
   }
 
-  private MessageResponse response(UUID me, Message it) {
+  private MessageResponse response(UUID me, MessageView it) {
     UUID sender = it.senderId().value();
     var quote = it.replyTo();
     return new MessageResponse(

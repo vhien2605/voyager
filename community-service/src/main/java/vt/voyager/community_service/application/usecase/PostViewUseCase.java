@@ -8,12 +8,12 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import vt.voyager.community_service.application.dto.AttachmentView;
 import vt.voyager.community_service.application.dto.PostView;
 import vt.voyager.community_service.domain.aggregate.Post;
 import vt.voyager.community_service.domain.port.UserDirectoryPort;
 import vt.voyager.community_service.domain.repository.PostRepository;
 import vt.voyager.community_service.domain.value.Access;
-import vt.voyager.community_service.domain.value.Attachment;
 import vt.voyager.community_service.domain.value.Person;
 import vt.voyager.community_service.domain.value.ReactionKind;
 import vt.voyager.community_service.domain.value.Viewer;
@@ -58,7 +58,7 @@ public class PostViewUseCase {
 
   // Bốn loại dưới đây do story sau điền; khoá của Map là mã bài.
 
-  private Map<UUID, List<Attachment>> files(List<Post> posts) {
+  private Map<UUID, List<AttachmentView>> files(List<Post> posts) {
     return Map.of();
   }
 

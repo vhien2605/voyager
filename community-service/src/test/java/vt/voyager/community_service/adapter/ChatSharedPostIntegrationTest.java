@@ -3,11 +3,14 @@ package vt.voyager.community_service.adapter;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.net.http.HttpResponse;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.flywaydb.core.Flyway;
+import org.flywaydb.core.api.MigrationInfo;
+import org.flywaydb.core.api.MigrationVersion;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 import vt.voyager.community_service.domain.value.PostVisibility;
@@ -219,7 +222,15 @@ class ChatSharedPostIntegrationTest extends PostShareTestSupport {
             .dataSource(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())
             .schemas(schema);
     jdbc.execute("drop schema if exists " + schema + " cascade");
-    flyway.target("12").load().migrate();
+    // Số bản trước 13 tuỳ các nhánh đã ghép.
+    var thirteen = MigrationVersion.fromVersion("13");
+    var previous =
+        Arrays.stream(flyway.load().info().all())
+            .map(MigrationInfo::getVersion)
+            .filter(it -> it.compareTo(thirteen) < 0)
+            .reduce((older, newer) -> newer)
+            .orElseThrow();
+    flyway.target(previous).load().migrate();
     var file = "select pg_relation_filenode('" + schema + ".messages')";
     var before = jdbc.queryForObject(file, Long.class);
 

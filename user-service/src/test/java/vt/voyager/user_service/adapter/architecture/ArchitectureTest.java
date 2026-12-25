@@ -2,11 +2,14 @@ package vt.voyager.user_service.adapter.architecture;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noFields;
 
 import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.junit.AnalyzeClasses;
 import com.tngtech.archunit.junit.ArchTest;
 import com.tngtech.archunit.lang.ArchRule;
+import vt.voyager.user_service.domain.aggregate.Entity;
+import vt.voyager.user_service.domain.repository.Repository;
 
 @AnalyzeClasses(
     packages = "vt.voyager.user_service",
@@ -124,4 +127,50 @@ class ArchitectureTest {
           .should()
           .dependOnClassesThat()
           .resideInAPackage("org.springframework.amqp..");
+
+  @ArchTest
+  static final ArchRule aggregate_package_holds_only_entities =
+      classes()
+          .that()
+          .resideInAPackage("vt.voyager.user_service.domain.aggregate")
+          .should()
+          .beAssignableTo(Entity.class);
+
+  @ArchTest
+  static final ArchRule entities_reside_in_aggregate_package =
+      classes()
+          .that()
+          .areAssignableTo(Entity.class)
+          .should()
+          .resideInAPackage("vt.voyager.user_service.domain.aggregate");
+
+  @ArchTest
+  static final ArchRule repositories_are_for_aggregates =
+      classes()
+          .that()
+          .resideInAPackage("vt.voyager.user_service.domain.repository")
+          // Nhật ký chỉ ghi thêm.
+          .and()
+          .doNotHaveSimpleName("ActivityRepository")
+          // Sổ các event đã nhận.
+          .and()
+          .doNotHaveSimpleName("InboxRepository")
+          // Value của hồ sơ, ghi riêng.
+          .and()
+          .doNotHaveSimpleName("PreferenceRepository")
+          // Value của hồ sơ, ghi riêng.
+          .and()
+          .doNotHaveSimpleName("UsernameRepository")
+          .should()
+          .beAssignableTo(Repository.class);
+
+  /** Có "id" nghĩa là có định danh, tức là không phải value. */
+  @ArchTest
+  static final ArchRule values_have_no_identity =
+      noFields()
+          .that()
+          .areDeclaredInClassesThat()
+          .resideInAPackage("vt.voyager.user_service.domain.value")
+          .should()
+          .haveName("id");
 }

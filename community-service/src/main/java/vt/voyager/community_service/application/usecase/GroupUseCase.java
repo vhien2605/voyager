@@ -1,6 +1,7 @@
 package vt.voyager.community_service.application.usecase;
 
 import java.time.Clock;
+import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
@@ -10,6 +11,7 @@ import lombok.RequiredArgsConstructor;
 import vt.voyager.community_service.application.dto.CreatedGroup;
 import vt.voyager.community_service.application.port.inbound.GroupPort;
 import vt.voyager.community_service.domain.aggregate.Conversation;
+import vt.voyager.community_service.domain.aggregate.Message;
 import vt.voyager.community_service.domain.event.ConversationChanged;
 import vt.voyager.community_service.domain.event.MediaDeleteRequested;
 import vt.voyager.community_service.domain.event.MessageCreated;
@@ -20,9 +22,8 @@ import vt.voyager.community_service.domain.port.MessageablePort;
 import vt.voyager.community_service.domain.repository.AttachmentRepository;
 import vt.voyager.community_service.domain.repository.ConversationRepository;
 import vt.voyager.community_service.domain.repository.MessageRepository;
+import vt.voyager.community_service.domain.value.ConversationId;
 import vt.voyager.community_service.domain.value.GroupName;
-import vt.voyager.community_service.domain.value.Message;
-import vt.voyager.community_service.domain.value.MessageKind;
 import vt.voyager.community_service.domain.value.SystemLine;
 import vt.voyager.community_service.domain.value.UserId;
 
@@ -47,55 +48,53 @@ public class GroupUseCase implements GroupPort {
     } else {
       requireMessageable(creator, founders);
     }
-    return found;
+    return found.map(ConversationId::value);
   }
 
   @Override
   public CreatedGroup create(UUID me, UUID clientRequestId, String name, List<UUID> memberIds) {
     var creator = new UserId(me);
-    var groupName = new GroupName(name).value();
+    var groupName = new GroupName(name);
     var founders = Conversation.founders(creator, memberIds);
-    var id = UUID.randomUUID();
-    var now = clock.instant();
+    var group =
+        Conversation.group(
+            new ConversationId(UUID.randomUUID()),
+            groupName,
+            creator,
+            founders,
+            clock.instant());
+    // Nhóm sinh ra đã có System line đầu tiên.
+    var line =
+        group.writeLine(creator, SystemLine.created(founders, groupName.value()), now());
     // Cùng một yêu cầu gửi song song (hai nhóm): unique (created_by, client_request_id), không "kiểm
     // rồi mới thêm".
-    if (!conversations.createGroup(id, groupName, creator, clientRequestId, now)) {
+    if (!conversations.add(group, creator, clientRequestId)) {
       var other = conversations.findGroup(creator, clientRequestId).orElseThrow();
       conversationOf(creator, other);
-      return new CreatedGroup(other, false);
+      return new CreatedGroup(other.value(), false);
     }
-    var everyone = Stream.concat(Stream.of(creator), founders.stream()).toList();
-    conversations.addMembers(id, everyone, 1, now);
-    conversations.promote(id, creator);
-    writeLine(id, 1, creator, SystemLine.created(founders, groupName), everyone, List.of());
-    return new CreatedGroup(id, true);
+    messages.add(line);
+    announce(group, line, List.of());
+    return new CreatedGroup(group.id().value(), true);
   }
 
   @Override
   public void rename(UUID me, UUID conversationId, String name, long version) {
-    var newName = new GroupName(name).value();
+    var newName = new GroupName(name);
     var actor = new UserId(me);
     // Hai tab đổi tên cùng lúc (lost update): khoá dòng conversations rồi mới so version.
-    var group = locked(actor, conversationId);
-    group.requireRenameBy(actor, version);
-    if (newName.equals(group.name())) {
+    var group = locked(actor, new ConversationId(conversationId));
+    if (!group.rename(actor, newName, version)) {
       return;
     }
-    conversations.rename(conversationId, newName);
-    writeLine(
-        conversationId,
-        group.nextSeq(),
-        actor,
-        SystemLine.renamed(newName),
-        users(group),
-        List.of());
+    store(group, actor, SystemLine.renamed(newName.value()), List.of());
   }
 
   @Override
   public void checkAdd(UUID me, UUID conversationId, List<UUID> userIds) {
     var newcomers = Conversation.newcomers(userIds);
     var actor = new UserId(me);
-    conversationOf(actor, conversationId).requireRoomFor(newcomers);
+    conversationOf(actor, new ConversationId(conversationId)).requireRoomFor(newcomers);
     requireMessageable(actor, newcomers);
   }
 
@@ -105,12 +104,9 @@ public class GroupUseCase implements GroupPort {
     var actor = new UserId(me);
     // Hai người cùng thêm vào chỗ cuối, hoặc cùng thêm một người (write skew): khoá dòng
     // conversations rồi mới đếm.
-    var group = locked(actor, conversationId);
-    group.requireRoomFor(newcomers);
-    long seq = group.nextSeq();
-    conversations.addMembers(conversationId, newcomers, seq, clock.instant());
-    var members = Stream.concat(users(group).stream(), newcomers.stream()).toList();
-    writeLine(conversationId, seq, actor, SystemLine.added(newcomers), members, List.of());
+    var group = locked(actor, new ConversationId(conversationId));
+    group.add(actor, newcomers, clock.instant());
+    store(group, actor, SystemLine.added(newcomers), List.of());
   }
 
   @Override
@@ -120,68 +116,53 @@ public class GroupUseCase implements GroupPort {
     // Group admin và người kế tiếp cùng rời, gửi tin trong lúc bị xoá, thêm người trong lúc người
     // cuối rời (nhóm không admin, thành viên của nhóm đã xoá): cùng khoá, chọn người thay trong số
     // còn lại.
-    var group = locked(actor, conversationId);
-    group.requireRemovableBy(actor, target);
-    var successor = group.successorOf(target);
-    var remaining = users(group).stream().filter(it -> !it.equals(target)).toList();
-    conversations.removeMember(conversationId, target);
-    if (remaining.isEmpty()) {
-      dissolve(conversationId, actor);
+    var group = locked(actor, new ConversationId(conversationId));
+    var successor = group.remove(actor, target);
+    if (group.members().isEmpty()) {
+      dissolve(group.id(), actor);
       return;
     }
-    successor.ifPresent(it -> conversations.promote(conversationId, it));
     var line =
         actor.equals(target)
             ? SystemLine.left(successor.orElse(null))
             : SystemLine.removed(target);
-    writeLine(conversationId, group.nextSeq(), actor, line, remaining, List.of(target));
+    store(group, actor, line, List.of(target));
   }
 
   /** Người cuối rời: không còn ai đọc nên xoá thật, kể cả file. */
-  private void dissolve(UUID conversationId, UserId last) {
+  private void dissolve(ConversationId id, UserId last) {
     // Kết quả xử lý file tới cùng lúc: xoá file trước, lấy assetId trong cùng câu lệnh; kết quả tới
     // sau không còn dòng nào và tự xin xoá.
     attachments
-        .removeAll(conversationId)
+        .removeAll(id)
         .forEach(asset -> events.publish(new MediaDeleteRequested(asset)));
-    messages.removeAll(conversationId);
-    conversations.delete(conversationId);
-    events.publish(new ConversationChanged(conversationId, List.of(last.value())));
+    messages.removeAll(id);
+    conversations.remove(id);
+    events.publish(new ConversationChanged(id.value(), List.of(last.value())));
   }
 
   /**
-   * Chỗ duy nhất ghi System line, gọi khi dòng conversations đang bị khoá (hoặc vừa tạo). {@code
+   * Ghi thay đổi của nhóm cùng System line của nó, gọi khi dòng conversations đang bị khoá. {@code
    * gone} là người không còn trong nhóm, vẫn cần biết để tải lại.
    */
-  private void writeLine(
-      UUID conversationId,
-      long seq,
-      UserId actor,
-      SystemLine line,
-      List<UserId> members,
-      List<UserId> gone) {
-    var at = clock.instant().truncatedTo(ChronoUnit.MICROS);
-    messages.add(
-        conversationId,
-        new Message(
-            seq,
-            actor,
-            UUID.randomUUID(),
-            MessageKind.SYSTEM,
-            "",
-            at,
-            false,
-            null,
-            List.of(),
-            line),
-        null);
-    conversations.recordMessage(conversationId, seq, at);
-    // Người vừa rời không còn dòng thành viên nên không có con trỏ nào đổi.
-    conversations.markSent(conversationId, actor, seq);
-    events.publish(new MessageCreated(conversationId, seq, ids(members.stream())));
+  private void store(Conversation group, UserId actor, SystemLine line, List<UserId> gone) {
+    var message = group.writeLine(actor, line, now());
+    messages.add(message);
+    conversations.save(group);
+    announce(group, message, gone);
+  }
+
+  private void announce(Conversation group, Message line, List<UserId> gone) {
+    var id = group.id().value();
+    var members = group.memberIds();
+    events.publish(new MessageCreated(id, line.id().seq(), members));
     events.publish(
         new ConversationChanged(
-            conversationId, ids(Stream.concat(members.stream(), gone.stream()))));
+            id, Stream.concat(members.stream(), gone.stream().map(UserId::value)).toList()));
+  }
+
+  private Instant now() {
+    return clock.instant().truncatedTo(ChronoUnit.MICROS);
   }
 
   /** Hỏi user-service trước khi khoá: không gọi mạng khi đang giữ khoá. */
@@ -192,22 +173,18 @@ public class GroupUseCase implements GroupPort {
     }
   }
 
-  private Conversation conversationOf(UserId user, UUID id) {
+  private Conversation conversationOf(UserId user, ConversationId id) {
     var conversation = conversations.find(id).orElseThrow(NotFoundException::new);
     conversation.member(user);
     return conversation;
   }
 
   /** Người ngoài bị từ chối trước khi giữ khoá; khoá xong xét lại vì có thể vừa đổi. */
-  private Conversation locked(UserId user, UUID id) {
+  private Conversation locked(UserId user, ConversationId id) {
     conversationOf(user, id);
     var conversation = conversations.lock(id).orElseThrow(NotFoundException::new);
     conversation.member(user);
     return conversation;
-  }
-
-  private static List<UserId> users(Conversation conversation) {
-    return conversation.memberIds().stream().map(UserId::new).toList();
   }
 
   private static List<UUID> ids(Stream<UserId> users) {

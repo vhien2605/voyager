@@ -1,13 +1,10 @@
 package vt.voyager.community_service.adapter;
 
-import vt.voyager.community_service.domain.value.UserId;
-import vt.voyager.community_service.domain.value.Person;
-import vt.voyager.community_service.domain.port.UserDirectoryPort;
-import java.util.Collection;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.zaxxer.hikari.HikariDataSource;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -22,9 +19,13 @@ import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.testcontainers.postgresql.PostgreSQLContainer;
+import vt.voyager.community_service.adapter.outbound.persistence.repository.ConversationQueryAdapter;
 import vt.voyager.community_service.adapter.outbound.persistence.repository.ConversationRepositoryImpl;
-import vt.voyager.community_service.adapter.outbound.persistence.repository.SearchRepositoryImpl;
+import vt.voyager.community_service.adapter.outbound.persistence.repository.SearchQueryAdapter;
 import vt.voyager.community_service.application.usecase.SearchUseCase;
+import vt.voyager.community_service.domain.port.UserDirectoryPort;
+import vt.voyager.community_service.domain.value.Person;
+import vt.voyager.community_service.domain.value.UserId;
 
 /**
  * TC-034: tìm trong 1 triệu tin của 5.000 cuộc, đúng các câu lệnh của use case. Chỉ chạy khi gọi
@@ -102,7 +103,8 @@ class SearchQueryPlanTest {
     var jdbc = JdbcClient.create(dataSource);
     return new SearchUseCase(
         new ConversationRepositoryImpl(jdbc),
-        new SearchRepositoryImpl(jdbc, new DataSourceTransactionManager(dataSource)),
+        new ConversationQueryAdapter(jdbc),
+        new SearchQueryAdapter(jdbc, new DataSourceTransactionManager(dataSource)),
         // Tìm kiếm chỉ dùng find.
         new UserDirectoryPort() {
           @Override
@@ -186,7 +188,7 @@ class SearchQueryPlanTest {
               List.of("log_min_duration = 0", "log_analyze = on", "log_buffers = on")) {
             jdbc.sql("set auto_explain." + setting).update();
           }
-          var repository = new SearchRepositoryImpl(jdbc, new DataSourceTransactionManager(one));
+          var repository = new SearchQueryAdapter(jdbc, new DataSourceTransactionManager(one));
           for (int i = 1; i <= 12; i++) {
             int before = postgres.getLogs().length();
             repository.messages(
