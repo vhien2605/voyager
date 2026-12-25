@@ -2,7 +2,6 @@ package vt.voyager.user_service.application.dto;
 
 import java.util.List;
 import java.util.UUID;
-import vt.voyager.user_service.domain.value.PublicProfile;
 import vt.voyager.user_service.domain.value.TravelPreference;
 
 /** Bốn trường cuối trống khi người xem chỉ được thấy phần rút gọn. */

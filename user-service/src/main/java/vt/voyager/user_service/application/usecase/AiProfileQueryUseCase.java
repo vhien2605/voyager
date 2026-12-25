@@ -6,7 +6,7 @@ import vt.voyager.user_service.application.dto.AiProfileResult;
 import vt.voyager.user_service.application.port.inbound.AiProfileQueryPort;
 import vt.voyager.user_service.domain.aggregate.Profile;
 import vt.voyager.user_service.domain.exception.ProfileNotFoundException;
-import vt.voyager.user_service.domain.repository.ActivityRepository;
+import vt.voyager.user_service.application.port.outbound.ActivityQueryPort;
 import vt.voyager.user_service.domain.repository.PreferenceRepository;
 import vt.voyager.user_service.domain.repository.ProfileRepository;
 import vt.voyager.user_service.domain.value.DataGroup;
@@ -20,7 +20,7 @@ public class AiProfileQueryUseCase implements AiProfileQueryPort {
 
   private final ProfileRepository profiles;
   private final PreferenceRepository preferences;
-  private final ActivityRepository activities;
+  private final ActivityQueryPort activities;
 
   @Override
   public AiProfileResult getProfileForAi(UUID id) {

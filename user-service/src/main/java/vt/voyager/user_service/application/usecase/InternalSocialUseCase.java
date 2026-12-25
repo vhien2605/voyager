@@ -8,19 +8,19 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import vt.voyager.user_service.application.port.inbound.InternalSocialPort;
 import vt.voyager.user_service.domain.exception.InvalidFieldException;
-import vt.voyager.user_service.domain.repository.PublicProfileRepository;
+import vt.voyager.user_service.application.port.outbound.PublicProfileQueryPort;
 import vt.voyager.user_service.domain.repository.SocialGraphRepository;
 import vt.voyager.user_service.domain.value.Circle;
 import vt.voyager.user_service.domain.value.InvitationQuota;
 import vt.voyager.user_service.domain.value.Messageable;
 import vt.voyager.user_service.domain.value.UserId;
-import vt.voyager.user_service.domain.value.UserSummary;
+import vt.voyager.user_service.application.dto.UserSummary;
 
 @RequiredArgsConstructor
 public class InternalSocialUseCase implements InternalSocialPort {
   private static final int MAX_IDS = 100;
 
-  private final PublicProfileRepository people;
+  private final PublicProfileQueryPort people;
   private final SocialGraphRepository graph;
   private final Clock clock;
 

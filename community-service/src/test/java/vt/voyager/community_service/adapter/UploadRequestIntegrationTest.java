@@ -1,7 +1,5 @@
 package vt.voyager.community_service.adapter;
 
-import static org.assertj.core.api.Assertions.assertThat;
-
 import java.net.URI;
 import java.time.Duration;
 import java.time.Instant;
@@ -10,6 +8,7 @@ import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import static org.assertj.core.api.Assertions.assertThat;
 import vt.voyager.community_service.domain.port.ObjectStoragePort;
 import vt.voyager.community_service.domain.value.Upload;
 
@@ -114,7 +113,7 @@ class UploadRequestIntegrationTest extends AttachmentTestSupport {
   void anExpiredLinkIsRefusedByRustfs() {
     // Giờ ký là giờ thật của máy nên không chờ 10 phút: cùng đường ký, hạn 1 giây.
     var id = UUID.randomUUID();
-    var upload = new Upload(id, "chat/" + id, "image/jpeg", PICTURE.length);
+    var upload = new Upload("chat/" + id, "image/jpeg", PICTURE.length);
     var url = storage.presignUploads(List.of(upload), Duration.ofSeconds(1)).getFirst();
 
     pause(2500);

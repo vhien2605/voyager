@@ -25,7 +25,8 @@ public record Profile(
     String phone,
     LocalDate birthDate,
     ProfileVisibility visibility,
-    long version) {
+    long version)
+    implements Aggregate<UserId> {
 
   private static final int MAX_DISPLAY_NAME = 100;
 
@@ -107,5 +108,10 @@ public record Profile(
         details.birthDate(),
         visibility,
         version);
+  }
+
+  @Override
+  public UserId id() {
+    return userId;
   }
 }

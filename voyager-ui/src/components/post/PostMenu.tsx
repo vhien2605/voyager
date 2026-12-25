@@ -3,7 +3,9 @@ import { ConfirmDialog } from '@/components/common/ConfirmDialog'
 import { ShortNotice } from '@/components/common/ShortNotice'
 import { PostComposer } from '@/components/post/PostComposer'
 import { useAuth } from '@/hooks/useAuth'
+import { useRoleLevel } from '@/hooks/useRoleLevel'
 import { commentService } from '@/services/commentService'
+import { moderationService } from '@/services/moderationService'
 import { postService } from '@/services/postService'
 import type { ApiError } from '@/types/api'
 import type { Post } from '@/types/post'
@@ -11,7 +13,7 @@ import type { Post } from '@/types/post'
 const ITEM =
   'flex w-full cursor-pointer items-center gap-3 rounded-2xl p-3 text-left text-sm font-semibold hover:bg-canvas focus-visible:shadow-focus focus-visible:outline-none'
 
-/** Menu ba chấm của bài mình, cùng các hộp và việc nó mở. */
+/** Menu ba chấm: bài mình thì sửa, tắt bình luận, xoá; bài người khác thì kiểm duyệt viên gỡ. */
 export function PostMenu({
   post,
   onChange,
@@ -20,13 +22,16 @@ export function PostMenu({
 }: {
   post: Post
   onChange: (update: (post: Post) => Post) => void
-  onRemove: () => void
+  onRemove: (why?: 'moderated') => void
   /** Máy chủ báo bài không còn. */
   onGone: () => void
 }) {
   const { user } = useAuth()
+  const moderates = useRoleLevel() !== 'USER'
+  /** Gỡ mà máy chủ báo bài đã mất từ trước. */
+  const missing = useRef(false)
   const [open, setOpen] = useState(false)
-  const [action, setAction] = useState<'edit' | 'delete'>()
+  const [action, setAction] = useState<'edit' | 'delete' | 'takedown'>()
   const [error, setError] = useState<string>()
   const dismiss = useCallback(() => setError(undefined), [])
   const switching = useRef(false)
@@ -64,14 +69,21 @@ export function PostMenu({
     switching.current = false
   }
 
-  if (user?.profile.sub !== post.author.userId || post.readOnly) return null
-  const items = [
-    { icon: 'edit', label: 'Sửa bài viết', run: () => setAction('edit') },
-    post.commentsOpen
-      ? { icon: 'comments_disabled', label: 'Tắt bình luận', run: () => void setCommenting(false) }
-      : { icon: 'chat_bubble', label: 'Bật bình luận', run: () => void setCommenting(true) },
-    { icon: 'delete', label: 'Xoá bài viết', run: () => setAction('delete') },
-  ]
+  const own = user?.profile.sub === post.author.userId
+  if (own ? post.readOnly : !moderates) return null
+  const items = own
+    ? [
+        { icon: 'edit', label: 'Sửa bài viết', run: () => setAction('edit') },
+        post.commentsOpen
+          ? {
+              icon: 'comments_disabled',
+              label: 'Tắt bình luận',
+              run: () => void setCommenting(false),
+            }
+          : { icon: 'chat_bubble', label: 'Bật bình luận', run: () => void setCommenting(true) },
+        { icon: 'delete', label: 'Xoá bài viết', run: () => setAction('delete') },
+      ]
+    : [{ icon: 'gavel', label: 'Gỡ vì vi phạm', run: () => setAction('takedown') }]
 
   return (
     <>
@@ -141,6 +153,28 @@ export function PostMenu({
           }}
         >
           Bài viết sẽ bị xoá hẳn và không thể hoàn tác.
+        </ConfirmDialog>
+      )}
+      {action === 'takedown' && (
+        <ConfirmDialog
+          title="Gỡ bài viết này?"
+          action="Gỡ"
+          failed="Chưa gỡ được. Vui lòng thử lại."
+          forbidden="Bạn không còn quyền gỡ nội dung"
+          run={() =>
+            moderationService.removePost(post.id).catch((failure: ApiError) => {
+              if (failure.status !== 404) throw failure
+              missing.current = true
+            })
+          }
+          onClose={() => setAction(undefined)}
+          onDone={() => {
+            setAction(undefined)
+            if (missing.current) onGone()
+            else onRemove('moderated')
+          }}
+        >
+          Bài cùng bình luận, cảm xúc, ảnh sẽ mất hẳn và người đăng được báo. Không lấy lại được.
         </ConfirmDialog>
       )}
     </>

@@ -25,6 +25,8 @@ export interface Tray {
 export interface PostRoom {
   count: number
   video: boolean
+  /** Bình luận: chỉ một mục, và phải là ảnh. */
+  single?: boolean
 }
 
 const EMPTY: Tray = { pictures: [], refused: [], full: false }
@@ -52,10 +54,16 @@ export function useTray(post?: PostRoom) {
         const held = latest.current.pictures
         const hasVideo = held.some((it) => isVideo(it.file)) || room.current?.video
         // Trong tin nhắn một video đi một mình; bài chỉ cấm video thứ hai.
-        const mixed = room.current
-          ? video && hasVideo && 'Mỗi bài chỉ có một video'
-          : held.length > 0 && (video || hasVideo) && ONE_KIND
-        const reason = (video ? refuseVideo(file) : refuseByFile(file)) ?? mixed
+        const spare = !!room.current?.single && held.length + room.current.count > 0
+        const mixed = room.current?.single
+          ? (video && 'Bình luận chỉ kèm được ảnh') || (spare && 'Mỗi bình luận chỉ kèm một ảnh')
+          : room.current
+            ? video && hasVideo && 'Mỗi bài chỉ có một video'
+            : held.length > 0 && (video || hasVideo) && ONE_KIND
+        // Bình luận không nhận video nên không cần kiểm gì thêm về video.
+        const own =
+          room.current?.single && video ? undefined : video ? refuseVideo(file) : refuseByFile(file)
+        const reason = own ?? mixed
         if (reason) {
           change((old) => ({ ...old, refused: [...old.refused, { key, name, reason }] }))
           continue
