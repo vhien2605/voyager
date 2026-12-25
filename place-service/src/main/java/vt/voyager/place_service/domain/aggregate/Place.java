@@ -4,6 +4,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Objects;
 import vt.voyager.place_service.domain.value.Coordinates;
+import vt.voyager.place_service.domain.value.DataSource;
 import vt.voyager.place_service.domain.value.OpeningHours;
 import vt.voyager.place_service.domain.value.PlaceCategory;
 import vt.voyager.place_service.domain.value.PlaceId;
@@ -26,11 +27,15 @@ public record Place(
     OpeningHours openingHours,
     LocalDate dataUpdatedOn,
     List<PlacePhoto> photos,
-    List<ProviderReference> references) {
+    List<ProviderReference> references,
+    String website,
+    List<DataSource> dataSources) {
 
   public Place {
     Objects.requireNonNull(id);
     references = List.copyOf(references);
+    // Nguồn khác SEED của Place, theo chữ cái (ADR-013).
+    dataSources = dataSources.stream().distinct().sorted(java.util.Comparator.comparing(Enum::name)).toList();
     // Chỉ ảnh STORED, theo thứ tự hiển thị.
     photos = photos.stream().sorted(java.util.Comparator.comparingInt(PlacePhoto::position)).toList();
     categories = categories.stream().sorted().toList();

@@ -152,6 +152,27 @@ class PublicPlaceRouteTests {
     assertThat(write.statusCode()).isEqualTo(405);
   }
 
+  /** place-ingest TC-016 (ADR-015): lệnh nội bộ của place-service không có route qua gateway. */
+  @Test
+  void internalCommandsAreNeverRouted() throws Exception {
+    String token = "Bearer " + ApiGatewayApplicationTests.token();
+    var requests =
+        List.of(
+            "GET /internal/ingest-runs/x",
+            "POST /internal/ingest-runs",
+            "GET /internal/odbl-export",
+            "GET /api/places/../../internal/odbl-export");
+
+    for (String line : requests) {
+      String[] parts = line.split(" ");
+      assertThat(send(parts[0], parts[1], null).statusCode()).as(line).isIn(400, 401);
+      assertThat(send(parts[0], parts[1], token).statusCode()).as(line + " có JWT").isIn(400, 404);
+    }
+
+    assertThat(PLACE_CALLS).isEmpty();
+    assertThat(USER_CALLS).isEmpty();
+  }
+
   private HttpResponse<String> send(String method, String rawPath, String authorization)
       throws Exception {
     var request =

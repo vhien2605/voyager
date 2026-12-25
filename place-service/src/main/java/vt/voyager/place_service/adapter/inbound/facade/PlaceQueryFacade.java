@@ -64,7 +64,8 @@ public class PlaceQueryFacade {
                         RegionOption.province(i.region()),
                         RegionOption.destination(i.region()),
                         i.categories().stream().map(Enum::name).toList(),
-                        i.thumbnailUrl()))
+                        i.thumbnailUrl(),
+                        i.dataSources().stream().map(Enum::name).toList()))
             .toList();
     return new PlacePageResponse(items, result.page(), result.size(), result.total());
   }
@@ -84,6 +85,7 @@ public class PlaceQueryFacade {
         RegionOption.province(r.region()),
         RegionOption.destination(r.region()),
         r.address(),
+        r.website(),
         r.categories().stream().map(Enum::name).toList(),
         coordinates == null ? null : coordinates.latitude(),
         coordinates == null ? null : coordinates.longitude(),
@@ -106,7 +108,8 @@ public class PlaceQueryFacade {
                         ph.source()))
             .toList(),
         r.dataUpdatedOn().toString(),
-        r.providerPhotosAvailable());
+        r.providerPhotosAvailable(),
+        r.dataSources().stream().map(Enum::name).toList());
   }
 
   private static PlaceDetailResponse.Day day(DayHours d) {

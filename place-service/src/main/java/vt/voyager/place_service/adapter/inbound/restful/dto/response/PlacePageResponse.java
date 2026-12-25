@@ -11,5 +11,6 @@ public record PlacePageResponse(List<Item> items, int page, int size, long total
       RegionOption province,
       RegionOption destination,
       List<String> categories,
-      String thumbnailUrl) {}
+      String thumbnailUrl,
+      List<String> dataSources) {}
 }

@@ -9,6 +9,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import vt.voyager.place_service.domain.repository.RegionRepository;
 import vt.voyager.place_service.domain.value.Destination;
+import vt.voyager.place_service.domain.value.IngestTarget;
 import vt.voyager.place_service.domain.value.DestinationCode;
 import vt.voyager.place_service.domain.value.Province;
 import vt.voyager.place_service.domain.value.ProvinceCode;
@@ -60,6 +61,23 @@ public class JdbcRegionRepository implements RegionRepository {
         .param("provinces", provinces.stream().map(ProvinceCode::value).toList())
         .query(JdbcRegionRepository::destination)
         .list();
+  }
+
+  @Override
+  public Optional<IngestTarget> ingestTarget(String province) {
+    Optional<Long> relation =
+        jdbc.sql("select osm_relation_id from provinces where code = ? and osm_relation_id is not null")
+            .param(province)
+            .query(Long.class)
+            .optional();
+    if (relation.isEmpty()) {
+      return Optional.empty();
+    }
+    var destinations = new java.util.LinkedHashMap<String, List<Long>>();
+    for (Destination d : destinationsOf(List.of(new ProvinceCode(province)))) {
+      destinations.put(d.code().value(), d.osmRelationIds());
+    }
+    return Optional.of(new IngestTarget(province, relation.get(), destinations));
   }
 
   private static Province province(ResultSet rs, int n) throws SQLException {

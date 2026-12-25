@@ -50,10 +50,21 @@ values
   ('3f6c1a52-0d1e-4c52-9a51-6b1d2e7a0117', 'InterContinental Danang Sun Peninsula Resort', 'Khu nghỉ dưỡng trên sườn bán đảo Sơn Trà, nhìn ra vịnh biển riêng.', 'DA_NANG', 'DA_NANG', null, 'Bán đảo Sơn Trà, Đà Nẵng', 16.120502, 108.306162, 'WIKIDATA', null, null, null, null, date '2026-12-25'), -- Q17068326
   ('3f6c1a52-0d1e-4c52-9a51-6b1d2e7a0118', 'Furama Resort Đà Nẵng', 'Khu nghỉ dưỡng ven biển lâu năm của Đà Nẵng.', 'DA_NANG', 'DA_NANG', null, 'Đường Võ Nguyên Giáp, Quận Ngũ Hành Sơn, Đà Nẵng', 16.03947, 108.24981, 'WIKIDATA', null, null, null, null, date '2026-12-25') -- Q111402873
 on conflict (id) do update set
-  name = excluded.name, description = excluded.description, area = excluded.area,
+  -- Trường đã có nguồn OSM hoặc WIKIDATA (place_field_sources) giữ giá trị đã nạp (ADR-013).
+  name = case when places.id in (select place_id from place_field_sources where field = 'NAME')
+    then places.name else excluded.name end,
+  description = case when places.id in (select place_id from place_field_sources where field = 'DESCRIPTION')
+    then places.description else excluded.description end,
+  area = excluded.area,
   province_code = excluded.province_code, destination_code = excluded.destination_code,
-  address = excluded.address, latitude = excluded.latitude, longitude = excluded.longitude,
-  coordinates_source = excluded.coordinates_source,
+  address = case when places.id in (select place_id from place_field_sources where field = 'ADDRESS')
+    then places.address else excluded.address end,
+  latitude = case when places.id in (select place_id from place_field_sources where field = 'COORDINATES')
+    then places.latitude else excluded.latitude end,
+  longitude = case when places.id in (select place_id from place_field_sources where field = 'COORDINATES')
+    then places.longitude else excluded.longitude end,
+  coordinates_source = case when places.id in (select place_id from place_field_sources where field = 'COORDINATES')
+    then places.coordinates_source else excluded.coordinates_source end,
   ticket_price_min_vnd = excluded.ticket_price_min_vnd, ticket_price_max_vnd = excluded.ticket_price_max_vnd,
   ticket_note = excluded.ticket_note, suggested_duration_minutes = excluded.suggested_duration_minutes,
   data_updated_on = excluded.data_updated_on, updated_at = now();
@@ -99,8 +110,10 @@ insert into seed_place_ids (id) values
   ('3f6c1a52-0d1e-4c52-9a51-6b1d2e7a0118');
 
 -- Danh mục và giờ mở cửa của Place trong seed được thay toàn bộ theo file này.
+-- Giờ mở cửa đã nhận từ OSM (nguồn OPENING_HOURS) được giữ.
 delete from place_category_links where place_id in (select id from seed_place_ids);
-delete from opening_periods where place_id in (select id from seed_place_ids);
+delete from opening_periods where place_id in (select id from seed_place_ids)
+  and place_id not in (select place_id from place_field_sources where field = 'OPENING_HOURS');
 
 insert into place_category_links (place_id, category) values
   ('3f6c1a52-0d1e-4c52-9a51-6b1d2e7a0001', 'CULTURE'),
@@ -151,7 +164,8 @@ insert into place_category_links (place_id, category) values
   ('3f6c1a52-0d1e-4c52-9a51-6b1d2e7a0117', 'HOTEL'),
   ('3f6c1a52-0d1e-4c52-9a51-6b1d2e7a0118', 'HOTEL');
 
-insert into opening_periods (place_id, day_of_week, opens, closes, all_day) values
+insert into opening_periods (place_id, day_of_week, opens, closes, all_day)
+select v.place_id::uuid, v.day_of_week, v.opens::time, v.closes::time, v.all_day from (values
   ('3f6c1a52-0d1e-4c52-9a51-6b1d2e7a0001', 1, '07:00', '22:00', false),
   ('3f6c1a52-0d1e-4c52-9a51-6b1d2e7a0001', 2, '07:00', '22:00', false),
   ('3f6c1a52-0d1e-4c52-9a51-6b1d2e7a0001', 3, '07:00', '22:00', false),
@@ -221,9 +235,51 @@ insert into opening_periods (place_id, day_of_week, opens, closes, all_day) valu
   ('3f6c1a52-0d1e-4c52-9a51-6b1d2e7a0111', 4, '06:00', '19:00', false),
   ('3f6c1a52-0d1e-4c52-9a51-6b1d2e7a0111', 5, '06:00', '19:00', false),
   ('3f6c1a52-0d1e-4c52-9a51-6b1d2e7a0111', 6, '06:00', '19:00', false),
-  ('3f6c1a52-0d1e-4c52-9a51-6b1d2e7a0111', 7, '06:00', '19:00', false);
+  ('3f6c1a52-0d1e-4c52-9a51-6b1d2e7a0111', 7, '06:00', '19:00', false)) as v (place_id, day_of_week, opens, closes, all_day)
+where v.place_id::uuid not in (select place_id from place_field_sources where field = 'OPENING_HOURS');
 
 drop table seed_place_ids;
+
+-- Liên kết seed với OSM và Wikidata (bảng "Liên kết seed" của place-ingest 03-design.md, đã duyệt
+-- 2026-12-26). Seed có ref OSM được gộp theo luật REF thay vì tạo Place trùng (ADR-012).
+-- 0015, 0016, 0006, 0007 cố ý không liên kết: chỉ được bảo vệ bằng luật SEED_NAME.
+insert into place_provider_refs (place_id, provider, external_id) values
+  ('3f6c1a52-0d1e-4c52-9a51-6b1d2e7a0001', 'OSM', 'node/4601279489'),
+  ('3f6c1a52-0d1e-4c52-9a51-6b1d2e7a0001', 'WIKIDATA', 'Q5965459'),
+  ('3f6c1a52-0d1e-4c52-9a51-6b1d2e7a0002', 'OSM', 'way/39268284'),
+  ('3f6c1a52-0d1e-4c52-9a51-6b1d2e7a0002', 'WIKIDATA', 'Q1091054'),
+  ('3f6c1a52-0d1e-4c52-9a51-6b1d2e7a0003', 'OSM', 'way/320722329'),
+  ('3f6c1a52-0d1e-4c52-9a51-6b1d2e7a0004', 'OSM', 'way/595299310'),
+  ('3f6c1a52-0d1e-4c52-9a51-6b1d2e7a0004', 'WIKIDATA', 'Q140915999'),
+  ('3f6c1a52-0d1e-4c52-9a51-6b1d2e7a0008', 'OSM', 'relation/10354855'),
+  ('3f6c1a52-0d1e-4c52-9a51-6b1d2e7a0014', 'OSM', 'node/4279536690'),
+  ('3f6c1a52-0d1e-4c52-9a51-6b1d2e7a0017', 'OSM', 'node/4889357333'),
+  ('3f6c1a52-0d1e-4c52-9a51-6b1d2e7a0018', 'OSM', 'way/632030501'),
+  ('3f6c1a52-0d1e-4c52-9a51-6b1d2e7a0019', 'OSM', 'node/2271214793'),
+  ('3f6c1a52-0d1e-4c52-9a51-6b1d2e7a0019', 'WIKIDATA', 'Q111402914'),
+  ('3f6c1a52-0d1e-4c52-9a51-6b1d2e7a0020', 'OSM', 'way/514065082'),
+  ('3f6c1a52-0d1e-4c52-9a51-6b1d2e7a0101', 'OSM', 'relation/19000664'),
+  ('3f6c1a52-0d1e-4c52-9a51-6b1d2e7a0101', 'WIKIDATA', 'Q10796763'),
+  ('3f6c1a52-0d1e-4c52-9a51-6b1d2e7a0102', 'OSM', 'way/1204900824'),
+  ('3f6c1a52-0d1e-4c52-9a51-6b1d2e7a0105', 'OSM', 'relation/8552348'),
+  ('3f6c1a52-0d1e-4c52-9a51-6b1d2e7a0105', 'WIKIDATA', 'Q6755207'),
+  ('3f6c1a52-0d1e-4c52-9a51-6b1d2e7a0106', 'OSM', 'way/694831926'),
+  ('3f6c1a52-0d1e-4c52-9a51-6b1d2e7a0106', 'WIKIDATA', 'Q5305270'),
+  ('3f6c1a52-0d1e-4c52-9a51-6b1d2e7a0107', 'OSM', 'way/302872188'),
+  ('3f6c1a52-0d1e-4c52-9a51-6b1d2e7a0107', 'WIKIDATA', 'Q6940790'),
+  ('3f6c1a52-0d1e-4c52-9a51-6b1d2e7a0108', 'OSM', 'way/359114064'),
+  ('3f6c1a52-0d1e-4c52-9a51-6b1d2e7a0111', 'OSM', 'way/204885903'),
+  ('3f6c1a52-0d1e-4c52-9a51-6b1d2e7a0112', 'OSM', 'way/404714309'),
+  ('3f6c1a52-0d1e-4c52-9a51-6b1d2e7a0112', 'WIKIDATA', 'Q10800905'),
+  ('3f6c1a52-0d1e-4c52-9a51-6b1d2e7a0113', 'OSM', 'node/1036552571'),
+  ('3f6c1a52-0d1e-4c52-9a51-6b1d2e7a0113', 'WIKIDATA', 'Q1477078'),
+  ('3f6c1a52-0d1e-4c52-9a51-6b1d2e7a0114', 'OSM', 'node/10600872413'),
+  ('3f6c1a52-0d1e-4c52-9a51-6b1d2e7a0117', 'OSM', 'way/360113559'),
+  ('3f6c1a52-0d1e-4c52-9a51-6b1d2e7a0117', 'WIKIDATA', 'Q17068326'),
+  ('3f6c1a52-0d1e-4c52-9a51-6b1d2e7a0118', 'OSM', 'way/485212452'),
+  ('3f6c1a52-0d1e-4c52-9a51-6b1d2e7a0118', 'WIKIDATA', 'Q111402873'),
+  ('3f6c1a52-0d1e-4c52-9a51-6b1d2e7a0104', 'WIKIDATA', 'Q18277260')
+on conflict do nothing;
 
 -- Ảnh CC (ADR-005). Agent đã mở trang nguồn của từng ảnh ngày 2026-12-25 để đối chiếu tác giả và
 -- giấy phép; project owner rà lại trước release (R-04). Gỡ ảnh: đổi status thành 'REMOVED'.

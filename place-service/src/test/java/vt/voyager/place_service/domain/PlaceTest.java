@@ -88,6 +88,6 @@ class PlaceTest {
       List<PlaceCategory> categories, List<PlacePhoto> photos, List<ProviderReference> refs) {
     return new Place(
         ID, "Tên", "Mô tả", new Region("DA_NANG", "Thành phố Đà Nẵng", "HOI_AN", "Hội An"), categories, "Địa chỉ", null, null, null,
-        new OpeningHours(List.of()), LocalDate.of(2026, 12, 25), photos, refs);
+        new OpeningHours(List.of()), LocalDate.of(2026, 12, 25), photos, refs, null, List.of());
   }
 }

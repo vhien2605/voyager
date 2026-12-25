@@ -1,0 +1,7 @@
+# Ghi đè cho mọi test (classpath:/config/ được ưu tiên hơn application.yaml chính).
+# Test không bao giờ gọi mạng thật (NFR-004, TC-028): URL nguồn trỏ về máy này.
+voyager:
+  ingest:
+    enabled: false
+    download-url: http://127.0.0.1:9/vietnam-latest.osm.pbf
+    work-dir: target/ingest-work

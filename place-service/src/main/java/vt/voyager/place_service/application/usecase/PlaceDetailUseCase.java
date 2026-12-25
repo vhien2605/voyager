@@ -52,6 +52,8 @@ public class PlaceDetailUseCase implements PlaceQueryPort {
         place.dataUpdatedOn(),
         photos,
         // Chỉ báo có ảnh provider; bản thân ảnh tải riêng (ADR-006).
-        place.providerPhotosEligible() && providerPhotos.enabled());
+        place.providerPhotosEligible() && providerPhotos.enabled(),
+        place.website(),
+        place.dataSources());
   }
 }

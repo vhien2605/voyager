@@ -5,6 +5,9 @@ spring:
     url: ${PLACE_DB_URL:jdbc:postgresql://localhost:5437/voyager_place}
     username: ${PLACE_DB_USER:voyager}
     password: ${PLACE_DB_PASSWORD:}
+    # Job nạp dùng một kết nối mỗi lúc; đặt rõ để API công khai luôn còn kết nối (ADR-010).
+    hikari:
+      maximum-pool-size: 10
   # Lỗi trong seed (giấy phép, attribution, provider…) phải làm service không khởi động.
   flyway:
     url: ${spring.datasource.url}
@@ -33,6 +36,20 @@ voyager:
     api-key: ${GOOGLE_PLACES_API_KEY:}
     base-url: ${GOOGLE_PLACES_BASE_URL:https://places.googleapis.com}
     monthly-call-limit: ${GOOGLE_PLACES_MONTHLY_CALL_LIMIT:3000}
+  # Nạp Place từ OSM (place-ingest, ADR-010…ADR-015).
+  ingest:
+    enabled: ${VOYAGER_INGEST_ENABLED:true}
+    # Rỗng hoặc ngắn hơn 32 ký tự thì /internal/** trả 404. Đặt trong infra/.env.
+    admin-token: ${INGEST_ADMIN_TOKEN:}
+    poll-interval: 15s
+    stale-after: 10m
+    download-url: ${VOYAGER_INGEST_DOWNLOAD_URL:https://download.geofabrik.de/asia/vietnam-latest.osm.pbf}
+    work-dir: ${VOYAGER_INGEST_WORK_DIR:${java.io.tmpdir}/voyager-ingest}
+    # Có giá trị thì dùng file này thay vì tải (e2e dùng fixture).
+    source-file: ${VOYAGER_INGEST_SOURCE_FILE:}
+    match-distance-m: 150
+    similar-name-threshold: 0.6
+    contact: ${PHOTO_IMPORT_CONTACT:}
 server:
   port: ${PORT:8084}
   # Chỉ nghe trên máy này, giống các service khác: chỉ gateway gọi vào.

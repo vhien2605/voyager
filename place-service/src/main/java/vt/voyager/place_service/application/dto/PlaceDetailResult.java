@@ -3,6 +3,7 @@ package vt.voyager.place_service.application.dto;
 import java.time.LocalDate;
 import java.util.List;
 import vt.voyager.place_service.domain.value.Coordinates;
+import vt.voyager.place_service.domain.value.DataSource;
 import vt.voyager.place_service.domain.value.DayHours;
 import vt.voyager.place_service.domain.value.PlaceCategory;
 import vt.voyager.place_service.domain.value.PlaceId;
@@ -24,4 +25,6 @@ public record PlaceDetailResult(
     Integer suggestedDurationMinutes,
     LocalDate dataUpdatedOn,
     List<PhotoResult> photos,
-    boolean providerPhotosAvailable) {}
+    boolean providerPhotosAvailable,
+    String website,
+    List<DataSource> dataSources) {}

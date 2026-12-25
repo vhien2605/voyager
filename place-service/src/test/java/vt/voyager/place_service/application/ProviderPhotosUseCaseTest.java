@@ -146,7 +146,9 @@ class ProviderPhotosUseCaseTest {
     return new Place(
         ID, "Quán thử", "Mô tả", new Region("DA_NANG", "Thành phố Đà Nẵng", null, null), List.of(PlaceCategory.CAFE), "Địa chỉ", null, null,
         null, new OpeningHours(List.of()), LocalDate.of(2026, 12, 25), photos,
-        List.of(new ProviderReference("GOOGLE", "ChIJ-c1")));
+        List.of(new ProviderReference("GOOGLE", "ChIJ-c1")),
+        null,
+        List.of());
   }
 
   static ProviderPhoto photo(int n) {

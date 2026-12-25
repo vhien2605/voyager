@@ -2,6 +2,7 @@ package vt.voyager.place_service.domain.repository;
 
 import java.util.List;
 import java.util.Optional;
+import vt.voyager.place_service.domain.value.IngestTarget;
 import vt.voyager.place_service.domain.value.Destination;
 import vt.voyager.place_service.domain.value.DestinationCode;
 import vt.voyager.place_service.domain.value.Province;
@@ -18,4 +19,7 @@ public interface RegionRepository {
 
   /** Mọi Destination của các Province đã cho, theo Province rồi theo tên. */
   List<Destination> destinationsOf(List<ProvinceCode> provinces);
+
+  /** Province có {@code osm_relation_id}, kèm relation của các Destination; không có thì rỗng. */
+  Optional<IngestTarget> ingestTarget(String province);
 }

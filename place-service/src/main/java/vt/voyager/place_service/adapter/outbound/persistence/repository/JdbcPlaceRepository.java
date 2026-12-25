@@ -13,6 +13,7 @@ import vt.voyager.place_service.domain.aggregate.Place;
 import vt.voyager.place_service.domain.criteria.PlaceSearchCriteria;
 import vt.voyager.place_service.domain.repository.PlaceRepository;
 import vt.voyager.place_service.domain.value.Coordinates;
+import vt.voyager.place_service.domain.value.DataSource;
 import vt.voyager.place_service.domain.value.OpeningHours;
 import vt.voyager.place_service.domain.value.OpeningPeriod;
 import vt.voyager.place_service.domain.value.PlaceCategory;
@@ -33,6 +34,11 @@ public class JdbcPlaceRepository implements PlaceRepository {
   private static final String REGION_JOINS =
       " join provinces pr on pr.code = p.province_code"
           + " left join destinations d on d.code = p.destination_code";
+
+  /** Nguồn khác SEED của Place p, theo chữ cái (ADR-013). */
+  private static final String DATA_SOURCES =
+      " array(select distinct s.source from place_field_sources s where s.place_id = p.id"
+          + " order by 1) as data_sources";
 
   private final JdbcClient jdbc;
 
@@ -84,7 +90,9 @@ public class JdbcPlaceRepository implements PlaceRepository {
             .query((rs, n) -> new ProviderReference(rs.getString(1), rs.getString(2)))
             .list();
     return jdbc.sql(
-            "select p.id, p.name, p.description, p.address, p.latitude, p.longitude,"
+            "select p.id, p.name, p.description, p.address, p.website, p.latitude, p.longitude,"
+                + DATA_SOURCES
+                + ","
                 + " p.ticket_price_min_vnd, p.ticket_price_max_vnd, p.ticket_note,"
                 + " p.suggested_duration_minutes, p.data_updated_on,"
                 + REGION_COLUMNS
@@ -146,6 +154,8 @@ public class JdbcPlaceRepository implements PlaceRepository {
                     + " where c.place_id = p.id order by c.category) as categories,"
                     + " (select ph.thumb_key from place_photos ph where ph.place_id = p.id"
                     + " and ph.status = 'STORED' order by ph.position limit 1) as thumb_key,"
+                    + DATA_SOURCES
+                    + ","
                     + " count(*) over () as total"
                     + where
                     + order
@@ -176,7 +186,8 @@ public class JdbcPlaceRepository implements PlaceRepository {
             rs.getString("name"),
             region(rs),
             categories,
-            rs.getString("thumb_key")),
+            rs.getString("thumb_key"),
+            dataSources(rs)),
         rs.getLong("total"));
   }
 
@@ -207,7 +218,17 @@ public class JdbcPlaceRepository implements PlaceRepository {
         new OpeningHours(periods),
         rs.getObject("data_updated_on", java.time.LocalDate.class),
         photos,
-        references);
+        references,
+        rs.getString("website"),
+        dataSources(rs));
+  }
+
+  private static List<DataSource> dataSources(ResultSet rs) throws SQLException {
+    var result = new java.util.ArrayList<DataSource>();
+    for (Object code : (Object[]) rs.getArray("data_sources").getArray()) {
+      result.add(DataSource.valueOf((String) code));
+    }
+    return result;
   }
 
   private static Region region(ResultSet rs) throws SQLException {

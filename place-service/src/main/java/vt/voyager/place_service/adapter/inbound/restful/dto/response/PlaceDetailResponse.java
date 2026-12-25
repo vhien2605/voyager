@@ -11,6 +11,7 @@ public record PlaceDetailResponse(
     RegionOption province,
     RegionOption destination,
     String address,
+    String website,
     List<String> categories,
     Double latitude,
     Double longitude,
@@ -19,7 +20,8 @@ public record PlaceDetailResponse(
     Integer suggestedDurationMinutes,
     List<Photo> photos,
     String dataUpdatedOn,
-    boolean providerPhotosAvailable) {
+    boolean providerPhotosAvailable,
+    List<String> dataSources) {
 
   public record OpeningHours(boolean known, List<Day> days) {}
 

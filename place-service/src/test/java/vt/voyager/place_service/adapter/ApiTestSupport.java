@@ -51,7 +51,7 @@ public abstract class ApiTestSupport {
     return URI.create("http://localhost:" + port + pathAndQuery);
   }
 
-  private HttpResponse<String> send(HttpRequest request) {
+  protected HttpResponse<String> send(HttpRequest request) {
     try {
       return http.send(request, HttpResponse.BodyHandlers.ofString());
     } catch (IOException e) {

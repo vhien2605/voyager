@@ -13,7 +13,10 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
 import vt.voyager.place_service.adapter.ApiTestSupport;
 
-/** TC-013, TC-014, TC-019 (b): seed thật đủ ngưỡng, nạp lại không đổi ID, đổi link ảnh thì nhập lại. */
+/**
+ * TC-013, TC-014, TC-019 (b): seed thật đủ ngưỡng, nạp lại không đổi ID, đổi link ảnh thì nhập lại.
+ * place-ingest TC-027: ngưỡng chỉ đếm {@code origin = 'SEED'}; seed mang ref theo bảng liên kết.
+ */
 class SeedIntegrationTest extends ApiTestSupport {
 
   static final List<String> CATEGORIES =
@@ -23,20 +26,23 @@ class SeedIntegrationTest extends ApiTestSupport {
 
   @Test
   void seedMeetsTheCatalogueThresholds() {
-    Integer places = jdbc.queryForObject("select count(*) from places", Integer.class);
+    Integer places =
+        jdbc.queryForObject("select count(*) from places where origin = 'SEED'", Integer.class);
     assertThat(places).isBetween(30, 50);
 
     for (String category : CATEGORIES) {
       Integer count =
           jdbc.queryForObject(
-              "select count(*) from place_category_links where category = ?",
+              "select count(*) from place_category_links c join places p on p.id = c.place_id"
+                  + " where c.category = ? and p.origin = 'SEED'",
               Integer.class,
               category);
       assertThat(count).as(category).isGreaterThanOrEqualTo(3);
     }
     for (String area : List.of("DA_NANG", "HOI_AN")) {
       Integer count =
-          jdbc.queryForObject("select count(*) from places where area = ?", Integer.class, area);
+          jdbc.queryForObject(
+              "select count(*) from places where area = ? and origin = 'SEED'", Integer.class, area);
       assertThat(count).as(area).isGreaterThanOrEqualTo(10);
     }
     assertThat(
@@ -51,6 +57,46 @@ class SeedIntegrationTest extends ApiTestSupport {
                     + " and coordinates_source not in ('OSM', 'WIKIDATA')",
                 Integer.class))
         .isZero();
+  }
+
+  @Test
+  void tc027_seedUsesTheRegionModelAndTheApprovedLinks() {
+    assertThat(
+            jdbc.queryForObject(
+                "select count(*) from places where origin = 'SEED' and province_code = 'DA_NANG'"
+                    + " and id::text like '3f6c1a52-0d1e-4c52-9a51-6b1d2e7a%'",
+                Integer.class))
+        .isEqualTo(38);
+    assertThat(
+            jdbc.queryForObject(
+                "select count(*) from places where origin = 'SEED' and destination_code = 'HOI_AN'",
+                Integer.class))
+        .isEqualTo(20);
+    Map<String, String> osm = refs("OSM");
+    assertThat(osm).hasSize(22)
+        .containsEntry("0001", "node/4601279489")
+        .containsEntry("0014", "node/4279536690")
+        .containsEntry("0017", "node/4889357333")
+        .containsEntry("0106", "way/694831926")
+        .containsEntry("0118", "way/485212452")
+        .doesNotContainKeys("0015", "0016", "0006", "0007", "0104");
+    Map<String, String> wikidata = refs("WIKIDATA");
+    assertThat(wikidata).hasSize(13)
+        .containsEntry("0104", "Q18277260")
+        .containsEntry("0105", "Q6755207")
+        .containsEntry("0106", "Q5305270");
+  }
+
+  private Map<String, String> refs(String provider) {
+    var result = new java.util.TreeMap<String, String>();
+    for (var row :
+        jdbc.queryForList(
+            "select right(place_id::text, 4) as tail, external_id from place_provider_refs"
+                + " where provider = ?",
+            provider)) {
+      result.put((String) row.get("tail"), (String) row.get("external_id"));
+    }
+    return result;
   }
 
   @Test
