@@ -3,6 +3,9 @@ package vt.voyager.community_service.adapter.configuration;
 import java.time.Clock;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import vt.voyager.community_service.application.usecase.PostWriteUseCase;
+import vt.voyager.community_service.application.usecase.PostRemovalUseCase;
+import vt.voyager.community_service.application.port.inbound.PostWritePort;
 import vt.voyager.community_service.domain.repository.PostRepository;
 import vt.voyager.community_service.domain.port.CirclePort;
 import vt.voyager.community_service.application.usecase.PostViewUseCase;
@@ -134,6 +137,21 @@ public class UseCaseConfig {
   @Bean
   PostViewUseCase postViews(UserDirectoryPort directory) {
     return new PostViewUseCase(directory);
+  }
+
+  @Bean
+  PostRemovalUseCase postRemoval(PostRepository posts) {
+    return new PostRemovalUseCase(posts);
+  }
+
+  @Bean
+  PostWritePort postWritePort(
+      PostRepository posts,
+      PostAccessUseCase access,
+      PostViewUseCase views,
+      PostRemovalUseCase removal,
+      Clock clock) {
+    return new PostWriteUseCase(posts, access, views, removal, clock);
   }
 
   @Bean
