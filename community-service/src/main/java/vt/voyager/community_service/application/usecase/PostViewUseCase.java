@@ -9,6 +9,7 @@ import lombok.RequiredArgsConstructor;
 import vt.voyager.community_service.application.dto.PostView;
 import vt.voyager.community_service.domain.aggregate.Post;
 import vt.voyager.community_service.domain.port.UserDirectoryPort;
+import vt.voyager.community_service.domain.repository.ReactionRepository;
 import vt.voyager.community_service.domain.value.Access;
 import vt.voyager.community_service.domain.value.Attachment;
 import vt.voyager.community_service.domain.value.Person;
@@ -22,6 +23,7 @@ import vt.voyager.community_service.domain.value.Viewer;
 @RequiredArgsConstructor
 public class PostViewUseCase {
   private final UserDirectoryPort directory;
+  private final ReactionRepository reactionStore;
 
   /** Giữ thứ tự; bỏ bài của người đăng đang bị khoá. */
   public List<PostView> of(Viewer viewer, List<Post> posts) {
@@ -59,7 +61,7 @@ public class PostViewUseCase {
   }
 
   private Map<UUID, ReactionKind> myReactions(Viewer viewer, List<Post> posts) {
-    return Map.of();
+    return reactionStore.kindsOf(viewer.id(), posts.stream().map(Post::id).toList());
   }
 
   private Map<UUID, List<PostView.Mention>> mentions(Viewer viewer, List<Post> posts) {

@@ -15,6 +15,7 @@ import vt.voyager.community_service.domain.event.ImageRequested;
 import vt.voyager.community_service.domain.event.MediaDeleteRequested;
 import vt.voyager.community_service.domain.event.MessageChanged;
 import vt.voyager.community_service.domain.event.MessageCreated;
+import vt.voyager.community_service.domain.event.PostReactionChanged;
 import vt.voyager.community_service.domain.event.VideoRequested;
 import vt.voyager.community_service.domain.port.EventPublisherPort;
 
@@ -36,6 +37,7 @@ public class OutboxEventPublisherAdapter implements EventPublisherPort {
           case ImageRequested ignored -> "media.attachment.image.requested";
           case VideoRequested ignored -> "media.attachment.video.requested";
           case MediaDeleteRequested ignored -> "media.delete.requested";
+          case PostReactionChanged ignored -> "post.reaction.changed";
         };
     jdbc.sql(
             "insert into outbox_events (event_id, type, payload, created_at)"

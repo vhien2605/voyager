@@ -176,7 +176,7 @@ class PostViewingRightIntegrationTest extends PostTestSupport {
         var viewer = viewer(who, new UserId(author));
         var views =
             new PostViewUseCase(
-                directoryWithout(present ? Set.of() : Set.of(new UserId(author))));
+                directoryWithout(present ? Set.of() : Set.of(new UserId(author))), reactions);
         var listed =
             views
                 .of(viewer, posts.findVisible(viewer, written.stream().map(Post::id).toList()))
@@ -198,6 +198,7 @@ class PostViewingRightIntegrationTest extends PostTestSupport {
   }
 
   @Autowired TransactionTemplate transactions;
+  @Autowired vt.voyager.community_service.domain.repository.ReactionRepository reactions;
 
   private PostAccessUseCase gate(Set<UserId> locked) {
     // Cửa không tự hỏi Circle khi đã được đưa Viewer.

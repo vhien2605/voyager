@@ -25,7 +25,21 @@ class PostViewingMatrixIntegrationTest extends PostTestSupport {
       String name, boolean writes, BiFunction<Member, UUID, HttpResponse<String>> call) {}
 
   private List<Path> paths() {
-    return List.of(new Path("GET bài", false, this::view));
+    return List.of(
+        new Path("GET bài", false, this::view),
+        new Path(
+            "PUT cảm xúc",
+            true,
+            (me, id) ->
+                send("PUT", POSTS + "/" + id + "/reaction", me.token(), "{\"kind\":\"LIKE\"}")),
+        new Path(
+            "DELETE cảm xúc",
+            true,
+            (me, id) -> call("DELETE", POSTS + "/" + id + "/reaction", me.token())),
+        new Path(
+            "GET người bày tỏ",
+            false,
+            (me, id) -> call("GET", POSTS + "/" + id + "/reactions", me.token())));
   }
 
   private List<Actor> actors(Member a) {
@@ -80,7 +94,9 @@ class PostViewingMatrixIntegrationTest extends PostTestSupport {
           var where = path.name() + ", " + actor.name() + ", " + post.getKey();
           if (allowed) {
             if (response.statusCode() >= 300
-                || !path.writes() && body(response).path("readOnly").asBoolean() != (cell == 'R')) {
+                || !path.writes()
+                    && body(response).has("readOnly")
+                    && body(response).path("readOnly").asBoolean() != (cell == 'R')) {
               wrong.add(where + ": " + response.statusCode() + " " + response.body());
             }
           } else if (response.statusCode() != 404 || !response.body().equals(unknown.body())) {

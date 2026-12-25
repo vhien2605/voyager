@@ -25,6 +25,7 @@ import vt.voyager.community_service.domain.exception.NotGroupAdminException;
 import vt.voyager.community_service.domain.exception.NotMessageSenderException;
 import vt.voyager.community_service.domain.exception.NotMessageableException;
 import vt.voyager.community_service.domain.exception.PostUnavailableException;
+import vt.voyager.community_service.domain.exception.ReactionLimitException;
 import vt.voyager.community_service.domain.exception.UploadMissingException;
 import vt.voyager.community_service.domain.exception.VersionConflictException;
 import vt.voyager.community_service.domain.exception.VideoLimitException;
@@ -106,6 +107,13 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
   @ExceptionHandler(MessageLimitException.class)
   ProblemDetail messageLimit(MessageLimitException e) {
     var problem = problem(HttpStatus.TOO_MANY_REQUESTS, "MESSAGE_LIMIT", e.getMessage());
+    problem.setProperty("retryAt", e.getRetryAt());
+    return problem;
+  }
+
+  @ExceptionHandler(ReactionLimitException.class)
+  ProblemDetail reactionLimit(ReactionLimitException e) {
+    var problem = problem(HttpStatus.TOO_MANY_REQUESTS, "REACTION_LIMIT", e.getMessage());
     problem.setProperty("retryAt", e.getRetryAt());
     return problem;
   }
