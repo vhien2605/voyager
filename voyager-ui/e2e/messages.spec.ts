@@ -1043,7 +1043,11 @@ test('TC-037 trả lời, tới tin gốc và thu hồi chỉ bằng bàn phím'
   await expect(quoteIn(an.page, 'câu đáp')).toHaveText('câu đầu')
   await expect(an.page.getByText('Đang gửi…')).toHaveCount(0)
 
-  await tabTo(an.page, quoteIn(an.page, 'câu đáp'), 'Shift+Tab')
+  // Điểm dừng Tab còn ở tin vừa trả lời: End tới tin mới nhất, rồi Tab qua các nút tới trích dẫn.
+  await tabTo(an.page, bubble(an.page, 'câu đầu'), 'Shift+Tab')
+  await an.page.keyboard.press('End')
+  await expect(bubble(an.page, 'câu đáp')).toBeFocused()
+  await tabTo(an.page, quoteIn(an.page, 'câu đáp'))
   await an.page.keyboard.press('Enter')
   await expect(bubble(an.page, 'câu đầu')).toBeFocused()
 
