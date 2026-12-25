@@ -289,6 +289,39 @@ class PostViewingMatrixIntegrationTest extends PostTestSupport {
     assertThat(postsOf(a)).isEqualTo(6);
   }
 
+  /** Gỡ bình luận theo đúng quyền đọc bình luận đó; không được thì như mã lạ. */
+  @Test
+  void moderatorsRemoveTheCommentsTheyMayReadAndNoOther() {
+    var a = named("An");
+    var moderators =
+        actors(a).stream()
+            .filter(it -> it.name().startsWith("kiểm duyệt viên") || it.name().startsWith("quản trị"))
+            .toList();
+    var wrong = new ArrayList<String>();
+    for (var actor : moderators) {
+      var unknown = removeComment(actor.member(), UUID.randomUUID());
+      assertThat(unknown.statusCode()).isEqualTo(404);
+      assertThat(code(unknown)).isEqualTo("COMMENT_UNAVAILABLE");
+      for (var visibility : PostVisibility.values()) {
+        var written = writeComment(a, stored(a, visibility));
+        var response =
+            removeComment(
+                actor.member(), UUID.fromString(body(written).path("id").asString()));
+        boolean allowed = actor.expected().charAt(visibility.ordinal()) != '-';
+        if (allowed
+            ? response.statusCode() != 204
+            : response.statusCode() != 404 || !response.body().equals(unknown.body())) {
+          wrong.add(actor.name() + ", " + visibility + ": " + response.statusCode());
+        }
+      }
+    }
+    assertThat(wrong).isEmpty();
+  }
+
+  private HttpResponse<String> removeComment(Member me, UUID comment) {
+    return call("DELETE", "/api/moderation/comments/" + comment, me.token());
+  }
+
   @Test
   void serviceTokensAnonymousAndRevokedSessionsAreRefused() {
     var a = named("An");

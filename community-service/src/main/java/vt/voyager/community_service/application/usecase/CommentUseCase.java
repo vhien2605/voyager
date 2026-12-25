@@ -71,6 +71,7 @@ public class CommentUseCase implements CommentPort {
   private final Clock clock;
   private final MentionUseCase mentionRules;
   private final CommentersUseCase commenters;
+  private final CommentRemovalUseCase removal;
 
   @Override
   public CommentCheck check(
@@ -383,16 +384,7 @@ public class CommentUseCase implements CommentPort {
   public void remove(CommentChange change) {
     // Người viết và chủ bài cùng xoá, trả lời vừa lúc xoá gốc: khoá dòng bài rồi mới đọc lại.
     var post = commentAccess.lock(change.viewer(), change.postId());
-    var comment = stored(change.commentId());
-    var ids = comments.remove(comment).stream().map(CommentId::value).toList();
-    countReplies(comment.rootId(), -ids.size());
-    countComments(post, -ids.size());
-    for (int from = 0; from < ids.size(); from += CommentsDeleted.MAX_IDS) {
-      events.publish(
-          new CommentsDeleted(
-              comment.postId().value(),
-              ids.subList(from, Math.min(from + CommentsDeleted.MAX_IDS, ids.size()))));
-    }
+    removal.remove(post, stored(change.commentId()));
   }
 
   /** Đọc lại dưới khoá dòng bài. */

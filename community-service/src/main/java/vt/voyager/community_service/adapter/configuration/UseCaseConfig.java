@@ -23,6 +23,7 @@ import vt.voyager.community_service.domain.repository.PostRepository;
 import vt.voyager.community_service.domain.repository.CommentRepository;
 import vt.voyager.community_service.application.port.inbound.CommentPort;
 import vt.voyager.community_service.application.usecase.CommentUseCase;
+import vt.voyager.community_service.application.usecase.CommentRemovalUseCase;
 import vt.voyager.community_service.application.usecase.CommentersUseCase;
 import vt.voyager.community_service.application.usecase.PostPeopleUseCase;
 import vt.voyager.community_service.application.port.inbound.PostPeoplePort;
@@ -226,7 +227,8 @@ public class UseCaseConfig {
       EventPublisherPort events,
       Clock clock,
       MentionUseCase mentions,
-      CommentersUseCase commenters) {
+      CommentersUseCase commenters,
+      CommentRemovalUseCase removal) {
     return new CommentUseCase(
         access,
         commentAccess,
@@ -239,7 +241,8 @@ public class UseCaseConfig {
         events,
         clock,
         mentions,
-        commenters);
+        commenters,
+        removal);
   }
 
   @Bean
@@ -297,14 +300,24 @@ public class UseCaseConfig {
   }
 
   @Bean
+  CommentRemovalUseCase commentRemoval(
+      CommentRepository comments, PostRepository posts, EventPublisherPort events) {
+    return new CommentRemovalUseCase(comments, posts, events);
+  }
+
+  @Bean
   ModerationPort moderationPort(
       PostAccessUseCase access,
       PostRepository posts,
       PostRemovalUseCase removal,
+      CommentAccessUseCase commentAccess,
+      CommentRepository comments,
+      CommentRemovalUseCase commentRemoval,
       ContentRemovalRepository removals,
       EventPublisherPort events,
       Clock clock) {
-    return new ModerationUseCase(access, posts, removal, removals, events, clock);
+    return new ModerationUseCase(
+        access, posts, removal, commentAccess, comments, commentRemoval, removals, events, clock);
   }
 
   @Bean

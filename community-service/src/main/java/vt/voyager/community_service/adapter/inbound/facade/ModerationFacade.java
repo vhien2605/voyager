@@ -16,4 +16,9 @@ public class ModerationFacade {
     var viewer = moderation.authorizePost(moderator, postId);
     transactions.executeWithoutResult(status -> moderation.removePost(viewer, postId));
   }
+
+  public void removeComment(UUID moderator, UUID commentId) {
+    var checked = moderation.authorizeComment(moderator, commentId);
+    transactions.executeWithoutResult(status -> moderation.removeComment(checked));
+  }
 }

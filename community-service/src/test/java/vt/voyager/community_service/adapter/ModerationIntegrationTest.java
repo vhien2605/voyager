@@ -21,8 +21,8 @@ import vt.voyager.community_service.application.port.inbound.ModerationPort;
 import vt.voyager.community_service.domain.exception.PostUnavailableException;
 import vt.voyager.community_service.domain.value.PostVisibility;
 
-/** TC-023: kiểm duyệt viên gỡ bài (FR-018, FR-019, EC-013). */
-class ModerationIntegrationTest extends PostTestSupport {
+/** TC-023: kiểm duyệt viên gỡ bài và bình luận (FR-018, FR-019, EC-013). */
+class ModerationIntegrationTest extends CommentTestSupport {
   private static final String REMOVE = "/api/moderation/posts/";
   private static final String EVENT = "post.content.removed";
 
@@ -40,6 +40,7 @@ class ModerationIntegrationTest extends PostTestSupport {
           channel.exchangeDeclare("voyager.community", "topic", true);
           channel.queueDeclare(queue, true, false, false, null);
           channel.queueBind(queue, "voyager.community", EVENT);
+          channel.queueBind(queue, "voyager.community", "post.comment.deleted");
           return null;
         });
   }
@@ -66,11 +67,11 @@ class ModerationIntegrationTest extends PostTestSupport {
     return jdbc.queryForList("select * from content_removals where content_id = ?", contentId);
   }
 
-  private HttpResponse<String> remove(Member me, UUID postId) {
+  private HttpResponse<String> removePost(Member me, UUID postId) {
     return call("DELETE", REMOVE + postId, me.token());
   }
 
-  private long rows(UUID postId) {
+  private long postRows(UUID postId) {
     return jdbc.queryForObject("select count(*) from posts where id = ?", Long.class, postId);
   }
 
@@ -82,7 +83,7 @@ class ModerationIntegrationTest extends PostTestSupport {
     var written =
         jdbc.queryForObject("select created_at from posts where id = ?", Timestamp.class, id);
 
-    var response = remove(moderator, id);
+    var response = removePost(moderator, id);
 
     assertThat(response.statusCode()).isEqualTo(204);
     assertThat(response.body()).isEmpty();
@@ -118,9 +119,9 @@ class ModerationIntegrationTest extends PostTestSupport {
     var moderator = moderator();
     var id = stored(moderator, PostVisibility.ONLY_ME);
 
-    assertThat(remove(moderator, id).statusCode()).isEqualTo(204);
+    assertThat(removePost(moderator, id).statusCode()).isEqualTo(204);
 
-    assertThat(rows(id)).isZero();
+    assertThat(postRows(id)).isZero();
     assertThat(removals(id)).hasSize(1);
     assertThat(events(id)).isEmpty();
   }
@@ -129,14 +130,14 @@ class ModerationIntegrationTest extends PostTestSupport {
   void whatIsAlreadyGoneIsNotFoundAndLeavesNothingMore() {
     var moderator = moderator();
     var id = stored(named("An"), PostVisibility.PUBLIC);
-    remove(moderator, id);
+    removePost(moderator, id);
 
-    var again = remove(moderator, id);
+    var again = removePost(moderator, id);
     var unknown = UUID.randomUUID();
 
     assertThat(again.statusCode()).isEqualTo(404);
     assertThat(code(again)).isEqualTo("POST_UNAVAILABLE");
-    assertThat(remove(moderator, unknown).body()).isEqualTo(again.body());
+    assertThat(removePost(moderator, unknown).body()).isEqualTo(again.body());
     assertThat(removals(id)).hasSize(1);
     assertThat(events(id)).hasSize(1);
     assertThat(removals(unknown)).isEmpty();
@@ -151,13 +152,13 @@ class ModerationIntegrationTest extends PostTestSupport {
 
     for (var me : List.of(author, named("Lạ"))) {
       for (var target : List.of(id, UUID.randomUUID())) {
-        var response = remove(me, target);
+        var response = removePost(me, target);
         assertThat(response.statusCode()).isEqualTo(403);
         assertThat(code(response)).isEqualTo("FORBIDDEN");
       }
     }
 
-    assertThat(rows(id)).isEqualTo(1);
+    assertThat(postRows(id)).isEqualTo(1);
     assertThat(removals(id)).isEmpty();
     assertThat(events(id)).isEmpty();
   }
@@ -174,7 +175,7 @@ class ModerationIntegrationTest extends PostTestSupport {
                 transactions.executeWithoutResult(status -> moderation.removePost(viewer, id)))
         .isInstanceOf(PostUnavailableException.class);
 
-    assertThat(rows(id)).isEqualTo(1);
+    assertThat(postRows(id)).isEqualTo(1);
     assertThat(removals(id)).isEmpty();
   }
 
@@ -190,12 +191,161 @@ class ModerationIntegrationTest extends PostTestSupport {
       var responses =
           together(
               List.<Callable<HttpResponse<String>>>of(
-                  () -> remove(first, id), () -> remove(second, id), () -> delete(author, id)));
+                  () -> removePost(first, id), () -> removePost(second, id), () -> delete(author, id)));
 
       assertThat(responses.stream().map(HttpResponse::statusCode).sorted().toList())
           .as("lần " + round)
           .containsExactly(204, 404, 404);
-      assertThat(rows(id)).isZero();
+      assertThat(postRows(id)).isZero();
+      ids.add(id);
+      byModerator.add(responses.get(2).statusCode() != 204);
+    }
+    for (int round = 0; round < ids.size(); round++) {
+      int expected = byModerator.get(round) ? 1 : 0;
+      assertThat(removals(ids.get(round))).as("lần " + round).hasSize(expected);
+      assertThat(events(ids.get(round))).as("lần " + round).hasSize(expected);
+    }
+  }
+
+  private HttpResponse<String> moderate(Member me, UUID commentId) {
+    return call("DELETE", "/api/moderation/comments/" + commentId, me.token());
+  }
+
+  /** Mã của các bình luận mà bài báo là đã xoá, sau khi outbox phát hết. */
+  private List<String> deleted(UUID post) {
+    events(post);
+    return seen.stream()
+        .filter(it -> it.path("type").asString().equals("post.comment.deleted"))
+        .filter(it -> it.path("payload").path("postId").asString().equals(post.toString()))
+        .flatMap(it -> it.path("payload").path("commentIds").valueStream())
+        .map(JsonNode::asString)
+        .toList();
+  }
+
+  @Test
+  void removingACommentLeavesOneRowOneNoticeAndTheSameTracesAsItsWritersDeletion() {
+    var author = named("An");
+    var writer = named("Bình");
+    var moderator = moderator();
+    var post = openPost(author);
+    var kept = said(author, post, null, "ở lại");
+    var id = said(writer, post, null, "chữ bị gỡ");
+    var written =
+        jdbc.queryForObject(
+            "select created_at from post_comments where id = ?", Timestamp.class, id);
+
+    var response = moderate(moderator, id);
+
+    assertThat(response.statusCode()).isEqualTo(204);
+    assertThat(one(writer, id).statusCode()).isEqualTo(404);
+    assertThat(one(writer, kept).statusCode()).isEqualTo(200);
+    assertThat(commentCount(post)).isEqualTo(1);
+    assertThat(deleted(post)).containsExactly(id.toString());
+    assertThat(removals(id)).hasSize(1);
+    var row = removals(id).getFirst();
+    assertThat(row.get("content_kind")).isEqualTo("COMMENT");
+    assertThat(row.get("moderator_id")).isEqualTo(moderator.id());
+    assertThat(row.get("author_id")).isEqualTo(writer.id());
+    assertThat(row.get("content_at")).isEqualTo(written);
+    assertThat(events(id)).hasSize(1);
+    var payload = events(id).getFirst().path("payload");
+    assertThat(payload.propertyNames())
+        .containsExactlyInAnyOrder("recipientId", "contentKind", "contentId", "contentAt");
+    assertThat(payload.path("recipientId").asString()).isEqualTo(writer.id().toString());
+    assertThat(payload.path("contentKind").asString()).isEqualTo("COMMENT");
+    assertThat(events(id).toString()).doesNotContain(moderator.id().toString(), "chữ bị gỡ");
+  }
+
+  @Test
+  void removingARootTakesItsRepliesWithOneRowAndOneNotice() {
+    var author = named("An");
+    var writer = named("Bình");
+    var post = openPost(author);
+    var root = said(writer, post, null, "gốc");
+    var first = said(author, post, root, "trả lời một");
+    var second = said(writer, post, root, "trả lời hai");
+
+    assertThat(moderate(moderator(), first).statusCode()).isEqualTo(204);
+    assertThat(commentCount(post)).isEqualTo(2);
+    assertThat(brokenBranches(post)).isZero();
+
+    assertThat(moderate(moderator(), root).statusCode()).isEqualTo(204);
+
+    assertThat(rows(post)).isZero();
+    assertThat(commentCount(post)).isZero();
+    assertThat(deleted(post))
+        .containsExactlyInAnyOrder(first.toString(), root.toString(), second.toString());
+    assertThat(removals(root)).hasSize(1);
+    assertThat(removals(second)).isEmpty();
+    assertThat(events(root)).hasSize(1);
+    assertThat(events(second)).isEmpty();
+  }
+
+  @Test
+  void removingOnesOwnCommentLeavesARowAndTellsNobody() {
+    var moderator = moderator();
+    // Đọc bình luận, kể cả của mình, cần người viết có trong user-service.
+    USERS.name(moderator.id(), "Kiểm duyệt");
+    var post = openPost(named("An"));
+    var id = said(moderator, post, null, "của tôi");
+
+    assertThat(moderate(moderator, id).statusCode()).isEqualTo(204);
+
+    assertThat(removals(id)).hasSize(1);
+    assertThat(events(id)).isEmpty();
+  }
+
+  @Test
+  void anOrdinaryUserMayNotModerateACommentEvenOnTheirOwnPost() {
+    var author = named("An");
+    var post = openPost(author);
+    var id = said(named("Bình"), post, null, "còn đó");
+
+    for (var target : List.of(id, UUID.randomUUID())) {
+      var response = moderate(author, target);
+      assertThat(response.statusCode()).isEqualTo(403);
+      assertThat(code(response)).isEqualTo("FORBIDDEN");
+    }
+
+    assertThat(rows(post)).isEqualTo(1);
+    assertThat(removals(id)).isEmpty();
+  }
+
+  @Test
+  void aCommentAlreadyGoneIsNotFoundAndLeavesNothingMore() {
+    var post = openPost(named("An"));
+    var id = said(named("Bình"), post, null, "một lần");
+    moderate(moderator(), id);
+
+    var again = moderate(moderator(), id);
+
+    assertThat(again.statusCode()).isEqualTo(404);
+    assertThat(code(again)).isEqualTo("COMMENT_UNAVAILABLE");
+    assertThat(moderate(moderator(), UUID.randomUUID()).body()).isEqualTo(again.body());
+    assertThat(removals(id)).hasSize(1);
+    assertThat(events(id)).hasSize(1);
+  }
+
+  @Test
+  void twoModeratorsAndTheWriterAtOnceRemoveACommentOnce() throws Exception {
+    var first = moderator();
+    var second = moderator();
+    var post = openPost(named("An"));
+    var ids = new ArrayList<UUID>();
+    var byModerator = new ArrayList<Boolean>();
+    for (int round = 0; round < 50; round++) {
+      // Mỗi vòng một người viết, để không đụng giới hạn số bình luận của một người.
+      var writer = named("Bình");
+      var id = said(writer, post, null, "vòng " + round);
+      var responses =
+          together(
+              List.<Callable<HttpResponse<String>>>of(
+                  () -> moderate(first, id), () -> moderate(second, id), () -> remove(writer, id)));
+
+      assertThat(responses.stream().map(HttpResponse::statusCode).sorted().toList())
+          .as("lần " + round)
+          .containsExactly(204, 404, 404);
+      assertThat(commentCount(post)).isZero();
       ids.add(id);
       byModerator.add(responses.get(2).statusCode() != 204);
     }
