@@ -15,6 +15,8 @@ import vt.voyager.community_service.domain.value.CommentCursor;
 import vt.voyager.community_service.domain.value.CommentVisibility;
 import vt.voyager.community_service.domain.value.Mention;
 import vt.voyager.community_service.domain.value.UserId;
+import java.util.HashMap;
+import vt.voyager.community_service.application.dto.AttachmentView;
 
 @Repository
 @RequiredArgsConstructor
@@ -61,6 +63,23 @@ public class CommentQueryAdapter implements CommentQueryPort {
   @Override
   public Map<UUID, List<Mention>> mentions(Collection<UUID> commentIds) {
     return MentionSql.of(jdbc, commentIds);
+  }
+
+  @Override
+  public Map<UUID, AttachmentView> pictures(Collection<UUID> commentIds) {
+    var found = new HashMap<UUID, AttachmentView>();
+    jdbc.sql(
+            "select comment_id, id as file_id, kind as file_kind, status as file_status, asset_id,"
+                + " width, height, duration_ms, error_code from post_attachments"
+                + " where comment_id = any(:ids::uuid[])")
+        .param("ids", commentIds.stream().map(UUID::toString).toArray(String[]::new))
+        .query(
+            (rs, row) ->
+                found.put(
+                    rs.getObject("comment_id", UUID.class),
+                    AttachmentQueryAdapter.attachment(rs)))
+        .list();
+    return found;
   }
 
   @Override

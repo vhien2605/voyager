@@ -6,6 +6,7 @@ import vt.voyager.community_service.domain.exception.CommentVersionConflictExcep
 import vt.voyager.community_service.domain.value.CommentId;
 import vt.voyager.community_service.domain.value.PostId;
 import vt.voyager.community_service.domain.value.ReactionCounts;
+import vt.voyager.community_service.domain.value.ReactionKind;
 import vt.voyager.community_service.domain.value.UserId;
 
 /** Một bình luận. {@code rootId} trống là bình luận gốc; câu trả lời luôn trỏ thẳng tới gốc. */
@@ -16,8 +17,8 @@ public class Comment implements Aggregate<CommentId> {
   private final UserId authorId;
   private final UUID clientCommentId;
   private final Instant createdAt;
-  private final ReactionCounts reactions;
-  private final long revision;
+  private ReactionCounts reactions;
+  private long revision;
   private String text;
   private long version;
   private Instant editedAt;
@@ -109,16 +110,35 @@ public class Comment implements Aggregate<CommentId> {
         revision);
   }
 
-  /** Lưu đè bản đã xem; chỉ chữ khác mới đánh dấu đã sửa. */
-  public void edit(long seenVersion, String text, Instant now) {
+  /** Người sửa đọc bản cũ thì từ chối, trước khi đụng tới bất cứ gì của bình luận. */
+  public void requireVersion(long seenVersion) {
     if (version != seenVersion) {
       throw new CommentVersionConflictException();
     }
-    if (!this.text.equals(text)) {
+  }
+
+  /** Lưu đè bản đã xem; chữ khác hay ảnh đổi thì đánh dấu đã sửa. */
+  public void edit(long seenVersion, String text, boolean pictureChanged, Instant now) {
+    requireVersion(seenVersion);
+    if (pictureChanged || !this.text.equals(text)) {
       this.text = text;
       editedAt = now;
     }
     version++;
+  }
+
+  /**
+   * Một người bắt đầu, đổi hoặc thôi bày tỏ; {@code null} là không có. Chỉ gọi khi đang giữ khoá
+   * dòng bài.
+   *
+   * @return revision mới, cho bên nhận event biết việc nào xảy ra sau
+   */
+  public long countReaction(ReactionKind before, ReactionKind after) {
+    if (before == after) {
+      return revision;
+    }
+    reactions = reactions.moved(before, after);
+    return ++revision;
   }
 
   public void countReplies(int change) {

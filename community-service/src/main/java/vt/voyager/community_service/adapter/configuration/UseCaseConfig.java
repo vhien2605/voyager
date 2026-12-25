@@ -228,7 +228,9 @@ public class UseCaseConfig {
       Clock clock,
       MentionUseCase mentions,
       CommentersUseCase commenters,
-      CommentRemovalUseCase removal) {
+      PostFilesUseCase files,
+      CommentRemovalUseCase removal,
+      ReactionQueryPort reactionReads) {
     return new CommentUseCase(
         access,
         commentAccess,
@@ -242,7 +244,19 @@ public class UseCaseConfig {
         clock,
         mentions,
         commenters,
-        removal);
+        files,
+        removal,
+        reactionReads);
+  }
+
+  @Bean
+  CommentRemovalUseCase commentRemoval(
+      CommentRepository comments,
+      PostRepository posts,
+      ReactionRepository reactions,
+      PostFilesUseCase files,
+      EventPublisherPort events) {
+    return new CommentRemovalUseCase(comments, posts, reactions, files, events);
   }
 
   @Bean
@@ -273,9 +287,22 @@ public class UseCaseConfig {
       ActionQuotaPort quota,
       EventPublisherPort events,
       UserDirectoryPort directory,
-      Clock clock) {
+      Clock clock,
+      CommentAccessUseCase commentAccess,
+      CommentRepository comments,
+      CirclePort circles) {
     return new ReactionUseCase(
-        access, posts, reactions, reactionReads, quota, events, directory, clock);
+        access,
+        posts,
+        reactions,
+        reactionReads,
+        quota,
+        events,
+        directory,
+        clock,
+        commentAccess,
+        comments,
+        circles);
   }
 
   @Bean
@@ -297,12 +324,6 @@ public class UseCaseConfig {
   @Bean
   PostPort postPort(PostAccessUseCase access, PostViewUseCase views) {
     return new PostUseCase(access, views);
-  }
-
-  @Bean
-  CommentRemovalUseCase commentRemoval(
-      CommentRepository comments, PostRepository posts, EventPublisherPort events) {
-    return new CommentRemovalUseCase(comments, posts, events);
   }
 
   @Bean

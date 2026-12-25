@@ -205,6 +205,21 @@ public class PostAttachmentRepositoryImpl implements PostAttachmentRepository {
   }
 
   @Override
+  public List<UUID> removeAllOfComments(PostId post, List<CommentId> comments) {
+    return jdbc.sql(
+            "delete from post_attachments where post_id = :post"
+                + " and comment_id = any(:comments::uuid[]) returning asset_id")
+        .param("post", post.value())
+        .param(
+            "comments", comments.stream().map(it -> it.value().toString()).toArray(String[]::new))
+        .query((rs, row) -> rs.getObject("asset_id", UUID.class))
+        .list()
+        .stream()
+        .filter(Objects::nonNull)
+        .toList();
+  }
+
+  @Override
   public int removeAbandoned(Instant askedBefore, int limit) {
     return jdbc.sql(
             "delete from post_attachments where id in (select id from post_attachments"

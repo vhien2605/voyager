@@ -33,6 +33,7 @@ public class CommentFacade {
 
   private final CommentPort comments;
   private final TransactionTemplate transactions;
+  private final MediaLinks links;
 
   public record Sent(CommentResponse comment, boolean created) {}
 
@@ -103,12 +104,11 @@ public class CommentFacade {
 
   private CommentPageResponse page(CommentPage page) {
     return new CommentPageResponse(
-        page.items().stream().map(CommentFacade::response).toList(),
+        page.items().stream().map(this::response).toList(),
         page.next() == null ? null : encode(page.next()));
   }
 
-  /** Link ảnh của bình luận do story ảnh điền vào {@code attachment}. */
-  private static CommentResponse response(CommentView view) {
+  private CommentResponse response(CommentView view) {
     var comment = view.comment();
     var counts = new LinkedHashMap<String, Integer>();
     for (var kind : ReactionKind.values()) {
@@ -127,7 +127,7 @@ public class CommentFacade {
         comment.replyCount(),
         new PostResponse.Reactions(
             comment.reactions().total(), counts, mine == null ? null : mine.name()),
-        null,
+        view.attachment() == null ? null : links.postFile(view.attachment()),
         view.mentions().stream()
             .map(
                 it ->

@@ -24,15 +24,14 @@ import vt.voyager.community_service.application.dto.MentionInput;
 import vt.voyager.community_service.application.dto.SentComment;
 import vt.voyager.community_service.application.port.inbound.CommentPort;
 import vt.voyager.community_service.application.port.outbound.CommentQueryPort;
+import vt.voyager.community_service.application.port.outbound.ReactionQueryPort;
 import vt.voyager.community_service.domain.aggregate.Comment;
 import vt.voyager.community_service.domain.aggregate.Post;
 import vt.voyager.community_service.domain.event.CommentCreated;
-import vt.voyager.community_service.domain.event.CommentsDeleted;
 import vt.voyager.community_service.domain.event.PostMentioned;
 import vt.voyager.community_service.domain.exception.CommentLimitException;
 import vt.voyager.community_service.domain.exception.CommentUnavailableException;
 import vt.voyager.community_service.domain.exception.CommentsClosedException;
-import vt.voyager.community_service.domain.exception.InvalidFieldException;
 import vt.voyager.community_service.domain.exception.NotCommentAuthorException;
 import vt.voyager.community_service.domain.port.ActionQuotaPort;
 import vt.voyager.community_service.domain.port.CirclePort;
@@ -53,6 +52,8 @@ import vt.voyager.community_service.domain.value.Mention;
 import vt.voyager.community_service.domain.value.Person;
 import vt.voyager.community_service.domain.value.UserId;
 import vt.voyager.community_service.domain.value.Viewer;
+import vt.voyager.community_service.application.dto.AttachmentView;
+import vt.voyager.community_service.domain.value.AttachmentStatus;
 
 @RequiredArgsConstructor
 public class CommentUseCase implements CommentPort {
@@ -71,7 +72,9 @@ public class CommentUseCase implements CommentPort {
   private final Clock clock;
   private final MentionUseCase mentionRules;
   private final CommentersUseCase commenters;
+  private final PostFilesUseCase files;
   private final CommentRemovalUseCase removal;
+  private final ReactionQueryPort reactionStore;
 
   @Override
   public CommentCheck check(
@@ -82,7 +85,6 @@ public class CommentUseCase implements CommentPort {
       String text,
       UUID attachmentId,
       List<MentionInput> mentions) {
-    requireNoAttachment(attachmentId);
     var writer = new UserId(me);
     // Bình luận đã lưu thì trả lại, không kiểm gì thêm: người viết chỉ mất câu trả lời.
     var stored = comments.findSent(writer, clientCommentId);
@@ -92,7 +94,9 @@ public class CommentUseCase implements CommentPort {
     var viewer = access.viewer(writer, false);
     var post = access.requireFull(viewer, postId);
     var authorCircle = commentAccess.authorCircle(viewer, post);
-    var marked = marked(viewer, post, authorCircle, List.of(), text, mentions);
+    var marked =
+        marked(viewer, post, authorCircle, List.of(), text, mentions, attachmentId != null);
+    files.preparePicture(writer, attachmentId);
     quota
         .take(ActionLimit.COMMENT, writer, clock.instant())
         .ifPresent(
@@ -100,7 +104,8 @@ public class CommentUseCase implements CommentPort {
               throw new CommentLimitException(retryAt);
             });
     return new CommentCheck(
-        viewer, null, draft(viewer, post, authorCircle, clientCommentId, replyToId, marked));
+        viewer, null, draft(
+            viewer, post, authorCircle, clientCommentId, replyToId, marked, attachmentId));
   }
 
   /** Xét người được nhắc rồi mới đếm chữ: mỗi người được nhắc tính là một ký tự. */
@@ -110,12 +115,13 @@ public class CommentUseCase implements CommentPort {
       Circle authorCircle,
       List<Mention> saved,
       String text,
-      List<MentionInput> requested) {
+      List<MentionInput> requested,
+      boolean withPicture) {
     var inThePost = new HashSet<>(commenters.among(writer, post, authorCircle, requested));
     inThePost.add(post.authorId());
     var marked = mentionRules.prepare(writer, text, saved, requested, inThePost);
-    new CommentText(marked.counted());
-    return marked;
+    var body = marked.body(CommentText.bodyOf(marked.counted(), withPicture));
+    return new MarkedText(body, marked.counted(), marked.mentions(), marked.added());
   }
 
   /** Hỏi sẵn mọi thứ cần gọi mạng cho việc ghi: ai được báo tuỳ Circle của chính họ. */
@@ -125,7 +131,8 @@ public class CommentUseCase implements CommentPort {
       Circle authorCircle,
       UUID clientCommentId,
       UUID replyToId,
-      MarkedText marked) {
+      MarkedText marked,
+      UUID attachmentId) {
     var answered =
         replyToId == null ? null : comments.find(new CommentId(replyToId)).orElse(null);
     UserId rootWriter = null;
@@ -168,7 +175,8 @@ public class CommentUseCase implements CommentPort {
         marked.mentions(),
         mentioned,
         theirs,
-        directory.require(candidates).keySet());
+        directory.require(candidates).keySet(),
+        attachmentId);
   }
 
   private Map<UserId, Circle> circlesOf(Set<UserId> people, Post post, Circle authorCircle) {
@@ -207,6 +215,7 @@ public class CommentUseCase implements CommentPort {
                 id, answered, viewer.user(), draft.clientCommentId(), draft.text(), now);
     comments.add(comment);
     comments.saveMentions(comment, draft.mentions());
+    files.savePicture(post.id(), comment.id(), viewer.user(), draft.attachmentId());
     countComments(post, 1);
     countReplies(comment.rootId(), 1);
     var notices =
@@ -305,7 +314,6 @@ public class CommentUseCase implements CommentPort {
   @Override
   public CommentChange checkEdit(
       UUID me, UUID commentId, String text, UUID attachmentId, List<MentionInput> mentions) {
-    requireNoAttachment(attachmentId);
     var viewer = access.viewer(new UserId(me), false);
     var target = commentAccess.requireFull(viewer, commentId);
     if (!target.comment().authorId().equals(viewer.user())) {
@@ -315,7 +323,9 @@ public class CommentUseCase implements CommentPort {
     var comment = target.comment();
     var authorCircle = commentAccess.authorCircle(viewer, post);
     var saved = comments.mentionsOf(comment.id());
-    var marked = marked(viewer, post, authorCircle, saved, text, mentions);
+    var marked =
+        marked(viewer, post, authorCircle, saved, text, mentions, attachmentId != null);
+    files.preparePicture(viewer.user(), attachmentId);
     var rootWriter =
         comment.rootId() == null
             ? null
@@ -326,7 +336,8 @@ public class CommentUseCase implements CommentPort {
             authorCircle,
             rootWriter,
             circlesOf(marked.added(), post, authorCircle),
-            directory.require(marked.added()).keySet());
+            directory.require(marked.added()).keySet(),
+            attachmentId);
     return new CommentChange(viewer, post.id().value(), commentId, rewrite);
   }
 
@@ -338,9 +349,16 @@ public class CommentUseCase implements CommentPort {
     if (!post.commentsOpen()) {
       throw new CommentsClosedException();
     }
+    comment.requireVersion(version);
     var rewrite = change.rewrite();
+    var pictureChanged =
+        files.savePicture(
+            post.id(), comment.id(), change.viewer().user(), rewrite.attachmentId());
     comment.edit(
-        version, rewrite.marked().text(), clock.instant().truncatedTo(ChronoUnit.MICROS));
+        version,
+        rewrite.marked().text(),
+        pictureChanged,
+        clock.instant().truncatedTo(ChronoUnit.MICROS));
     comments.save(comment);
     comments.saveMentions(comment, rewrite.marked().mentions());
     announceMentions(change, post, comment);
@@ -422,27 +440,38 @@ public class CommentUseCase implements CommentPort {
     posts.save(post);
   }
 
-  private static void requireNoAttachment(UUID attachmentId) {
-    // Story ảnh trong bình luận thay chỗ này.
-    if (attachmentId != null) {
-      throw new InvalidFieldException("attachmentId");
-    }
-  }
-
-  /** Cảm xúc của mình và ảnh do story sau điền; người được nhắc hỏi một lần cho cả trang. */
+  /** Cảm xúc của mình, ảnh và người được nhắc: mỗi loại hỏi một lần cho cả trang. */
   private List<CommentView> views(
       Viewer viewer, List<Comment> rows, Map<UserId, Person> people) {
     var ids = rows.stream().map(it -> it.id().value()).toList();
     var mentions = mentionRules.views(viewer, queries.mentions(ids));
+    var pictures = pictures(viewer, rows, ids);
+    var mine = reactionStore.kindsOf(viewer.user(), ids);
     return rows.stream()
         .map(
             it ->
                 new CommentView(
                     it,
                     people.get(it.authorId()),
-                    null,
-                    null,
+                    mine.get(it.id().value()),
+                    pictures.get(it.id().value()),
                     mentions.getOrDefault(it.id().value(), List.of())))
         .toList();
+  }
+
+  /** Ảnh hỏng chỉ người viết thấy. */
+  private Map<UUID, AttachmentView> pictures(Viewer viewer, List<Comment> rows, List<UUID> ids) {
+    if (ids.isEmpty()) {
+      return Map.of();
+    }
+    var found = new HashMap<>(queries.pictures(ids));
+    for (var row : rows) {
+      if (!row.authorId().equals(viewer.user())) {
+        found.computeIfPresent(
+            row.id().value(),
+            (id, file) -> file.status() == AttachmentStatus.FAILED ? null : file);
+      }
+    }
+    return found;
   }
 }

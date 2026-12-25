@@ -26,4 +26,5 @@ public record CommentDraft(
     List<Mention> mentions,
     Set<UserId> mentioned,
     Map<UserId, Circle> circles,
-    Set<UserId> present) {}
+    Set<UserId> present,
+    UUID attachmentId) {}

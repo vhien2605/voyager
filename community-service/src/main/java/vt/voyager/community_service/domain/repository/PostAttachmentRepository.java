@@ -9,6 +9,7 @@ import vt.voyager.community_service.domain.value.AttachmentId;
 import vt.voyager.community_service.domain.value.FilePlace;
 import vt.voyager.community_service.domain.value.PostId;
 import vt.voyager.community_service.domain.value.UserId;
+import vt.voyager.community_service.domain.value.CommentId;
 
 /** File của bài viết và bình luận. File đã gắn chỉ được đổi khi đang khoá dòng bài. */
 public interface PostAttachmentRepository extends Repository<PostAttachment> {
@@ -46,6 +47,9 @@ public interface PostAttachmentRepository extends Repository<PostAttachment> {
 
   /** Xoá file của bài và của mọi bình luận trong bài; trả asset của những file đã có kết quả. */
   List<UUID> removeAllOfPost(PostId post);
+
+  /** Xoá ảnh của các bình luận này trong bài; trả asset của những file đã có kết quả. */
+  List<UUID> removeAllOfComments(PostId post, List<CommentId> comments);
 
   /** Xoá tối đa {@code limit} dòng chưa gắn, xin trước {@code askedBefore}; trả số dòng đã xoá. */
   int removeAbandoned(Instant askedBefore, int limit);
