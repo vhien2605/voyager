@@ -1,5 +1,8 @@
 package vt.voyager.community_service.adapter.configuration;
 
+import vt.voyager.community_service.domain.repository.ContentRemovalRepository;
+import vt.voyager.community_service.application.usecase.ModerationUseCase;
+import vt.voyager.community_service.application.port.inbound.ModerationPort;
 import java.time.Clock;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -176,5 +179,16 @@ public class UseCaseConfig {
   @Bean
   PostPort postPort(PostAccessUseCase access, PostViewUseCase views) {
     return new PostUseCase(access, views);
+  }
+
+  @Bean
+  ModerationPort moderationPort(
+      PostAccessUseCase access,
+      PostRepository posts,
+      PostRemovalUseCase removal,
+      ContentRemovalRepository removals,
+      EventPublisherPort events,
+      Clock clock) {
+    return new ModerationUseCase(access, posts, removal, removals, events, clock);
   }
 }

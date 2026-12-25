@@ -9,6 +9,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import tools.jackson.databind.json.JsonMapper;
+import vt.voyager.community_service.domain.event.ContentRemoved;
 import vt.voyager.community_service.domain.event.ConversationChanged;
 import vt.voyager.community_service.domain.event.DomainEvent;
 import vt.voyager.community_service.domain.event.ImageRequested;
@@ -36,6 +37,7 @@ public class OutboxEventPublisherAdapter implements EventPublisherPort {
           case ImageRequested ignored -> "media.attachment.image.requested";
           case VideoRequested ignored -> "media.attachment.video.requested";
           case MediaDeleteRequested ignored -> "media.delete.requested";
+          case ContentRemoved ignored -> "post.content.removed";
         };
     jdbc.sql(
             "insert into outbox_events (event_id, type, payload, created_at)"

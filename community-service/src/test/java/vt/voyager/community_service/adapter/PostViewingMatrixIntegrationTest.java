@@ -35,6 +35,15 @@ class PostViewingMatrixIntegrationTest extends PostTestSupport {
     return List.of(new Path("GET bài", false, this::view));
   }
 
+  /** Đường gỡ của kiểm duyệt viên. */
+  private List<Path> moderationPaths() {
+    return List.of(
+        new Path(
+            "gỡ",
+            true,
+            (me, id) -> call("DELETE", "/api/moderation/posts/" + id, me.token())));
+  }
+
   private List<Actor> actors(Member a) {
     var friend = named("Bạn");
     var follower = named("Theo dõi");
@@ -134,6 +143,37 @@ class PostViewingMatrixIntegrationTest extends PostTestSupport {
         .isEqualTo(rows);
   }
 
+  /** Kiểm duyệt viên gỡ được đúng những bài mình đọc được, kể cả bài chỉ đọc; còn lại như mã lạ. */
+  @Test
+  void moderatorsRemoveWhatTheyMayReadAndNothingElse() {
+    var a = named("An");
+    var actors = actors(a);
+    var moderators =
+        actors.stream()
+            .filter(it -> it.name().startsWith("kiểm duyệt viên") || it.name().startsWith("quản trị"))
+            .toList();
+    assertThat(moderators).hasSize(3);
+    var wrong = new ArrayList<String>();
+    for (var actor : moderators) {
+      var unknown =
+          moderationPaths().getFirst().call().apply(actor.member(), UUID.randomUUID());
+      assertThat(unknown.statusCode()).isEqualTo(404);
+      for (var visibility : PostVisibility.values()) {
+        var response =
+            moderationPaths().getFirst().call().apply(actor.member(), stored(a, visibility));
+        boolean allowed = actor.expected().charAt(visibility.ordinal()) != '-';
+        if (allowed
+            ? response.statusCode() != 204
+            : response.statusCode() != 404 || !response.body().equals(unknown.body())) {
+          wrong.add(actor.name() + ", " + visibility + ": " + response.statusCode());
+        }
+      }
+    }
+    assertThat(wrong).isEmpty();
+    // Ba người đều chỉ đọc được bài Công khai.
+    assertThat(postsOf(a)).isEqualTo(6);
+  }
+
   @Test
   void serviceTokensAnonymousAndRevokedSessionsAreRefused() {
     var a = named("An");
@@ -141,7 +181,10 @@ class PostViewingMatrixIntegrationTest extends PostTestSupport {
     var revoked = UUID.randomUUID();
     redis.opsForValue().set("revoked:sid:bai-viet", "1");
 
-    for (var path : java.util.stream.Stream.concat(paths().stream(), authorPaths().stream()).toList()) {
+    for (var path :
+        java.util.stream.Stream.of(paths(), authorPaths(), moderationPaths())
+            .flatMap(List::stream)
+            .toList()) {
       var service =
           path.call().apply(new Member(revoked, serviceToken("ai.tools.read")), id);
       var internal =
