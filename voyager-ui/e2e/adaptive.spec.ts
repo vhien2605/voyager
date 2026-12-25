@@ -1,4 +1,6 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
+import { numbered } from './pictures'
+import { bell, card, opener } from './posts'
 
 /** Quy tắc UI trong CONSTRAINTS.md: thích ứng theo cửa sổ, không vỡ layout. */
 const SIZES = [
@@ -333,6 +335,124 @@ test('hồ sơ công khai và các danh sách có người tên dài', async ({ 
   await expect(page.getByRole('button', { name: `Bỏ chặn ${sentName} Nguyen` })).toBeVisible()
   await expectReadableName(page, `${sentName} Nguyen`)
   await expectAdaptive(page, 'đã chặn có người', true)
+})
+
+/** Trong hộp thoại, khung cuộn hay cắt chữ làm trang không cuộn ngang dù nội dung tràn: phải đo
+ *  từng khung. Trả về những chỗ rộng hơn chỗ chứa hay thò ra ngoài hộp. */
+function spill(dialog: Locator) {
+  return dialog.evaluate((box) => {
+    const area = box.getBoundingClientRect()
+    return [box, ...box.querySelectorAll('*')].flatMap((it) => {
+      const own = it.getBoundingClientRect()
+      const style = getComputedStyle(it)
+      // Bỏ chữ chỉ cho trình đọc màn hình và chữ cắt có dấu ba chấm.
+      if (own.width <= 1 || style.textOverflow === 'ellipsis') return []
+      const clips = style.overflowX !== 'visible' && it.scrollWidth > it.clientWidth
+      const out = own.left < area.left - 0.5 || own.right > area.right + 0.5
+      return clips || out ? [`${it.tagName} ${it.className}`.slice(0, 80)] : []
+    })
+  })
+}
+
+/** Đo hộp đang mở ở mọi kích thước; `always` là những thứ luôn phải thấy trọn. */
+async function expectDialog(page: Page, dialog: Locator, screen: string, always: Locator[] = []) {
+  for (const [width, height] of SIZES) {
+    await page.setViewportSize({ width, height })
+    const where = `${screen} ở ${width}x${height}`
+    // Đo ở đầu hộp, để kết quả không tuỳ vào chỗ đang cuộn từ bước trước.
+    await dialog.evaluate((box) =>
+      [box, ...box.querySelectorAll('*')].forEach((it) => (it.scrollTop = 0)),
+    )
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+      `${where}: cuộn ngang`,
+    ).toBeLessThanOrEqual(0)
+    await expect.poll(() => spill(dialog), { message: where }).toEqual([])
+    for (const it of always) await expect(it, where).toBeInViewport({ ratio: 1 })
+  }
+}
+
+test('bảng tin, bài, hashtag, hồ sơ và các hộp của bài thích ứng', async ({ page, browser }) => {
+  test.setTimeout(240_000)
+  const first = `Bai${'i'.repeat(36)}`
+  const full = `${first} Nguyen`
+  const username = await registerNamed(page, first)
+  const mark = `dai${Date.now()}`
+  // Thẻ đứng đầu chữ: thẻ bài cắt chữ dài, cuối bài thì không thấy.
+  const long = `#${mark}\n${'một câu dài '.repeat(60)}\n${'k'.repeat(300)}`
+
+  // Hộp soạn đầy nhất: chữ dài, chuỗi không dấu cách, 10 ảnh.
+  await page.getByRole('link', { name: 'Voyager' }).click()
+  await opener(page).click()
+  const composer = page.getByRole('dialog', { name: 'Tạo bài viết' })
+  await composer.locator('input[type="file"]').setInputFiles(await numbered(page, 10))
+  await composer.getByRole('textbox', { name: 'Nội dung bài viết' }).fill(long)
+  const publish = composer.getByRole('button', { name: 'Đăng', exact: true })
+  await expectDialog(page, composer, 'hộp soạn', [publish])
+  await publish.click()
+  await expect(composer).toHaveCount(0, { timeout: 60_000 })
+
+  const post = card(page, full, mark)
+  await expect(post.getByRole('button', { name: 'Xem ảnh 1 trên 10' })).toBeVisible({
+    timeout: 60_000,
+  })
+  await expectAdaptive(page, 'bảng tin có bài', true)
+  const sides = ['Lối tắt', 'Người liên hệ'].map((name) => page.getByRole('navigation', { name }))
+  for (const [width, three] of [
+    [390, false],
+    [1366, true],
+    [1920, true],
+    [2560, true],
+  ] as const) {
+    await page.setViewportSize({ width, height: 950 })
+    for (const side of sides)
+      await expect(side, `ba cột ở ${width}`).toBeVisible({ visible: three })
+  }
+
+  await page.setViewportSize({ width: 1366, height: 650 })
+  await post.getByRole('button', { name: 'Bình luận', exact: true }).click()
+  const box = page.getByRole('dialog', { name: `Bài viết của ${full}` })
+  const field = box.getByRole('textbox', { name: 'Viết bình luận' })
+  await field.fill(`${'k'.repeat(400)} ${'dài '.repeat(100)}`)
+  await box.getByRole('button', { name: 'Gửi bình luận' }).click()
+  await expect(box.getByRole('article', { name: `Bình luận của ${full}` })).toBeVisible()
+  await expectDialog(page, box, 'hộp bình luận', [field])
+  await box.getByRole('button', { name: 'Đóng', exact: true }).click()
+
+  await page.setViewportSize({ width: 1366, height: 650 })
+  await post.getByRole('button', { name: 'Chia sẻ', exact: true }).click()
+  const choose = page.getByRole('dialog', { name: 'Chia sẻ', exact: true })
+  await expectDialog(page, choose, 'hộp chia sẻ')
+  await choose.getByRole('button', { name: 'Chia sẻ lên trang của bạn' }).click()
+  const share = page.getByRole('dialog', { name: 'Chia sẻ bài viết' })
+  await share.getByRole('textbox', { name: 'Nội dung bài viết' }).fill('k'.repeat(300))
+  await expectDialog(page, share, 'chia sẻ lên trang', [
+    share.getByRole('button', { name: 'Đăng', exact: true }),
+  ])
+  await share.getByRole('button', { name: 'Đóng', exact: true }).click()
+  await page.getByRole('button', { name: 'Bỏ bài' }).click()
+  await post.getByRole('button', { name: 'Chia sẻ', exact: true }).click()
+  await choose.getByRole('button', { name: 'Gửi trong tin nhắn' }).click()
+  const send = page.getByRole('dialog', { name: 'Gửi trong tin nhắn' })
+  await expectDialog(page, send, 'chia sẻ vào chat')
+  await send.getByRole('button', { name: 'Xong' }).click()
+
+  const address = (await post.locator(`header a[href^="/posts/"]`).getAttribute('href'))!
+  for (const [path, screen] of [
+    [address, 'trang bài'],
+    [`/hashtag/${mark}`, 'trang hashtag'],
+    [`/u/${username}`, 'trang cá nhân của mình'],
+  ]) {
+    await page.goto(path)
+    await expect(card(page, full, mark), screen).toBeVisible()
+    await expectAdaptive(page, screen, true)
+  }
+  const other = await (await browser.newContext()).newPage()
+  await registerNamed(other, 'Xem')
+  await expect(bell(other)).toBeAttached()
+  await other.goto(`/u/${username}`)
+  await expect(card(other, full, mark)).toBeVisible()
+  await expectAdaptive(other, 'hồ sơ công khai có bài', true)
 })
 
 test('phông biểu tượng không tải được thì chữ thay thế không đè lên nút khác', async ({ page }) => {
