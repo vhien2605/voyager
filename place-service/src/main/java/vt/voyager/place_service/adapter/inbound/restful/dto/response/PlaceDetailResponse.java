@@ -8,6 +8,8 @@ public record PlaceDetailResponse(
     String name,
     String description,
     String area,
+    RegionOption province,
+    RegionOption destination,
     String address,
     List<String> categories,
     Double latitude,

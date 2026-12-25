@@ -2,7 +2,7 @@ package vt.voyager.place_service.domain.value;
 
 import vt.voyager.place_service.domain.exception.InvalidPlaceInputException;
 
-/** Khu vực ở mức thành phố. */
+/** Mã khu vực cũ (deprecated, ADR-009): chỉ còn cho tham số {@code area} và danh sách {@code areas}. */
 public enum Area {
   DA_NANG("Đà Nẵng"),
   HOI_AN("Hội An");

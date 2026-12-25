@@ -41,6 +41,8 @@ public class PlaceController {
         PlaceSearchCriteria.parse(
             params.getFirst("q"),
             params.get("category"),
+            params.get("province"),
+            params.get("destination"),
             params.get("area"),
             params.get("openNow"),
             params.getFirst("page"),

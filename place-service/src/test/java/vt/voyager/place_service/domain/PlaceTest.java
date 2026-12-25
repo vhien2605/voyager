@@ -11,7 +11,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import vt.voyager.place_service.domain.aggregate.Place;
 import vt.voyager.place_service.domain.exception.InvalidPlaceInputException;
-import vt.voyager.place_service.domain.value.Area;
+import vt.voyager.place_service.domain.value.Region;
 import vt.voyager.place_service.domain.value.OpeningHours;
 import vt.voyager.place_service.domain.value.PlaceCategory;
 import vt.voyager.place_service.domain.value.PlaceId;
@@ -87,7 +87,7 @@ class PlaceTest {
   private static Place place(
       List<PlaceCategory> categories, List<PlacePhoto> photos, List<ProviderReference> refs) {
     return new Place(
-        ID, "Tên", "Mô tả", Area.HOI_AN, categories, "Địa chỉ", null, null, null,
+        ID, "Tên", "Mô tả", new Region("DA_NANG", "Thành phố Đà Nẵng", "HOI_AN", "Hội An"), categories, "Địa chỉ", null, null, null,
         new OpeningHours(List.of()), LocalDate.of(2026, 12, 25), photos, refs);
   }
 }

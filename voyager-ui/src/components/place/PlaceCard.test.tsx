@@ -9,6 +9,8 @@ const PLACE: PlaceSummary = {
   id: '3f6c1a52-0d1e-4c52-9a51-6b1d2e7a0001',
   name: 'Phố cổ Hội An',
   area: 'HOI_AN',
+  province: { code: 'DA_NANG', label: 'Thành phố Đà Nẵng' },
+  destination: { code: 'HOI_AN', label: 'Hội An' },
   categories: ['CULTURE', 'ATTRACTION'],
   thumbnailUrl: 'http://localhost:9000/voyager-places/places/a/b-thumb',
 }
@@ -39,5 +41,13 @@ describe('PlaceCard (FR-010)', () => {
     const img = renderCard(PLACE)
     fireEvent.error(img)
     expect(img.getAttribute('src')).toBe(DEFAULT_PHOTOS.CULTURE)
+  })
+
+  it('place-ingest TC-022: shows the destination label, else the province label', () => {
+    renderCard(PLACE)
+    expect(screen.getByText('Hội An')).toBeTruthy()
+    cleanup()
+    renderCard({ ...PLACE, area: 'DA_NANG', destination: null })
+    expect(screen.getByText('Thành phố Đà Nẵng')).toBeTruthy()
   })
 })

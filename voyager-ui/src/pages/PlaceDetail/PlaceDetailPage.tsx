@@ -5,7 +5,7 @@ import { PhotoGallery } from '@/components/place/PhotoGallery'
 import { ProviderPhotoGallery } from '@/components/place/ProviderPhotoGallery'
 import { ReferenceDataNotice } from '@/components/place/ReferenceDataNotice'
 import { PATHS } from '@/constants/paths'
-import { PLACE_AREAS, PLACE_CATEGORIES } from '@/constants/places'
+import { PLACE_CATEGORIES } from '@/constants/places'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { placeService } from '@/services/placeService'
 import type { ApiError } from '@/types/api'
@@ -137,7 +137,10 @@ export function PlaceDetailPage() {
           <dl className="space-y-3 text-sm">
             <div>
               <dt className="font-semibold text-ink-2">Khu vực</dt>
-              <dd>{PLACE_AREAS[place.area]}</dd>
+              {place.destination && <dd>{place.destination.label}</dd>}
+              <dd className={place.destination ? 'text-ink-2' : undefined}>
+                {place.province.label}
+              </dd>
             </div>
             <div>
               <dt className="font-semibold text-ink-2">Địa chỉ</dt>

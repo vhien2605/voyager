@@ -62,13 +62,14 @@ describe('placeService.searchPlaces', () => {
     expect(page.total).toBe(0)
   })
 
-  it('repeats category and sends area and openNow', async () => {
+  it('repeats category and sends province, destination and openNow', async () => {
     get.mockResolvedValue({ data: { items: [], page: 1, size: 20, total: 0 } })
 
     await placeService.searchPlaces({
       q: 'hoi an',
       categories: ['CULTURE', 'BEACH'],
-      area: 'HOI_AN',
+      province: 'DA_NANG',
+      destination: 'HOI_AN',
       openNow: true,
       page: 1,
     })
@@ -76,10 +77,12 @@ describe('placeService.searchPlaces', () => {
     const params = get.mock.calls[0][1]?.params as URLSearchParams
     expect(params.getAll('category')).toEqual(['CULTURE', 'BEACH'])
     expect(params.has('category[]')).toBe(false)
-    expect(params.get('area')).toBe('HOI_AN')
+    expect(params.get('province')).toBe('DA_NANG')
+    expect(params.get('destination')).toBe('HOI_AN')
+    expect(params.has('area')).toBe(false)
     expect(params.get('openNow')).toBe('true')
     expect(params.toString()).toBe(
-      'q=hoi+an&category=CULTURE&category=BEACH&area=HOI_AN&openNow=true&page=1',
+      'q=hoi+an&category=CULTURE&category=BEACH&province=DA_NANG&destination=HOI_AN&openNow=true&page=1',
     )
   })
 
@@ -100,6 +103,8 @@ describe('placeService.getPlaceFilters', () => {
     const filters = {
       categories: [{ code: 'CAFE', label: 'Cà phê' }],
       areas: [{ code: 'HOI_AN', label: 'Hội An' }],
+      provinces: [{ code: 'DA_NANG', label: 'Thành phố Đà Nẵng' }],
+      destinations: [{ code: 'HOI_AN', label: 'Hội An', province: 'DA_NANG' }],
     }
     get.mockResolvedValue({ data: filters })
 

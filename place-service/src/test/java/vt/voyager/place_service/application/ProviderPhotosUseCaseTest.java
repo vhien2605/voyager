@@ -28,7 +28,7 @@ import vt.voyager.place_service.domain.exception.ProviderPhotoUnavailableExcepti
 import vt.voyager.place_service.domain.port.ProviderPhotoQuota;
 import vt.voyager.place_service.domain.port.ProviderPhotoSource;
 import vt.voyager.place_service.domain.repository.PlaceRepository;
-import vt.voyager.place_service.domain.value.Area;
+import vt.voyager.place_service.domain.value.Region;
 import vt.voyager.place_service.domain.value.OpeningHours;
 import vt.voyager.place_service.domain.value.PlaceCategory;
 import vt.voyager.place_service.domain.value.PlaceId;
@@ -144,7 +144,7 @@ class ProviderPhotosUseCaseTest {
 
   static Place place(List<PlacePhoto> photos) {
     return new Place(
-        ID, "Quán thử", "Mô tả", Area.DA_NANG, List.of(PlaceCategory.CAFE), "Địa chỉ", null, null,
+        ID, "Quán thử", "Mô tả", new Region("DA_NANG", "Thành phố Đà Nẵng", null, null), List.of(PlaceCategory.CAFE), "Địa chỉ", null, null,
         null, new OpeningHours(List.of()), LocalDate.of(2026, 12, 25), photos,
         List.of(new ProviderReference("GOOGLE", "ChIJ-c1")));
   }

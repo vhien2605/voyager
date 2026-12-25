@@ -5,15 +5,24 @@ import java.util.List;
 import java.util.Set;
 import vt.voyager.place_service.domain.exception.InvalidPlaceInputException;
 import vt.voyager.place_service.domain.value.Area;
+import vt.voyager.place_service.domain.value.DestinationCode;
 import vt.voyager.place_service.domain.value.PlaceCategory;
+import vt.voyager.place_service.domain.value.ProvinceCode;
 
 /**
  * Tiêu chí tìm Place đã kiểm tra. {@code query} đã cắt khoảng trắng, hoặc {@code null} khi không
  * có từ khoá hay từ khoá dưới 2 ký tự (US-001 tiêu chí 3). {@code categories} rỗng nghĩa là mọi
- * danh mục; {@code area} {@code null} nghĩa là mọi khu vực.
+ * danh mục; {@code province}/{@code destination} {@code null} nghĩa là mọi vùng. Mã đúng định dạng
+ * nhưng không tồn tại được use case kiểm (RULE-12).
  */
 public record PlaceSearchCriteria(
-    String query, Set<PlaceCategory> categories, Area area, boolean openNow, int page, int size) {
+    String query,
+    Set<PlaceCategory> categories,
+    ProvinceCode province,
+    DestinationCode destination,
+    boolean openNow,
+    int page,
+    int size) {
   public static final int MAX_QUERY_LENGTH = 100;
   public static final int MIN_QUERY_LENGTH = 2;
   public static final int DEFAULT_SIZE = 20;
@@ -33,6 +42,8 @@ public record PlaceSearchCriteria(
   public static PlaceSearchCriteria parse(
       String rawQuery,
       List<String> rawCategories,
+      List<String> rawProvinces,
+      List<String> rawDestinations,
       List<String> rawAreas,
       List<String> rawOpenNow,
       String rawPage,
@@ -41,12 +52,28 @@ public record PlaceSearchCriteria(
     if (rawCategories != null) {
       rawCategories.forEach(code -> categories.add(PlaceCategory.parse(code)));
     }
+    String province = single(rawProvinces);
+    String destination = single(rawDestinations);
     String area = single(rawAreas);
     String openNow = single(rawOpenNow);
+    ProvinceCode provinceCode = province == null ? null : ProvinceCode.parse(province);
+    DestinationCode destinationCode = destination == null ? null : DestinationCode.parse(destination);
+    if (area != null) {
+      // area là alias chuyển tiếp, không đi cùng tham số mới (ADR-009, RULE-12).
+      if (province != null || destination != null) {
+        throw new InvalidPlaceInputException(
+            "INVALID_FILTER", "area không dùng cùng province hoặc destination");
+      }
+      switch (Area.parse(area)) {
+        case HOI_AN -> destinationCode = new DestinationCode("HOI_AN");
+        case DA_NANG -> provinceCode = new ProvinceCode("DA_NANG");
+      }
+    }
     return new PlaceSearchCriteria(
         normalizeQuery(rawQuery),
         categories,
-        area == null ? null : Area.parse(area),
+        provinceCode,
+        destinationCode,
         openNow != null && bool(openNow),
         number(rawPage, 0),
         number(rawSize, DEFAULT_SIZE));

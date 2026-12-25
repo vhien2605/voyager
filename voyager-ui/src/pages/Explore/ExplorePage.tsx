@@ -2,12 +2,11 @@ import { type FormEvent, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { PlaceCard } from '@/components/place/PlaceCard'
 import { type FilterValue, PlaceFilters } from '@/components/place/PlaceFilters'
-import { PLACE_AREAS, PLACE_CATEGORIES } from '@/constants/places'
+import { PLACE_CATEGORIES } from '@/constants/places'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { placeService } from '@/services/placeService'
 import type { ApiError } from '@/types/api'
 import type {
-  PlaceArea,
   PlaceCategory,
   PlaceFilterOptions,
   PlacePage,
@@ -18,18 +17,39 @@ type State = { kind: 'loading' } | { kind: 'ready'; result: PlacePage } | { kind
 
 const BUTTON = 'rounded-full px-4 py-2 font-semibold'
 
-/** Dùng khi chưa tải được `/places/filters`: cùng mã và nhãn của FR-005. */
+/**
+ * Dùng khi chưa tải được `/places/filters`: danh mục cố định của FR-005; vùng chỉ còn "Tất cả" vì
+ * FE không giữ bảng nhãn vùng (ADR-009).
+ */
 const FALLBACK_OPTIONS: PlaceFilterOptions = {
   categories: Object.entries(PLACE_CATEGORIES).map(([code, label]) => ({
     code: code as PlaceCategory,
     label,
   })),
-  areas: Object.entries(PLACE_AREAS).map(([code, label]) => ({ code: code as PlaceArea, label })),
+  provinces: [],
+  destinations: [],
+}
+
+/** Link cũ `?area=` (place-explore) được đổi sang tham số mới (place-ingest FR-016 bước 3). */
+const LEGACY_AREA: Record<string, [string, string]> = {
+  HOI_AN: ['destination', 'HOI_AN'],
+  DA_NANG: ['province', 'DA_NANG'],
+}
+
+/** URL đã đổi `area` sang tham số mới, hoặc `null` khi URL không có `area`. */
+function withoutLegacyArea(params: URLSearchParams) {
+  const area = params.get('area')
+  if (area === null) return null
+  const next = new URLSearchParams(params)
+  next.delete('area')
+  const mapped = LEGACY_AREA[area]
+  if (mapped && !next.has('province') && !next.has('destination')) next.set(...mapped)
+  return next
 }
 
 /** Tham số bị API từ chối thì bỏ khỏi URL rồi tải lại (FR-013). */
 const DROP_ON: Record<string, string[]> = {
-  INVALID_FILTER: ['category', 'area', 'openNow', 'page'],
+  INVALID_FILTER: ['category', 'province', 'destination', 'area', 'openNow', 'page'],
   INVALID_PAGE: ['page'],
   INVALID_QUERY: ['q', 'page'],
 }
@@ -43,22 +63,25 @@ function pageFrom(raw: string | null) {
 /** Đọc tiêu chí từ URL. Mã lạ vẫn gửi đi để API trả 400 và trang bỏ chúng đi. */
 function searchFrom(
   params: URLSearchParams,
-): Required<Omit<PlaceSearch, 'q' | 'area'>> & Pick<PlaceSearch, 'q' | 'area'> {
+): Required<Omit<PlaceSearch, 'q' | 'province' | 'destination'>> &
+  Pick<PlaceSearch, 'q' | 'province' | 'destination'> {
   return {
     q: params.get('q') || undefined,
     categories: params.getAll('category') as PlaceCategory[],
-    area: (params.get('area') || undefined) as PlaceArea | undefined,
+    province: params.get('province') || undefined,
+    destination: params.get('destination') || undefined,
     openNow: params.get('openNow') === 'true',
     page: pageFrom(params.get('page')),
   }
 }
 
 /** Ghi tiêu chí vào URL theo thứ tự cố định, bỏ giá trị mặc định. */
-function paramsFrom({ q, categories = [], area, openNow, page }: PlaceSearch) {
+function paramsFrom({ q, categories = [], province, destination, openNow, page }: PlaceSearch) {
   const params = new URLSearchParams()
   if (q) params.set('q', q)
   for (const code of categories) params.append('category', code)
-  if (area) params.set('area', area)
+  if (province) params.set('province', province)
+  if (destination) params.set('destination', destination)
   if (openNow) params.set('openNow', 'true')
   if (page) params.set('page', String(page))
   return params
@@ -90,6 +113,11 @@ export function ExplorePage() {
 
   useEffect(() => {
     let alive = true
+    const legacy = withoutLegacyArea(new URLSearchParams(current))
+    if (legacy) {
+      setParams(legacy, { replace: true })
+      return
+    }
     const asked = new URLSearchParams(current)
     placeService.searchPlaces(searchFrom(asked)).then(
       (result) => alive && setState({ kind: 'ready', result }),
@@ -161,7 +189,12 @@ export function ExplorePage() {
         <aside>
           <PlaceFilters
             options={options}
-            value={{ categories: search.categories, area: search.area, openNow: search.openNow }}
+            value={{
+              categories: search.categories,
+              province: search.province,
+              destination: search.destination,
+              openNow: search.openNow,
+            }}
             onChange={filter}
           />
         </aside>

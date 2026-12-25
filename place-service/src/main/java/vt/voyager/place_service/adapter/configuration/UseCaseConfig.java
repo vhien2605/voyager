@@ -16,6 +16,7 @@ import vt.voyager.place_service.domain.port.PhotoStorage;
 import vt.voyager.place_service.domain.port.ProviderPhotoSource;
 import vt.voyager.place_service.domain.repository.PlacePhotoRepository;
 import vt.voyager.place_service.domain.repository.PlaceRepository;
+import vt.voyager.place_service.domain.repository.RegionRepository;
 
 /** Use case là Java thuần; bean được tạo ở đây để application không phụ thuộc Spring. */
 @Configuration
@@ -34,8 +35,9 @@ public class UseCaseConfig {
   }
 
   @Bean
-  SearchPlacesPort searchPlacesPort(PlaceRepository places, Clock clock, PhotoStorage storage) {
-    return new SearchPlacesUseCase(places, clock, storage);
+  SearchPlacesPort searchPlacesPort(
+      PlaceRepository places, Clock clock, PhotoStorage storage, RegionRepository regions) {
+    return new SearchPlacesUseCase(places, clock, storage, regions);
   }
 
   @Bean
@@ -45,7 +47,7 @@ public class UseCaseConfig {
   }
 
   @Bean
-  PlaceFiltersPort placeFiltersPort() {
-    return new PlaceFiltersUseCase();
+  PlaceFiltersPort placeFiltersPort(RegionRepository regions) {
+    return new PlaceFiltersUseCase(regions);
   }
 }

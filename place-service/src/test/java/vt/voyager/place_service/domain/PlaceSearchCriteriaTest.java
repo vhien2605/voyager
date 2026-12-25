@@ -7,18 +7,19 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import vt.voyager.place_service.domain.criteria.PlaceSearchCriteria;
 import vt.voyager.place_service.domain.exception.InvalidPlaceInputException;
-import vt.voyager.place_service.domain.value.Area;
+import vt.voyager.place_service.domain.value.DestinationCode;
+import vt.voyager.place_service.domain.value.ProvinceCode;
 import vt.voyager.place_service.domain.value.PlaceCategory;
 
 /** RULE-10…RULE-15, US-001 tiêu chí 3, EC-008: chuẩn hoá từ khoá, kiểm bộ lọc và trang. */
 class PlaceSearchCriteriaTest {
 
   static PlaceSearchCriteria parse(String q, String page, String size) {
-    return PlaceSearchCriteria.parse(q, null, null, null, page, size);
+    return PlaceSearchCriteria.parse(q, null, null, null, null, null, page, size);
   }
 
   static PlaceSearchCriteria filters(List<String> category, List<String> area, List<String> openNow) {
-    return PlaceSearchCriteria.parse(null, category, area, openNow, null, null);
+    return PlaceSearchCriteria.parse(null, category, null, null, area, openNow, null, null);
   }
 
   static void assertInvalidFilter(List<String> category, List<String> area, List<String> openNow) {
@@ -32,7 +33,8 @@ class PlaceSearchCriteriaTest {
   void noFiltersMeansEverything() {
     var criteria = filters(null, null, null);
     assertThat(criteria.categories()).isEmpty();
-    assertThat(criteria.area()).isNull();
+    assertThat(criteria.province()).isNull();
+    assertThat(criteria.destination()).isNull();
     assertThat(criteria.openNow()).isFalse();
   }
 
@@ -46,8 +48,14 @@ class PlaceSearchCriteriaTest {
   }
 
   @Test
-  void areaIsOneExactCode() {
-    assertThat(filters(null, List.of("HOI_AN"), null).area()).isEqualTo(Area.HOI_AN);
+  void areaIsOneExactLegacyCodeAndMapsToTheNewFilters() {
+    // place-ingest FR-003: HOI_AN ≡ destination, DA_NANG ≡ province (nay gồm cả Hội An).
+    var hoiAn = filters(null, List.of("HOI_AN"), null);
+    assertThat(hoiAn.destination()).isEqualTo(new DestinationCode("HOI_AN"));
+    assertThat(hoiAn.province()).isNull();
+    var daNang = filters(null, List.of("DA_NANG"), null);
+    assertThat(daNang.province()).isEqualTo(new ProvinceCode("DA_NANG"));
+    assertThat(daNang.destination()).isNull();
     assertInvalidFilter(null, List.of("HUE"), null);
     assertInvalidFilter(null, List.of("hoi_an"), null);
     assertInvalidFilter(null, List.of(""), null);
@@ -110,5 +118,37 @@ class PlaceSearchCriteriaTest {
           .isInstanceOfSatisfying(
               InvalidPlaceInputException.class, e -> assertThat(e.code()).isEqualTo("INVALID_PAGE"));
     }
+  }
+
+  static PlaceSearchCriteria regions(List<String> province, List<String> destination, List<String> area) {
+    return PlaceSearchCriteria.parse(null, null, province, destination, area, null, null, null);
+  }
+
+  @Test
+  void provinceAndDestinationAreSingleWellFormedCodes() {
+    var criteria = regions(List.of("HA_NOI"), List.of("HOI_AN"), null);
+    assertThat(criteria.province()).isEqualTo(new ProvinceCode("HA_NOI"));
+    assertThat(criteria.destination()).isEqualTo(new DestinationCode("HOI_AN"));
+    for (var bad :
+        List.of(
+            List.of("da_nang"), List.of(""), List.of("X"), List.of("DA-NANG"),
+            List.of("A" + "B".repeat(30)), List.of("DA_NANG", "DA_NANG"))) {
+      assertThatThrownBy(() -> regions(bad, null, null))
+          .as("province=%s", bad)
+          .isInstanceOfSatisfying(
+              InvalidPlaceInputException.class, e -> assertThat(e.code()).isEqualTo("INVALID_FILTER"));
+      assertThatThrownBy(() -> regions(null, bad, null))
+          .as("destination=%s", bad)
+          .isInstanceOf(InvalidPlaceInputException.class);
+    }
+    assertThat(regions(List.of("A" + "B".repeat(29)), null, null).province()).isNotNull();
+  }
+
+  @Test
+  void legacyAreaCannotBeCombinedWithTheNewFilters() {
+    assertThatThrownBy(() -> regions(List.of("DA_NANG"), null, List.of("DA_NANG")))
+        .isInstanceOf(InvalidPlaceInputException.class);
+    assertThatThrownBy(() -> regions(null, List.of("HOI_AN"), List.of("HOI_AN")))
+        .isInstanceOf(InvalidPlaceInputException.class);
   }
 }

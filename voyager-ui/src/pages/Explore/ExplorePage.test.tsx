@@ -26,17 +26,29 @@ const FILTERS = {
     { code: 'DA_NANG', label: 'Đà Nẵng' },
     { code: 'HOI_AN', label: 'Hội An' },
   ],
+  provinces: [{ code: 'DA_NANG', label: 'Thành phố Đà Nẵng' }],
+  destinations: [{ code: 'HOI_AN', label: 'Hội An', province: 'DA_NANG' }],
 } as const
 
 /** Tham số searchPlaces khi chỉ có các giá trị được nêu. */
 function search(over: Partial<Parameters<typeof placeService.searchPlaces>[0]> = {}) {
-  return { q: undefined, categories: [], area: undefined, openNow: false, page: 0, ...over }
+  return {
+    q: undefined,
+    categories: [],
+    province: undefined,
+    destination: undefined,
+    openNow: false,
+    page: 0,
+    ...over,
+  }
 }
 
 const OLD_TOWN: PlaceSummary = {
   id: '7e570000-0000-4000-8000-0000000000a1',
   name: 'Phố cổ Hội An',
   area: 'HOI_AN',
+  province: { code: 'DA_NANG', label: 'Thành phố Đà Nẵng' },
+  destination: { code: 'HOI_AN', label: 'Hội An' },
   categories: ['CULTURE', 'ATTRACTION'],
   thumbnailUrl: null,
 }
@@ -91,9 +103,9 @@ describe('ExplorePage', () => {
     fireEvent.click(within(filters).getByRole('radio', { name: 'Hội An' }))
     await screen.findByText('Phố cổ Hội An')
 
-    expect(url()).toBe('/explore?q=hoi+an&category=CULTURE&area=HOI_AN')
+    expect(url()).toBe('/explore?q=hoi+an&category=CULTURE&destination=HOI_AN')
     expect(searchPlaces).toHaveBeenLastCalledWith(
-      search({ q: 'hoi an', categories: ['CULTURE'], area: 'HOI_AN' }),
+      search({ q: 'hoi an', categories: ['CULTURE'], destination: 'HOI_AN' }),
     )
   })
 
@@ -132,7 +144,7 @@ describe('ExplorePage', () => {
 
     const filters = screen.getByRole('group', { name: 'Bộ lọc' })
     expect(await within(filters).findByRole('checkbox', { name: 'Văn hoá' })).toBeTruthy()
-    expect(within(filters).getByRole('radio', { name: 'Đà Nẵng' })).toBeTruthy()
+    expect(within(filters).getByRole('radio', { name: 'Tất cả khu vực' })).toBeTruthy()
   })
 
   it('(d) a filter the API rejects is dropped and the keyword kept', async () => {
@@ -152,12 +164,12 @@ describe('ExplorePage', () => {
       .mockRejectedValueOnce({ status: 400, code: 'INVALID_PAGE', message: 'bad' })
       .mockRejectedValueOnce({ status: 400, code: 'INVALID_QUERY', message: 'bad' })
       .mockResolvedValue(page([OLD_TOWN]))
-    open('/explore?q=hoi+an&area=HOI_AN&page=3')
+    open('/explore?q=hoi+an&destination=HOI_AN&page=3')
 
     await screen.findByText('Phố cổ Hội An')
-    expect(searchPlaces.mock.calls[1][0]).toEqual(search({ q: 'hoi an', area: 'HOI_AN' }))
-    expect(searchPlaces.mock.calls[2][0]).toEqual(search({ area: 'HOI_AN' }))
-    expect(url()).toBe('/explore?area=HOI_AN')
+    expect(searchPlaces.mock.calls[1][0]).toEqual(search({ q: 'hoi an', destination: 'HOI_AN' }))
+    expect(searchPlaces.mock.calls[2][0]).toEqual(search({ destination: 'HOI_AN' }))
+    expect(url()).toBe('/explore?destination=HOI_AN')
   })
 
   it('reads the keyword and page from the URL it was opened with', async () => {
@@ -268,5 +280,56 @@ describe('ExplorePage', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: 'Cà phê' }))
     await screen.findByText('Không tải được dữ liệu')
     expect(document.body.textContent).not.toMatch(/đánh giá|rating|sao/i)
+  })
+
+  it('place-ingest TC-020: the area group lists provinces and their destinations', async () => {
+    searchPlaces.mockResolvedValue(page([OLD_TOWN]))
+    open()
+    await screen.findByText('Phố cổ Hội An')
+    const filters = screen.getByRole('group', { name: 'Bộ lọc' })
+
+    fireEvent.click(await within(filters).findByRole('radio', { name: 'Hội An' }))
+    await screen.findByText('Phố cổ Hội An')
+    expect(url()).toBe('/explore?destination=HOI_AN')
+    expect(searchPlaces).toHaveBeenLastCalledWith(search({ destination: 'HOI_AN' }))
+
+    fireEvent.click(within(filters).getByRole('radio', { name: 'Thành phố Đà Nẵng' }))
+    await screen.findByText('Phố cổ Hội An')
+    expect(url()).toBe('/explore?province=DA_NANG')
+    expect(searchPlaces).toHaveBeenLastCalledWith(search({ province: 'DA_NANG' }))
+
+    fireEvent.click(within(filters).getByRole('radio', { name: 'Tất cả khu vực' }))
+    await screen.findByText('Phố cổ Hội An')
+    expect(url()).toBe('/explore')
+    expect(searchPlaces).toHaveBeenLastCalledWith(search())
+  })
+
+  it('place-ingest TC-021: an old ?area= link is replaced by the new parameters', async () => {
+    searchPlaces.mockResolvedValue(page([OLD_TOWN]))
+    open('/explore?area=HOI_AN&q=pho')
+    await screen.findByText('Phố cổ Hội An')
+    expect(url()).toBe('/explore?q=pho&destination=HOI_AN')
+    expect(searchPlaces).toHaveBeenCalledTimes(1)
+    expect(searchPlaces).toHaveBeenCalledWith(search({ q: 'pho', destination: 'HOI_AN' }))
+    cleanup()
+
+    open('/explore?area=DA_NANG')
+    await screen.findByText('Phố cổ Hội An')
+    expect(url()).toBe('/explore?province=DA_NANG')
+    cleanup()
+
+    open('/explore?area=QUANG_NAM&q=pho')
+    await screen.findByText('Phố cổ Hội An')
+    expect(url()).toBe('/explore?q=pho')
+  })
+
+  it('a rejected region filter is dropped from the URL', async () => {
+    searchPlaces
+      .mockRejectedValueOnce({ status: 400, code: 'INVALID_FILTER', message: 'bad' })
+      .mockResolvedValue(page([OLD_TOWN]))
+    open('/explore?destination=XYZ&province=DA_NANG&q=pho')
+
+    await screen.findByText('Phố cổ Hội An')
+    expect(url()).toBe('/explore?q=pho')
   })
 })

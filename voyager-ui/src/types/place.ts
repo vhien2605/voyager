@@ -1,8 +1,17 @@
-/** Hợp đồng của place-service (docs/features/place-explore/03-design.md, bảng operation). */
+/**
+ * Hợp đồng của place-service (place-explore và place-ingest, `03-design.md`, bảng operation).
+ */
 export type PlaceCategory =
   'ATTRACTION' | 'RESTAURANT' | 'CAFE' | 'BEACH' | 'CULTURE' | 'ENTERTAINMENT' | 'HOTEL'
 
+/** Mã khu vực cũ (deprecated): API vẫn trả `area`, client mới dùng `province`/`destination`. */
 export type PlaceArea = 'DA_NANG' | 'HOI_AN'
+
+/** Province hoặc Destination; `label` lấy từ API, FE không giữ bảng nhãn riêng. */
+export interface RegionRef {
+  code: string
+  label: string
+}
 
 export interface OpeningPeriod {
   /** "HH:mm"; null khi allDay. closes < opens là khoảng qua nửa đêm. */
@@ -41,7 +50,10 @@ export interface PlaceDetail {
   id: string
   name: string
   description: string
-  area: PlaceArea
+  /** Deprecated: bằng `destination.code` nếu có, ngược lại `province.code`. */
+  area: string
+  province: RegionRef
+  destination: RegionRef | null
   address: string
   categories: PlaceCategory[]
   latitude: number | null
@@ -59,7 +71,9 @@ export interface PlaceDetail {
 export interface PlaceSummary {
   id: string
   name: string
-  area: PlaceArea
+  area: string
+  province: RegionRef
+  destination: RegionRef | null
   categories: PlaceCategory[]
   thumbnailUrl: string | null
 }
@@ -75,7 +89,9 @@ export interface PlaceSearch {
   q?: string
   /** Lặp lại trong query string; Place chỉ cần thuộc một trong các danh mục (FR-002). */
   categories?: PlaceCategory[]
-  area?: PlaceArea
+  province?: string
+  /** Chọn Destination thì không gửi `province` (FR-016). */
+  destination?: string
   openNow?: boolean
   page?: number
 }
@@ -88,5 +104,9 @@ export interface FilterOption<Code extends string> {
 /** `GET /api/places/filters`. Mã lạ vẫn hiện được bằng `label`. */
 export interface PlaceFilterOptions {
   categories: FilterOption<PlaceCategory>[]
-  areas: FilterOption<PlaceArea>[]
+  /** Deprecated, giữ tạm ở API. */
+  areas?: FilterOption<PlaceArea>[]
+  /** Province có ít nhất một Place, theo mã hành chính. */
+  provinces: RegionRef[]
+  destinations: (RegionRef & { province: string })[]
 }

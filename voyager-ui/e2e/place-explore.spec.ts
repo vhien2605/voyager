@@ -25,7 +25,7 @@ test.describe('place-explore (khách)', () => {
     await filters.getByRole('checkbox', { name: 'Văn hoá' }).check()
     await expect(page).toHaveURL(/[?&]category=CULTURE/)
     await filters.getByRole('radio', { name: 'Hội An' }).check()
-    await expect(page).toHaveURL(/[?&]area=HOI_AN/)
+    await expect(page).toHaveURL(/[?&]destination=HOI_AN/)
     await page.getByRole('link', { name: /Phố cổ Hội An/ }).click()
 
     await expect(page.getByRole('heading', { name: 'Phố cổ Hội An' })).toBeVisible()

@@ -26,7 +26,7 @@ import vt.voyager.place_service.adapter.inbound.restful.controller.PlaceControll
 import vt.voyager.place_service.adapter.inbound.restful.dto.response.PlacePageResponse;
 import vt.voyager.place_service.domain.criteria.PlaceSearchCriteria;
 import vt.voyager.place_service.domain.exception.PlaceNotFoundException;
-import vt.voyager.place_service.domain.value.Area;
+import vt.voyager.place_service.domain.value.DestinationCode;
 import vt.voyager.place_service.domain.value.PlaceCategory;
 import vt.voyager.place_service.domain.value.PlaceId;
 
@@ -155,6 +155,10 @@ class PlaceControllerTest {
       {{"category", "culture"}},
       {{"area", "HUE"}},
       {{"area", "DA_NANG", "HOI_AN"}},
+      {{"province", "da_nang"}},
+      {{"province", "DA_NANG", "DA_NANG"}},
+      {{"destination", "hoi an"}},
+      {{"area", "HOI_AN"}, {"destination", "HOI_AN"}},
       {{"openNow", "yes"}},
       {{"openNow", "true", "false"}},
     };
@@ -185,7 +189,7 @@ class PlaceControllerTest {
 
     var criteria = captured();
     assertThat(criteria.categories()).containsExactly(PlaceCategory.CAFE);
-    assertThat(criteria.area()).isEqualTo(Area.HOI_AN);
+    assertThat(criteria.destination()).isEqualTo(new DestinationCode("HOI_AN"));
     assertThat(criteria.openNow()).isTrue();
   }
 

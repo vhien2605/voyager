@@ -12,7 +12,6 @@ import org.springframework.stereotype.Repository;
 import vt.voyager.place_service.domain.aggregate.Place;
 import vt.voyager.place_service.domain.criteria.PlaceSearchCriteria;
 import vt.voyager.place_service.domain.repository.PlaceRepository;
-import vt.voyager.place_service.domain.value.Area;
 import vt.voyager.place_service.domain.value.Coordinates;
 import vt.voyager.place_service.domain.value.OpeningHours;
 import vt.voyager.place_service.domain.value.OpeningPeriod;
@@ -21,11 +20,20 @@ import vt.voyager.place_service.domain.value.PlaceId;
 import vt.voyager.place_service.domain.value.PlacePage;
 import vt.voyager.place_service.domain.value.PlacePhoto;
 import vt.voyager.place_service.domain.value.ProviderReference;
+import vt.voyager.place_service.domain.value.Region;
 import vt.voyager.place_service.domain.value.PlaceSummary;
 import vt.voyager.place_service.domain.value.TicketPrice;
 
 @Repository
 public class JdbcPlaceRepository implements PlaceRepository {
+  /** Vùng của Place p (ADR-009); dùng chung cho danh sách và chi tiết. */
+  private static final String REGION_COLUMNS =
+      " p.province_code, pr.name as province_name, p.destination_code, d.name as destination_name";
+
+  private static final String REGION_JOINS =
+      " join provinces pr on pr.code = p.province_code"
+          + " left join destinations d on d.code = p.destination_code";
+
   private final JdbcClient jdbc;
 
   public JdbcPlaceRepository(JdbcClient jdbc) {
@@ -76,9 +84,13 @@ public class JdbcPlaceRepository implements PlaceRepository {
             .query((rs, n) -> new ProviderReference(rs.getString(1), rs.getString(2)))
             .list();
     return jdbc.sql(
-            "select id, name, description, area, address, latitude, longitude,"
-                + " ticket_price_min_vnd, ticket_price_max_vnd, ticket_note,"
-                + " suggested_duration_minutes, data_updated_on from places where id = ?")
+            "select p.id, p.name, p.description, p.address, p.latitude, p.longitude,"
+                + " p.ticket_price_min_vnd, p.ticket_price_max_vnd, p.ticket_note,"
+                + " p.suggested_duration_minutes, p.data_updated_on,"
+                + REGION_COLUMNS
+                + " from places p"
+                + REGION_JOINS
+                + " where p.id = ?")
         .param(key)
         .query((rs, n) -> place(rs, categories, periods, photos, references))
         .optional();
@@ -87,7 +99,7 @@ public class JdbcPlaceRepository implements PlaceRepository {
   @Override
   public PlacePage search(PlaceSearchCriteria criteria, LocalDateTime openAt) {
     // Điều kiện được ghép theo criteria; mọi giá trị đều là tham số bind (03-design.md).
-    var where = new StringBuilder(" from places p where true");
+    var where = new StringBuilder(" from places p" + REGION_JOINS + " where true");
     var params = new java.util.LinkedHashMap<String, Object>();
     String order = " order by p.name_key, p.id";
     if (criteria.query() != null) {
@@ -102,9 +114,13 @@ public class JdbcPlaceRepository implements PlaceRepository {
               + " where c.place_id = p.id and c.category in (:categories))");
       params.put("categories", criteria.categories().stream().map(Enum::name).toList());
     }
-    if (criteria.area() != null) {
-      where.append(" and p.area = :area");
-      params.put("area", criteria.area().name());
+    if (criteria.province() != null) {
+      where.append(" and p.province_code = :province");
+      params.put("province", criteria.province().value());
+    }
+    if (criteria.destination() != null) {
+      where.append(" and p.destination_code = :destination");
+      params.put("destination", criteria.destination().value());
     }
     if (openAt != null) {
       // RULE-02, cùng nghĩa với OpeningHours.isOpenAt: khoảng của hôm nay chứa t, hoặc khoảng
@@ -123,7 +139,9 @@ public class JdbcPlaceRepository implements PlaceRepository {
     }
     var rows =
         jdbc.sql(
-                "select p.id, p.name, p.area,"
+                "select p.id, p.name,"
+                    + REGION_COLUMNS
+                    + ","
                     + " array(select c.category from place_category_links c"
                     + " where c.place_id = p.id order by c.category) as categories,"
                     + " (select ph.thumb_key from place_photos ph where ph.place_id = p.id"
@@ -156,7 +174,7 @@ public class JdbcPlaceRepository implements PlaceRepository {
         new PlaceSummary(
             new PlaceId(rs.getObject("id", UUID.class)),
             rs.getString("name"),
-            Area.valueOf(rs.getString("area")),
+            region(rs),
             categories,
             rs.getString("thumb_key")),
         rs.getLong("total"));
@@ -177,7 +195,7 @@ public class JdbcPlaceRepository implements PlaceRepository {
         new PlaceId(rs.getObject("id", UUID.class)),
         rs.getString("name"),
         rs.getString("description"),
-        Area.valueOf(rs.getString("area")),
+        region(rs),
         categories,
         rs.getString("address"),
         latitude == null ? null : new Coordinates(latitude.doubleValue(), longitude.doubleValue()),
@@ -190,6 +208,14 @@ public class JdbcPlaceRepository implements PlaceRepository {
         rs.getObject("data_updated_on", java.time.LocalDate.class),
         photos,
         references);
+  }
+
+  private static Region region(ResultSet rs) throws SQLException {
+    return new Region(
+        rs.getString("province_code"),
+        rs.getString("province_name"),
+        rs.getString("destination_code"),
+        rs.getString("destination_name"));
   }
 
   private static OpeningPeriod period(ResultSet rs, int n) throws SQLException {

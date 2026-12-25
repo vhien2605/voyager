@@ -41,7 +41,7 @@ public class PlaceDetailUseCase implements PlaceQueryPort {
         place.id(),
         place.name(),
         place.description(),
-        place.area(),
+        place.region(),
         place.address(),
         place.categories(),
         place.coordinates(),

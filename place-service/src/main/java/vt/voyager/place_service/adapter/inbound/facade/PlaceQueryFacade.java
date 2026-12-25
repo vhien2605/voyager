@@ -5,6 +5,7 @@ import org.springframework.stereotype.Component;
 import vt.voyager.place_service.adapter.inbound.restful.dto.response.PlaceDetailResponse;
 import vt.voyager.place_service.adapter.inbound.restful.dto.response.PlaceFiltersResponse;
 import vt.voyager.place_service.adapter.inbound.restful.dto.response.PlacePageResponse;
+import vt.voyager.place_service.adapter.inbound.restful.dto.response.RegionOption;
 import vt.voyager.place_service.domain.criteria.PlaceSearchCriteria;
 import vt.voyager.place_service.application.dto.PlaceDetailResult;
 import vt.voyager.place_service.application.port.inbound.PlaceFiltersPort;
@@ -38,6 +39,15 @@ public class PlaceQueryFacade {
             .toList(),
         result.areas().stream()
             .map(a -> new PlaceFiltersResponse.Option(a.name(), a.label()))
+            .toList(),
+        result.provinces().stream()
+            .map(p -> new PlaceFiltersResponse.Option(p.code().value(), p.label()))
+            .toList(),
+        result.destinations().stream()
+            .map(
+                d ->
+                    new PlaceFiltersResponse.DestinationOption(
+                        d.code().value(), d.label(), d.province().value()))
             .toList());
   }
 
@@ -50,7 +60,9 @@ public class PlaceQueryFacade {
                     new PlacePageResponse.Item(
                         i.id().toString(),
                         i.name(),
-                        i.area().name(),
+                        i.region().legacyArea(),
+                        RegionOption.province(i.region()),
+                        RegionOption.destination(i.region()),
                         i.categories().stream().map(Enum::name).toList(),
                         i.thumbnailUrl()))
             .toList();
@@ -68,7 +80,9 @@ public class PlaceQueryFacade {
         r.id().toString(),
         r.name(),
         r.description(),
-        r.area().name(),
+        r.region().legacyArea(),
+        RegionOption.province(r.region()),
+        RegionOption.destination(r.region()),
         r.address(),
         r.categories().stream().map(Enum::name).toList(),
         coordinates == null ? null : coordinates.latitude(),

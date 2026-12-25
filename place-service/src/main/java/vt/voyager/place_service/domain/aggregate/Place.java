@@ -3,13 +3,13 @@ package vt.voyager.place_service.domain.aggregate;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Objects;
-import vt.voyager.place_service.domain.value.Area;
 import vt.voyager.place_service.domain.value.Coordinates;
 import vt.voyager.place_service.domain.value.OpeningHours;
 import vt.voyager.place_service.domain.value.PlaceCategory;
 import vt.voyager.place_service.domain.value.PlaceId;
 import vt.voyager.place_service.domain.value.PlacePhoto;
 import vt.voyager.place_service.domain.value.ProviderReference;
+import vt.voyager.place_service.domain.value.Region;
 import vt.voyager.place_service.domain.value.TicketPrice;
 
 /** Một địa điểm trong danh mục của Voyager. Không mang giá phòng hay offer (RULE-03, RULE-09). */
@@ -17,7 +17,7 @@ public record Place(
     PlaceId id,
     String name,
     String description,
-    Area area,
+    Region region,
     List<PlaceCategory> categories,
     String address,
     Coordinates coordinates,
