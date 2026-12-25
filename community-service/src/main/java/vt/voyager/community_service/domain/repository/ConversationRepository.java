@@ -21,6 +21,24 @@ public interface ConversationRepository {
   /** Trả id của cuộc trò chuyện của cặp này, có thể do người kia vừa tạo. */
   UUID createDirect(UUID id, UserId one, UserId other, Instant now);
 
+  Optional<UUID> findGroup(UserId creator, UUID clientRequestId);
+
+  /** Chỉ tạo dòng cuộc trò chuyện; {@code false} khi yêu cầu này đã tạo nhóm rồi. */
+  boolean createGroup(UUID id, String name, UserId creator, UUID clientRequestId, Instant now);
+
+  /** Thêm làm MEMBER, hai con trỏ ở 0, thứ tự vào nhóm là ({@code joinedSeq}, vị trí trong danh sách). */
+  void addMembers(UUID id, List<UserId> members, long joinedSeq, Instant now);
+
+  void promote(UUID id, UserId member);
+
+  void removeMember(UUID id, UserId member);
+
+  /** Đổi tên và tăng phiên bản. */
+  void rename(UUID id, String name);
+
+  /** Xoá dòng cuộc trò chuyện; thành viên, tin và file phải xoá trước. */
+  void delete(UUID id);
+
   void recordMessage(UUID id, long seq, Instant sentAt);
 
   /** Người gửi coi như đã nhận và đã xem tin của mình. */

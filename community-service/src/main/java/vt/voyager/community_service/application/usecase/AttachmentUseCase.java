@@ -120,12 +120,15 @@ public class AttachmentUseCase implements AttachmentPort {
     return removed == BATCH || stuck.size() == BATCH;
   }
 
+  /** Nhóm có thể vừa bị xoá (người cuối rời): khi đó không còn ai để báo. */
   private void announce(MessageRef message) {
-    var conversation =
-        conversations.find(message.conversationId()).orElseThrow(NotFoundException::new);
-    events.publish(
-        new MessageChanged(
-            message.conversationId(), message.seq(), conversation.memberIds()));
+    conversations
+        .find(message.conversationId())
+        .ifPresent(
+            conversation ->
+                events.publish(
+                    new MessageChanged(
+                        message.conversationId(), message.seq(), conversation.memberIds())));
   }
 
   private Conversation conversationOf(UserId user, UUID id) {

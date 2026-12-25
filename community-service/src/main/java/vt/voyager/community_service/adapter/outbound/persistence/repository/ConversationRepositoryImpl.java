@@ -37,7 +37,9 @@ public class ConversationRepositoryImpl implements ConversationRepository {
   private static final String SUMMARIES =
       "select c.id, c.kind, c.name, c.last_message_at, me.delivered_seq, me.read_seq, me.muted,"
           + " peer.user_id as peer_id, last.seq, last.sender_id, last.kind as message_kind,"
-          + " left(last.body, 200) as body, last.sent_at,"
+          + " case when last.kind = 'SYSTEM' then '' else left(last.body, 200) end as body,"
+          + " last.sent_at, last.action, last.subjects, last.new_admin,"
+          + " case when last.kind = 'SYSTEM' then nullif(last.body, '') end as system_name,"
           + " last.recalled_at is not null as recalled,"
           + " (select count(*) from message_attachments f"
           + " where f.conversation_id = c.id and f.seq = last.seq) as files,"
@@ -81,7 +83,7 @@ public class ConversationRepositoryImpl implements ConversationRepository {
   private List<Member> members(UUID id) {
     return jdbc.sql(
             "select user_id, role, delivered_seq, read_seq, muted from conversation_members"
-                + " where conversation_id = :id order by user_id")
+                + " where conversation_id = :id order by joined_seq, joined_position, user_id")
         .param("id", id)
         .query(
             (rs, row) ->
@@ -131,6 +133,82 @@ public class ConversationRepositoryImpl implements ConversationRepository {
         .param("now", now.atOffset(ZoneOffset.UTC))
         .update();
     return id;
+  }
+
+  @Override
+  public Optional<UUID> findGroup(UserId creator, UUID clientRequestId) {
+    return jdbc.sql(
+            "select id from conversations"
+                + " where created_by = :creator and client_request_id = :request")
+        .param("creator", creator.value())
+        .param("request", clientRequestId)
+        .query(UUID.class)
+        .optional();
+  }
+
+  @Override
+  public boolean createGroup(
+      UUID id, String name, UserId creator, UUID clientRequestId, Instant now) {
+    // Bản song song của cùng yêu cầu chờ ở đây tới khi bản trước commit, rồi nhận 0 dòng.
+    return jdbc.sql(
+                "insert into conversations"
+                    + " (id, kind, name, created_at, created_by, client_request_id)"
+                    + " values (:id, 'GROUP', :name, :now, :creator, :request)"
+                    + " on conflict (created_by, client_request_id) do nothing")
+            .param("id", id)
+            .param("name", name)
+            .param("now", now.atOffset(ZoneOffset.UTC))
+            .param("creator", creator.value())
+            .param("request", clientRequestId)
+            .update()
+        > 0;
+  }
+
+  @Override
+  public void addMembers(UUID id, List<UserId> members, long joinedSeq, Instant now) {
+    jdbc.sql(
+            "insert into conversation_members"
+                + " (conversation_id, user_id, role, joined_at, joined_seq, joined_position)"
+                + " select :id, t.member, 'MEMBER', :now, :seq, t.position"
+                + " from unnest(:members::uuid[]) with ordinality as t(member, position)")
+        .param("id", id)
+        .param("now", now.atOffset(ZoneOffset.UTC))
+        .param("seq", joinedSeq)
+        .param("members", members.stream().map(it -> it.value().toString()).toArray(String[]::new))
+        .update();
+  }
+
+  @Override
+  public void promote(UUID id, UserId member) {
+    jdbc.sql(
+            "update conversation_members set role = 'ADMIN'"
+                + " where conversation_id = :id and user_id = :user")
+        .param("id", id)
+        .param("user", member.value())
+        .update();
+  }
+
+  @Override
+  public void removeMember(UUID id, UserId member) {
+    jdbc.sql(
+            "delete from conversation_members where conversation_id = :id and user_id = :user")
+        .param("id", id)
+        .param("user", member.value())
+        .update();
+  }
+
+  @Override
+  public void rename(UUID id, String name) {
+    // Người gọi đã khoá dòng và so version.
+    jdbc.sql("update conversations set name = :name, version = version + 1 where id = :id")
+        .param("id", id)
+        .param("name", name)
+        .update();
+  }
+
+  @Override
+  public void delete(UUID id) {
+    jdbc.sql("delete from conversations where id = :id").param("id", id).update();
   }
 
   @Override
@@ -265,7 +343,8 @@ public class ConversationRepositoryImpl implements ConversationRepository {
             rs.getObject("sent_at", OffsetDateTime.class).toInstant(),
             rs.getBoolean("recalled"),
             null,
-            List.of()),
+            List.of(),
+            MessageRepositoryImpl.systemLine(rs)),
         rs.getObject("last_message_at", OffsetDateTime.class).toInstant(),
         rs.getLong("delivered_seq"),
         rs.getLong("read_seq"),

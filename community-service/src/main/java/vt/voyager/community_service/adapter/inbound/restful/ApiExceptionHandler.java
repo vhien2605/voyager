@@ -14,13 +14,17 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
+import vt.voyager.community_service.domain.exception.AlreadyMemberException;
 import vt.voyager.community_service.domain.exception.DependencyUnavailableException;
+import vt.voyager.community_service.domain.exception.GroupFullException;
 import vt.voyager.community_service.domain.exception.InvalidFieldException;
 import vt.voyager.community_service.domain.exception.MessageLimitException;
 import vt.voyager.community_service.domain.exception.NotFoundException;
+import vt.voyager.community_service.domain.exception.NotGroupAdminException;
 import vt.voyager.community_service.domain.exception.NotMessageSenderException;
 import vt.voyager.community_service.domain.exception.NotMessageableException;
 import vt.voyager.community_service.domain.exception.UploadMissingException;
+import vt.voyager.community_service.domain.exception.VersionConflictException;
 
 @Slf4j
 @RestControllerAdvice
@@ -53,7 +57,34 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
   @ExceptionHandler(NotMessageableException.class)
   ProblemDetail notMessageable(NotMessageableException e) {
-    return problem(HttpStatus.FORBIDDEN, "NOT_MESSAGEABLE", e.getMessage());
+    var problem = problem(HttpStatus.FORBIDDEN, "NOT_MESSAGEABLE", e.getMessage());
+    // Cuộc riêng giữ đúng một thân trả lời; chỉ khi chọn người cho nhóm mới nói những ai.
+    if (!e.getUserIds().isEmpty()) {
+      problem.setProperty("userIds", e.getUserIds());
+    }
+    return problem;
+  }
+
+  @ExceptionHandler(NotGroupAdminException.class)
+  ProblemDetail notGroupAdmin(NotGroupAdminException e) {
+    return problem(HttpStatus.FORBIDDEN, "NOT_GROUP_ADMIN", e.getMessage());
+  }
+
+  @ExceptionHandler(VersionConflictException.class)
+  ProblemDetail versionConflict(VersionConflictException e) {
+    return problem(HttpStatus.CONFLICT, "VERSION_CONFLICT", e.getMessage());
+  }
+
+  @ExceptionHandler(AlreadyMemberException.class)
+  ProblemDetail alreadyMember(AlreadyMemberException e) {
+    var problem = problem(HttpStatus.CONFLICT, "ALREADY_MEMBER", e.getMessage());
+    problem.setProperty("userIds", e.getUserIds());
+    return problem;
+  }
+
+  @ExceptionHandler(GroupFullException.class)
+  ProblemDetail groupFull(GroupFullException e) {
+    return problem(HttpStatus.CONFLICT, "GROUP_FULL", e.getMessage());
   }
 
   @ExceptionHandler(NotMessageSenderException.class)

@@ -18,7 +18,22 @@ public record Message(
     Instant sentAt,
     boolean recalled,
     Quote replyTo,
-    List<Attachment> attachments) {
+    List<Attachment> attachments,
+    SystemLine system) {
+
+  /** Tin của người dùng: không có nội dung hệ thống. */
+  public Message(
+      long seq,
+      UserId senderId,
+      UUID clientMessageId,
+      MessageKind kind,
+      String text,
+      Instant sentAt,
+      boolean recalled,
+      Quote replyTo,
+      List<Attachment> attachments) {
+    this(seq, senderId, clientMessageId, kind, text, sentAt, recalled, replyTo, attachments, null);
+  }
 
   /** Dòng hệ thống không trả lời được. */
   public boolean quotable() {

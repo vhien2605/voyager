@@ -10,7 +10,6 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 import vt.voyager.community_service.adapter.inbound.restful.dto.response.ConversationPageResponse;
 import vt.voyager.community_service.adapter.inbound.restful.dto.response.ConversationResponse;
-import vt.voyager.community_service.adapter.inbound.restful.dto.response.MessagePageResponse;
 import vt.voyager.community_service.application.dto.ConversationList;
 import vt.voyager.community_service.application.port.inbound.ConversationPort;
 import vt.voyager.community_service.domain.exception.InvalidFieldException;
@@ -67,6 +66,7 @@ public class ConversationFacade {
     var list = conversations.list(me, cursor == null ? null : decode(cursor), size);
     return new ConversationPageResponse(
         list.items().stream().map(ConversationFacade::summary).toList(),
+        list.people().stream().map(MessageFacade::person).toList(),
         list.next() == null ? null : encode(list.next()));
   }
 
@@ -90,13 +90,7 @@ public class ConversationFacade {
         it.id(),
         it.kind().name(),
         it.name(),
-        peer == null
-            ? null
-            : new MessagePageResponse.PersonResponse(
-                peer.userId().value(),
-                peer.username(),
-                peer.displayName(),
-                new ConversationResponse.AvatarResponse(peer.url512(), peer.url128())),
+        peer == null ? null : MessageFacade.person(peer),
         new ConversationPageResponse.LastMessageResponse(
             last.seq(),
             last.senderId().value(),
@@ -105,7 +99,8 @@ public class ConversationFacade {
             last.sentAt(),
             last.recalled(),
             it.attachment() == null ? null : it.attachment().name(),
-            it.attachments()),
+            it.attachments(),
+            MessageFacade.system(last.system())),
         it.unread(),
         it.muted());
   }

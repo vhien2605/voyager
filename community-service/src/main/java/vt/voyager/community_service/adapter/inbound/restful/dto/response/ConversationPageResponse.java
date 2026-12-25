@@ -4,7 +4,10 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
-public record ConversationPageResponse(List<SummaryResponse> items, String nextCursor) {
+public record ConversationPageResponse(
+    List<SummaryResponse> items,
+    List<MessagePageResponse.PersonResponse> people,
+    String nextCursor) {
 
   public record SummaryResponse(
       UUID id,
@@ -23,5 +26,6 @@ public record ConversationPageResponse(List<SummaryResponse> items, String nextC
       Instant sentAt,
       boolean recalled,
       String attachment,
-      int attachments) {}
+      int attachments,
+      SystemResponse system) {}
 }

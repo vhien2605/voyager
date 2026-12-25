@@ -5,11 +5,13 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import vt.voyager.community_service.application.port.inbound.AttachmentPort;
 import vt.voyager.community_service.application.port.inbound.ConversationPort;
+import vt.voyager.community_service.application.port.inbound.GroupPort;
 import vt.voyager.community_service.application.port.inbound.MessagePort;
 import vt.voyager.community_service.application.port.inbound.SessionPort;
 import vt.voyager.community_service.application.port.inbound.SocialEventPort;
 import vt.voyager.community_service.application.usecase.AttachmentUseCase;
 import vt.voyager.community_service.application.usecase.ConversationUseCase;
+import vt.voyager.community_service.application.usecase.GroupUseCase;
 import vt.voyager.community_service.application.usecase.MessageUseCase;
 import vt.voyager.community_service.application.usecase.SessionUseCase;
 import vt.voyager.community_service.application.usecase.SocialEventUseCase;
@@ -67,6 +69,17 @@ public class UseCaseConfig {
         attachments,
         storage,
         clock);
+  }
+
+  @Bean
+  GroupPort groupPort(
+      ConversationRepository conversations,
+      MessageRepository messages,
+      AttachmentRepository attachments,
+      MessageablePort messageable,
+      EventPublisherPort events,
+      Clock clock) {
+    return new GroupUseCase(conversations, messages, attachments, messageable, events, clock);
   }
 
   @Bean

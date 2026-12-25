@@ -15,7 +15,8 @@ public record MessageResponse(
     @JsonInclude(JsonInclude.Include.NON_NULL) UUID clientMessageId,
     QuoteResponse replyTo,
     boolean recalled,
-    List<AttachmentResponse> attachments) {
+    List<AttachmentResponse> attachments,
+    SystemResponse system) {
 
   public record QuoteResponse(
       long seq, UUID senderId, String text, boolean recalled, String attachment) {}

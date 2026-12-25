@@ -6,6 +6,7 @@ import java.util.UUID;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.ParameterizedTypeReference;
@@ -42,23 +43,46 @@ public class MessageableClient implements MessageablePort {
 
   @Override
   public Messageable between(UserId me, UserId other) {
-    String key = key(me, other);
-    try {
-      if (redis.hasKey(key)) {
-        return new Messageable(true, false);
-      }
-    } catch (DataAccessException e) {
-      log.debug("Không đọc được cache Messageable");
+    if (remembered(me, other)) {
+      return new Messageable(true, false);
     }
-    Answer answer = ask(me, other);
+    Answer answer = ask(me, List.of(other)).getFirst();
     if (answer.allowed()) {
-      try {
-        redis.opsForValue().set(key, "1", TTL);
-      } catch (DataAccessException e) {
-        log.debug("Không ghi được cache Messageable");
-      }
+      remember(me, other);
     }
     return new Messageable(answer.allowed(), answer.blockedByMe());
+  }
+
+  @Override
+  public List<UserId> refused(UserId me, List<UserId> others) {
+    var unknown = others.stream().filter(it -> !remembered(me, it)).toList();
+    if (unknown.isEmpty()) {
+      return List.of();
+    }
+    var allowed =
+        ask(me, unknown).stream()
+            .filter(Answer::allowed)
+            .map(it -> new UserId(it.userId()))
+            .collect(Collectors.toSet());
+    allowed.forEach(it -> remember(me, it));
+    return unknown.stream().filter(it -> !allowed.contains(it)).toList();
+  }
+
+  private boolean remembered(UserId me, UserId other) {
+    try {
+      return redis.hasKey(key(me, other));
+    } catch (DataAccessException e) {
+      log.debug("Không đọc được cache Messageable");
+      return false;
+    }
+  }
+
+  private void remember(UserId me, UserId other) {
+    try {
+      redis.opsForValue().set(key(me, other), "1", TTL);
+    } catch (DataAccessException e) {
+      log.debug("Không ghi được cache Messageable");
+    }
   }
 
   /** Lỗi Redis để nguyên cho listener thử lại. */
@@ -67,7 +91,7 @@ public class MessageableClient implements MessageablePort {
     redis.delete(key(one, other));
   }
 
-  private Answer ask(UserId me, UserId other) {
+  private List<Answer> ask(UserId me, List<UserId> others) {
     try {
       if (!calls.tryAcquire(MAX_WAIT.toMillis(), TimeUnit.MILLISECONDS)) {
         throw new DependencyUnavailableException(new TimeoutException("Quá nhiều lời gọi đang chờ"));
@@ -81,15 +105,17 @@ public class MessageableClient implements MessageablePort {
           userService
               .get()
               .uri(
-                  "http://user-service/internal/social/users/{me}/messageable?ids={other}",
+                  "http://user-service/internal/social/users/{me}/messageable?ids={others}",
                   me.value(),
-                  other.value())
+                  others.stream()
+                      .map(it -> it.value().toString())
+                      .collect(Collectors.joining(",")))
               .retrieve()
               .body(new ParameterizedTypeReference<List<Answer>>() {});
       if (answers == null || answers.isEmpty()) {
         throw new DependencyUnavailableException(new IllegalStateException("Câu trả lời rỗng"));
       }
-      return answers.getFirst();
+      return answers;
     } catch (RestClientException | OAuth2AuthorizationException | IllegalStateException e) {
       // IllegalStateException: Eureka chưa có instance nào của user-service.
       throw new DependencyUnavailableException(e);

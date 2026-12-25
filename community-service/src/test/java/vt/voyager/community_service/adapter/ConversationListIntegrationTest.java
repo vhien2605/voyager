@@ -129,7 +129,8 @@ class ConversationListIntegrationTest extends ApiTestSupport {
     assertThat(first.path("peer").path("displayName").asString()).startsWith("Bạn ");
     assertThat(first.path("lastMessage").propertyNames())
         .containsExactlyInAnyOrder(
-            "seq", "senderId", "kind", "text", "sentAt", "recalled", "attachment", "attachments");
+            "seq", "senderId", "kind", "text", "sentAt", "recalled", "attachment", "attachments",
+            "system");
     assertThat(first.path("lastMessage").path("recalled").asBoolean(true)).isFalse();
     assertThat(first.path("lastMessage").path("text").asString()).isEqualTo("tin 43");
     var hidden =
