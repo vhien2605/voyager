@@ -30,12 +30,14 @@
 //   LOADTEST_DISPOSABLE=yes ADMIN_PASSWORD=<mật khẩu admin Keycloak> \
 //   USER_DB_CONTAINER=<container postgres của user-service> \
 //   COMMUNITY_DB_CONTAINER=<container postgres của community-service> node infra/load-chat.cjs <api|latency|steady|burst|video|search>
-// steady và burst cần stack chưa chạy steady hay burst. Một stack chạy được lần lượt burst, api, search, video.
+// steady, burst: mỗi lệnh chỉ chạy một lần trên một stack. Một stack chạy được lần lượt steady, burst, api, search, video.
 const { randomUUID } = require('node:crypto')
 const { execFileSync } = require('node:child_process')
 const { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } = require('node:fs')
 const { cpus, homedir, totalmem } = require('node:os')
+const { monitorEventLoopDelay } = require('node:perf_hooks')
 const { join } = require('node:path')
+const { Worker, isMainThread, parentPort, workerData } = require('node:worker_threads')
 const { sleep, sql, pool, tokens, call, accounts, measure, watched, openSocket, quantiles, p95 } = require('./load-lib.cjs')
 const { ADMIN_PASSWORD, USER_DB_CONTAINER, COMMUNITY_DB_CONTAINER, LOADTEST_DISPOSABLE } = process.env
 const MODE = process.argv[2]
@@ -88,8 +90,8 @@ let recalls = 0
 let recalledBefore = 0
 let wrongQuotes = 0
 
-// Một stack chạy lần lượt nhiều lệnh: api, search, video dùng tài khoản riêng nên chỉ thấy cuộc trò chuyện của mình.
-const ACCOUNTS = { api: 'api', search: 'tim', video: 'video' }[MODE] ?? 'chat'
+// Một stack chạy lần lượt nhiều lệnh: burst, api, search, video dùng tài khoản riêng nên chỉ thấy cuộc trò chuyện của mình.
+const ACCOUNTS = { api: 'api', burst: 'dot', search: 'tim', video: 'video' }[MODE] ?? 'chat'
 async function signIn() {
   await accounts(USERS, ACCOUNTS, async (i) => {
     const me = await call(i, 'GET', '/api/users/me')
@@ -548,45 +550,62 @@ const rise = (list, seq, at) => {
   if (!list.length || seq > list[list.length - 2]) list.push(seq, at)
 }
 
-// Mỗi người một kết nối và một cuộc đang mở (số chẵn: cuộc riêng, số lẻ: nhóm), phản ứng với tín hiệu như app.
-async function connect({ pairOf, groupOf }) {
-  const people = Array.from({ length: USERS }, (_, u) => {
-    const pair = { id: pairOf[u], kind: PAIR, old: OLD_PER_PAIR }
-    const group = { id: groupOf[u], kind: CROWDED, old: OLD_PER_GROUP }
-    const [open, aside] = u % 2 ? [group, pair] : [pair, group]
-    return {
-      u,
-      // loaded: tin liền nhau cuối cùng đã có của cuộc đang mở; top: seq mới nhất đã biết của cuộc kia.
-      open: { ...open, loaded: open.old, readUp: 0 },
-      aside: { ...aside, top: aside.old },
-      // Nội dung đã có ở cuộc đang mở, theo chữ; các trang size=1 của cuộc kia; PUT read được trả 204; Đã xem của người khác.
-      got: new Map(),
-      seen: [],
-      reads: [],
-      receipts: new Map(),
-      signals: new Set(),
-      running: new Set(),
-      again: new Set(),
-    }
-  })
-  const indexOf = new Map(ids.map((id, u) => [id, u]))
-  const net = { people, strangers: 0, repeated: 0, dropped: 0, frames: 0, doubled: new Set(), calls: {}, from: Infinity, busy: new Set(), flying: 0, last: performance.now() }
+// steady, burst: một luồng không đủ cho 1000 người khi CPU chạy chậm. Luồng chính giữ nhịp gửi, POST, chấm và đối chiếu
+// database; WORKERS luồng giữ người (vé, socket, tín hiệu, lời gọi đọc). Người u thuộc luồng u % WORKERS.
+const WORKERS = 6
+// Thời điểm của các luồng được trừ cho nhau: hrtime chung cho cả tiến trình, performance.now() thì không.
+const now = () => Number(process.hrtime.bigint()) / 1e6
 
-  // Mọi lời gọi bắt đầu từ net.from đều được tính.
-  net.timed = async (name, expected, p, method, path, body) => {
-    const counted = performance.now() >= net.from
-    const into = net.calls
-    net.flying++
-    const answer = await call(p.u, method, path, body)
-    net.flying--
-    net.last = performance.now()
-    if (counted) {
-      const row = (into[name] ??= { times: [], bad: {} })
-      row.times.push(answer.ms)
-      if (![expected].flat().includes(answer.status)) row.bad[answer.status] = (row.bad[answer.status] ?? 0) + 1
-    }
-    return answer
+// Mỗi người một kết nối và một cuộc đang mở (số chẵn: cuộc riêng, số lẻ: nhóm), phản ứng với tín hiệu như app.
+function person(u, { pairOf, groupOf }) {
+  const pair = { id: pairOf[u], kind: PAIR, old: OLD_PER_PAIR }
+  const group = { id: groupOf[u], kind: CROWDED, old: OLD_PER_GROUP }
+  const [open, aside] = u % 2 ? [group, pair] : [pair, group]
+  return {
+    u,
+    // loaded: tin liền nhau cuối cùng đã có của cuộc đang mở; top: seq mới nhất đã biết của cuộc kia.
+    open: { ...open, loaded: open.old, readUp: 0 },
+    aside: { ...aside, top: aside.old },
+    // Nội dung đã có ở cuộc đang mở, theo chữ; các trang size=1 của cuộc kia; PUT read được trả 204; Đã xem của người khác.
+    got: new Map(),
+    seen: [],
+    reads: [],
+    receipts: new Map(),
+    signals: new Set(),
+    running: new Set(),
+    again: new Set(),
   }
+}
+
+// Mọi lời gọi bắt đầu từ net.from đều được tính, vào net[into].
+const timer = (net, into) => async (name, expected, p, method, path, body) => {
+  const counted = now() >= net.from
+  const table = net[into]
+  net.flying++
+  const answer = await call(p.u, method, path, body)
+  net.flying--
+  net.last = now()
+  if (counted) {
+    const row = (table[name] ??= { times: [], bad: {} })
+    row.times.push(answer.ms)
+    if (![expected].flat().includes(answer.status)) row.bad[answer.status] = (row.bad[answer.status] ?? 0) + 1
+  }
+  return answer
+}
+
+// ---- Luồng giữ người ----
+async function crowdWorker() {
+  const loop = monitorEventLoopDelay({ resolution: 10 })
+  loop.enable()
+  const { prep, us } = workerData
+  const frames = new Int32Array(workerData.frames)
+  workerData.ids.forEach((id, u) => (ids[u] = id))
+  workerData.tokens.forEach((token, u) => (tokens[u] = token))
+  const indexOf = new Map(ids.map((id, u) => [id, u]))
+  const openOf = (u) => (u % 2 ? prep.groupOf : prep.pairOf)[u]
+  const people = new Map(us.map((u) => [u, person(u, prep)]))
+  const net = { calls: {}, strangers: 0, repeated: 0, dropped: 0, doubled: new Set(), from: Infinity, busy: new Set(), flying: 0, last: now() }
+  net.timed = timer(net, 'calls')
 
   net.keep = (p, item, at) => {
     const known = p.got.get(item.text)
@@ -602,7 +621,7 @@ async function connect({ pairOf, groupOf }) {
       const from = p.open.loaded
       const { status, data } = await net.timed(`GET after ${p.open.kind}`, 200, p, 'GET', `${path}/messages?after=${from}`)
       if (status !== 200) return
-      const at = performance.now()
+      const at = now()
       const page = new Set()
       for (const item of data.items) {
         if (page.has(item.seq)) net.doubled.add(`${p.u} ${item.text}`)
@@ -618,7 +637,7 @@ async function connect({ pairOf, groupOf }) {
     const put = await net.timed(`PUT đã xem ${p.open.kind}`, 204, p, 'PUT', `${path}/read`, { seq: top })
     if (put.status !== 204) return
     p.open.readUp = top
-    p.reads.push(top, performance.now())
+    p.reads.push(top, now())
   }
 
   // Cuộc không mở: chỉ lấy tin mới nhất cho dòng trong danh sách, không báo Đã xem.
@@ -627,7 +646,7 @@ async function connect({ pairOf, groupOf }) {
     if (status !== 200 || !data.items.length) return
     const seq = data.items.at(-1).seq
     p.aside.top = Math.max(p.aside.top, seq)
-    rise(p.seen, seq, performance.now())
+    rise(p.seen, seq, now())
   }
 
   // Tín hiệu tới lúc đang lấy hoặc đang báo cho cùng cuộc thì gộp vào lượt kế.
@@ -645,23 +664,45 @@ async function connect({ pairOf, groupOf }) {
   }
 
   // Câu trả lời của chính mình: nối liền thì có luôn, hở thì lấy phần giữa.
-  net.own = (p, id, seq, text) => {
+  function ownAnswer(p, id, seq, text) {
     if (id !== p.open.id) return void (p.aside.top = Math.max(p.aside.top, seq))
-    net.keep(p, { seq, text }, performance.now())
+    net.keep(p, { seq, text }, now())
     if (seq === p.open.loaded + 1) p.open.loaded = seq
     else if (seq > p.open.loaded) wake(p, opened)
   }
 
-  const started = performance.now()
-  await pool(USERS, 50, async (u) => {
-    const p = people[u]
+  parentPort.on('message', async (m) => {
+    if (m.type === 'own') return ownAnswer(people.get(m.u), m.id, m.seq, m.text)
+    if (m.type === 'round') {
+      net.calls = {}
+      net.from = m.from
+      return parentPort.postMessage(true)
+    }
+    if (m.type === 'status') return parentPort.postMessage({ busy: net.busy.size, flying: net.flying, last: net.last })
+    if (m.type === 'data') {
+      const { calls, strangers, repeated, dropped, doubled } = net
+      const data = [...people.values()].map(({ running, again, ...p }) => p)
+      return parentPort.postMessage({ people: data, calls, strangers, repeated, dropped, doubled })
+    }
+    if (m.type === 'stop') {
+      loop.disable()
+      disconnectAll()
+      await sleep(500)
+      return parentPort.postMessage({ late: loop.percentile(99) / 1e6, max: loop.max / 1e6 })
+    }
+  })
+
+  await pool(us.length, Math.ceil(50 / WORKERS), async (k) => {
+    const u = us[k]
+    const p = people.get(u)
     // Vé sống 30 giây, nên xin xong là mở ngay.
     const { status, data } = await call(u, 'POST', '/api/notifications/ws-tickets')
     if (status !== 201) throw new Error(`xin vé ${status}`)
     const { socket, opened: ready } = openSocket(data.ticket, {
-      message({ type, data }, at) {
+      message({ type, data }) {
         if (!type.startsWith('chat.')) return
-        net.frames++
+        const at = now()
+        Atomics.add(frames, 0, 1)
         net.last = at
         const { conversationId, seq } = data
         if (conversationId !== p.open.id && conversationId !== p.aside.id) return void net.strangers++
@@ -677,7 +718,7 @@ async function connect({ pairOf, groupOf }) {
           for (const it of data.receipts) {
             // Chỉ giữ Đã xem của người đang mở đúng cuộc này.
             const v = indexOf.get(it.userId)
-            if (v === undefined || v === u || people[v].open.id !== conversationId) continue
+            if (v === undefined || v === u || openOf(v) !== conversationId) continue
             let list = p.receipts.get(v)
             if (!list) p.receipts.set(v, (list = []))
             rise(list, it.readSeq, at)
@@ -689,6 +730,74 @@ async function connect({ pairOf, groupOf }) {
     sockets.push(socket)
     await ready
   })
+  parentPort.postMessage('ready')
+}
+
+// ---- Luồng chính ----
+const workers = []
+const answerOf = (worker) => new Promise((done) => worker.once('message', done))
+const ask = (message) => Promise.all(workers.map((worker) => {
+  const answer = answerOf(worker)
+  worker.postMessage(message)
+  return answer
+}))
+
+async function connect(prep) {
+  const frames = new Int32Array(new SharedArrayBuffer(4))
+  const net = { people: Array.from({ length: USERS }, (_, u) => person(u, prep)), strangers: 0, repeated: 0, dropped: 0, doubled: new Set(), calls: {}, mainCalls: {}, from: Infinity, flying: 0, last: now() }
+  net.frames = () => Atomics.load(frames, 0)
+  net.timed = timer(net, 'mainCalls')
+  net.own = (p, id, seq, text) => workers[p.u % WORKERS].postMessage({ type: 'own', u: p.u, id, seq, text })
+  net.round = async (from) => {
+    net.mainCalls = {}
+    net.from = from
+    await ask({ type: 'round', from })
+  }
+  net.status = async () => (await ask({ type: 'status' })).reduce(
+    (all, it) => ({ busy: all.busy + it.busy, flying: all.flying + it.flying, last: Math.max(all.last, it.last) }),
+    { busy: 0, flying: net.flying, last: net.last })
+  // Lấy dữ liệu thô của các luồng về để chấm.
+  net.collect = async () => {
+    const all = await ask({ type: 'data' })
+    net.strangers = net.repeated = net.dropped = 0
+    net.doubled = new Set()
+    net.calls = {}
+    for (const calls of [net.mainCalls, ...all.map((it) => it.calls)]) {
+      for (const [name, { times, bad }] of Object.entries(calls)) {
+        const row = (net.calls[name] ??= { times: [], bad: {} })
+        for (const time of times) row.times.push(time)
+        for (const [status, n] of Object.entries(bad)) row.bad[status] = (row.bad[status] ?? 0) + n
+      }
+    }
+    for (const it of all) {
+      net.strangers += it.strangers
+      net.repeated += it.repeated
+      net.dropped += it.dropped
+      it.doubled.forEach((key) => net.doubled.add(key))
+      for (const p of it.people) Object.assign(net.people[p.u], p)
+    }
+  }
+  // Ngắt kết nối, dừng các luồng, trả true nếu không luồng nào trễ vòng lặp quá mức.
+  net.stop = async () => {
+    const loops = await ask({ type: 'stop' })
+    await Promise.all(workers.splice(0).map((worker) => worker.removeAllListeners('exit').terminate()))
+    const late = Math.max(...loops.map((it) => it.late))
+    console.log(`  máy đo, ${WORKERS} luồng giữ người: trễ vòng lặp p99 tệ nhất=${late.toFixed(1)}ms max=${Math.max(...loops.map((it) => it.max)).toFixed(1)}ms${late > OWN_LAG_MS ? ' — SỐ ĐO KHÔNG ĐÁNG TIN' : ''}`)
+    return late <= OWN_LAG_MS
+  }
+
+  const started = performance.now()
+  await Promise.all(Array.from({ length: WORKERS }, (_, w) => {
+    const us = net.people.filter((p) => p.u % WORKERS === w).map((p) => p.u)
+    const worker = new Worker(__filename, { argv: process.argv.slice(2), workerData: { prep, us, ids, tokens, frames: frames.buffer } })
+    const fail = (why) => {
+      console.error(`FAIL luồng giữ người: ${why}`)
+      process.exit(1)
+    }
+    worker.on('error', (e) => fail(e.message)).on('exit', (code) => fail(`thoát sớm, mã ${code}`))
+    workers.push(worker)
+    return answerOf(worker)
+  }))
   console.log(`mở ${USERS} kết nối trong ${((performance.now() - started) / 1000).toFixed(1)} giây`)
   await sleep(1000)
   return net
@@ -735,31 +844,30 @@ async function steady(prep) {
     sentAt[message.from].push(at)
     const { status, data } = await net.timed(`POST gửi tin ${message.kind}`, 201, p, 'POST', `/api/conversations/${message.id}/messages`, { clientMessageId, text: message.text })
     if (status !== 201) return
-    message.answered = performance.now()
+    message.answered = now()
     message.seq = data.seq
     sent.push(`('${message.id}'::uuid, '${ids[message.from]}'::uuid, '${clientMessageId}'::uuid, ${Number(data.seq)}::bigint)`)
     net.own(p, message.id, data.seq, message.text)
   }
 
   for (const round of [1, 2]) {
-    net.calls = {}
     const messages = []
     const posts = []
     const late = []
-    const start = performance.now()
-    net.from = start + WARMUP * 1000
+    const start = now()
+    await net.round(start + WARMUP * 1000)
     let first
     let last
     let framesBefore
     for (let k = 0; k < (WARMUP + STEADY) * RATE; k++) {
       const due = start + (k * 1000) / RATE
-      const wait = due - performance.now()
+      const wait = due - now()
       if (wait > 0) await sleep(wait)
-      const at = performance.now()
+      const at = now()
       const message = { ...pick(n), text: `${RUN} ${n}`, counted: k >= WARMUP * RATE }
       n++
       if (message.counted) {
-        framesBefore ??= net.frames
+        framesBefore ??= net.frames()
         first ??= at
         last = at
         late.push(at - due)
@@ -767,18 +875,19 @@ async function steady(prep) {
       messages.push(message)
       posts.push(send(message, at))
     }
-    const frames = (net.frames - framesBefore) / STEADY
+    const frames = (net.frames() - framesBefore) / STEADY
     await Promise.all(posts)
     const stored201 = messages.filter((m) => m.seq !== undefined)
     let waiting = stored201
-    for (const end = Date.now() + 10_000; Date.now() < end && (waiting = waiting.filter((m) => !arrived(m))).length; ) await sleep(500)
+    for (const end = Date.now() + 10_000; Date.now() < end; await sleep(500)) {
+      await net.collect()
+      if (!(waiting = waiting.filter((m) => !arrived(m))).length) break
+    }
     // Chờ thêm để tín hiệu lặp hoặc đi lạc kịp tới.
     await sleep(2000)
     // Lời gọi còn dở (call bỏ sau 15 giây) cũng phải vào p95 và tỷ lệ lỗi của lượt; chờ thêm cho Đã xem của nó kịp tới.
-    while (net.busy.size) {
-      await Promise.all(net.busy)
-      await sleep(2000)
-    }
+    while ((await net.status()).busy) await sleep(2000)
+    await net.collect()
 
     const rate = (late.length - 1) / ((last - first) / 1000)
     const kept = rate >= RATE * 0.99 && p95(late) <= OWN_LAG_MS
@@ -825,7 +934,7 @@ async function steady(prep) {
     console.log(`  ${all ? 'ĐẠT ' : 'KHÔNG ĐẠT'} ${stored201.length}/${messages.length} tin được lưu (kể cả làm nóng): thành viên không có tín hiệu ${noSignal}, mất nội dung ở cuộc đang mở ${lostContent}, mất ở cuộc kia (không trang nào tới seq đó) ${lostPage}, người gửi mất Đã xem (không tới, hoặc tới sau PUT read trả lời quá ${LOST_MS / 1000} giây) ${noReceipt}`)
   }
   clearInterval(memory)
-  disconnectAll()
+  valid = (await net.stop()) && valid
 
   // Số tin nhiều nhất một tài khoản gửi trong 60 giây bất kỳ.
   const perMinute = Math.max(...sentAt.map((times) => Math.max(0, ...times.map((from, i) => times.filter((t, j) => j >= i && t - from < 60_000).length))))
@@ -859,8 +968,7 @@ async function burst(prep) {
 
   for (const round of [1, 2]) {
     if (round === 2) await sleep(QUIET_BETWEEN * 1000)
-    net.calls = {}
-    net.from = 0
+    await net.round(0)
     const answers = []
     const counts = { 409: 0, 503: 0, repeats: 0 }
     const failed = {}
@@ -870,7 +978,7 @@ async function burst(prep) {
     // Gửi một tin; 409 CONFLICT hoặc 503 thì gửi lại cùng clientMessageId sau 1, 2, 4... giây, không quá 60 giây.
     async function post(p, to, text) {
       const clientMessageId = randomUUID()
-      const giveUp = performance.now() + 60_000
+      const giveUp = now() + 60_000
       for (let wait = 1000; ; wait *= 2) {
         const { status, data, ms } = await net.timed('POST gửi tin', [200, 201], p, 'POST', `/api/conversations/${to.id}/messages`, { clientMessageId, text })
         answers.push(ms)
@@ -881,7 +989,7 @@ async function burst(prep) {
         const busy = status === 409 && data?.code === 'CONFLICT'
         if (busy) counts[409]++
         if (status === 503) counts[503]++
-        if ((!busy && status !== 503) || performance.now() + wait > giveUp) {
+        if ((!busy && status !== 503) || now() + wait > giveUp) {
           failed[status] = (failed[status] ?? 0) + 1
           return
         }
@@ -891,20 +999,23 @@ async function burst(prep) {
     }
 
     const posts = []
-    const start = performance.now()
+    const start = now()
     for (const p of net.people) {
       const due = start + (p.u * 1000) / USERS
-      const wait = due - performance.now()
+      const wait = due - now()
       if (wait > 1) await sleep(wait)
       const inGroup = p.u % GROUP < GROUP_SENDERS
       const to = [p.open, p.aside].find((it) => it.kind === (inGroup ? CROWDED : PAIR))
-      last = performance.now()
+      last = now()
       first ??= last
       posts.push(post(p, to, `${RUN} ${round} ${p.u}`))
     }
     await Promise.all(posts)
-    const quiet = () => net.flying === 0 && net.busy.size === 0 && performance.now() - net.last >= 3000
-    for (const end = Date.now() + 120_000; Date.now() < end && !quiet(); ) await sleep(200)
+    const quiet = async () => {
+      const { busy, flying, last } = await net.status()
+      return flying === 0 && busy === 0 && now() - last >= 3000
+    }
+    for (const end = Date.now() + 120_000; Date.now() < end && !(await quiet()); ) await sleep(200)
     // Ai cũng mở cuộc còn lại: trang mới nhất.
     const view = []
     await pool(USERS, 50, async (u) => {
@@ -912,6 +1023,7 @@ async function burst(prep) {
       const { status, data } = await net.timed('GET mở cuộc kia', 200, p, 'GET', `/api/conversations/${p.aside.id}/messages`)
       view[u] = status === 200 ? data.items : []
     })
+    await net.collect()
 
     const took = last - first
     const kept = took <= 1100
@@ -956,7 +1068,7 @@ async function burst(prep) {
     for (const [name, { times, bad }] of reads) console.log(`    ${name}: n=${times.length} ${quantiles(times)} ${JSON.stringify(bad)}`)
   }
   clearInterval(memory)
-  disconnectAll()
+  valid = (await net.stop()) && valid
   const described = machine(lowest)
   const verify = () => {
     const clean = net.strangers === 0 && net.dropped === 0
@@ -1243,6 +1355,7 @@ async function search({ mineIds, expected }) {
 }
 
 ;(async () => {
+  if (!isMainThread) return crowdWorker()
   noteValues()
   if (TRIAL) console.log('CHẠY THỬ với số nhỏ: không phải bằng chứng')
   const started = performance.now()
@@ -1295,4 +1408,11 @@ async function search({ mineIds, expected }) {
   }
   console.log(`KẾT QUẢ ${MODE}: ${passed ? 'ĐẠT' : 'KHÔNG ĐẠT'}`)
   if (!passed) process.exitCode = 1
-})().catch((e) => { console.error(`FAIL ${e.message}`); process.exitCode = 1; disconnectAll() })
+})().catch((e) => {
+  // Luồng phụ: ném tiếp để luồng chính nhận qua sự kiện error.
+  if (!isMainThread) throw e
+  console.error(`FAIL ${e.message}`)
+  process.exitCode = 1
+  disconnectAll()
+  workers.forEach((worker) => worker.removeAllListeners('exit').terminate())
+})
