@@ -1,5 +1,6 @@
 package vt.voyager.community_service.adapter.inbound.facade;
 
+import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -16,13 +17,20 @@ import vt.voyager.community_service.domain.value.Message;
 public class MessageFacade {
   private final MessagePort messages;
   private final TransactionTemplate transactions;
+  private final MediaLinks links;
 
   public record Sent(MessageResponse message, boolean created) {}
 
   /** Đếm giới hạn và hỏi Messageable trước, rồi mới mở giao dịch để ghi. */
   public Sent send(
-      UUID me, UUID conversation, UUID clientMessageId, String text, Long replyToSeq) {
-    var check = messages.check(me, conversation, clientMessageId, text, replyToSeq);
+      UUID me,
+      UUID conversation,
+      UUID clientMessageId,
+      String text,
+      Long replyToSeq,
+      List<UUID> attachmentIds) {
+    var check =
+        messages.check(me, conversation, clientMessageId, text, replyToSeq, attachmentIds);
     var sent =
         check.stored() != null
             ? new SentMessage(check.stored(), false)
@@ -56,7 +64,7 @@ public class MessageFacade {
     transactions.executeWithoutResult(status -> messages.recall(me, conversation, seq));
   }
 
-  private static MessageResponse response(UUID me, Message it) {
+  private MessageResponse response(UUID me, Message it) {
     UUID sender = it.senderId().value();
     var quote = it.replyTo();
     return new MessageResponse(
@@ -69,7 +77,12 @@ public class MessageFacade {
         quote == null
             ? null
             : new MessageResponse.QuoteResponse(
-                quote.seq(), quote.senderId().value(), quote.text(), quote.recalled()),
-        it.recalled());
+                quote.seq(),
+                quote.senderId().value(),
+                quote.text(),
+                quote.recalled(),
+                quote.attachment() == null ? null : quote.attachment().name()),
+        it.recalled(),
+        links.attachments(it.attachments()));
   }
 }

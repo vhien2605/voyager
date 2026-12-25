@@ -25,6 +25,11 @@ public record Conversation(
         .orElseThrow(NotFoundException::new);
   }
 
+  /** Mọi thành viên, là người nhận tín hiệu của cuộc trò chuyện. */
+  public List<UUID> memberIds() {
+    return members.stream().map(it -> it.userId().value()).toList();
+  }
+
   /** Người còn lại của cuộc trò chuyện riêng. */
   public UserId peerOf(UserId me) {
     return members.stream()

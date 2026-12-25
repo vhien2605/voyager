@@ -11,6 +11,8 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import tools.jackson.databind.json.JsonMapper;
 import vt.voyager.community_service.domain.event.ConversationChanged;
 import vt.voyager.community_service.domain.event.DomainEvent;
+import vt.voyager.community_service.domain.event.ImageRequested;
+import vt.voyager.community_service.domain.event.MediaDeleteRequested;
 import vt.voyager.community_service.domain.event.MessageChanged;
 import vt.voyager.community_service.domain.event.MessageCreated;
 import vt.voyager.community_service.domain.port.EventPublisherPort;
@@ -30,6 +32,8 @@ public class OutboxEventPublisherAdapter implements EventPublisherPort {
           case MessageCreated ignored -> "chat.message.created";
           case MessageChanged ignored -> "chat.message.changed";
           case ConversationChanged ignored -> "chat.conversation.changed";
+          case ImageRequested ignored -> "media.attachment.image.requested";
+          case MediaDeleteRequested ignored -> "media.delete.requested";
         };
     jdbc.sql(
             "insert into outbox_events (event_id, type, payload, created_at)"

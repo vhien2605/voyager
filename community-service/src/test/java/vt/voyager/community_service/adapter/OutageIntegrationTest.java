@@ -39,6 +39,7 @@ import org.testcontainers.rabbitmq.RabbitMQContainer;
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = {
       "eureka.client.enabled=false",
+      "voyager.media-link.secret=" + HttpTestSupport.LINK_SECRET,
       "voyager.keycloak.client-secret=test-secret",
       "voyager.social-events.retry.delay=500ms"
     })

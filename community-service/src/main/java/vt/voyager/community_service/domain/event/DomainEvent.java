@@ -1,3 +1,8 @@
 package vt.voyager.community_service.domain.event;
 
-public sealed interface DomainEvent permits MessageCreated, MessageChanged, ConversationChanged {}
+public sealed interface DomainEvent
+    permits MessageCreated,
+        MessageChanged,
+        ConversationChanged,
+        ImageRequested,
+        MediaDeleteRequested {}

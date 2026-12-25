@@ -16,5 +16,12 @@ public record ConversationPageResponse(List<SummaryResponse> items, String nextC
       boolean muted) {}
 
   public record LastMessageResponse(
-      long seq, UUID senderId, String kind, String text, Instant sentAt, boolean recalled) {}
+      long seq,
+      UUID senderId,
+      String kind,
+      String text,
+      Instant sentAt,
+      boolean recalled,
+      String attachment,
+      int attachments) {}
 }

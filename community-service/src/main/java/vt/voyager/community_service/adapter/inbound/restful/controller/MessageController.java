@@ -50,7 +50,13 @@ public class MessageController {
       @PathVariable UUID id,
       @Valid @RequestBody SendMessageRequest body) {
     var sent =
-        facade.send(me(jwt), id, body.clientMessageId(), body.text(), body.replyToSeq());
+        facade.send(
+            me(jwt),
+            id,
+            body.clientMessageId(),
+            body.text(),
+            body.replyToSeq(),
+            body.attachmentIds());
     return ResponseEntity.status(sent.created() ? HttpStatus.CREATED : HttpStatus.OK)
         .body(sent.message());
   }

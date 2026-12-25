@@ -15,6 +15,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = {
       "eureka.client.enabled=false",
+      "voyager.media-link.secret=" + HttpTestSupport.LINK_SECRET,
       "voyager.keycloak.base-url=http://localhost:1",
       "spring.rabbitmq.port=1",
       "spring.data.redis.port=1"
