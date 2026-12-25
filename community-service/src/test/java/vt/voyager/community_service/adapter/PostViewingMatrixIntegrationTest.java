@@ -230,4 +230,34 @@ class PostViewingMatrixIntegrationTest extends PostTestSupport {
     redis.delete("community:user-summary:" + a.id());
     assertThat(view(viewer, id).statusCode()).isEqualTo(200);
   }
+
+  /** Danh sách theo hashtag: chỉ người đủ quyền thấy; kiểm duyệt viên đang bị chặn cũng không. */
+  @Test
+  void theHashtagListHasExactlyTheAllowedCells() {
+    var a = named("An");
+    var tag = "matran" + UUID.randomUUID().toString().substring(0, 8);
+    var ids = new LinkedHashMap<PostVisibility, UUID>();
+    for (var visibility : PostVisibility.values()) {
+      var created = publish(a, draft(UUID.randomUUID(), "#" + tag, visibility.name()));
+      ids.put(visibility, UUID.fromString(body(created).path("id").asString()));
+    }
+
+    var wrong = new ArrayList<String>();
+    for (var actor : actors(a)) {
+      var response =
+          send(
+              "POST",
+              "/api/hashtags/posts",
+              actor.member().token(),
+              "{\"tag\":\"" + tag + "\"}");
+      for (var post : ids.entrySet()) {
+        boolean listed = actor.expected().charAt(post.getKey().ordinal()) == 'F';
+        if (response.statusCode() != 200
+            || response.body().contains(post.getValue().toString()) != listed) {
+          wrong.add(actor.name() + ", " + post.getKey() + ": " + response.body());
+        }
+      }
+    }
+    assertThat(wrong).isEmpty();
+  }
 }
