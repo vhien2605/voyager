@@ -1,5 +1,6 @@
 package vt.voyager.community_service.domain.repository;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -10,6 +11,21 @@ import vt.voyager.community_service.domain.value.Viewer;
 
 public interface PostRepository {
   void add(Post post);
+
+  Optional<Post> findByClient(UserId author, UUID clientPostId);
+
+  /** Ghi chữ, mức xem, version và giờ sửa; số đếm không đụng tới. */
+  void update(Post post);
+
+  /** Chỉ xoá dòng bài; xoá cả bài đi qua {@code PostRemovalUseCase}. */
+  void remove(UUID id);
+
+  /** Giờ của các lần đăng sau mốc này. */
+  List<Instant> sendsSince(UserId author, Instant after);
+
+  void addSend(UserId author, Instant at);
+
+  void removeSendsBefore(Instant before);
 
   /** Không xét quyền; người gọi phải hỏi {@link Viewer}. */
   Optional<Post> find(UUID id);

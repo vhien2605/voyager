@@ -64,6 +64,56 @@ public class PostRepositoryImpl implements PostRepository {
   }
 
   @Override
+  public Optional<Post> findByClient(UserId author, UUID clientPostId) {
+    return jdbc.sql(SELECT + " where p.author_id = :author and p.client_post_id = :client")
+        .param("author", author.value())
+        .param("client", clientPostId)
+        .query(PostRepositoryImpl::post)
+        .optional();
+  }
+
+  @Override
+  public void update(Post post) {
+    jdbc.sql(
+            "update posts set body = :body, visibility = :visibility, version = :version,"
+                + " edited_at = :edited where id = :id")
+        .param("body", post.text())
+        .param("visibility", post.visibility().name())
+        .param("version", post.version())
+        .param("edited", at(post.editedAt()), Types.TIMESTAMP_WITH_TIMEZONE)
+        .param("id", post.id())
+        .update();
+  }
+
+  @Override
+  public void remove(UUID id) {
+    jdbc.sql("delete from posts where id = :id").param("id", id).update();
+  }
+
+  @Override
+  public List<Instant> sendsSince(UserId author, Instant after) {
+    return jdbc.sql(
+            "select sent_at from post_sends where author_id = :author and sent_at > :after")
+        .param("author", author.value())
+        .param("after", at(after))
+        .query((rs, row) -> rs.getObject("sent_at", OffsetDateTime.class).toInstant())
+        .list();
+  }
+
+  @Override
+  public void addSend(UserId author, Instant at) {
+    jdbc.sql("insert into post_sends (author_id, sent_at) values (:author, :at)")
+        .param("author", author.value())
+        .param("at", at(at))
+        .update();
+  }
+
+  @Override
+  public void removeSendsBefore(Instant before) {
+    jdbc.sql("delete from post_sends where sent_at < :before").param("before", at(before)).update();
+  }
+
+  @Override
   public Optional<Post> find(UUID id) {
     return jdbc.sql(SELECT + " where p.id = :id")
         .param("id", id)
