@@ -9,7 +9,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import vt.voyager.community_service.domain.aggregate.Post;
-import vt.voyager.community_service.domain.repository.CommentRepository;
+import vt.voyager.community_service.application.port.outbound.CommentQueryPort;
 import vt.voyager.community_service.domain.value.Circle;
 import vt.voyager.community_service.domain.value.CommentVisibility;
 import vt.voyager.community_service.domain.value.PostVisibility;
@@ -19,7 +19,7 @@ import vt.voyager.community_service.domain.value.Viewer;
 /** Như TC-003: mọi tổ hợp chặn, so luật ở domain với điều kiện SQL trên PostgreSQL thật. */
 class CommentVisibilityIntegrationTest extends CommentTestSupport {
 
-  @Autowired CommentRepository comments;
+  @Autowired CommentQueryPort comments;
 
   private record Row(UUID id, UserId writer, UserId rootWriter) {}
 
@@ -85,7 +85,7 @@ class CommentVisibilityIntegrationTest extends CommentTestSupport {
                     .filter(it -> rule.shows(it.writer(), it.rootWriter()))
                     .map(Row::id)
                     .toList();
-            var sql = comments.findVisible(rule, ids).stream().map(it -> it.id()).toList();
+            var sql = comments.findVisible(rule, ids).stream().map(it -> it.id().value()).toList();
 
             var where = mask + " " + visibility + " " + moderator + " " + reading;
             assertThat(domain).as(where).containsExactlyInAnyOrderElementsOf(expected);

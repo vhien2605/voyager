@@ -10,7 +10,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.BiFunction;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
@@ -22,18 +21,17 @@ import vt.voyager.community_service.application.dto.CommentThread;
 import vt.voyager.community_service.application.dto.CommentView;
 import vt.voyager.community_service.application.dto.SentComment;
 import vt.voyager.community_service.application.port.inbound.CommentPort;
+import vt.voyager.community_service.application.port.outbound.CommentQueryPort;
 import vt.voyager.community_service.domain.aggregate.Comment;
 import vt.voyager.community_service.domain.aggregate.Post;
 import vt.voyager.community_service.domain.event.CommentCreated;
 import vt.voyager.community_service.domain.event.CommentsDeleted;
 import vt.voyager.community_service.domain.exception.CommentLimitException;
 import vt.voyager.community_service.domain.exception.CommentUnavailableException;
-import vt.voyager.community_service.domain.exception.CommentVersionConflictException;
 import vt.voyager.community_service.domain.exception.CommentsClosedException;
 import vt.voyager.community_service.domain.exception.InvalidFieldException;
 import vt.voyager.community_service.domain.exception.NotCommentAuthorException;
 import vt.voyager.community_service.domain.exception.NotPostAuthorException;
-import vt.voyager.community_service.domain.exception.PostUnavailableException;
 import vt.voyager.community_service.domain.port.ActionQuotaPort;
 import vt.voyager.community_service.domain.port.CirclePort;
 import vt.voyager.community_service.domain.port.EventPublisherPort;
@@ -42,12 +40,12 @@ import vt.voyager.community_service.domain.repository.CommentRepository;
 import vt.voyager.community_service.domain.value.ActionLimit;
 import vt.voyager.community_service.domain.value.Circle;
 import vt.voyager.community_service.domain.value.CommentCursor;
+import vt.voyager.community_service.domain.value.CommentId;
 import vt.voyager.community_service.domain.value.CommentNotices;
 import vt.voyager.community_service.domain.value.CommentText;
 import vt.voyager.community_service.domain.value.CommentVisibility;
 import vt.voyager.community_service.domain.value.CommentWindow;
 import vt.voyager.community_service.domain.value.Person;
-import vt.voyager.community_service.domain.value.ReactionCounts;
 import vt.voyager.community_service.domain.value.UserId;
 import vt.voyager.community_service.domain.value.Viewer;
 
@@ -57,7 +55,9 @@ public class CommentUseCase implements CommentPort {
   private static final int MAX_ROUNDS = 5;
 
   private final PostAccessUseCase access;
+  private final CommentAccessUseCase commentAccess;
   private final CommentRepository comments;
+  private final CommentQueryPort queries;
   private final CirclePort circles;
   private final UserDirectoryPort directory;
   private final ActionQuotaPort quota;
@@ -96,8 +96,9 @@ public class CommentUseCase implements CommentPort {
   /** Hỏi sẵn mọi thứ cần gọi mạng cho việc ghi: ai được báo tuỳ Circle của chính họ. */
   private CommentDraft draft(
       Viewer viewer, Post post, UUID clientCommentId, UUID replyToId, String text) {
-    var authorCircle = authorCircle(viewer, post);
-    var answered = replyToId == null ? null : comments.find(replyToId).orElse(null);
+    var authorCircle = commentAccess.authorCircle(viewer, post);
+    var answered =
+        replyToId == null ? null : comments.find(new CommentId(replyToId)).orElse(null);
     UserId rootWriter = null;
     boolean visible = replyToId == null;
     if (answered != null) {
@@ -161,23 +162,17 @@ public class CommentUseCase implements CommentPort {
     if (!draft.visible() || (answered != null && comments.find(answered.id()).isEmpty())) {
       throw new CommentUnavailableException();
     }
+    var id = new CommentId(UUID.randomUUID());
+    // Cắt về độ chính xác của database, để lần đọc sau trả đúng giờ này.
+    var now = clock.instant().truncatedTo(ChronoUnit.MICROS);
     var comment =
-        new Comment(
-            UUID.randomUUID(),
-            post.id(),
-            answered == null
-                ? null
-                : answered.rootId() == null ? answered.id() : answered.rootId(),
-            viewer.id(),
-            draft.clientCommentId(),
-            draft.text(),
-            1,
-            // Cắt về độ chính xác của database, để lần đọc sau trả đúng giờ này.
-            clock.instant().truncatedTo(ChronoUnit.MICROS),
-            null,
-            0,
-            ReactionCounts.NONE);
+        answered == null
+            ? Comment.root(
+                id, post.id(), viewer.id(), draft.clientCommentId(), draft.text(), now)
+            : Comment.reply(
+                id, answered, viewer.id(), draft.clientCommentId(), draft.text(), now);
     comments.add(comment);
+    countReplies(comment.rootId(), 1);
     var notices =
         CommentNotices.of(
                 post,
@@ -194,7 +189,11 @@ public class CommentUseCase implements CommentPort {
             .toList();
     events.publish(
         new CommentCreated(
-            post.id(), comment.id(), comment.rootId(), viewer.id().value(), notices));
+            post.id(),
+            comment.id().value(),
+            comment.rootId() == null ? null : comment.rootId().value(),
+            viewer.id().value(),
+            notices));
     return new SentComment(comment, true);
   }
 
@@ -211,21 +210,22 @@ public class CommentUseCase implements CommentPort {
       UUID me, boolean moderator, UUID postId, CommentCursor after, Integer size) {
     var window = CommentWindow.of(after, size);
     var viewer = access.viewer(new UserId(me), moderator);
-    var rule = visibility(viewer, access.requireReadable(viewer, postId), true);
-    return fill(window, (from, limit) -> comments.roots(postId, rule, from, limit));
+    var rule = commentAccess.visibility(viewer, access.requireReadable(viewer, postId), true);
+    return fill(window, (from, limit) -> queries.roots(postId, rule, from, limit));
   }
 
   @Override
   public CommentPage replies(
       UUID me, boolean moderator, UUID rootId, CommentCursor after, Integer size) {
     var window = CommentWindow.of(after, size);
-    var found = found(access.viewer(new UserId(me), moderator), rootId);
+    var found =
+        commentAccess.requireReadable(access.viewer(new UserId(me), moderator), rootId);
     // Câu trả lời không có nhánh riêng.
     if (found.rows().size() > 1) {
       return new CommentPage(List.of(), null);
     }
     return fill(
-        window, (from, limit) -> comments.replies(rootId, found.visibility(), from, limit));
+        window, (from, limit) -> queries.replies(rootId, found.visibility(), from, limit));
   }
 
   /** Đọc bù khi bỏ người bị khoá; hết vòng thì trả trang ngắn kèm chỗ đọc tiếp. */
@@ -242,7 +242,7 @@ public class CommentUseCase implements CommentPort {
       int looked = Math.min(rows.size(), window.size());
       for (int i = 0; i < looked; i++) {
         var row = rows.get(i);
-        cursor = new CommentCursor(row.createdAt(), row.id());
+        cursor = new CommentCursor(row.createdAt(), row.id().value());
         if (people.containsKey(row.authorId())) {
           kept.add(row);
           if (kept.size() == window.size()) {
@@ -259,39 +259,10 @@ public class CommentUseCase implements CommentPort {
 
   @Override
   public CommentThread get(UUID me, boolean moderator, UUID commentId) {
-    var found = found(access.viewer(new UserId(me), moderator), commentId);
+    var found =
+        commentAccess.requireReadable(access.viewer(new UserId(me), moderator), commentId);
     var views = views(found.rows(), found.people());
     return new CommentThread(views.getFirst(), views.size() > 1 ? views.get(1) : null);
-  }
-
-  /** Một bình luận đọc được theo mã: chính nó, rồi gốc của nó nếu có. */
-  private record Found(
-      CommentVisibility visibility, List<Comment> rows, Map<UserId, Person> people) {}
-
-  private Found found(Viewer viewer, UUID commentId) {
-    var comment = comments.find(commentId).orElseThrow(CommentUnavailableException::new);
-    var rule = visibility(viewer, readable(viewer, comment.postId()), true);
-    var rows = visible(rule, comment);
-    var people =
-        directory.require(rows.stream().map(Comment::authorId).collect(Collectors.toSet()));
-    // Người viết hoặc người viết gốc bị khoá thì không thấy.
-    if (!rows.stream().allMatch(it -> people.containsKey(it.authorId()))) {
-      throw new CommentUnavailableException();
-    }
-    return new Found(rule, rows, people);
-  }
-
-  /** Bình luận rồi tới gốc của nó; không hiện được thì lỗi. */
-  private List<Comment> visible(CommentVisibility rule, Comment comment) {
-    var ids =
-        comment.rootId() == null ? List.of(comment.id()) : List.of(comment.id(), comment.rootId());
-    var found =
-        comments.findVisible(rule, ids).stream()
-            .collect(Collectors.toMap(Comment::id, Function.identity()));
-    if (!found.keySet().containsAll(ids)) {
-      throw new CommentUnavailableException();
-    }
-    return ids.stream().map(found::get).toList();
   }
 
   @Override
@@ -300,51 +271,64 @@ public class CommentUseCase implements CommentPort {
     new CommentText(text);
     requireNoAttachment(attachmentId);
     requireNoMentions(mentions);
-    var target = target(me, commentId);
-    if (!target.comment().authorId().equals(target.viewer().id())) {
+    var viewer = access.viewer(new UserId(me), false);
+    var target = commentAccess.requireFull(viewer, commentId);
+    if (!target.comment().authorId().equals(viewer.id())) {
       throw new NotCommentAuthorException();
     }
-    return new CommentChange(target.viewer(), target.post().id(), commentId);
+    return new CommentChange(viewer, target.post().id(), commentId);
   }
 
   @Override
   public Comment edit(CommentChange change, long version, String text) {
-    // Hai máy cùng lưu (lost update), sửa vừa lúc bị tắt bình luận: khoá dòng bài rồi mới so.
-    var post = lockedPost(change);
-    var comment =
-        comments.find(change.commentId()).orElseThrow(CommentUnavailableException::new);
+    // Hai máy cùng lưu (lost update), sửa vừa lúc bị tắt bình luận: khoá dòng bài rồi mới đọc.
+    var post = commentAccess.lock(change.viewer(), change.postId());
+    var comment = stored(change.commentId());
     if (!post.commentsOpen()) {
       throw new CommentsClosedException();
     }
-    if (comment.version() != version) {
-      throw new CommentVersionConflictException();
-    }
-    comments.edit(comment.id(), text, clock.instant().truncatedTo(ChronoUnit.MICROS));
-    return comments.find(comment.id()).orElseThrow();
+    comment.edit(version, text, clock.instant().truncatedTo(ChronoUnit.MICROS));
+    comments.save(comment);
+    return comment;
   }
 
   @Override
   public CommentChange checkRemove(UUID me, UUID commentId) {
-    var target = target(me, commentId);
-    var id = target.viewer().id();
+    var viewer = access.viewer(new UserId(me), false);
+    var target = commentAccess.requireFull(viewer, commentId);
+    var id = viewer.id();
     if (!target.comment().authorId().equals(id) && !target.post().authorId().equals(id)) {
       throw new NotCommentAuthorException();
     }
-    return new CommentChange(target.viewer(), target.post().id(), commentId);
+    return new CommentChange(viewer, target.post().id(), commentId);
   }
 
   @Override
   public void remove(CommentChange change) {
     // Người viết và chủ bài cùng xoá, trả lời vừa lúc xoá gốc: khoá dòng bài rồi mới đọc lại.
-    lockedPost(change);
-    var comment =
-        comments.find(change.commentId()).orElseThrow(CommentUnavailableException::new);
-    var ids = comments.remove(comment);
+    commentAccess.lock(change.viewer(), change.postId());
+    var comment = stored(change.commentId());
+    var ids = comments.remove(comment).stream().map(CommentId::value).toList();
+    countReplies(comment.rootId(), -ids.size());
     for (int from = 0; from < ids.size(); from += CommentsDeleted.MAX_IDS) {
       events.publish(
           new CommentsDeleted(
               comment.postId(),
               ids.subList(from, Math.min(from + CommentsDeleted.MAX_IDS, ids.size()))));
+    }
+  }
+
+  /** Đọc lại dưới khoá dòng bài. */
+  private Comment stored(UUID commentId) {
+    return comments.find(new CommentId(commentId)).orElseThrow(CommentUnavailableException::new);
+  }
+
+  private void countReplies(CommentId rootId, int change) {
+    if (rootId != null) {
+      // Gốc còn đó: đã kiểm dưới cùng khoá dòng bài.
+      var root = comments.find(rootId).orElseThrow();
+      root.countReplies(change);
+      comments.saveCounts(root);
     }
   }
 
@@ -362,55 +346,6 @@ public class CommentUseCase implements CommentPort {
     // Bình luận lọt vào sau khi đã tắt: cùng khoá dòng bài với việc gửi.
     access.lock(author, postId);
     comments.setCommenting(postId, open);
-  }
-
-  private record Target(Viewer viewer, Post post, Comment comment) {}
-
-  /** Bình luận người này đang thấy trên một bài họ còn tương tác được. */
-  private Target target(UUID me, UUID commentId) {
-    var viewer = access.viewer(new UserId(me), false);
-    var comment = comments.find(commentId).orElseThrow(CommentUnavailableException::new);
-    Post post;
-    try {
-      post = access.requireFull(viewer, comment.postId());
-    } catch (PostUnavailableException e) {
-      throw new CommentUnavailableException();
-    }
-    var writers =
-        visible(visibility(viewer, post, false), comment).stream()
-            .map(Comment::authorId)
-            .filter(it -> !it.equals(viewer.id()))
-            .distinct()
-            .toList();
-    if (!directory.require(writers).keySet().containsAll(writers)) {
-      throw new CommentUnavailableException();
-    }
-    return new Target(viewer, post, comment);
-  }
-
-  private Post lockedPost(CommentChange change) {
-    try {
-      return access.lock(change.viewer(), change.postId());
-    } catch (PostUnavailableException e) {
-      throw new CommentUnavailableException();
-    }
-  }
-
-  /** Cửa của đường đọc theo mã bình luận: không xem được bài cũng là không có bình luận. */
-  private Post readable(Viewer viewer, UUID postId) {
-    try {
-      return access.requireReadable(viewer, postId);
-    } catch (PostUnavailableException e) {
-      throw new CommentUnavailableException();
-    }
-  }
-
-  private CommentVisibility visibility(Viewer viewer, Post post, boolean reading) {
-    return CommentVisibility.of(viewer, post, authorCircle(viewer, post), reading);
-  }
-
-  private Circle authorCircle(Viewer viewer, Post post) {
-    return post.authorId().equals(viewer.id()) ? viewer.circle() : circles.of(post.authorId());
   }
 
   private static void requireNoAttachment(UUID attachmentId) {

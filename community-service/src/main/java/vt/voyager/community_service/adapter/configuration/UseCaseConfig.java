@@ -7,6 +7,8 @@ import vt.voyager.community_service.domain.repository.PostRepository;
 import vt.voyager.community_service.domain.repository.CommentRepository;
 import vt.voyager.community_service.application.port.inbound.CommentPort;
 import vt.voyager.community_service.application.usecase.CommentUseCase;
+import vt.voyager.community_service.application.usecase.CommentAccessUseCase;
+import vt.voyager.community_service.application.port.outbound.CommentQueryPort;
 import vt.voyager.community_service.domain.port.CirclePort;
 import vt.voyager.community_service.application.usecase.PostViewUseCase;
 import vt.voyager.community_service.application.usecase.PostUseCase;
@@ -157,16 +159,28 @@ public class UseCaseConfig {
   }
 
   @Bean
+  CommentAccessUseCase commentAccess(
+      PostAccessUseCase posts,
+      CommentRepository comments,
+      CommentQueryPort queries,
+      CirclePort circles,
+      UserDirectoryPort directory) {
+    return new CommentAccessUseCase(posts, comments, queries, circles, directory);
+  }
+
+  @Bean
   CommentPort commentPort(
       PostAccessUseCase access,
+      CommentAccessUseCase commentAccess,
       CommentRepository comments,
+      CommentQueryPort queries,
       CirclePort circles,
       UserDirectoryPort directory,
       ActionQuotaPort quota,
       EventPublisherPort events,
       Clock clock) {
     return new CommentUseCase(
-        access, comments, circles, directory, quota, events, clock);
+        access, commentAccess, comments, queries, circles, directory, quota, events, clock);
   }
 
   @Bean

@@ -2,19 +2,187 @@ package vt.voyager.community_service.domain.aggregate;
 
 import java.time.Instant;
 import java.util.UUID;
+import vt.voyager.community_service.domain.exception.CommentVersionConflictException;
+import vt.voyager.community_service.domain.value.CommentId;
 import vt.voyager.community_service.domain.value.ReactionCounts;
 import vt.voyager.community_service.domain.value.UserId;
 
 /** Một bình luận. {@code rootId} trống là bình luận gốc; câu trả lời luôn trỏ thẳng tới gốc. */
-public record Comment(
-    UUID id,
-    UUID postId,
-    UUID rootId,
-    UserId authorId,
-    UUID clientCommentId,
-    String text,
-    long version,
-    Instant createdAt,
-    Instant editedAt,
-    int replyCount,
-    ReactionCounts reactions) {}
+public class Comment implements Aggregate<CommentId> {
+  private final CommentId id;
+  private final UUID postId;
+  private final CommentId rootId;
+  private final UserId authorId;
+  private final UUID clientCommentId;
+  private final Instant createdAt;
+  private final ReactionCounts reactions;
+  private final long revision;
+  private String text;
+  private long version;
+  private Instant editedAt;
+  private int replyCount;
+
+  private Comment(
+      CommentId id,
+      UUID postId,
+      CommentId rootId,
+      UserId authorId,
+      UUID clientCommentId,
+      String text,
+      long version,
+      Instant createdAt,
+      Instant editedAt,
+      int replyCount,
+      ReactionCounts reactions,
+      long revision) {
+    this.id = id;
+    this.postId = postId;
+    this.rootId = rootId;
+    this.authorId = authorId;
+    this.clientCommentId = clientCommentId;
+    this.text = text;
+    this.version = version;
+    this.createdAt = createdAt;
+    this.editedAt = editedAt;
+    this.replyCount = replyCount;
+    this.reactions = reactions;
+    this.revision = revision;
+  }
+
+  /** Bình luận gốc. */
+  public static Comment root(
+      CommentId id, UUID postId, UserId author, UUID clientCommentId, String text, Instant at) {
+    return new Comment(
+        id, postId, null, author, clientCommentId, text, 1, at, null, 0, ReactionCounts.NONE, 0);
+  }
+
+  /** Câu trả lời; trả lời một câu trả lời thì vào cùng nhánh: chỉ có hai cấp. */
+  public static Comment reply(
+      CommentId id,
+      Comment answered,
+      UserId author,
+      UUID clientCommentId,
+      String text,
+      Instant at) {
+    return new Comment(
+        id,
+        answered.postId,
+        answered.rootId == null ? answered.id : answered.rootId,
+        author,
+        clientCommentId,
+        text,
+        1,
+        at,
+        null,
+        0,
+        ReactionCounts.NONE,
+        0);
+  }
+
+  /** Cho repository đọc lại từ kho. */
+  public static Comment reconstitute(
+      CommentId id,
+      UUID postId,
+      CommentId rootId,
+      UserId authorId,
+      UUID clientCommentId,
+      String text,
+      long version,
+      Instant createdAt,
+      Instant editedAt,
+      int replyCount,
+      ReactionCounts reactions,
+      long revision) {
+    return new Comment(
+        id,
+        postId,
+        rootId,
+        authorId,
+        clientCommentId,
+        text,
+        version,
+        createdAt,
+        editedAt,
+        replyCount,
+        reactions,
+        revision);
+  }
+
+  /** Lưu đè bản đã xem; chỉ chữ khác mới đánh dấu đã sửa. */
+  public void edit(long seenVersion, String text, Instant now) {
+    if (version != seenVersion) {
+      throw new CommentVersionConflictException();
+    }
+    if (!this.text.equals(text)) {
+      this.text = text;
+      editedAt = now;
+    }
+    version++;
+  }
+
+  public void countReplies(int change) {
+    if (rootId != null || replyCount + change < 0) {
+      throw new IllegalStateException("Số câu trả lời không hợp lệ");
+    }
+    replyCount += change;
+  }
+
+  @Override
+  public CommentId id() {
+    return id;
+  }
+
+  public UUID postId() {
+    return postId;
+  }
+
+  public CommentId rootId() {
+    return rootId;
+  }
+
+  public UserId authorId() {
+    return authorId;
+  }
+
+  public UUID clientCommentId() {
+    return clientCommentId;
+  }
+
+  public String text() {
+    return text;
+  }
+
+  public long version() {
+    return version;
+  }
+
+  public Instant createdAt() {
+    return createdAt;
+  }
+
+  public Instant editedAt() {
+    return editedAt;
+  }
+
+  public int replyCount() {
+    return replyCount;
+  }
+
+  public ReactionCounts reactions() {
+    return reactions;
+  }
+
+  public long revision() {
+    return revision;
+  }
+
+  @Override
+  public boolean equals(Object other) {
+    return other instanceof Comment it && id.equals(it.id);
+  }
+
+  @Override
+  public int hashCode() {
+    return id.hashCode();
+  }
+}

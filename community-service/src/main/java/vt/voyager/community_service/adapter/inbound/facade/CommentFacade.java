@@ -104,9 +104,9 @@ public class CommentFacade {
     }
     var mine = view.myReaction();
     return new CommentResponse(
-        comment.id(),
+        comment.id().value(),
         comment.postId(),
-        comment.rootId(),
+        comment.rootId() == null ? null : comment.rootId().value(),
         MessageFacade.person(view.author()),
         comment.text(),
         comment.createdAt(),
@@ -130,7 +130,7 @@ public class CommentFacade {
     long micros = ChronoUnit.MICROS.between(Instant.EPOCH, cursor.createdAt());
     return Base64.getUrlEncoder()
         .withoutPadding()
-        .encodeToString((micros + ":" + cursor.id()).getBytes(StandardCharsets.US_ASCII));
+        .encodeToString((micros + ":" + cursor.commentId()).getBytes(StandardCharsets.US_ASCII));
   }
 
   private static CommentCursor decode(String text) {
