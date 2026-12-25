@@ -225,6 +225,26 @@ class CommentReactionIntegrationTest extends CommentTestSupport {
   }
 
   @Test
+  void takingAwayIsAnnouncedEvenWhenTheWriterMayNoLongerSeeThePost() {
+    var a = named("An");
+    var w = named("Vy");
+    var x = named("Xuân");
+    USERS.befriend(a.id(), x.id());
+    var post = openPost(a);
+    var id = said(w, post, null, "của W");
+    assertThat(react(x, id, "LIKE").statusCode()).isEqualTo(200);
+
+    assertThat(edit(a, post, change(1, "chỉ bạn bè", "FRIENDS")).statusCode()).isEqualTo(200);
+    assertThat(unreact(x, id).statusCode()).isEqualTo(200);
+
+    await(() -> events(id).size() >= 2);
+    pause(500);
+    assertThat(events(id))
+        .extracting(it -> it.path("present").asBoolean() + " " + it.path("revision").asLong())
+        .containsExactlyInAnyOrder("true 1", "false 2");
+  }
+
+  @Test
   void postsAndCommentsShareTheSixtyActionsOfAMinute() {
     var a = named("An");
     var post = openPost(a);

@@ -186,15 +186,19 @@ public class ReactionUseCase implements ReactionPort {
     var revision = comment.countReaction(before, after);
     comments.saveCounts(comment);
     var writer = comment.authorId();
-    if ((before == null || after == null)
-        && !writer.equals(me)
-        && CommentNotices.reaches(
-            writer,
-            post,
-            draft.viewer(),
-            draft.authorCircle(),
-            draft.rootWriter(),
-            draft.writerCircle())) {
+    // Bỏ thì không hỏi quyền của người viết: tên đã vào chuông phải rút được, kể cả khi người đó
+    // không còn xem được bài (FR-020).
+    // Người viết tự bày tỏ thì không báo, và lúc đó không có Circle của người viết để xét.
+    if (!writer.equals(me)
+        && (after == null
+            || before == null
+                && CommentNotices.reaches(
+                    writer,
+                    post,
+                    draft.viewer(),
+                    draft.authorCircle(),
+                    draft.rootWriter(),
+                    draft.writerCircle()))) {
       events.publish(
           new PostReactionChanged(
               post.id().value(),
