@@ -148,7 +148,7 @@ class PostAttachmentRepositoryTest extends ApiTestSupport {
 
     transactions.executeWithoutResult(
         status -> {
-          posts.lock(busy.value());
+          posts.lock(busy);
           // Giao dịch khác, như job chạy lúc người đăng đang sửa bài.
           var other = new TransactionTemplate(transactions.getTransactionManager());
           other.setPropagationBehavior(
@@ -177,6 +177,6 @@ class PostAttachmentRepositoryTest extends ApiTestSupport {
         PostTestSupport.post(
             author.id(), vt.voyager.community_service.domain.value.PostVisibility.PUBLIC, false);
     posts.add(post);
-    return new PostId(post.id());
+    return post.id();
   }
 }

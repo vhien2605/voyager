@@ -6,4 +6,5 @@ public sealed interface DomainEvent
         ConversationChanged,
         ImageRequested,
         VideoRequested,
-        MediaDeleteRequested {}
+        MediaDeleteRequested,
+        PostFilesChanged {}

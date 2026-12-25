@@ -11,6 +11,8 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import vt.voyager.community_service.application.dto.AttachmentView;
 import vt.voyager.community_service.application.port.outbound.PostQueryPort;
+import vt.voyager.community_service.domain.aggregate.Post;
+import vt.voyager.community_service.domain.value.Viewer;
 
 @Repository
 @RequiredArgsConstructor
@@ -39,5 +41,17 @@ public class PostQueryAdapter implements PostQueryPort {
                 Owned::postId,
                 LinkedHashMap::new,
                 Collectors.mapping(Owned::file, Collectors.toList())));
+  }
+
+  @Override
+  public List<Post> findVisible(Viewer viewer, Collection<UUID> ids) {
+    var statement =
+        jdbc.sql(
+                PostRepositoryImpl.SELECT
+                    + " where p.id = any(:ids::uuid[]) and "
+                    + PostVisibilitySql.VISIBLE
+                    + " order by p.created_at desc, p.id desc")
+            .param("ids", ids.stream().map(UUID::toString).toArray(String[]::new));
+    return PostVisibilitySql.bind(statement, viewer).query(PostRepositoryImpl::post).list();
   }
 }

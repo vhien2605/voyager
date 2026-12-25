@@ -47,6 +47,7 @@ public class AttachmentUseCase implements AttachmentPort {
   private final MessageablePort messageable;
   private final EventPublisherPort events;
   private final VideoQuotaRepository videos;
+  private final PostFilesUseCase postFiles;
   private final Clock clock;
 
   @Override
@@ -133,7 +134,8 @@ public class AttachmentUseCase implements AttachmentPort {
     if (file.isPresent() && file.get().ready(processed)) {
       attachments.save(List.of(file.get()));
       announce(file.get().message());
-    } else if (!file.map(Attachment::result).map(it -> it.assetId().equals(assetId)).orElse(false)) {
+    } else if (!file.map(Attachment::result).map(it -> it.assetId().equals(assetId)).orElse(false)
+        && !postFiles.ready(attachmentId, processed)) {
       // Lạ, đã thu hồi hoặc đã thành lỗi: không ai còn dùng được file vừa tạo.
       events.publish(new MediaDeleteRequested(assetId));
     }
@@ -145,14 +147,14 @@ public class AttachmentUseCase implements AttachmentPort {
       return;
     }
     // Hai kết cục cho một file: khoá dòng file rồi mới xét trạng thái, như ready.
-    attachments
-        .lock(new AttachmentId(attachmentId))
-        .filter(it -> it.fail(error))
-        .ifPresent(
-            it -> {
-              attachments.save(List.of(it));
-              announce(it.message());
-            });
+    var file = attachments.lock(new AttachmentId(attachmentId));
+    if (file.isEmpty()) {
+      // Không phải file của tin nào thì tìm ở file của bài viết.
+      postFiles.failed(attachmentId, error);
+    } else if (file.get().fail(error)) {
+      attachments.save(List.of(file.get()));
+      announce(file.get().message());
+    }
   }
 
   @Override
@@ -170,7 +172,8 @@ public class AttachmentUseCase implements AttachmentPort {
     stuck.stream().map(Attachment::message).distinct().forEach(this::announce);
     // Lượt còn tính không bao giờ cũ hơn mốc này: gửi tính 24 giờ, xin chưa gửi tính 1 giờ.
     int uses = videos.removeOld(before, BATCH);
-    return removed == BATCH || stuck.size() == BATCH || uses == BATCH;
+    boolean more = postFiles.cleanUp(now, BATCH);
+    return more || removed == BATCH || stuck.size() == BATCH || uses == BATCH;
   }
 
   /** Nhóm có thể vừa bị xoá (người cuối rời): khi đó không còn ai để báo. */

@@ -11,6 +11,7 @@ import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
 import vt.voyager.community_service.domain.aggregate.Post;
 import vt.voyager.community_service.domain.repository.PostRepository;
+import vt.voyager.community_service.domain.value.PostId;
 import vt.voyager.community_service.domain.value.PostVisibility;
 import vt.voyager.community_service.domain.value.ReactionCounts;
 import vt.voyager.community_service.domain.value.UserId;
@@ -34,8 +35,8 @@ abstract class PostTestSupport extends ApiTestSupport {
   }
 
   static Post post(UUID author, PostVisibility visibility, boolean broken) {
-    return new Post(
-        UUID.randomUUID(),
+    return Post.reconstitute(
+        new PostId(UUID.randomUUID()),
         new UserId(author),
         UUID.randomUUID(),
         "bài " + visibility,
@@ -48,6 +49,7 @@ abstract class PostTestSupport extends ApiTestSupport {
         null,
         ReactionCounts.NONE,
         0,
+        0,
         0);
   }
 
@@ -55,7 +57,7 @@ abstract class PostTestSupport extends ApiTestSupport {
   UUID stored(Member author, PostVisibility visibility) {
     var post = post(author.id(), visibility, false);
     posts.add(post);
-    return post.id();
+    return post.id().value();
   }
 
   HttpResponse<String> view(Member me, UUID postId) {

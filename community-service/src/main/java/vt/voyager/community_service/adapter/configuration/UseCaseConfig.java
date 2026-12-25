@@ -6,6 +6,7 @@ import org.springframework.context.annotation.Configuration;
 import vt.voyager.community_service.application.usecase.PostWriteUseCase;
 import vt.voyager.community_service.application.usecase.PostRemovalUseCase;
 import vt.voyager.community_service.application.port.inbound.PostWritePort;
+import vt.voyager.community_service.domain.repository.PostQuotaRepository;
 import vt.voyager.community_service.domain.repository.PostRepository;
 import vt.voyager.community_service.domain.port.CirclePort;
 import vt.voyager.community_service.application.usecase.PostViewUseCase;
@@ -41,6 +42,9 @@ import vt.voyager.community_service.domain.repository.AttachmentRepository;
 import vt.voyager.community_service.domain.repository.ConversationRepository;
 import vt.voyager.community_service.domain.repository.MessageRepository;
 import vt.voyager.community_service.domain.repository.VideoQuotaRepository;
+import vt.voyager.community_service.application.usecase.PostFilesUseCase;
+import vt.voyager.community_service.domain.repository.PostAttachmentRepository;
+import vt.voyager.community_service.application.port.outbound.PostQueryPort;
 
 @Configuration
 public class UseCaseConfig {
@@ -114,6 +118,7 @@ public class UseCaseConfig {
       MessageablePort messageable,
       EventPublisherPort events,
       VideoQuotaRepository videos,
+      PostFilesUseCase postFiles,
       Clock clock) {
     return new AttachmentUseCase(
         conversations,
@@ -123,7 +128,19 @@ public class UseCaseConfig {
         messageable,
         events,
         videos,
+        postFiles,
         clock);
+  }
+
+  @Bean
+  PostFilesUseCase postFiles(
+      PostAttachmentRepository files,
+      PostRepository posts,
+      ObjectStoragePort storage,
+      EventPublisherPort events,
+      VideoQuotaRepository videos,
+      Clock clock) {
+    return new PostFilesUseCase(files, posts, storage, events, videos, clock);
   }
 
   @Bean
@@ -152,23 +169,25 @@ public class UseCaseConfig {
   }
 
   @Bean
-  PostViewUseCase postViews(UserDirectoryPort directory) {
-    return new PostViewUseCase(directory);
+  PostViewUseCase postViews(UserDirectoryPort directory, PostQueryPort query) {
+    return new PostViewUseCase(directory, query);
   }
 
   @Bean
-  PostRemovalUseCase postRemoval(PostRepository posts) {
-    return new PostRemovalUseCase(posts);
+  PostRemovalUseCase postRemoval(PostRepository posts, PostFilesUseCase files) {
+    return new PostRemovalUseCase(posts, files);
   }
 
   @Bean
   PostWritePort postWritePort(
       PostRepository posts,
+      PostQuotaRepository quotas,
       PostAccessUseCase access,
       PostViewUseCase views,
       PostRemovalUseCase removal,
+      PostFilesUseCase files,
       Clock clock) {
-    return new PostWriteUseCase(posts, access, views, removal, clock);
+    return new PostWriteUseCase(posts, quotas, access, views, removal, files, clock);
   }
 
   @Bean

@@ -3,7 +3,7 @@ package vt.voyager.community_service.domain.value;
 import vt.voyager.community_service.domain.aggregate.Post;
 
 /** Người đang xem. Quyền xem bài chỉ viết ở đây; điều kiện SQL cho danh sách phải khớp luật này. */
-public record Viewer(UserId id, Circle circle, boolean moderator) {
+public record Viewer(UserId user, Circle circle, boolean moderator) {
 
   /**
    * @param authorPresent người đăng không bị khoá
@@ -11,7 +11,7 @@ public record Viewer(UserId id, Circle circle, boolean moderator) {
    */
   public Access access(Post post, boolean authorPresent, boolean byLink) {
     var author = post.authorId();
-    if (author.equals(id)) {
+    if (author.equals(user)) {
       return Access.FULL;
     }
     if (!authorPresent || post.broken()) {

@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.support.TransactionTemplate;
 import vt.voyager.community_service.adapter.inbound.scheduler.PostCleanupJob;
+import vt.voyager.community_service.domain.value.PostId;
 import vt.voyager.community_service.domain.value.PostVisibility;
 
 /** TC-001, TC-006, TC-007: đăng, sửa, xoá bài chữ. */
@@ -237,7 +238,7 @@ class PostWriteIntegrationTest extends PostTestSupport {
 
     transactions.executeWithoutResult(
         status -> {
-          posts.lock(id);
+          posts.lock(new PostId(id));
           for (var response :
               List.of(edit(a, id, change(1, "x", "PUBLIC")), delete(a, id))) {
             assertThat(response.statusCode()).isEqualTo(409);
@@ -261,6 +262,21 @@ class PostWriteIntegrationTest extends PostTestSupport {
     }
     assertThat(postsOf(a)).isEqualTo(1);
     assertThat(sends(a)).isZero();
+  }
+
+  /** Token còn được nhận mà tài khoản đã khoá: vẫn không được trả 500. */
+  @Test
+  void aLockedAuthorWhoseTokenStillWorksNeverGetsAServerError() {
+    var a = named("An");
+    var client = UUID.randomUUID();
+    USERS.lock(a.id());
+
+    var created = publish(a, draft(client, "chữ", "PUBLIC"));
+    var repeated = publish(a, draft(client, "chữ", "PUBLIC"));
+    var edited = edit(a, id(created), change(1, "chữ mới", "PUBLIC"));
+
+    assertThat(List.of(created.statusCode(), repeated.statusCode(), edited.statusCode()))
+        .containsExactly(201, 200, 200);
   }
 
   @Test

@@ -4,19 +4,21 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import org.springframework.stereotype.Component;
 import vt.voyager.community_service.adapter.inbound.restful.dto.response.PostResponse;
-import vt.voyager.community_service.application.dto.AttachmentView;
 import vt.voyager.community_service.application.dto.PostView;
 import vt.voyager.community_service.domain.value.ReactionKind;
+import lombok.RequiredArgsConstructor;
 
 /** Đổi {@link PostView} thành JSON; mọi facade trả bài đều đi qua đây. */
 @Component
+@RequiredArgsConstructor
 public class PostResponses {
+  private final MediaLinks links;
 
   public PostResponse of(PostView view) {
     var post = view.post();
     var shared = view.sharedPost();
     return new PostResponse(
-        post.id(),
+        post.id().value(),
         MessageFacade.person(view.author()),
         post.text(),
         post.visibility().name(),
@@ -27,7 +29,7 @@ public class PostResponses {
         post.commentCount(),
         post.shareCount(),
         reactions(view),
-        view.attachments().stream().map(PostResponses::file).toList(),
+        view.attachments().stream().map(links::postFile).toList(),
         view.mentions().stream()
             .map(
                 it ->
@@ -54,20 +56,5 @@ public class PostResponses {
     var mine = view.myReaction();
     return new PostResponse.Reactions(
         view.post().reactions().total(), counts, mine == null ? null : mine.name());
-  }
-
-  /** Link ký và cỡ ảnh do story ảnh, video điền. */
-  private static PostResponse.File file(AttachmentView it) {
-    return new PostResponse.File(
-        it.id(),
-        it.kind().name(),
-        it.status().name(),
-        it.width(),
-        it.height(),
-        it.durationMs(),
-        it.error() == null ? null : it.error().name(),
-        null,
-        null,
-        null);
   }
 }
