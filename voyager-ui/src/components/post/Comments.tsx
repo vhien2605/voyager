@@ -52,13 +52,19 @@ function Thread({ post, onChange, onGone, focusId }: Props) {
     if (replyTo?.id === comment.id || replyTo?.rootId === comment.id) setReplyTo(undefined)
   }
 
-  const send = async (text: string, clientCommentId: string, mentions?: MentionRequest[]) => {
+  const send = async (
+    text: string,
+    clientCommentId: string,
+    mentions?: MentionRequest[],
+    attachmentId?: string,
+  ) => {
     try {
       const saved = await commentService.create(post.id, {
         clientCommentId,
         replyToId: replyTo?.id,
         text,
         mentions,
+        attachmentId,
       })
       list.add(saved)
       count(1)
@@ -74,12 +80,17 @@ function Thread({ post, onChange, onGone, focusId }: Props) {
     }
   }
 
-  const edit = async (comment: PostComment, text: string, mentions?: MentionRequest[]) => {
+  const edit = async (
+    comment: PostComment,
+    text: string,
+    mentions?: MentionRequest[],
+    attachmentId?: string,
+  ) => {
     try {
       const saved = await commentService.update(comment.id, {
         version: comment.version,
         text,
-        attachmentId: comment.attachment?.id,
+        attachmentId,
         mentions,
       })
       list.update(comment.id, saved)
@@ -87,6 +98,7 @@ function Thread({ post, onChange, onGone, focusId }: Props) {
       const { code } = error as ApiError
       if (code === 'POST_UNAVAILABLE') onGone()
       if (code === 'COMMENTS_CLOSED') close()
+      if (code === 'COMMENT_UNAVAILABLE') forget(comment)
       // Lấy bản mới để hiện cạnh chữ đang gõ; lần lưu sau dùng version của nó.
       if (code === 'VERSION_CONFLICT') {
         list.update(comment.id, (await commentService.get(comment.id)).comment)
@@ -125,7 +137,8 @@ function Thread({ post, onChange, onGone, focusId }: Props) {
             }
           : undefined
       }
-      onEdit={(text, mentions) => edit(comment, text, mentions)}
+      onEdit={(text, mentions, attachmentId) => edit(comment, text, mentions, attachmentId)}
+      onReread={() => list.reread(comment.id)}
       onDelete={() => setDeleting(comment)}
       onReactions={(reactions) => list.update(comment.id, { reactions })}
       onGone={() => forget(comment)}
