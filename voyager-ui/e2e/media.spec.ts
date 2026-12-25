@@ -106,7 +106,7 @@ test('TC-020 mười ảnh tới đúng thứ tự, file sai bị từ chối, h
   )
   await choosePictures(an.page, ten.slice(2, 5))
   await an.page.getByRole('button', { name: 'Gửi' }).click()
-  await expect(an.page.getByText('Chưa gửi được.')).toBeVisible()
+  await expect(an.page.getByText('Chưa gửi được.', { exact: true })).toBeVisible()
   await an.page.getByRole('button', { name: 'Gửi lại' }).click()
   await expect(rows(binh.page)).toHaveCount(2)
   await expect.poll(async () => (await inMessages(binh.page)).length, { timeout: READY }).toBe(13)
