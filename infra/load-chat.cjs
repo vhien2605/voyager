@@ -13,6 +13,15 @@
 //   burst: chuẩn bị như steady; hai lượt, cách nhau 30 giây yên: 1000 người mỗi người 1 tin trong cùng 1 giây (800 riêng, 200
 //          nhóm); 409 CONFLICT hoặc 503 thì gửi lại cùng clientMessageId sau 1, 2, 4... giây, tối đa 60 giây. Đạt khi database
 //          thêm đúng 1000 tin mỗi lượt, seq liền nhau, ai cũng có mỗi tin mới của hai cuộc đúng một lần (TC-032, NFR-004).
+//   video: một mình trên stack; clip 1080p 20 giây rồi 180 giây, từ lúc POST tin trả lời tới lúc người kia thấy READY tối đa
+//          50 và 210 giây; rồi 5 clip 180 giây xếp hàng, trong lúc đó một ảnh chat và một ảnh đại diện 12 megapixel tối đa
+//          10 giây mỗi ảnh; không chờ 5 clip xong. File FAILED nào cũng là lỗi (TC-033, NFR-006). Clip và ảnh tạo bằng
+//          ffmpeg trong CLIPS (mặc định ~/.cache/voyager-load-clips), có rồi thì dùng lại. TRIAL: 5 giây, 2 clip xếp hàng.
+//   search: chèn 1 triệu tin trong 5.000 cuộc của riêng mình (stack có sẵn dữ liệu cũng được, kết quả chỉ chặt hơn); 20 người, mỗi người ở 200 cuộc; từ phổ biến (một phần ba số tin), hiếm
+//           (10 tin), không có, 2 ký tự; mỗi loại ít nhất 100 lượt với 1 người rồi 20 người cùng lúc; đạt khi p95 ≤ 1 giây,
+//           đủ kết quả và không câu trả lời nào có cuộc người tìm không ở trong (TC-034, NFR-007). Kế hoạch truy vấn của
+//           bốn loại ghi vào EXPLAIN_OUT (mặc định search-explain.txt).
+// SCAN_VALUES=<file> ghi lại từ khoá, tên nhóm, tên file, nội dung tin đã dùng để scan-logs.cjs tìm trong log.
 // Máy đo không giữ được nhịp hoặc trễ quá 100 ms thì KHÔNG HỢP LỆ, mã thoát 3 (0 đạt, 1 không đạt, 2 gọi sai).
 // Tuỳ chọn: TRIAL=yes chạy số nhỏ để thử script (không phải bằng chứng); API_LIMIT_MS chỉ cho phép siết ngưỡng 1000 ms,
 // NOTIFY_LIMIT_MS chỉ cho phép siết ngưỡng 2000 ms. TRIAL_KC_URL, TRIAL_API_URL (chỉ cùng TRIAL=yes): máy chủ giả.
@@ -20,17 +29,19 @@
 // CHỈ chạy trên stack dùng xong bỏ (compose project riêng, xong thì `docker compose down -v`).
 //   LOADTEST_DISPOSABLE=yes ADMIN_PASSWORD=<mật khẩu admin Keycloak> \
 //   USER_DB_CONTAINER=<container postgres của user-service> \
-//   COMMUNITY_DB_CONTAINER=<container postgres của community-service> node infra/load-chat.cjs <api|latency|steady|burst>
-// steady và burst cần mỗi lệnh một stack mới.
+//   COMMUNITY_DB_CONTAINER=<container postgres của community-service> node infra/load-chat.cjs <api|latency|steady|burst|video|search>
+// steady và burst cần stack chưa chạy steady hay burst. Một stack chạy được lần lượt burst, api, search, video.
 const { randomUUID } = require('node:crypto')
-const { readFileSync } = require('node:fs')
-const { cpus, totalmem } = require('node:os')
+const { execFileSync } = require('node:child_process')
+const { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } = require('node:fs')
+const { cpus, homedir, totalmem } = require('node:os')
+const { join } = require('node:path')
 const { sleep, sql, pool, tokens, call, accounts, measure, watched, openSocket, quantiles, p95 } = require('./load-lib.cjs')
 const { ADMIN_PASSWORD, USER_DB_CONTAINER, COMMUNITY_DB_CONTAINER, LOADTEST_DISPOSABLE } = process.env
 const MODE = process.argv[2]
 const TRIAL = process.env.TRIAL === 'yes'
-if (LOADTEST_DISPOSABLE !== 'yes' || !ADMIN_PASSWORD || !USER_DB_CONTAINER || !COMMUNITY_DB_CONTAINER || !['api', 'latency', 'steady', 'burst'].includes(MODE)) {
-  console.error('Đặt LOADTEST_DISPOSABLE=yes, ADMIN_PASSWORD, USER_DB_CONTAINER, COMMUNITY_DB_CONTAINER và chọn lệnh: api, latency, steady, burst.')
+if (LOADTEST_DISPOSABLE !== 'yes' || !ADMIN_PASSWORD || !USER_DB_CONTAINER || !COMMUNITY_DB_CONTAINER || !['api', 'latency', 'steady', 'burst', 'video', 'search'].includes(MODE)) {
+  console.error('Đặt LOADTEST_DISPOSABLE=yes, ADMIN_PASSWORD, USER_DB_CONTAINER, COMMUNITY_DB_CONTAINER và chọn lệnh: api, latency, steady, burst, video, search.')
   process.exit(2)
 }
 // latency: người i và i + PAIRS là một cặp. 200 tin chia 10 người gửi, dưới hạn 60 tin một phút (FR-005).
@@ -38,7 +49,7 @@ const PAIRS = TRIAL ? 3 : 10
 const SAMPLES = TRIAL ? 12 : 200
 // api: vòng bạn bè cần hơn 10 người.
 const CROWD = MODE === 'steady' || MODE === 'burst'
-const USERS = CROWD ? (TRIAL ? 20 : 1000) : MODE === 'latency' ? PAIRS * 2 : TRIAL ? 20 : 500
+const USERS = CROWD ? (TRIAL ? 20 : 1000) : MODE === 'latency' ? PAIRS * 2 : MODE === 'video' ? 2 : MODE === 'search' ? (TRIAL ? 4 : 20) : TRIAL ? 20 : 500
 const SECONDS = TRIAL ? 45 : 60
 const OLD_MESSAGES = 200
 // Nhóm có sẵn. steady, burst: người i ở nhóm floor(i / GROUP).
@@ -49,6 +60,19 @@ const NOTIFY_LIMIT_MS = Math.min(Number(process.env.NOTIFY_LIMIT_MS ?? 2000), 20
 const community = (text) => sql(text, COMMUNITY_DB_CONTAINER, 'voyager_community')
 const any = (list) => list[Math.floor(Math.random() * list.length)]
 const upTo = (n) => 1 + Math.floor(Math.random() * n)
+
+// Mọi chữ, tên, từ khoá mà các lệnh dùng: log của service và CDN không được có (TC-035).
+const SEARCH_WORDS = { 'phổ biến': 'vịnhxanh', 'hiếm': 'đèolũng', 'không có': 'quỳnhzzkhông', '2 ký tự': 'ỹz' }
+const note = (kind, value) => process.env.SCAN_VALUES && appendFileSync(process.env.SCAN_VALUES, `${kind}\t${value}\n`, { mode: 0o600 })
+function noteValues() {
+  for (const text of ['tin cu so ', 'tin do tai', 'tin do tre ', 'tin tim so ']) note('nội dung tin', text)
+  for (const word of Object.values(SEARCH_WORDS)) {
+    note('từ khoá', word)
+    note('từ khoá', word.normalize('NFD').replace(/\p{M}/gu, '').replaceAll('đ', 'd'))
+  }
+  for (const name of ['nhom tam', 'nhom doi ten', 'Nhóm tìm ', ...Array.from({ length: 20 }, (_, n) => `nhom ${n}`)]) note('tên nhóm', name)
+  for (const file of ['clip-5s.mp4', 'clip-20s.mp4', 'clip-180s.mp4', 'picture-12mp.jpg']) note('tên file', file)
+}
 
 const ids = []
 // Cuộc trò chuyện của từng người: { id, other, last, group }; mỗi thành viên một bản riêng, last là số cuối chính họ biết.
@@ -64,14 +88,18 @@ let recalls = 0
 let recalledBefore = 0
 let wrongQuotes = 0
 
+// Một stack chạy lần lượt nhiều lệnh: api, search, video dùng tài khoản riêng nên chỉ thấy cuộc trò chuyện của mình.
+const ACCOUNTS = { api: 'api', search: 'tim', video: 'video' }[MODE] ?? 'chat'
 async function signIn() {
-  await accounts(USERS, 'chat', async (i) => {
+  await accounts(USERS, ACCOUNTS, async (i) => {
     const me = await call(i, 'GET', '/api/users/me')
     if (me.status !== 200) throw new Error(`hồ sơ người ${i} lỗi ${me.status}`)
     ids[i] = me.data.userId
   })
 }
 const uuids = () => ids.map((id) => `'${id}'::uuid`).join(',')
+// Cuộc trò chuyện có người của lượt chạy này: mọi phép đếm chỉ nhìn vào đó, không tính dữ liệu của lệnh chạy trước.
+const ourConversations = () => `(select conversation_id from conversation_members where user_id in (${uuids()}))`
 
 // Tin cũ: hai người gửi xen kẽ, con trỏ của mỗi người ít nhất tới tin cuối của chính họ.
 const oldMessages = (per) => `with fresh as (
@@ -135,7 +163,7 @@ async function prepare() {
   }))
   insertGroups(groups, OLD_MESSAGES)
   groups.forEach(({ id, members }) => members.forEach((u) => mine[u].push({ id, last: OLD_MESSAGES, group: true })))
-  console.log(`chuẩn bị: ${USERS} người đăng nhập, ${community('select count(*) from conversations')} cuộc trò chuyện, ${community('select count(*) from messages')} tin cũ`)
+  console.log(`chuẩn bị: ${USERS} người đăng nhập, ${community(`select count(*) from conversations where id in ${ourConversations()};`)} cuộc trò chuyện, ${community(`select count(*) from messages where conversation_id in ${ourConversations()};`)} tin cũ`)
 }
 
 // JPEG 32×32 (tạo một lần), thêm đoạn chú thích sau APP0 cho đủ khoảng 60 KB: vẫn là JPEG hợp lệ.
@@ -166,11 +194,11 @@ const names = new Set()
 let pictures = 0
 
 // Gọi ra ngoài gateway: kho file và CDN, theo link đã ký.
-async function direct(url, init) {
+async function direct(url, init, timeout = 15_000) {
   const start = performance.now()
   let status = 0
   try {
-    const r = await fetch(url, { ...init, signal: AbortSignal.timeout(15_000) })
+    const r = await fetch(url, { ...init, signal: AbortSignal.timeout(timeout) })
     await r.arrayBuffer()
     status = r.status
   } catch { /* status 0: mất kết nối hoặc quá 15 giây */ }
@@ -334,6 +362,7 @@ function done(i, { name, method, path, body, status, data }) {
 // hoặc file; dòng SYSTEM chỉ có chữ khi là CREATED, RENAMED. Mỗi nhóm đúng một ADMIN, tối đa 50 người; ai đã bị xoá hoặc đã
 // rời thì không có tin nào sau dòng báo đó, cho tới dòng thêm lại.
 function stored() {
+  const ours = ourConversations()
   const wrong = sent.length
     ? Number(community(`select count(*) from (values ${sent.join(',')}) t (c, s, k, n)
         where array(select m.seq::bigint from messages m where m.conversation_id = t.c and m.sender_id = t.s and m.client_message_id = t.k) <> array[t.n];`))
@@ -341,18 +370,19 @@ function stored() {
   const [conversations, messages, broken] = community(`select count(*), coalesce(sum(m.n), 0),
       count(*) filter (where c.last_seq <> coalesce(m.n, 0) or c.last_seq <> coalesce(m.high, 0) or coalesce(m.low, 1) <> 1)
     from conversations c left join (select conversation_id, count(*) n, min(seq) low, max(seq) high from messages group by 1) m
-      on m.conversation_id = c.id;`).split('|').map(Number)
+      on m.conversation_id = c.id where c.id in ${ours};`).split('|').map(Number)
   const pointers = Number(community(`select count(*) from conversation_members m join conversations c on c.id = m.conversation_id
-    where m.read_seq > m.delivered_seq or m.delivered_seq > c.last_seq;`))
+    where c.id in ${ours} and (m.read_seq > m.delivered_seq or m.delivered_seq > c.last_seq);`))
   const [allRecalled, uneven, system] = community(`select count(m.recalled_at),
       count(*) filter (where m.kind = 'TEXT' and case when m.recalled_at is null then m.body = '' and a.seq is null else m.body <> '' or a.seq is not null end),
       count(*) filter (where m.kind = 'SYSTEM' and ((m.body <> '') <> (m.action in ('CREATED', 'RENAMED')) or m.recalled_at is not null or a.seq is not null))
-    from messages m left join (select distinct conversation_id, seq from message_attachments where seq is not null) a using (conversation_id, seq);`).split('|').map(Number)
-  const groups = Number(community(`select count(*) from conversations c where c.kind = 'GROUP'
+    from messages m left join (select distinct conversation_id, seq from message_attachments where seq is not null) a using (conversation_id, seq)
+    where conversation_id in ${ours};`).split('|').map(Number)
+  const groups = Number(community(`select count(*) from conversations c where c.kind = 'GROUP' and c.id in ${ours}
     and (select count(*) filter (where role = 'ADMIN') <> 1 or count(*) > 50 from conversation_members m where m.conversation_id = c.id);`))
   // Đi từ các dòng xoá và rời (ít), không đi từ một triệu tin.
   const ghosts = Number(community(`with gone as (select conversation_id c, seq, case action when 'LEFT' then sender_id else subjects[1] end u
-      from messages where action in ('LEFT', 'REMOVED'))
+      from messages where action in ('LEFT', 'REMOVED') and conversation_id in ${ours})
     select count(*) from gone g join messages m on m.conversation_id = g.c and m.seq > g.seq and m.sender_id = g.u
     where not exists (select 1 from messages a where a.conversation_id = g.c and a.seq > g.seq and a.seq < m.seq
       and a.action in ('ADDED', 'CREATED') and g.u = any(a.subjects));`))
@@ -944,11 +974,11 @@ async function settled() {
   let stuck
   for (;;) {
     ;[waiting, stuck] = community(`select count(*), count(*) filter (where processing_started_at is null or processing_started_at < now() - interval '30 seconds')
-      from message_attachments where status = 'PROCESSING';`).split('|').map(Number)
+      from message_attachments where status = 'PROCESSING' and conversation_id in ${ourConversations()};`).split('|').map(Number)
     if (!waiting || stuck) break
     await sleep(1000)
   }
-  const [ready, failed] = community(`select count(*) filter (where status = 'READY'), count(*) filter (where status = 'FAILED') from message_attachments;`).split('|').map(Number)
+  const [ready, failed] = community(`select count(*) filter (where status = 'READY'), count(*) filter (where status = 'FAILED') from message_attachments where conversation_id in ${ourConversations()};`).split('|').map(Number)
   const ok = stuck === 0 && failed === 0 && (TRIAL || ready > 0)
   console.log(`  ${ok ? 'ĐẠT ' : 'KHÔNG ĐẠT'} ảnh: ${pictures} tin ảnh được gửi; file READY ${ready}, FAILED ${failed}, còn PROCESSING ${waiting}, kẹt quá 30 giây ${stuck}`)
   return ok
@@ -965,13 +995,267 @@ async function api() {
   return stored() && files && load.ok && load.reliable && (TRIAL || !unseen.length)
 }
 
+// ---- video (TC-033, NFR-006) ----
+
+const CLIPS = process.env.CLIPS || join(homedir(), '.cache', 'voyager-load-clips')
+const SHORT_SECONDS = TRIAL ? 5 : 20
+const LONG_SECONDS = TRIAL ? 5 : 180
+const QUEUED = TRIAL ? 2 : 5
+const PICTURE_LIMIT_S = 10
+
+// Tạo một lần rồi dùng lại; ghi ra tên tạm để lần tạo dở không bị dùng.
+function made(name, args) {
+  const path = join(CLIPS, name)
+  if (!existsSync(path)) {
+    mkdirSync(CLIPS, { recursive: true })
+    const part = join(CLIPS, `tao-do-${name}`)
+    console.log(`tạo ${path}`)
+    execFileSync('ffmpeg', ['-y', '-nostdin', '-v', 'error', ...args, part])
+    renameSync(part, path)
+  }
+  return readFileSync(path)
+}
+// 1080p, có nhiễu và ghim 3,5 Mbit/giây để 180 giây ra khoảng 80 MB, dưới hạn 100 MiB.
+const clip = (seconds) => made(`clip-${seconds}s.mp4`, ['-f', 'lavfi', '-i', `testsrc2=size=1920x1080:rate=30:duration=${seconds}`,
+  '-f', 'lavfi', '-i', `sine=frequency=440:duration=${seconds}`, '-vf', 'noise=alls=12:allf=t', '-c:v', 'libx264', '-preset', 'veryfast',
+  '-b:v', '3500k', '-maxrate', '3500k', '-bufsize', '7000k', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest'])
+
+const must = (answer, expected, what) => {
+  if (answer.status !== expected) throw new Error(`${what} lỗi ${answer.status} ${answer.data?.code ?? ''}`)
+  return answer.data
+}
+const put = async (url, body, type) => must(await direct(url, { method: 'PUT', headers: { 'Content-Type': type }, body }, 300_000), 200, 'tải file lên kho')
+
+async function upload(path, kind, contentType, body) {
+  const [slot] = must(await call(0, 'POST', `${path}/attachments`, { files: [{ kind, contentType, size: body.length }] }), 201, 'xin link tải').items
+  await put(slot.uploadUrl, body, contentType)
+  return slot.attachmentId
+}
+async function post(path, attachmentId) {
+  const { seq } = must(await call(0, 'POST', `${path}/messages`, { clientMessageId: randomUUID(), text: '', attachmentIds: [attachmentId] }), 201, 'gửi tin có file')
+  return { seq, at: performance.now() }
+}
+const statusOf = async (path, seq) => (await call(1, 'GET', `${path}/messages/${seq}`)).data?.attachments?.[0]
+// Hỏi tới khi hết PROCESSING, quá hạn thì chờ thêm 30 giây: cần biết là chậm bao nhiêu, mà cả lệnh vẫn khoảng 6 phút.
+async function until(read, from, limit) {
+  for (;;) {
+    const found = await read()
+    const seconds = (performance.now() - from) / 1000
+    if ((found && found.status !== 'PROCESSING') || seconds > limit + 30) return { status: found?.status ?? 'không đọc được', error: found?.error, seconds }
+    await sleep(250)
+  }
+}
+function judged(label, { status, error, seconds }, limit) {
+  const ok = status === 'READY' && seconds <= limit
+  console.log(`  ${ok ? 'ĐẠT ' : 'KHÔNG ĐẠT'} ${label}: ${status}${error ? ` ${error}` : ''} sau ${seconds.toFixed(1)} giây (ngưỡng ≤ ${limit} giây)`)
+  return ok
+}
+
+// ffmpeg chạy đồng bộ: tạo clip trước, ngoài khoảng đo trễ của máy đo.
+function prepareVideo() {
+  const short = clip(SHORT_SECONDS)
+  const long = clip(LONG_SECONDS)
+  const picture = made('picture-12mp.jpg', ['-f', 'lavfi', '-i', 'testsrc2=size=4000x3000:duration=1', '-frames:v', '1', '-q:v', '5'])
+  const size = (file) => `${(file.length / 1e6).toFixed(1)} MB`
+  console.log(`clip ${SHORT_SECONDS} giây ${size(short)}, clip ${LONG_SECONDS} giây ${size(long)}, ảnh 4000×3000 ${size(picture)}`)
+  return { short, long, picture }
+}
+
+async function video({ short, long, picture }) {
+  befriendPairs(1)
+  const path = `/api/conversations/${must(await call(0, 'POST', '/api/conversations/direct', { userId: ids[1] }), 200, 'mở cuộc trò chuyện').id}`
+  let lowest = freeMB()
+  const memory = setInterval(() => (lowest = Math.min(lowest, freeMB())), 1000)
+
+  let passed = true
+  for (const [seconds, body] of [[SHORT_SECONDS, short], [LONG_SECONDS, long]]) {
+    const { seq, at } = await post(path, await upload(path, 'VIDEO', 'video/mp4', body))
+    const limit = seconds + 30
+    passed = judged(`video ${seconds} giây, từ lúc gửi tới lúc người kia xem được`, await until(() => statusOf(path, seq), at, limit), limit) && passed
+  }
+
+  const slots = []
+  for (let n = 0; n < QUEUED; n++) slots.push(await upload(path, 'VIDEO', 'video/mp4', long))
+  const queued = []
+  for (const slot of slots) queued.push(await post(path, slot))
+  // Ảnh chat và ảnh đại diện gửi ngay trong lúc các video đang chờ.
+  const chat = async () => {
+    const { seq, at } = await post(path, await upload(path, 'IMAGE', 'image/jpeg', picture))
+    return until(() => statusOf(path, seq), at, PICTURE_LIMIT_S)
+  }
+  const avatar = async () => {
+    const ticket = must(await call(0, 'POST', '/api/users/me/avatar/tickets', { contentType: 'image/jpeg', contentLength: picture.length }), 201, 'xin link ảnh đại diện')
+    await put(ticket.uploadUrl, picture, 'image/jpeg')
+    must(await call(0, 'POST', `/api/users/me/avatar/tickets/${ticket.ticketId}/confirm`), 202, 'xác nhận ảnh đại diện')
+    const at = performance.now()
+    return until(async () => (await call(0, 'GET', '/api/users/me')).data?.avatar, at, PICTURE_LIMIT_S)
+  }
+  const [chatDone, avatarDone] = await Promise.all([chat(), avatar()])
+  passed = judged(`ảnh chat 12 megapixel khi ${QUEUED} video đang chờ`, chatDone, PICTURE_LIMIT_S) && passed
+  passed = judged(`ảnh đại diện 12 megapixel khi ${QUEUED} video đang chờ`, avatarDone, PICTURE_LIMIT_S) && passed
+  // Không chờ 5 video xong: chỉ xem chúng đang ở đâu.
+  const states = []
+  for (const { seq } of queued) states.push((await statusOf(path, seq))?.status ?? 'không đọc được')
+  clearInterval(memory)
+  const count = (status) => states.filter((it) => it === status).length
+  const clean = count('READY') + count('PROCESSING') === QUEUED
+  console.log(`  ${clean ? 'ĐẠT ' : 'KHÔNG ĐẠT'} ${QUEUED} video xếp hàng sau khi hai ảnh xong: READY ${count('READY')}, PROCESSING ${count('PROCESSING')}, khác ${QUEUED - count('READY') - count('PROCESSING')}`)
+  console.log(`  ${cpus().length} CPU ${cpus()[0].model.trim()}; ${machine(lowest)}`)
+  // Hàng đợi đã trống thì hai ảnh không chứng minh được là không phải chờ; đã vượt ngưỡng hay FAILED thì vẫn là không đạt.
+  const valid = !passed || !clean || count('PROCESSING') > 0
+  if (!valid) console.log('  không còn video nào chờ khi hai ảnh xong')
+  return { ok: passed && clean, valid }
+}
+
+// ---- search (TC-034, NFR-007) ----
+
+const SHARED = 10
+const CONVERSATIONS = TRIAL ? 60 : 5000
+const EACH = TRIAL ? 20 : 200
+const PER = TRIAL ? 50 : 200
+const TWO_EVERY = TRIAL ? 100 : 1000
+const ROUNDS = TRIAL ? 12 : 100
+const PAGE = 20
+// Cuộc của riêng người tìm đứng sau nhóm chung; còn lại là của người khác, không ai trong số người tìm ở trong.
+const OWN_END = SHARED + (TRIAL ? 4 : 20) * (EACH - SHARED)
+const EXPLAIN_OUT = process.env.EXPLAIN_OUT || 'search-explain.txt'
+
+function prepareMessages() {
+  const { 'phổ biến': common, 'hiếm': rare, '2 ký tự': two } = SEARCH_WORDS
+  const total = CONVERSATIONS * PER
+  console.log(`chèn ${total} tin trong ${CONVERSATIONS} cuộc: cần khoảng ${Math.ceil((total * 600) / 1e6)} MB đĩa cho database kể cả chỉ mục tìm, thêm tới 1 GB WAL`)
+  const started = performance.now()
+  // Người trò chuyện cùng là tài khoản có thật trong user-service (không cần đăng nhập): tìm theo tên phải hỏi tên họ.
+  const peers = Array.from({ length: EACH - SHARED }, () => randomUUID())
+  sql(`insert into users (user_id, email, display_name, language, currency)
+       values ${peers.map((id, n) => `('${id}', 'tim-${id}@example.test', 'Nguoi Tim ${n}', 'vi', 'VND')`).join(',')};`)
+  community(`begin;
+    create temp table c (n int primary key, id uuid, kind text, members uuid[]) on commit drop;
+    insert into c select n, gen_random_uuid(), 'GROUP', array[${uuids()}] from generate_series(1, ${SHARED}) n;
+    insert into c select ${SHARED} + (s.i - 1) * ${EACH - SHARED} + p.k, gen_random_uuid(), 'DIRECT', array[least(s.id, p.id), greatest(s.id, p.id)]
+      from unnest(array[${uuids()}]) with ordinality s (id, i), unnest(array[${peers.map((id) => `'${id}'::uuid`).join(',')}]) with ordinality p (id, k);
+    insert into c select n, gen_random_uuid(), 'GROUP', array[md5('a' || n)::uuid, md5('b' || n)::uuid] from generate_series(${OWN_END + 1}, ${CONVERSATIONS}) n;
+    insert into conversations (id, kind, name, direct_low, direct_high, created_by, client_request_id, created_at, last_seq, last_message_at)
+      select id, kind, case when kind = 'GROUP' then 'Nhóm tìm ' || case when n <= 3 or (n > ${OWN_END} and n % 2 = 0) then '${common} ' else '' end || n end,
+        case when kind = 'DIRECT' then members[1] end, case when kind = 'DIRECT' then members[2] end,
+        case when kind = 'GROUP' then members[1] end, case when kind = 'GROUP' then gen_random_uuid() end, now(), ${PER}, now() - n * interval '1 second' from c;
+    insert into conversation_members (conversation_id, user_id, role, joined_at, joined_position, delivered_seq, read_seq)
+      select c.id, m.u, case when c.kind = 'GROUP' and m.i = 1 then 'ADMIN' else 'MEMBER' end, now(), m.i - 1, ${PER}, ${PER}
+      from c, unnest(c.members) with ordinality m (u, i);
+    insert into messages (conversation_id, seq, sender_id, client_message_id, kind, body, sent_at)
+      select c.id, s, c.members[1 + s % cardinality(c.members)], gen_random_uuid(), 'TEXT',
+        concat('tin tim so ', (c.n - 1) * ${PER} + s, case when s % 3 = 0 then ' ${common}' end,
+          case when ((c.n - 1) * ${PER} + s) % ${TWO_EVERY} = 7 then ' ${two}' end,
+          case when s = ${PER / 2} and (c.n <= ${SHARED} or (c.n > ${OWN_END} and c.n <= ${OWN_END + SHARED})) then ' ${rare}' end),
+        now() - (${PER} - s) * interval '1 minute' - c.n * interval '1 second'
+      from c, generate_series(1, ${PER}) s;
+    commit;
+    analyze;`)
+  const size = Number(community('select pg_database_size(current_database());'))
+  console.log(`  xong trong ${((performance.now() - started) / 1000).toFixed(0)} giây, database ${(size / 1e6).toFixed(0)} MB; cả database có ${community('select count(*) from messages;')} tin trong ${community('select count(*) from conversations;')} cuộc`)
+}
+
+// Hai câu lệnh chép theo SearchRepositoryImpl của community-service, giá trị ghi thẳng vào: tin nhắn (trang đầu, mọi cuộc)
+// và tên các cuộc của người tìm (service so tên trong Java).
+const searchSql = (user, word) => `select m.conversation_id, m.seq, m.sender_id, m.sent_at, m.body
+  from conversation_members me join messages m on m.conversation_id = me.conversation_id
+  where me.user_id = '${user}' and m.kind = 'TEXT' and m.recalled_at is null
+    and m.search_text like '%' || like_literal(fold_text('${word}')) || '%'
+  order by m.sent_at desc, m.conversation_id desc, m.seq desc limit ${PAGE + 1}`
+const titlesSql = (user) => `select c.id, c.name, peer.user_id as peer_id from conversation_members me
+  join conversations c on c.id = me.conversation_id
+  left join conversation_members peer on c.kind = 'DIRECT' and peer.conversation_id = c.id and peer.user_id <> me.user_id
+  where me.user_id = '${user}' and c.last_seq > 0
+  order by c.last_message_at desc, c.id desc`
+
+function explain() {
+  const lines = []
+  if (community(`select count(*) from pg_extension where extname = 'pg_stat_statements';`) === '1') {
+    lines.push('Câu lệnh service đã chạy, theo pg_stat_statements:', community(`select query from pg_stat_statements where query ilike '%search_text%';`), '')
+  } else lines.push('pg_stat_statements không bật.')
+  lines.push('Kế hoạch dưới đây của câu lệnh DỰNG LẠI theo V7__message_search.sql và SearchRepositoryImpl, người tìm thứ nhất:', searchSql(ids[0], '<từ khoá>'), '')
+  for (const [kind, word] of Object.entries(SEARCH_WORDS)) {
+    lines.push(`--- ${kind}`, community(`explain (analyze, buffers) ${searchSql(ids[0], word)}`), '')
+  }
+  lines.push('--- tên các cuộc (chung cho bốn loại, chỉ trang đầu)', titlesSql(ids[0]), community(`explain (analyze, buffers) ${titlesSql(ids[0])}`), '')
+  writeFileSync(EXPLAIN_OUT, lines.join('\n'))
+  console.log(`  kế hoạch truy vấn của bốn loại (câu lệnh dựng lại từ repository): ${EXPLAIN_OUT}`)
+}
+
+// Chèn tin và đếm sẵn kết quả đúng: psql chạy đồng bộ nên làm trước khoảng đo.
+function prepareSearch() {
+  prepareMessages()
+  const { 'phổ biến': common, 'hiếm': rare, '2 ký tự': two } = SEARCH_WORDS
+  // Mỗi người: cuộc mình ở trong, và số tin, số nhóm đúng ra phải tìm thấy.
+  const mineIds = ids.map(() => new Set())
+  const expected = ids.map(() => ({}))
+  for (const line of community(`select m.user_id, m.conversation_id from conversation_members m where m.user_id in (${uuids()});`).split('\n')) {
+    const [user, id] = line.split('|')
+    mineIds[ids.indexOf(user)].add(id)
+  }
+  const counts = community(`select m.user_id, ${[common, rare, two].map((w) => `count(*) filter (where t.body like '%${w}%')`).join(', ')},
+      (select count(*) from conversation_members g join conversations c on c.id = g.conversation_id where g.user_id = m.user_id and c.name like '%${common}%')
+    from conversation_members m join messages t on t.conversation_id = m.conversation_id where m.user_id in (${uuids()}) group by m.user_id;`)
+  for (const line of counts.split('\n')) {
+    const [user, a, b, c, groups] = line.split('|')
+    expected[ids.indexOf(user)] = { [common]: [Number(a), Number(groups)], [rare]: [Number(b), 0], [two]: [Number(c), 0], [SEARCH_WORDS['không có']]: [0, 0] }
+  }
+  console.log(`  mỗi người ở ${mineIds[0].size} cuộc; người thứ nhất phải thấy: ${Object.entries(SEARCH_WORDS).map(([kind, w]) => `${kind} ${expected[0][w][0]} tin`).join(', ')}`)
+  return { mineIds, expected }
+}
+
+async function search({ mineIds, expected }) {
+  let leaked = 0
+  let wrong = 0
+  async function once(u, word, times, bad) {
+    const { ms, status, data } = await call(u, 'POST', '/api/conversations/search', { q: word })
+    times.push(ms)
+    if (status !== 200) return void (bad[status] = (bad[status] ?? 0) + 1)
+    const seen = [...data.conversations.map((it) => it.id), ...data.messages.map((it) => it.conversation.id)]
+    leaked += seen.filter((id) => !mineIds[u].has(id)).length
+    const [messages, groups] = expected[u][word]
+    const right = data.messages.length === Math.min(PAGE, messages) && (data.nextCursor !== null) === messages > PAGE
+      && data.conversations.length === Math.min(PAGE, groups) && data.messages.every((it) => it.snippet.includes(word))
+    if (!right) wrong++
+  }
+
+  let passed = true
+  for (const level of [1, USERS]) {
+    for (const [kind, word] of Object.entries(SEARCH_WORDS)) {
+      const times = []
+      const bad = {}
+      await Promise.all(Array.from({ length: level }, async (_, u) => {
+        for (let k = 0; k < Math.ceil(ROUNDS / level); k++) await once(u, word, times, bad)
+      }))
+      const errors = Object.values(bad).reduce((a, b) => a + b, 0) / times.length
+      const ok = p95(times) <= LIMIT_MS && errors < 0.01
+      passed &&= ok
+      console.log(`  ${ok ? 'ĐẠT ' : 'KHÔNG ĐẠT'} ${level} người, từ ${kind}: n=${times.length} ${quantiles(times)} lỗi=${(errors * 100).toFixed(2)}% ${JSON.stringify(bad)} (ngưỡng p95 ≤ ${LIMIT_MS}ms)`)
+    }
+  }
+  console.log(`  ${leaked === 0 ? 'ĐẠT ' : 'KHÔNG ĐẠT'} cuộc người tìm không ở trong mà có trong câu trả lời: ${leaked}`)
+  console.log(`  ${wrong === 0 ? 'ĐẠT ' : 'KHÔNG ĐẠT'} câu trả lời thiếu, thừa kết quả hoặc đoạn trích không có từ khoá: ${wrong}`)
+  console.log(`  ${cpus().length} CPU; ${machine(freeMB())}`)
+  return { ok: passed && leaked === 0 && wrong === 0, explain }
+}
+
 ;(async () => {
+  noteValues()
   if (TRIAL) console.log('CHẠY THỬ với số nhỏ: không phải bằng chứng')
   const started = performance.now()
   let prep
   if (CROWD) prep = await prepareCrowd()
+  else if (MODE === 'video') {
+    await signIn()
+    prep = prepareVideo()
+  } else if (MODE === 'search') {
+    await signIn()
+    prep = prepareSearch()
+  }
   else await (MODE === 'api' ? prepare() : signIn())
-  recalledBefore = Number(community('select count(recalled_at) from messages;'))
+  // Phần chuẩn bị gọi ffmpeg, psql đồng bộ nhiều giây: để vòng lặp kịp nhận các kết nối máy chủ đã đóng trong lúc đó.
+  await sleep(1000)
+  recalledBefore = Number(community(`select count(recalled_at) from messages where conversation_id in ${ourConversations()};`))
   console.log(`chuẩn bị mất ${((performance.now() - started) / 1000).toFixed(0)} giây`)
   let passed
   if (CROWD) {
@@ -984,6 +1268,24 @@ async function api() {
     }
     passed = ok
   } else if (MODE === 'api') passed = await api()
+  else if (MODE === 'video') {
+    const result = await watched(() => video(prep), OWN_LAG_MS)
+    if (!result.valid || !result.reliable) {
+      console.log('KẾT QUẢ video: KHÔNG HỢP LỆ (máy đo hoặc hàng đợi), không tính đạt hay không đạt')
+      process.exitCode = 3
+      return
+    }
+    passed = result.ok
+  } else if (MODE === 'search') {
+    const result = await watched(() => search(prep), OWN_LAG_MS)
+    result.explain()
+    if (!result.reliable) {
+      console.log('KẾT QUẢ search: KHÔNG HỢP LỆ (máy đo), không tính đạt hay không đạt')
+      process.exitCode = 3
+      return
+    }
+    passed = result.ok
+  }
   else {
     const result = await watched(async () => ({ ok: await latency() }))
     passed = result.ok && result.reliable
