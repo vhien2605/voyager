@@ -8,6 +8,7 @@ vi.mock('@/services/messageService', () => ({
   messageService: {
     getConversation: vi.fn(() => new Promise(() => {})),
     getMessages: vi.fn(() => new Promise(() => {})),
+    getAttachments: vi.fn(),
   },
 }))
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: { profile: { sub: 'me' } } }) }))

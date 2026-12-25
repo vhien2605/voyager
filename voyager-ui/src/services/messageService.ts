@@ -1,5 +1,13 @@
 import { http } from '@/services/http'
-import type { ChatMessage, Conversation, ConversationPage, MessagePage } from '@/types/api'
+import type {
+  AttachmentKind,
+  AttachmentPage,
+  ChatMessage,
+  Conversation,
+  ConversationPage,
+  MessagePage,
+  UploadSlot,
+} from '@/types/api'
 
 const at = (id: string) => `/conversations/${encodeURIComponent(id)}`
 
@@ -27,14 +35,29 @@ export const messageService = {
     params?: { before: number } | { after: number } | { around: number } | { size: number },
   ) => (await http.get<MessagePage>(`${at(id)}/messages`, { params })).data,
   /** Gửi lặp cùng clientMessageId trả lại đúng tin đã lưu. */
-  send: async (id: string, clientMessageId: string, text: string, replyToSeq?: number) =>
+  send: async (
+    id: string,
+    clientMessageId: string,
+    text: string,
+    replyToSeq?: number,
+    attachmentIds?: string[],
+  ) =>
     (
       await http.post<ChatMessage>(`${at(id)}/messages`, {
         clientMessageId,
         text,
         replyToSeq,
+        attachmentIds,
       })
     ).data,
+  /** Xin link tải lên, mỗi file một link, đúng thứ tự đã hỏi. */
+  requestUploads: async (
+    id: string,
+    files: { kind: AttachmentKind; contentType: string; size: number }[],
+  ) => (await http.post<{ items: UploadSlot[] }>(`${at(id)}/attachments`, { files })).data.items,
+  /** Ảnh đã xử lý xong của cuộc, mới nhất trước. */
+  getAttachments: async (id: string, cursor?: string) =>
+    (await http.get<AttachmentPage>(`${at(id)}/attachments`, { params: { cursor } })).data,
   /** Gỡ tin của mình ở mọi phía; thu hồi lại vẫn thành công. */
   recall: async (id: string, seq: number) => {
     await http.delete(`${at(id)}/messages/${seq}`)

@@ -26,6 +26,7 @@ http.interceptors.response.use(
           code: error.response?.data?.code,
           availableAt: error.response?.data?.availableAt,
           retryAt: error.response?.data?.retryAt,
+          attachmentIds: error.response?.data?.attachmentIds,
         }
       : { status: 0, message: 'Lỗi không xác định' }
     if (apiError.status === 401) void tokenStore.expire()

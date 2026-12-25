@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { ChatAvatar } from '@/components/chat/ChatAvatar'
+import { DropZone } from '@/components/chat/DropZone'
 import { InfoPanel } from '@/components/chat/InfoPanel'
 import { MessageList } from '@/components/chat/MessageList'
+import { PictureViewer } from '@/components/chat/PictureViewer'
 import { RecallDialog } from '@/components/chat/RecallDialog'
 import { ReplyArea } from '@/components/chat/ReplyArea'
 import { ScrollArea } from '@/components/chat/ScrollArea'
@@ -36,6 +38,16 @@ export function Chat({ id }: { id: string }) {
   const navigate = useNavigate()
   const store = useChatStore()
   const { arrived, replyTo, reply } = chat
+
+  const filesRef = useRef<((files: File[]) => void) | null>(null)
+  const addFiles = useCallback((files: File[]) => filesRef.current?.(files), [])
+
+  // Rời cột ảnh để tới tin: tiêu điểm vào khung trước, tin tới thì nhận lấy. Đứng trước effect của
+  // `arrived` để không giành lại tiêu điểm của tin.
+  const [left, setLeft] = useState(0)
+  useLayoutEffect(() => {
+    if (left) panel.current?.focus()
+  }, [left])
 
   // Tin gốc vừa tới: đưa vào giữa khung, đứng tiêu điểm ở đó và đánh dấu một lúc.
   const [marked, setMarked] = useState<number>()
@@ -83,6 +95,20 @@ export function Chat({ id }: { id: string }) {
     wasOpen.current = info
   }, [info])
 
+  const [viewing, setViewing] = useState<{ seq: number; id: string; opener: HTMLElement }>()
+  const viewed = viewing && messages?.find((it) => it.seq === viewing.seq)
+  const viewable = viewed?.attachments.filter((it) => it.status === 'READY') ?? []
+  // Tin vừa thu hồi (hay đã rời cửa sổ) thì đóng, không tự mở lại về sau.
+  if (viewing && !viewable.some((it) => it.id === viewing.id)) setViewing(undefined)
+
+  const jumpFromInfo = (seq: number) => {
+    // Tiêu điểm sẽ tới tin, không về nút mở bảng.
+    wasOpen.current = false
+    setInfo(false)
+    setLeft((it) => it + 1)
+    chat.jump(seq)
+  }
+
   /** Nút vừa bấm sắp biến mất: đưa tiêu điểm về ô soạn, không còn thì về khung. */
   const hold = () => (input.current ?? panel.current)?.focus()
   const resend = (message: PendingMessage) => {
@@ -122,146 +148,174 @@ export function Chat({ id }: { id: string }) {
           info && 'max-[85rem]:invisible',
         )}
       >
-        <header className="flex items-center gap-2 border-b border-line p-2">
-          <button
-            type="button"
-            aria-label="Quay lại"
-            onClick={back}
-            className={cn(ICON_BUTTON, 'md:hidden')}
-          >
-            <span aria-hidden className="material-symbols-outlined">
-              arrow_back
-            </span>
-          </button>
-          {conversation && <ChatAvatar person={other} size={10} />}
-          <h1 className="min-w-0 flex-1 truncate font-display text-lg font-bold">
-            <bdi>{name}</bdi>
-          </h1>
-          {conversation && (
+        <DropZone onFiles={conversation?.canSend ? addFiles : undefined}>
+          <header className="flex items-center gap-2 border-b border-line p-2">
             <button
-              ref={infoButton}
               type="button"
-              aria-label="Thông tin cuộc trò chuyện"
-              aria-expanded={info}
-              aria-controls="chat-info"
-              onClick={() => setInfo(true)}
-              className={cn(ICON_BUTTON, 'min-[85rem]:hidden')}
+              aria-label="Quay lại"
+              onClick={back}
+              className={cn(ICON_BUTTON, 'md:hidden')}
             >
               <span aria-hidden className="material-symbols-outlined">
-                info
+                arrow_back
               </span>
             </button>
-          )}
-        </header>
+            {conversation && <ChatAvatar person={other} size={10} />}
+            <h1 className="min-w-0 flex-1 truncate font-display text-lg font-bold">
+              <bdi>{name}</bdi>
+            </h1>
+            {conversation && (
+              <button
+                ref={infoButton}
+                type="button"
+                aria-label="Thông tin cuộc trò chuyện"
+                aria-expanded={info}
+                aria-controls="chat-info"
+                onClick={() => setInfo(true)}
+                className={cn(ICON_BUTTON, 'min-[85rem]:hidden')}
+              >
+                <span aria-hidden className="material-symbols-outlined">
+                  info
+                </span>
+              </button>
+            )}
+          </header>
 
-        <p role="status" className="sr-only">
-          {chat.announcement}
-        </p>
-        {chat.failed && (
-          <div
-            role="alert"
-            className="flex flex-wrap items-center justify-center gap-2 bg-danger-c p-2 text-sm text-danger"
-          >
-            <span>Chưa tải được. Kiểm tra mạng rồi thử lại.</span>
-            <Button
-              variant="outline"
-              onClick={() => {
-                chat.retry()
-                hold()
-              }}
+          <p role="status" className="sr-only">
+            {chat.announcement}
+          </p>
+          {chat.failed && (
+            <div
+              role="alert"
+              className="flex flex-wrap items-center justify-center gap-2 bg-danger-c p-2 text-sm text-danger"
             >
-              Thử lại
-            </Button>
-          </div>
-        )}
-
-        {!loaded && (
-          <div className="grid min-h-0 flex-1 place-items-center p-4 text-ink-2">
-            {!chat.failed && <p>Đang tải…</p>}
-          </div>
-        )}
-        {loaded && (
-          <div className="relative flex min-h-0 flex-1 flex-col">
-            {chat.hasNew && (
+              <span>Chưa tải được. Kiểm tra mạng rồi thử lại.</span>
               <Button
+                variant="outline"
                 onClick={() => {
-                  void chat.goNewest()
+                  chat.retry()
                   hold()
                 }}
-                className="absolute bottom-2 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap"
               >
-                {chat.unseen ? 'Tin nhắn mới' : 'Tới tin mới nhất'}
+                Thử lại
               </Button>
-            )}
-            <ScrollArea
-              ref={area}
-              sent={chat.sent}
-              stick={chat.tail}
-              onNearBottom={chat.nearBottom}
-              onNearTop={() => older !== 'failed' && void chat.loadOlder()}
-              onBottom={chat.bottomed}
-              onSeen={chat.seen}
-            >
-              {messages.length > 0 && messages[0].seq > 1 && (
+            </div>
+          )}
+
+          {!loaded && (
+            <div className="grid min-h-0 flex-1 place-items-center p-4 text-ink-2">
+              {!chat.failed && <p>Đang tải…</p>}
+            </div>
+          )}
+          {loaded && (
+            <div className="relative flex min-h-0 flex-1 flex-col">
+              {chat.hasNew && (
                 <Button
-                  variant="soft"
-                  aria-disabled={older === 'loading'}
-                  onClick={() => void chat.loadOlder()}
-                  className="mx-auto mb-3 shrink-0"
+                  onClick={() => {
+                    void chat.goNewest()
+                    hold()
+                  }}
+                  className="absolute bottom-2 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap"
                 >
-                  {older === 'loading' && 'Đang tải…'}
-                  {older === 'failed' && 'Thử tải lại tin cũ'}
-                  {older === 'idle' && 'Tải tin cũ hơn'}
+                  {chat.unseen ? 'Tin nhắn mới' : 'Tới tin mới nhất'}
                 </Button>
               )}
-              {messages[0]?.seq === 1 && (
-                <p className="mb-3 text-center text-sm wrap-anywhere text-ink-2">
-                  Đầu cuộc trò chuyện với <bdi>{name}</bdi>
-                </p>
-              )}
-              {messages.length + pending.length === 0 && (
-                <div className="m-auto flex max-w-full flex-col items-center gap-2 text-center">
-                  <ChatAvatar person={other} size={16} />
-                  <p className="max-w-full font-display text-lg font-bold wrap-anywhere">
-                    <bdi>{name}</bdi>
+              <ScrollArea
+                ref={area}
+                sent={chat.sent}
+                stick={chat.tail}
+                onNearBottom={chat.nearBottom}
+                onNearTop={() => older !== 'failed' && void chat.loadOlder()}
+                onBottom={chat.bottomed}
+                onSeen={chat.seen}
+              >
+                {messages.length > 0 && messages[0].seq > 1 && (
+                  <Button
+                    variant="soft"
+                    aria-disabled={older === 'loading'}
+                    onClick={() => void chat.loadOlder()}
+                    className="mx-auto mb-3 shrink-0"
+                  >
+                    {older === 'loading' && 'Đang tải…'}
+                    {older === 'failed' && 'Thử tải lại tin cũ'}
+                    {older === 'idle' && 'Tải tin cũ hơn'}
+                  </Button>
+                )}
+                {messages[0]?.seq === 1 && (
+                  <p className="mb-3 text-center text-sm wrap-anywhere text-ink-2">
+                    Đầu cuộc trò chuyện với <bdi>{name}</bdi>
                   </p>
-                  <p className="text-ink-2">Hãy gửi lời chào đầu tiên.</p>
-                </div>
-              )}
-              <MessageList
-                myId={myId}
-                other={other}
-                members={conversation.members}
-                pointers={chat.pointers}
-                lastSeq={chat.lastSeq}
-                messages={messages}
-                pending={pending}
-                onResend={resend}
-                canReply={conversation.canSend}
-                marked={marked}
-                onReply={(seq) => {
-                  reply(messages.find((it) => it.seq === seq))
-                  input.current?.focus()
-                }}
-                onRecall={setRecalling}
-                onJump={chat.jump}
-              />
-            </ScrollArea>
-          </div>
-        )}
+                )}
+                {messages.length + pending.length === 0 && (
+                  <div className="m-auto flex max-w-full flex-col items-center gap-2 text-center">
+                    <ChatAvatar person={other} size={16} />
+                    <p className="max-w-full font-display text-lg font-bold wrap-anywhere">
+                      <bdi>{name}</bdi>
+                    </p>
+                    <p className="text-ink-2">Hãy gửi lời chào đầu tiên.</p>
+                  </div>
+                )}
+                <MessageList
+                  conversationId={id}
+                  myId={myId}
+                  other={other}
+                  members={conversation.members}
+                  pointers={chat.pointers}
+                  lastSeq={chat.lastSeq}
+                  messages={messages}
+                  pending={pending}
+                  onResend={resend}
+                  canReply={conversation.canSend}
+                  marked={marked}
+                  onReply={(seq) => {
+                    reply(messages.find((it) => it.seq === seq))
+                    input.current?.focus()
+                  }}
+                  onRecall={setRecalling}
+                  onJump={chat.jump}
+                  onCancel={(message) => {
+                    chat.cancel(message)
+                    hold()
+                  }}
+                  onView={(seq, id, opener) => setViewing({ seq, id, opener })}
+                />
+              </ScrollArea>
+            </div>
+          )}
 
-        {loaded && (
-          <ReplyArea
-            canSend={conversation.canSend}
-            blockedByMe={conversation.blockedByMe}
-            onSend={chat.send}
-            inputRef={input}
-            replyName={replyName}
-            replyText={replyTo && (replyTo.recalled ? RECALLED : head(replyTo.text, 100))}
-            onCancelReply={cancelReply}
-          />
-        )}
+          {loaded && (
+            <ReplyArea
+              canSend={conversation.canSend}
+              blockedByMe={conversation.blockedByMe}
+              onSend={chat.send}
+              inputRef={input}
+              replyName={replyName}
+              replyText={
+                replyTo && (replyTo.recalled ? RECALLED : head(replyTo.text, 100) || 'Ảnh')
+              }
+              onCancelReply={cancelReply}
+              filesRef={filesRef}
+            />
+          )}
+        </DropZone>
       </section>
+      {viewing && viewed && (
+        <PictureViewer
+          items={viewable}
+          id={viewing.id}
+          sender={
+            viewed.senderId === myId
+              ? 'Bạn'
+              : personName(conversation?.members.find((it) => it.userId === viewed.senderId))
+          }
+          sentAt={viewed.sentAt}
+          renew={() => store.freshen(id, viewing.seq)}
+          onShow={(next) => setViewing({ ...viewing, id: next })}
+          onClose={() => setViewing(undefined)}
+          opener={viewing.opener}
+          fallback={() => panel.current?.querySelector<HTMLElement>(`[data-seq="${viewing.seq}"]`)}
+        />
+      )}
       {asking !== undefined && (
         <RecallDialog
           onRecall={() => store.recall(id, asking)}
@@ -276,6 +330,7 @@ export function Chat({ id }: { id: string }) {
           members={conversation.members}
           open={info}
           onClose={closeInfo}
+          onJump={jumpFromInfo}
         />
       )}
     </div>

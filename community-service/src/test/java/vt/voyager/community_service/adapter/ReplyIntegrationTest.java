@@ -42,7 +42,7 @@ class ReplyIntegrationTest extends ApiTestSupport {
     assertThat(message.path("recalled").asBoolean(true)).isFalse();
     var quote = message.path("replyTo");
     assertThat(quote.propertyNames())
-        .containsExactlyInAnyOrder("seq", "senderId", "text", "recalled");
+        .containsExactlyInAnyOrder("seq", "senderId", "text", "recalled", "attachment");
     assertThat(quote.path("seq").asLong()).isEqualTo(3);
     assertThat(quote.path("senderId").asString()).isEqualTo(chat.b().id().toString());
     assertThat(quote.path("text").asString()).isEqualTo(FIRST_100);
@@ -70,7 +70,7 @@ class ReplyIntegrationTest extends ApiTestSupport {
 
     assertThat(second.path("replyTo").path("text").asString()).isEqualTo("tầng một");
     assertThat(second.path("replyTo").propertyNames())
-        .containsExactlyInAnyOrder("seq", "senderId", "text", "recalled");
+        .containsExactlyInAnyOrder("seq", "senderId", "text", "recalled", "attachment");
   }
 
   @Test

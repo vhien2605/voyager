@@ -22,8 +22,13 @@ public class JpaMediaAsset {
   @Column(name = "owner_id")
   private UUID ownerId;
 
+  private String kind;
+
   @Column(name = "request_seq")
-  private long requestSeq;
+  private Long requestSeq;
+
+  @Column(name = "attachment_id")
+  private UUID attachmentId;
 
   @Column(name = "created_at")
   private Instant createdAt;

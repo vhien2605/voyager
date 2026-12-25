@@ -45,6 +45,7 @@ abstract class HttpTestSupport {
   static final RSAKey KEY = key();
   static final RSAKey OTHER_KEY = key();
   static final String BASE = "/api/conversations";
+  static final String LINK_SECRET = "khoa-ky-link-chi-dung-trong-test-0123456789";
 
   /** Giờ của service: chạy như thật, test chỉnh tiến lùi được. */
   static final MutableClock CLOCK = new MutableClock();

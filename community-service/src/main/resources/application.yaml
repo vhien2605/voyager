@@ -93,3 +93,19 @@ voyager:
     retry:
       delay: 30s
       limit: 24h
+  media-result:
+    retry:
+      delay: 30s
+      limit: 24h
+  storage:
+    endpoint: ${STORAGE_ENDPOINT:http://localhost:9000}
+    access-key: ${STORAGE_ACCESS_KEY:voyager}
+    secret-key: ${STORAGE_SECRET_KEY:}
+    upload-bucket: voyager-uploads
+  media-link:
+    base-url: ${MEDIA_CDN_URL:http://localhost:8090}
+    # Không có mặc định: thiếu thì service không khởi động. Cùng giá trị với CDN.
+    secret: ${MEDIA_LINK_SECRET}
+  cleanup:
+    # Mỗi giờ một lần.
+    cron: "0 17 * * * *"

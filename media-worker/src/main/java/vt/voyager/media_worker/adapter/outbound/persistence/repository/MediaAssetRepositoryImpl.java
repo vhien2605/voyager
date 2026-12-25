@@ -17,7 +17,28 @@ public class MediaAssetRepositoryImpl implements MediaAssetRepository {
   public void save(MediaAsset asset) {
     jpa.save(
         new JpaMediaAsset(
-            asset.assetId(), asset.ownerId(), asset.requestSeq(), asset.createdAt()));
+            asset.assetId(),
+            asset.ownerId(),
+            asset.kind().name(),
+            asset.requestSeq(),
+            asset.attachmentId(),
+            asset.createdAt()));
+  }
+
+  @Override
+  public boolean addAttachment(MediaAsset asset) {
+    return jpa.insertAttachment(
+            asset.assetId(),
+            asset.ownerId(),
+            asset.kind().name(),
+            asset.attachmentId(),
+            asset.createdAt())
+        == 1;
+  }
+
+  @Override
+  public boolean existsForAttachment(UUID attachmentId) {
+    return jpa.existsByAttachmentId(attachmentId);
   }
 
   @Override

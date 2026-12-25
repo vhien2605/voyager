@@ -1,5 +1,6 @@
 import { expect, test, type Browser, type Locator, type Page } from '@playwright/test'
 import { invite, register } from './people'
+import { loadedPictures, numbered, sendPictures } from './pictures'
 
 const LOCKED = 'Bạn không thể gửi tin nhắn trong cuộc trò chuyện này.'
 
@@ -1087,4 +1088,75 @@ test('TC-037 trả lời, tới tin gốc và thu hồi chỉ bằng bàn phím'
   await an.page.keyboard.press('Enter')
   await expect(region(an.page).locator('[data-seq="1"]')).toBeFocused()
   await expect(region(an.page).locator('[data-seq="1"]')).toHaveText(RECALLED_MINE)
+})
+
+test('TC-011 ảnh xử lý xong lúc mất mạng: nối lại thì ảnh hiện, không tải lại trang', async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(180_000)
+  const [an, binh] = await friends(page, browser)
+  await chatFromProfile(an, binh)
+  await chatFromFriends(binh, an)
+  await binh.page.evaluate(() => Object.assign(window, { notReloaded: true }))
+  const pictures = await numbered(an.page, 1)
+
+  await binh.page.context().setOffline(true)
+  await sendPictures(an.page, pictures)
+  await expect
+    .poll(async () => (await loadedPictures(an.page, 'li[data-row]')).length, { timeout: 30_000 })
+    .toBe(1)
+  await binh.page.context().setOffline(false)
+
+  await expect
+    .poll(async () => (await loadedPictures(binh.page, 'li[data-row]')).length, {
+      timeout: 30_000,
+    })
+    .toBe(1)
+  expect(await binh.page.evaluate(() => 'notReloaded' in window), 'trang bị tải lại').toBe(true)
+})
+
+test('TC-015 trả lời tin chỉ có ảnh: trích dẫn ghi Ảnh, bấm thì tới', async ({ page, browser }) => {
+  test.setTimeout(180_000)
+  const [an, binh] = await friends(page, browser)
+  await chatFromProfile(an, binh)
+  await chatFromFriends(binh, an)
+  await sendPictures(an.page, await numbered(an.page, 1))
+  const picture = region(binh.page).locator('[data-seq="1"]')
+  await expect(picture).toHaveCount(1)
+  await expect(row(binh.page, an.name)).toContainText('Đã gửi một ảnh')
+  await picture.focus()
+  await region(binh.page).getByRole('button', { name: 'Trả lời', exact: true }).click()
+  await expect(replyBar(binh.page)).toContainText('Ảnh')
+  await write(binh.page, 'đẹp quá')
+
+  await expect(quoteIn(an.page, 'đẹp quá')).toHaveText('Ảnh')
+  await quoteIn(an.page, 'đẹp quá').click()
+  await expect(region(an.page).locator('[data-seq="1"]')).toBeFocused()
+})
+
+test('TC-016 thu hồi tin có hai ảnh: người kia mất ảnh trong 2 giây, ảnh lớn đóng', async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(180_000)
+  const [an, binh] = await friends(page, browser)
+  await chatFromProfile(an, binh)
+  await chatFromFriends(binh, an)
+  await sendPictures(an.page, await numbered(an.page, 2), 'hai ảnh')
+  await expect
+    .poll(async () => (await loadedPictures(binh.page, 'li[data-row]')).length, {
+      timeout: 30_000,
+    })
+    .toBe(2)
+  await region(binh.page).getByRole('button', { name: 'Xem ảnh 1 trên 2' }).click()
+  await expect(binh.page.getByRole('dialog', { name: 'Xem ảnh' })).toBeVisible()
+
+  await recall(an.page, 'hai ảnh')
+
+  await expect(binh.page.getByRole('dialog', { name: 'Xem ảnh' })).toHaveCount(0, {
+    timeout: 2_000,
+  })
+  await expect(region(binh.page).locator('img[data-picture]')).toHaveCount(0)
+  await expect(bubbles(binh.page).last()).toHaveText(RECALLED)
 })

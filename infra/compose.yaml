@@ -86,6 +86,21 @@ services:
     volumes:
       - rustfs:/data
 
+  # Cửa xem ảnh, video riêng tư của cuộc trò chuyện: kiểm link có chữ ký, rồi cache, rồi mới đọc RustFS.
+  cdn:
+    image: nginx:1.30.9-alpine
+    depends_on:
+      - rustfs
+    environment:
+      MEDIA_LINK_SECRET: ${MEDIA_LINK_SECRET:?đặt MEDIA_LINK_SECRET (ít nhất 32 ký tự) trong infra/.env}
+      S3_ACCESS_KEY: voyager
+      S3_SECRET_KEY: ${STORAGE_SECRET_KEY:?đặt STORAGE_SECRET_KEY (ít nhất 8 ký tự) trong infra/.env}
+    ports:
+      - "127.0.0.1:8090:80"
+    volumes:
+      - ./cdn/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./cdn/s3.js:/etc/nginx/s3.js:ro
+
   redis:
     image: redis:7.4.11-alpine
     ports:

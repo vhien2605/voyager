@@ -8,6 +8,8 @@ export interface ApiError {
   /** Thời điểm thử lại được, ISO 8601. */
   availableAt?: string
   retryAt?: string
+  /** Các file kho ảnh chưa có, với mã UPLOAD_MISSING. */
+  attachmentIds?: string[]
 }
 
 export type Visibility = 'MEMBERS' | 'FRIENDS' | 'ONLY_ME'
@@ -190,7 +192,11 @@ export interface ConversationSummary {
   name: string | null
   /** Người kia của cuộc nhắn riêng; null với nhóm. */
   peer: ChatPerson | null
-  lastMessage: Omit<ChatMessage, 'clientMessageId' | 'replyTo'>
+  lastMessage: Omit<ChatMessage, 'clientMessageId' | 'replyTo' | 'attachments'> & {
+    /** Loại của file đầu; null khi không có hay đã thu hồi. */
+    attachment: AttachmentKind | null
+    attachments: number
+  }
   unread: boolean
   muted: boolean
 }
@@ -212,6 +218,40 @@ export interface ChatQuote {
   senderId: string
   text: string
   recalled: boolean
+  /** Loại của file đầu trong tin gốc. */
+  attachment: AttachmentKind | null
+}
+
+export type AttachmentKind = 'IMAGE' | 'VIDEO'
+
+export interface Attachment {
+  id: string
+  kind: AttachmentKind
+  status: 'PROCESSING' | 'READY' | 'FAILED'
+  width: number | null
+  height: number | null
+  durationMs: number | null
+  error: 'INVALID_FILE' | 'TOO_MANY_PIXELS' | 'TOO_LONG' | 'PROCESSING_FAILED' | null
+  /** Link ký sẵn tới CDN, sống 5 đến 10 phút; chỉ có khi READY. */
+  small: string | null
+  large: string | null
+}
+
+export interface UploadSlot {
+  attachmentId: string
+  uploadUrl: string
+  expiresAt: string
+}
+
+/** Một file trong cột "Ảnh đã gửi". */
+export interface SentAttachment {
+  seq: number
+  attachment: Attachment
+}
+
+export interface AttachmentPage {
+  items: SentAttachment[]
+  nextCursor: string | null
 }
 
 export interface ChatMessage {
@@ -225,6 +265,8 @@ export interface ChatMessage {
   replyTo: ChatQuote | null
   /** Đã thu hồi: chữ trống, không còn trích dẫn. */
   recalled: boolean
+  /** Đúng thứ tự người gửi chọn; trống với tin chữ và tin đã thu hồi. */
+  attachments: Attachment[]
 }
 
 export interface MessagePage {

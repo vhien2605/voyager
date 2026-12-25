@@ -12,10 +12,12 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 
 @Configuration
 @EnableScheduling
-@EnableConfigurationProperties(RetryProperties.class)
+@EnableConfigurationProperties({RetryProperties.class, MediaResultRetryProperties.class})
 public class MessagingConfig {
   public static final String QUEUE = "community.social.q";
   public static final String RETRY_QUEUE = QUEUE + ".retry";
+  public static final String RESULTS_QUEUE = "community.media-result.q";
+  public static final String RESULTS_RETRY_QUEUE = RESULTS_QUEUE + ".retry";
 
   @Bean
   Declarables socialMessaging() {
@@ -49,5 +51,45 @@ public class MessagingConfig {
     Queue queue = QueueBuilder.durable("notification.chat.q").ttl(60_000).build();
     return new Declarables(
         exchange, queue, BindingBuilder.bind(queue).to(exchange).with("chat.#"));
+  }
+
+  /**
+   * Hàng nhận kết quả của media-worker, và hàng việc của nó khai giống hệt bên đó: yêu cầu gửi khi
+   * worker chưa chạy không bị bỏ.
+   */
+  @Bean
+  Declarables attachmentMessaging() {
+    var requests = new TopicExchange("voyager.community");
+    var results = new TopicExchange("voyager.media");
+    Queue resultsDead = QueueBuilder.durable(RESULTS_QUEUE + ".dlq").build();
+    Queue resultsQueue =
+        QueueBuilder.durable(RESULTS_QUEUE)
+            .deadLetterExchange("")
+            .deadLetterRoutingKey(resultsDead.getName())
+            .build();
+    // Không có consumer: message nằm đây tới khi hết hạn thì broker trả về hàng kết quả.
+    Queue retry =
+        QueueBuilder.durable(RESULTS_RETRY_QUEUE)
+            .deadLetterExchange("")
+            .deadLetterRoutingKey(RESULTS_QUEUE)
+            .build();
+    Queue workDead = QueueBuilder.durable("media.q.dlq").build();
+    Queue work =
+        QueueBuilder.durable("media.q")
+            .deadLetterExchange("")
+            .deadLetterRoutingKey(workDead.getName())
+            .build();
+    return new Declarables(
+        requests,
+        results,
+        resultsDead,
+        resultsQueue,
+        retry,
+        workDead,
+        work,
+        BindingBuilder.bind(resultsQueue).to(results).with("media.attachment.ready"),
+        BindingBuilder.bind(resultsQueue).to(results).with("media.attachment.failed"),
+        BindingBuilder.bind(work).to(requests).with("media.attachment.image.requested"),
+        BindingBuilder.bind(work).to(requests).with("media.delete.requested"));
   }
 }

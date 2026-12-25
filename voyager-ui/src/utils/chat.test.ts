@@ -16,6 +16,7 @@ const message = (seq: number) => ({
   sentAt: '2026-12-24T00:00:00Z',
   replyTo: null,
   recalled: false,
+  attachments: [],
 })
 
 describe('text rules', () => {

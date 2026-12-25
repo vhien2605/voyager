@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import vt.voyager.community_service.domain.exception.NotMessageSenderException;
@@ -16,7 +17,8 @@ class MessageTest {
   private final UserId sender = new UserId(UUID.randomUUID());
 
   private Message message(MessageKind kind) {
-    return new Message(1, sender, UUID.randomUUID(), kind, "chữ", Instant.EPOCH, false, null);
+    return new Message(
+        1, sender, UUID.randomUUID(), kind, "chữ", Instant.EPOCH, false, null, List.of());
   }
 
   @Test

@@ -22,12 +22,20 @@ export const RECALLED_MINE = 'Bạn đã thu hồi một tin nhắn'
 /** `limit` điểm mã đầu, như máy chủ cắt chữ trích dẫn và chữ ở danh sách. */
 export const head = (text: string, limit: number) => [...text].slice(0, limit).join('')
 
-export const quoteOf = ({ seq, senderId, text, recalled }: ChatMessage): ChatQuote => ({
-  seq,
-  senderId,
-  text: head(text, 100),
-  recalled,
+export const quoteOf = (it: ChatMessage): ChatQuote => ({
+  seq: it.seq,
+  senderId: it.senderId,
+  text: head(it.text, 100),
+  recalled: it.recalled,
+  attachment: it.attachments[0]?.kind ?? null,
 })
+
+/** Chữ thay cho tin chỉ có ảnh, ở danh sách, thông báo ngắn và câu đọc to. */
+export const sentPictures = (count: number) => `Đã gửi ${count === 1 ? 'một' : count} ảnh`
+
+/** Chữ của một trích dẫn: tin chỉ có ảnh thì ghi "Ảnh". */
+export const quoteWords = ({ recalled, text, attachment }: ChatQuote) =>
+  recalled ? RECALLED : text || (attachment ? 'Ảnh' : '')
 
 export function mergeMessages(old: ChatMessage[], incoming: ChatMessage[]) {
   const bySeq = new Map([...old, ...incoming].map((it) => [it.seq, it]))

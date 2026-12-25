@@ -20,6 +20,7 @@ import vt.voyager.community_service.domain.exception.MessageLimitException;
 import vt.voyager.community_service.domain.exception.NotFoundException;
 import vt.voyager.community_service.domain.exception.NotMessageSenderException;
 import vt.voyager.community_service.domain.exception.NotMessageableException;
+import vt.voyager.community_service.domain.exception.UploadMissingException;
 
 @Slf4j
 @RestControllerAdvice
@@ -64,6 +65,13 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
   ProblemDetail messageLimit(MessageLimitException e) {
     var problem = problem(HttpStatus.TOO_MANY_REQUESTS, "MESSAGE_LIMIT", e.getMessage());
     problem.setProperty("retryAt", e.getRetryAt());
+    return problem;
+  }
+
+  @ExceptionHandler(UploadMissingException.class)
+  ProblemDetail uploadMissing(UploadMissingException e) {
+    var problem = problem(HttpStatus.CONFLICT, "UPLOAD_MISSING", e.getMessage());
+    problem.setProperty("attachmentIds", e.getAttachmentIds());
     return problem;
   }
 

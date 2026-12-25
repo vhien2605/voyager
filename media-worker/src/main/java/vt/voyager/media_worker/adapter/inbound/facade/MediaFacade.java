@@ -6,6 +6,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 import vt.voyager.media_worker.application.dto.DeleteAssetCommand;
+import vt.voyager.media_worker.application.dto.ProcessAttachmentCommand;
 import vt.voyager.media_worker.application.dto.ProcessImageCommand;
 import vt.voyager.media_worker.application.port.inbound.MediaPort;
 
@@ -32,6 +33,40 @@ public class MediaFacade {
 
   public void abandon(UUID eventId, UUID userId, long requestSeq, String objectKey) {
     var command = new ProcessImageCommand(eventId, userId, requestSeq, objectKey);
+    transaction.executeWithoutResult(status -> media.abandon(command));
+    discardUnrecorded(eventId);
+  }
+
+  /**
+   * Chết giữa các bước thì message được giao lại: chưa ghi thì làm lại (cùng khoá), đã ghi thì chỉ
+   * còn dọn file gốc và file thừa.
+   */
+  public void processAttachment(UUID eventId, UUID attachmentId, UUID ownerId, String objectKey) {
+    var command = new ProcessAttachmentCommand(eventId, attachmentId, ownerId, objectKey);
+    if (!media.isHandled(command)) {
+      try {
+        var outcome = media.upload(command);
+        transaction.executeWithoutResult(status -> media.record(command, outcome));
+      } catch (RuntimeException e) {
+        // Lần giao song song đã ghi xong và xoá file gốc thì lần này không còn việc gì.
+        if (!media.isHandled(command)) {
+          throw e;
+        }
+      }
+    }
+    discardUnrecorded(eventId);
+    try {
+      media.removeUpload(command);
+    } catch (RuntimeException e) {
+      // Kết quả đã ghi; bucket tải lên tự xoá sau một ngày.
+      log.warn("Chưa xoá được file gốc của {}: {}", eventId, e.getClass().getSimpleName());
+    }
+  }
+
+  /** File gốc giữ lại, bucket tải lên tự xoá sau một ngày. */
+  public void abandonAttachment(
+      UUID eventId, UUID attachmentId, UUID ownerId, String objectKey) {
+    var command = new ProcessAttachmentCommand(eventId, attachmentId, ownerId, objectKey);
     transaction.executeWithoutResult(status -> media.abandon(command));
     discardUnrecorded(eventId);
   }

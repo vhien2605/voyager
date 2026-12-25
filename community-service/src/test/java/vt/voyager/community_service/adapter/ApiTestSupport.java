@@ -26,7 +26,9 @@ import org.testcontainers.rabbitmq.RabbitMQContainer;
       "eureka.client.enabled=false",
       "voyager.keycloak.client-secret=test-secret",
       // Ngắn để test thấy event lỗi được thử lại.
-      "voyager.social-events.retry.delay=500ms"
+      "voyager.social-events.retry.delay=500ms",
+      "voyager.media-result.retry.delay=500ms",
+      "voyager.media-link.secret=" + HttpTestSupport.LINK_SECRET
     })
 @Import(HttpTestSupport.TestKeys.class)
 abstract class ApiTestSupport extends HttpTestSupport {
@@ -41,15 +43,21 @@ abstract class ApiTestSupport extends HttpTestSupport {
   @ServiceConnection
   static final RabbitMQContainer RABBIT = new RabbitMQContainer("rabbitmq:4.1-management-alpine");
 
+  static final GenericContainer<?> RUSTFS = Rustfs.container();
+
   static final FakeUserService USERS = new FakeUserService();
 
   static {
-    Startables.deepStart(POSTGRES, REDIS, RABBIT).join();
+    Startables.deepStart(POSTGRES, REDIS, RABBIT, RUSTFS).join();
+    Rustfs.createBuckets(RUSTFS);
   }
 
   @DynamicPropertySource
   static void userService(DynamicPropertyRegistry registry) {
     registry.add("voyager.keycloak.base-url", USERS::url);
+    registry.add("voyager.storage.endpoint", () -> Rustfs.url(RUSTFS));
+    registry.add("voyager.storage.access-key", () -> Rustfs.ACCESS_KEY);
+    registry.add("voyager.storage.secret-key", () -> Rustfs.SECRET_KEY);
     registry.add("spring.cloud.discovery.client.simple.instances.user-service[0].uri", USERS::url);
   }
 

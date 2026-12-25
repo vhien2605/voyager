@@ -33,7 +33,22 @@ class ViewerMatrixIntegrationTest extends ApiTestSupport {
                     .formatted(UUID.randomUUID())),
         (token, id) -> call("DELETE", BASE + "/" + id + "/messages/1", token),
         (token, id) -> send("PUT", BASE + "/" + id + "/read", token, "{\"seq\":1}"),
-        (token, id) -> send("PUT", BASE + "/" + id + "/mute", token, "{\"muted\":true}"));
+        (token, id) -> send("PUT", BASE + "/" + id + "/mute", token, "{\"muted\":true}"),
+        // Ảnh (STORY-005): xin tải lên, xem lại, gửi kèm file và gửi lại đúng tin đã kèm file.
+        (token, id) ->
+            send(
+                "POST",
+                BASE + "/" + id + "/attachments",
+                token,
+                "{\"files\":[{\"kind\":\"IMAGE\",\"contentType\":\"image/png\",\"size\":1}]}"),
+        (token, id) -> call("GET", BASE + "/" + id + "/attachments", token),
+        (token, id) ->
+            send(
+                "POST",
+                BASE + "/" + id + "/messages",
+                token,
+                "{\"clientMessageId\":\"%s\",\"attachmentIds\":[\"%s\"]}"
+                    .formatted(replayed, UUID.randomUUID())));
   }
 
   private HttpResponse<String> message(String token, String id, UUID clientId, String text) {
@@ -51,7 +66,10 @@ class ViewerMatrixIntegrationTest extends ApiTestSupport {
             "select * from conversation_members where conversation_id = ?::uuid order by user_id",
             conversation),
         jdbc.queryForList(
-            "select * from messages where conversation_id = ?::uuid order by seq", conversation));
+            "select * from messages where conversation_id = ?::uuid order by seq", conversation),
+        jdbc.queryForList(
+            "select * from message_attachments where conversation_id = ?::uuid order by id",
+            conversation));
   }
 
   private String withoutInstance(HttpResponse<String> response) {
@@ -170,6 +188,41 @@ class ViewerMatrixIntegrationTest extends ApiTestSupport {
                 .statusCode())
         .isEqualTo(403);
     assertThat(snapshot(chat.id())).isEqualTo(before);
+  }
+
+  @Test
+  void theStatementsOfTheStory4ServiceStillWorkOnTheNewSchema() {
+    var chat = chat();
+    message(chat.a().token(), chat.id(), UUID.randomUUID(), "trước");
+    // Đúng các cột bản story 4 ghi và đọc: V4 không đổi bảng nào đã có.
+    jdbc.update(
+        "insert into messages"
+            + " (conversation_id, seq, sender_id, client_message_id, kind, body, sent_at,"
+            + " reply_to_seq) values (?::uuid, 2, ?, gen_random_uuid(), 'TEXT', 'cũ', now(), 1)",
+        chat.id(),
+        chat.b().id());
+    jdbc.update("update conversations set last_seq = 2 where id = ?::uuid", chat.id());
+    jdbc.update(
+        "update messages set body = '', reply_to_seq = null, recalled_at = now()"
+            + " where conversation_id = ?::uuid and seq = 1",
+        chat.id());
+
+    assertThat(body(read(chat.a(), chat.id(), "")).path("items")).hasSize(2);
+    assertThat(
+            jdbc.queryForList(
+                "select column_name from information_schema.columns"
+                    + " where table_name = 'messages' order by ordinal_position",
+                String.class))
+        .containsExactly(
+            "conversation_id",
+            "seq",
+            "sender_id",
+            "client_message_id",
+            "kind",
+            "body",
+            "sent_at",
+            "reply_to_seq",
+            "recalled_at");
   }
 
   @Test

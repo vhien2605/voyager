@@ -3,8 +3,31 @@ package vt.voyager.media_worker.domain.aggregate;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.UUID;
+import vt.voyager.media_worker.domain.value.MediaKind;
 
-public record MediaAsset(UUID assetId, UUID ownerId, long requestSeq, Instant createdAt) {
+/** Ảnh đại diện thuộc một {@code requestSeq}; file của tin nhắn thuộc một {@code attachmentId}. */
+public record MediaAsset(
+    UUID assetId,
+    UUID ownerId,
+    MediaKind kind,
+    Long requestSeq,
+    UUID attachmentId,
+    Instant createdAt) {
+
+  public MediaAsset {
+    boolean avatar = kind == MediaKind.AVATAR;
+    if (avatar != (requestSeq != null) || avatar == (attachmentId != null)) {
+      throw new IllegalArgumentException("Trường không khớp loại file " + kind);
+    }
+  }
+
+  public static MediaAsset avatar(UUID assetId, UUID ownerId, long requestSeq, Instant createdAt) {
+    return new MediaAsset(assetId, ownerId, MediaKind.AVATAR, requestSeq, null, createdAt);
+  }
+
+  public static MediaAsset image(UUID assetId, UUID ownerId, UUID attachmentId, Instant createdAt) {
+    return new MediaAsset(assetId, ownerId, MediaKind.IMAGE, null, attachmentId, createdAt);
+  }
 
   /**
    * Suy ra từ eventId để lần thử lại ghi đè đúng các khoá cũ. eventId là ngẫu nhiên và không lộ ra

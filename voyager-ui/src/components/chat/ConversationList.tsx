@@ -7,7 +7,14 @@ import { conversationPath } from '@/constants/paths'
 import { useAuth } from '@/hooks/useAuth'
 import { useChatSelector, useChatStore } from '@/hooks/useChatStore'
 import type { ConversationSummary } from '@/types/api'
-import { listTime, messageTime, personName, RECALLED, RECALLED_MINE } from '@/utils/chat'
+import {
+  listTime,
+  messageTime,
+  personName,
+  RECALLED,
+  RECALLED_MINE,
+  sentPictures,
+} from '@/utils/chat'
 import { cn } from '@/utils/cn'
 
 function Row({ row, active }: { row: ConversationSummary; active: boolean }) {
@@ -50,7 +57,8 @@ function Row({ row, active }: { row: ConversationSummary; active: boolean }) {
                   ? lastMessage.senderId === myId
                     ? RECALLED_MINE
                     : RECALLED
-                  : lastMessage.text}
+                  : lastMessage.text ||
+                    (lastMessage.attachments > 0 && sentPictures(lastMessage.attachments))}
               </bdi>
             </span>
             <span className="shrink-0" title={messageTime(lastMessage.sentAt)}>

@@ -6,6 +6,7 @@ import java.sql.Types;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -13,6 +14,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import vt.voyager.community_service.domain.repository.MessageRepository;
+import vt.voyager.community_service.domain.value.Attachment;
+import vt.voyager.community_service.domain.value.AttachmentKind;
 import vt.voyager.community_service.domain.value.Message;
 import vt.voyager.community_service.domain.value.MessageKind;
 import vt.voyager.community_service.domain.value.MessageWindow;
@@ -29,10 +32,27 @@ public class MessageRepositoryImpl implements MessageRepository {
           + " m.recalled_at is not null as recalled, q.seq as quote_seq,"
           + " q.sender_id as quote_sender_id, left(q.body, "
           + Quote.MAX_CHARS
-          + ") as quote_body, q.recalled_at is not null as quote_recalled"
+          + ") as quote_body, q.recalled_at is not null as quote_recalled,"
+          + " (select f.kind from message_attachments f"
+          + " where f.conversation_id = q.conversation_id and f.seq = q.seq"
+          + " order by f.position limit 1) as quote_attachment"
           + " from messages m left join messages q"
           + " on q.conversation_id = m.conversation_id and q.seq = m.reply_to_seq"
           + " where m.conversation_id = :conversation";
+
+  /**
+   * Tin, trích dẫn và file trong một câu lệnh: đọc đúng lúc thu hồi không thấy chữ mà thiếu ảnh hay
+   * ngược lại. Mỗi file một dòng; {@code messages} đã giới hạn số tin.
+   */
+  private static String withFiles(String messages) {
+    return "with page as ("
+        + messages
+        + ") select page.*, a.id as file_id, a.kind as file_kind, a.status as file_status,"
+        + " a.asset_id, a.width, a.height, a.duration_ms, a.error_code"
+        + " from page left join message_attachments a"
+        + " on a.conversation_id = :conversation and a.seq = page.seq"
+        + " order by page.seq, a.position";
+  }
 
   private final JdbcClient jdbc;
 
@@ -68,42 +88,60 @@ public class MessageRepositoryImpl implements MessageRepository {
 
   @Override
   public Optional<Message> find(UUID conversation, long seq) {
-    return jdbc.sql(SELECT + " and m.seq = :seq")
+    return jdbc.sql(withFiles(SELECT + " and m.seq = :seq"))
         .param("conversation", conversation)
         .param("seq", seq)
-        .query(MessageRepositoryImpl::message)
-        .optional();
+        .query(MessageRepositoryImpl::messages)
+        .stream()
+        .findFirst();
   }
 
   @Override
   public Optional<Message> findSent(UUID conversation, UserId sender, UUID clientMessageId) {
-    return jdbc.sql(SELECT + " and m.sender_id = :sender and m.client_message_id = :client")
+    return jdbc.sql(
+            withFiles(SELECT + " and m.sender_id = :sender and m.client_message_id = :client"))
         .param("conversation", conversation)
         .param("sender", sender.value())
         .param("client", clientMessageId)
-        .query(MessageRepositoryImpl::message)
-        .optional();
+        .query(MessageRepositoryImpl::messages)
+        .stream()
+        .findFirst();
   }
 
   @Override
   public List<Message> find(UUID conversation, MessageWindow window) {
-    var found =
-        jdbc.sql(
+    return jdbc.sql(
+            withFiles(
                 SELECT
                     + " and m.seq > :above and m.seq < :below order by m.seq"
                     + (window.newest() ? " desc" : "")
-                    + " limit :size")
-            .param("conversation", conversation)
-            .param("above", window.above())
-            .param("below", window.below())
-            .param("size", window.size())
-            .query(MessageRepositoryImpl::message)
-            .list();
-    return window.newest() ? found.reversed() : found;
+                    + " limit :size"))
+        .param("conversation", conversation)
+        .param("above", window.above())
+        .param("below", window.below())
+        .param("size", window.size())
+        .query(MessageRepositoryImpl::messages);
   }
 
-  private static Message message(ResultSet rs, int row) throws SQLException {
+  /** Gom các dòng của cùng một tin; các dòng đã xếp theo số tin rồi thứ tự file. */
+  private static List<Message> messages(ResultSet rs) throws SQLException {
+    var found = new ArrayList<Message>();
+    List<Attachment> files = new ArrayList<>();
+    while (rs.next()) {
+      if (found.isEmpty() || found.getLast().seq() != rs.getLong("seq")) {
+        files = new ArrayList<>();
+        found.add(message(rs, files));
+      }
+      if (rs.getObject("file_id") != null) {
+        files.add(AttachmentRepositoryImpl.attachment(rs));
+      }
+    }
+    return found;
+  }
+
+  private static Message message(ResultSet rs, List<Attachment> files) throws SQLException {
     Long quoted = rs.getObject("quote_seq", Long.class);
+    var kind = rs.getString("quote_attachment");
     var quote =
         quoted == null
             ? null
@@ -111,7 +149,8 @@ public class MessageRepositoryImpl implements MessageRepository {
                 quoted,
                 new UserId(rs.getObject("quote_sender_id", UUID.class)),
                 rs.getString("quote_body"),
-                rs.getBoolean("quote_recalled"));
+                rs.getBoolean("quote_recalled"),
+                kind == null ? null : AttachmentKind.valueOf(kind));
     return new Message(
         rs.getLong("seq"),
         new UserId(rs.getObject("sender_id", UUID.class)),
@@ -120,6 +159,7 @@ public class MessageRepositoryImpl implements MessageRepository {
         rs.getString("body"),
         rs.getObject("sent_at", OffsetDateTime.class).toInstant(),
         rs.getBoolean("recalled"),
-        quote);
+        quote,
+        files);
   }
 }

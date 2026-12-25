@@ -14,6 +14,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import vt.voyager.community_service.domain.aggregate.Conversation;
 import vt.voyager.community_service.domain.repository.ConversationRepository;
+import vt.voyager.community_service.domain.value.AttachmentKind;
 import vt.voyager.community_service.domain.value.ConversationKind;
 import vt.voyager.community_service.domain.value.ConversationSummary;
 import vt.voyager.community_service.domain.value.Member;
@@ -37,7 +38,12 @@ public class ConversationRepositoryImpl implements ConversationRepository {
       "select c.id, c.kind, c.name, c.last_message_at, me.delivered_seq, me.read_seq, me.muted,"
           + " peer.user_id as peer_id, last.seq, last.sender_id, last.kind as message_kind,"
           + " left(last.body, 200) as body, last.sent_at,"
-          + " last.recalled_at is not null as recalled"
+          + " last.recalled_at is not null as recalled,"
+          + " (select count(*) from message_attachments f"
+          + " where f.conversation_id = c.id and f.seq = last.seq) as files,"
+          + " (select f.kind from message_attachments f"
+          + " where f.conversation_id = c.id and f.seq = last.seq"
+          + " order by f.position limit 1) as file_kind"
           + " from conversation_members me"
           + " join conversations c on c.id = me.conversation_id"
           + " join messages last on last.conversation_id = c.id and last.seq = c.last_seq"
@@ -244,6 +250,7 @@ public class ConversationRepositoryImpl implements ConversationRepository {
 
   private static ConversationSummary summary(ResultSet rs, int row) throws SQLException {
     var peer = rs.getObject("peer_id", UUID.class);
+    var file = rs.getString("file_kind");
     return new ConversationSummary(
         rs.getObject("id", UUID.class),
         ConversationKind.valueOf(rs.getString("kind")),
@@ -257,11 +264,14 @@ public class ConversationRepositoryImpl implements ConversationRepository {
             rs.getString("body"),
             rs.getObject("sent_at", OffsetDateTime.class).toInstant(),
             rs.getBoolean("recalled"),
-            null),
+            null,
+            List.of()),
         rs.getObject("last_message_at", OffsetDateTime.class).toInstant(),
         rs.getLong("delivered_seq"),
         rs.getLong("read_seq"),
-        rs.getBoolean("muted"));
+        rs.getBoolean("muted"),
+        file == null ? null : AttachmentKind.valueOf(file),
+        rs.getInt("files"));
   }
 
   @Override

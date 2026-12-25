@@ -9,11 +9,16 @@
  * - tin chưa gửi: chỉ ở bộ nhớ này.
  * - đã thu hồi là vĩnh viễn: `seq` đã biết là thu hồi ở `recalled`; mọi tin, trích dẫn, dòng danh
  *   sách đi qua `clean` hay `admit` trước khi hiện, nên câu trả lời cũ về muộn không đem chữ lại.
+ * - file đã xử lý (READY, FAILED) là vĩnh viễn: ở `finals`, tin cũ về muộn không đưa nó về đang chờ.
+ * - ảnh trên máy người gửi: ở `locals` cho tới khi ảnh từ CDN tải xong.
  * Thứ tự "sớm, muộn" đo bằng `ticket()`.
  */
+import { forgetUploads, uploadFiles, type UploadFile } from '@/contexts/chatUploads'
 import { messageService } from '@/services/messageService'
+import { uploadService } from '@/services/uploadService'
 import type {
   ApiError,
+  Attachment,
   ChatEvent,
   ChatMessage,
   ChatPerson,
@@ -23,7 +28,23 @@ import type {
   ConversationSummary,
   MessagePage,
 } from '@/types/api'
-import { head, personName } from '@/utils/chat'
+import { head, personName, sentPictures } from '@/utils/chat'
+
+/** Một ảnh còn nằm trên máy người gửi. */
+export interface LocalPicture {
+  file: File
+  url: string
+  width: number
+  height: number
+}
+
+/** Cột "Ảnh đã gửi" của cuộc đang mở. */
+export interface FileWatcher {
+  /** Vừa lấy được những tin này. */
+  messages: (messages: ChatMessage[]) => void
+  /** Có thể đã lỡ tín hiệu. */
+  reload: () => void
+}
 
 export interface PendingMessage {
   clientMessageId: string
@@ -35,6 +56,11 @@ export interface PendingMessage {
   retryAt?: string
   /** Chỉ có khi `sent`. */
   seq?: number
+  pictures?: LocalPicture[]
+  /** Phần trăm đã tải lên, của tất cả ảnh. */
+  progress?: number
+  /** Ảnh đã lên, tin đang được gửi: không huỷ được nữa. */
+  posting?: boolean
 }
 
 /** Khung chat đang mở trong tab này. */
@@ -123,26 +149,55 @@ export function createChatStore(me: string | undefined) {
   /** Cuộc đang được hỏi; true là có tín hiệu tới trong lúc chờ. */
   const pumps = new Map<string, boolean>()
 
+  /** Việc tải của một tin chưa lưu xong, theo clientMessageId. */
+  const jobs = new Map<string, { files: UploadFile[]; abort: AbortController; retried: boolean }>()
+  /** Ảnh trên máy đang đứng thay cho ảnh từ CDN, theo mã file. */
+  const locals = new Map<string, LocalPicture & { conversation: string; seq: number }>()
+  const adopted = new WeakSet<LocalPicture[]>()
+  const finals = new Map<string, Attachment>()
+  const watchers = new Map<string, Set<FileWatcher>>()
+  const freshening = new Map<string, Promise<ChatMessage | undefined>>()
+
+  const revoke = (pictures: LocalPicture[] = []) =>
+    pictures.forEach((it) => URL.revokeObjectURL(it.url))
+  const release = (attachmentId: string) => {
+    const found = locals.get(attachmentId)
+    if (!found) return
+    locals.delete(attachmentId)
+    URL.revokeObjectURL(found.url)
+  }
+
   const isRecalled = (id: string, seq: number) => recalled.get(id)?.has(seq) ?? false
 
   const cleanQuote = (id: string, quote: ChatQuote): ChatQuote =>
-    isRecalled(id, quote.seq) && (quote.text || !quote.recalled)
-      ? { ...quote, text: '', recalled: true }
+    isRecalled(id, quote.seq) && (quote.text || quote.attachment || !quote.recalled)
+      ? { ...quote, text: '', recalled: true, attachment: null }
       : quote
 
-  /** Tin (hay dòng cuối) như nó được phép hiện; không đổi gì thì trả đúng `it`. */
-  const clean = <T extends Omit<ChatMessage, 'replyTo'> & { replyTo?: ChatQuote | null }>(
-    id: string,
-    it: T,
-  ): T => {
-    if (isRecalled(id, it.seq)) {
-      if (it.recalled && !it.text && !it.replyTo) return it
-      return { ...it, text: '', recalled: true, ...(it.replyTo && { replyTo: null }) }
-    }
-    if (!it.replyTo) return it
-    const replyTo = cleanQuote(id, it.replyTo)
-    return replyTo === it.replyTo ? it : { ...it, replyTo }
+  /** File đang chờ mà đã biết kết quả thì giữ kết quả. */
+  const settledFiles = (files: Attachment[]) => {
+    const next = files.map((it) => (it.status === 'PROCESSING' && finals.get(it.id)) || it)
+    return next.every((it, i) => it === files[i]) ? files : next
   }
+
+  /** Tin như nó được phép hiện; không đổi gì thì trả đúng `it`. */
+  const clean = <T extends ChatMessage>(id: string, it: T): T => {
+    if (isRecalled(id, it.seq)) {
+      if (it.recalled && !it.text && !it.replyTo && !it.attachments.length) return it
+      return { ...it, text: '', recalled: true, replyTo: null, attachments: [] }
+    }
+    const replyTo = it.replyTo && cleanQuote(id, it.replyTo)
+    const attachments = settledFiles(it.attachments)
+    return replyTo === it.replyTo && attachments === it.attachments
+      ? it
+      : { ...it, replyTo, attachments }
+  }
+
+  /** Dòng cuối ở danh sách, cùng quy tắc. */
+  const cleanLast = (id: string, it: ConversationSummary['lastMessage']) =>
+    !isRecalled(id, it.seq) || (it.recalled && !it.text && !it.attachments)
+      ? it
+      : { ...it, text: '', recalled: true, attachment: null, attachments: 0 }
 
   const publish = () => {
     const sorted = [...rows.values()]
@@ -165,15 +220,19 @@ export function createChatStore(me: string | undefined) {
     recalled.set(id, set)
     const found = rows.get(id)
     if (found) {
-      const lastMessage = clean(id, found.row.lastMessage)
+      const lastMessage = cleanLast(id, found.row.lastMessage)
       rows.set(id, { ...found, row: { ...found.row, lastMessage } })
     }
     if (notice?.conversationId === id && set.has(notice.seq)) notice = undefined
+    locals.forEach((it, key) => it.conversation === id && set.has(it.seq) && release(key))
     const waiting = outbox.get(id)
     if (waiting) {
       outbox.set(
         id,
-        waiting.map((it) => (it.replyTo ? { ...it, replyTo: cleanQuote(id, it.replyTo) } : it)),
+        waiting
+          // Đã lưu rồi bị thu hồi trước khi cửa sổ tin tới đó: bản chờ không được hiện nữa.
+          .filter((it) => !(it.seq && set.has(it.seq)))
+          .map((it) => (it.replyTo ? { ...it, replyTo: cleanQuote(id, it.replyTo) } : it)),
       )
     }
     publish()
@@ -189,7 +248,12 @@ export function createChatStore(me: string | undefined) {
         ...(it.replyTo?.recalled ? [it.replyTo.seq] : []),
       ]),
     )
-    return messages.map((it) => clean(id, it))
+    for (const file of messages.flatMap((it) => it.attachments)) {
+      if (file.status !== 'PROCESSING') finals.set(file.id, file)
+    }
+    const allowed = messages.map((it) => clean(id, it))
+    watchers.get(id)?.forEach((it) => it.messages(allowed))
+    return allowed
   }
 
   const readUpTo = (id: string) =>
@@ -230,7 +294,7 @@ export function createChatStore(me: string | undefined) {
     rows.set(next.id, {
       row: {
         ...next,
-        lastMessage: clean(next.id, lastMessage),
+        lastMessage: cleanLast(next.id, lastMessage),
         unread,
         muted: mutedFact(next.id, next.muted, at),
       },
@@ -251,7 +315,16 @@ export function createChatStore(me: string | undefined) {
     if (it.seq < last.seq || (it.seq === last.seq && at < found.at)) return
     const unread = !mine && (it.seq === last.seq ? found.row.unread : stillUnread(id, it.seq))
     const { seq, senderId, kind, sentAt, recalled: gone } = it
-    const lastMessage = { seq, senderId, kind, sentAt, recalled: gone, text: head(it.text, 200) }
+    const lastMessage = {
+      seq,
+      senderId,
+      kind,
+      sentAt,
+      recalled: gone,
+      text: head(it.text, 200),
+      attachment: it.attachments[0]?.kind ?? null,
+      attachments: it.attachments.length,
+    }
     rows.set(id, {
       row: { ...found.row, unread, lastMessage },
       at,
@@ -485,7 +558,9 @@ export function createChatStore(me: string | undefined) {
       conversationId: id,
       name: row.name ?? personName(row.peer ?? undefined),
       peer: row.peer,
-      text: head(newest.text, 200),
+      text:
+        head(newest.text, 200) ||
+        (newest.attachments.length ? sentPictures(newest.attachments.length) : ''),
     }
     emit()
   }
@@ -520,6 +595,14 @@ export function createChatStore(me: string | undefined) {
     if (open?.id === id) open.gone()
   }
 
+  /** Tin vừa lấy lại: cửa sổ, dòng danh sách và cột ảnh đều nhận bản được phép hiện. */
+  const apply = (id: string, raw: ChatMessage, at: number) => {
+    const [found] = admit(id, [raw])
+    if (open?.id === id) open.changed(found)
+    message(id, found, at)
+    return found
+  }
+
   /** Lấy lại đúng một tin: có tín hiệu nó đổi, hay máy chủ không cho thu hồi. Hỏng thì tự hỏi
    *  lại, thưa dần: chữ đã thu hồi không được nằm lại chỉ vì một lần lỗi. */
   const refetch = (id: string, seq: number, wait = RETRY_FIRST) => {
@@ -528,10 +611,7 @@ export function createChatStore(me: string | undefined) {
     const at = ticket()
     messageService.getMessage(id, seq).then(
       (raw) => {
-        if (stopped) return
-        const [found] = admit(id, [raw])
-        if (open?.id === id) open.changed(found)
-        message(id, found, at)
+        if (!stopped) apply(id, raw, at)
       },
       (error: ApiError) => {
         if (stopped) return
@@ -544,6 +624,28 @@ export function createChatStore(me: string | undefined) {
         )
       },
     )
+  }
+
+  /** Lấy link mới cho ảnh của một tin: mọi ảnh cùng hỏng dùng chung một câu hỏi. Không tự thử
+   *  lại, người xem có nút "Thử lại". */
+  const freshen = (id: string, seq: number) => {
+    const key = `${id}:${seq}`
+    let asking = freshening.get(key)
+    if (!asking) {
+      const at = ticket()
+      asking = messageService
+        .getMessage(id, seq)
+        .then(
+          (raw) => (stopped ? undefined : apply(id, raw, at)),
+          (error: ApiError) => {
+            if (!stopped) lost(id)(error)
+            return undefined
+          },
+        )
+        .finally(() => freshening.delete(key))
+      freshening.set(key, asking)
+    }
+    return asking
   }
 
   const handle = (event: ChatEvent) => {
@@ -585,39 +687,110 @@ export function createChatStore(me: string | undefined) {
   }
   const mark = (id: string, clientMessageId: string, changes: Partial<PendingMessage>) =>
     setPending(id, (all) =>
-      all.map((it) => (it.clientMessageId === clientMessageId ? { ...it, ...changes } : it)),
+      all.map((it) =>
+        it.clientMessageId === clientMessageId &&
+        (Object.keys(changes) as (keyof PendingMessage)[]).some((key) => it[key] !== changes[key])
+          ? { ...it, ...changes }
+          : it,
+      ),
     )
   const drop = (id: string, gone: (it: PendingMessage) => boolean) =>
     setPending(id, (all) => all.filter((it) => !gone(it)))
 
+  /** Tin đã lưu: ảnh trên máy đứng thay cho tới khi ảnh từ CDN tải xong. Đúng một lần cho mỗi
+   *  tin, kẻo một link đã huỷ được nhận lại. */
+  const adopt = (id: string, pictures: LocalPicture[] | undefined, stored: ChatMessage) => {
+    if (!pictures || adopted.has(pictures)) return
+    adopted.add(pictures)
+    pictures.forEach((it, i) => {
+      const file = stored.attachments[i]
+      if (file) locals.set(file.id, { ...it, conversation: id, seq: stored.seq })
+      else URL.revokeObjectURL(it.url)
+    })
+  }
+
+  const fail = (id: string, clientMessageId: string, error: ApiError) => {
+    mark(id, clientMessageId, {
+      status: error.status === 429 ? 'limited' : 'failed',
+      retryAt: error.retryAt,
+      posting: false,
+    })
+    if (open?.id === id) open.refused(error)
+  }
+
   // Nối đuôi theo cuộc để tin đi lần lượt theo thứ tự gõ, cả khi đã rời khung chat.
-  const post = (id: string, { clientMessageId, text, replyTo }: PendingMessage) => {
+  const post = (id: string, waiting: PendingMessage, attachmentIds?: string[]) => {
+    const { clientMessageId, text, replyTo, pictures } = waiting
     const next = (queues.get(id) ?? Promise.resolve()).then(async () => {
       // Đã đăng xuất hay đổi người: không gửi bằng token của người khác.
       if (stopped) return
       try {
-        const answer = await messageService.send(id, clientMessageId, text, replyTo?.seq)
+        const answer = await messageService.send(
+          id,
+          clientMessageId,
+          text,
+          replyTo?.seq,
+          ...(attachmentIds ? ([attachmentIds] as const) : []),
+        )
         if (stopped) return
         const [stored] = admit(id, [answer])
+        jobs.delete(clientMessageId)
+        adopt(id, pictures, stored)
         const wasUnread = rows.get(id)?.row.unread
-        if (open?.id === id) {
+        if (open?.id === id && !stored.recalled) {
           mark(id, clientMessageId, { status: 'sent', seq: stored.seq })
           open.stored(stored)
-        } else drop(id, (it) => it.clientMessageId === clientMessageId)
+        } else {
+          drop(id, (it) => it.clientMessageId === clientMessageId)
+          if (open?.id === id) open.stored(stored)
+        }
         message(id, stored, ticket())
         if (wasUnread) askCount()
         if (!rows.has(id)) void loadHead()
       } catch (failure) {
         if (stopped) return
         const error = failure as ApiError
-        mark(id, clientMessageId, {
-          status: error.status === 429 ? 'limited' : 'failed',
-          retryAt: error.retryAt,
-        })
-        if (open?.id === id) open.refused(error)
+        const job = jobs.get(clientMessageId)
+        if (job && error.status === 409 && error.code === 'UPLOAD_MISSING') {
+          forgetUploads(job.files, error.attachmentIds)
+          // Tải lại các file thiếu một lần, ngoài hàng đợi để tin chữ không phải chờ.
+          if (!job.retried) {
+            job.retried = true
+            return void upload(id, waiting)
+          }
+        }
+        if (job && error.status === 400 && error.field === 'attachmentIds') {
+          forgetUploads(job.files)
+        }
+        fail(id, clientMessageId, error)
       }
     })
     queues.set(id, next)
+  }
+
+  /** Tải ảnh của một tin rồi mới xếp tin vào hàng gửi: tin chữ viết sau không chờ. */
+  const upload = async (id: string, waiting: PendingMessage) => {
+    const { clientMessageId } = waiting
+    const job = jobs.get(clientMessageId)
+    if (!job) return
+    job.abort = new AbortController()
+    const { signal } = job.abort
+    mark(id, clientMessageId, { status: 'sending', posting: false })
+    try {
+      const ids = await uploadFiles(job.files, {
+        request: (files) => messageService.requestUploads(id, files),
+        put: uploadService.put,
+        signal,
+        progress: (progress) => {
+          if (!stopped && !signal.aborted) mark(id, clientMessageId, { progress })
+        },
+      })
+      if (stopped || signal.aborted) return
+      mark(id, clientMessageId, { posting: true })
+      post(id, waiting, ids)
+    } catch (error) {
+      if (!stopped && !signal.aborted) fail(id, clientMessageId, error as ApiError)
+    }
   }
 
   return {
@@ -651,11 +824,19 @@ export function createChatStore(me: string | undefined) {
       clearTimeout(timer)
       timer = undefined
       due.clear()
+      jobs.forEach((it) => it.abort.abort())
+      jobs.clear()
+      outbox.forEach((all) =>
+        all.forEach((it) => it.pictures && !adopted.has(it.pictures) && revoke(it.pictures)),
+      )
+      outbox.clear()
+      locals.forEach((_, key) => release(key))
     },
     /** Không kèm tin nghĩa là socket vừa mở: có thể đã lỡ tín hiệu, lấy lại phần đang hiện. */
     feed: (event?: ChatEvent) => {
       if (event) return handle(event)
       open?.reload()
+      watchers.forEach((set) => set.forEach((it) => it.reload()))
       void load()
       askCount()
     },
@@ -688,6 +869,14 @@ export function createChatStore(me: string | undefined) {
       const saved = outbox
         .get(id)
         ?.some((it) => it.status === 'failed' && stored.has(it.clientMessageId))
+      // Máy chủ đã lưu tin mà câu trả lời còn đang đi hay đã mất.
+      for (const it of outbox.get(id) ?? []) {
+        const found = messages.find((one) => one.clientMessageId === it.clientMessageId)
+        if (!found) continue
+        jobs.get(it.clientMessageId)?.abort.abort()
+        jobs.delete(it.clientMessageId)
+        adopt(id, it.pictures, found)
+      }
       drop(id, (it) => stored.has(it.clientMessageId) || (!!it.seq && it.seq <= last))
       return !!saved
     },
@@ -713,7 +902,7 @@ export function createChatStore(me: string | undefined) {
       askCount()
     },
 
-    send: (id: string, text: string, replyTo?: ChatQuote) => {
+    send: (id: string, text: string, replyTo?: ChatQuote, pictures?: LocalPicture[]) => {
       // Một mã cho một tin, gửi lại dùng đúng mã cũ nên máy chủ không lưu hai lần.
       const clientMessageId = crypto.randomUUID()
       const createdAt = new Date().toISOString()
@@ -723,13 +912,32 @@ export function createChatStore(me: string | undefined) {
         createdAt,
         status: 'sending',
         replyTo: replyTo && cleanQuote(id, replyTo),
+        ...(pictures?.length && { pictures, progress: 0 }),
       }
       setPending(id, (all) => [...all, waiting])
-      post(id, waiting)
+      if (!waiting.pictures) return post(id, waiting)
+      jobs.set(clientMessageId, {
+        files: waiting.pictures.map(({ file }) => ({ file })),
+        abort: new AbortController(),
+        retried: false,
+      })
+      void upload(id, waiting)
     },
     resend: (id: string, waiting: PendingMessage) => {
       mark(id, waiting.clientMessageId, { status: 'sending' })
-      post(id, waiting)
+      const job = jobs.get(waiting.clientMessageId)
+      if (!job) return post(id, waiting)
+      job.retried = false
+      void upload(id, waiting)
+    },
+    /** Huỷ một tin có ảnh chưa được gửi đi: dừng tải, không tin nào được lưu. */
+    cancel: (id: string, clientMessageId: string) => {
+      const waiting = outbox.get(id)?.find((it) => it.clientMessageId === clientMessageId)
+      if (!waiting || (waiting.status === 'sending' && waiting.posting)) return
+      jobs.get(clientMessageId)?.abort.abort()
+      jobs.delete(clientMessageId)
+      revoke(waiting.pictures)
+      drop(id, (it) => it === waiting)
     },
     /** Máy chủ trả 204 là màn hình đổi ngay, không chờ tín hiệu. */
     recall: async (id: string, seq: number) => {
@@ -737,6 +945,15 @@ export function createChatStore(me: string | undefined) {
       if (!stopped) forget(id, [seq])
     },
     refetch,
+    freshen,
+    local: (attachmentId: string) => locals.get(attachmentId),
+    release,
+    watch: (id: string, watcher: FileWatcher) => {
+      const set = watchers.get(id) ?? new Set<FileWatcher>()
+      watchers.set(id, set.add(watcher))
+      return () => void set.delete(watcher)
+    },
+    recalledCount: (id: string) => recalled.get(id)?.size ?? 0,
     admit,
     clean,
     cleanQuote,

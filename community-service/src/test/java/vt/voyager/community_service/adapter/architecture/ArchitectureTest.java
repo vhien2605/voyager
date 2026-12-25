@@ -87,6 +87,7 @@ class ArchitectureTest {
               "vt.voyager.community_service.adapter.inbound.restful.dto.request",
               "vt.voyager.community_service.adapter.inbound.restful.dto.response",
               "vt.voyager.community_service.adapter.inbound.restful.filter",
+              "vt.voyager.community_service.adapter.inbound.scheduler",
               "vt.voyager.community_service.adapter.outbound.client",
               "vt.voyager.community_service.adapter.outbound.messaging",
               "vt.voyager.community_service.adapter.outbound.persistence.repository");

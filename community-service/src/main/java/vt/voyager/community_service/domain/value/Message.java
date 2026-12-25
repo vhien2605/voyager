@@ -1,10 +1,14 @@
 package vt.voyager.community_service.domain.value;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import vt.voyager.community_service.domain.exception.NotMessageSenderException;
 
-/** Tin đã thu hồi có {@code text} rỗng và không còn trích dẫn. */
+/**
+ * Tin đã thu hồi có {@code text} rỗng, không còn trích dẫn và file. {@code text} rỗng chưa chắc là
+ * đã thu hồi: tin chỉ có ảnh cũng rỗng.
+ */
 public record Message(
     long seq,
     UserId senderId,
@@ -13,7 +17,8 @@ public record Message(
     String text,
     Instant sentAt,
     boolean recalled,
-    Quote replyTo) {
+    Quote replyTo,
+    List<Attachment> attachments) {
 
   /** Dòng hệ thống không trả lời được. */
   public boolean quotable() {

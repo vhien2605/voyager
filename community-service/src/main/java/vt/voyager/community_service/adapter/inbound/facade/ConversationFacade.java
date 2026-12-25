@@ -103,7 +103,9 @@ public class ConversationFacade {
             last.kind().name(),
             last.text(),
             last.sentAt(),
-            last.recalled()),
+            last.recalled(),
+            it.attachment() == null ? null : it.attachment().name(),
+            it.attachments()),
         it.unread(),
         it.muted());
   }
