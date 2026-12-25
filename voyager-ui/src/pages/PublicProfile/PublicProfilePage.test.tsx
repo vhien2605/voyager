@@ -3,6 +3,7 @@ import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { PresenceContext } from '@/contexts/presenceContext'
 import { PublicProfilePage } from '@/pages/PublicProfile/PublicProfilePage'
+import { feedService } from '@/services/feedService'
 import { socialService } from '@/services/socialService'
 import { userService } from '@/services/userService'
 
@@ -10,6 +11,11 @@ vi.mock('@/services/socialService', () => ({
   socialService: { invite: vi.fn(), getConnections: vi.fn(), follow: vi.fn() },
 }))
 vi.mock('@/services/userService', () => ({ userService: { getByUsername: vi.fn() } }))
+vi.mock('@/services/feedService', () => ({ feedService: { ofAuthor: vi.fn() } }))
+vi.mock('@/components/post/PostCard', () => ({
+  PostCard: ({ post }: { post: { text: string } }) => <article>{post.text}</article>,
+}))
+vi.mock('@/components/post/ComposerBox', () => ({ ComposerBox: () => <p>ô đăng</p> }))
 
 const users = vi.mocked(userService)
 const summary = {
@@ -21,10 +27,12 @@ const summary = {
   following: false,
 }
 
+let run = 0
+
 function open(path = '/u/binh', online: string[] = []) {
   render(
     <PresenceContext value={new Set(online)}>
-      <MemoryRouter initialEntries={[path]}>
+      <MemoryRouter initialEntries={[{ pathname: path, key: `ho-so${++run}` }]}>
         <Routes>
           <Route path="/u/:username" element={<PublicProfilePage />} />
           <Route path="/u/:username/:tab" element={<PublicProfilePage />} />
@@ -38,6 +46,7 @@ describe('PublicProfilePage', () => {
   beforeEach(() => {
     vi.resetAllMocks()
     vi.mocked(socialService.getConnections).mockResolvedValue({ items: [], total: 0 })
+    vi.mocked(feedService.ofAuthor).mockResolvedValue({ items: [], nextCursor: null })
   })
   afterEach(cleanup)
 
@@ -177,5 +186,87 @@ describe('PublicProfilePage', () => {
     open()
     await screen.findByRole('button', { name: 'Kết bạn' })
     expect(screen.queryByRole('button', { name: 'Nhắn tin' })).toBeNull()
+  })
+
+  const onePost = { items: [{ id: 'p1', text: 'bài của Bình' } as never], nextCursor: null }
+  const before = (first: Element, second: Element) =>
+    !!(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING)
+
+  it('puts the posts before the introduction', async () => {
+    users.getByUsername.mockResolvedValue({ ...summary, styles: [], interests: [] })
+    vi.mocked(feedService.ofAuthor).mockResolvedValue(onePost)
+    open()
+
+    await screen.findByText('bài của Bình')
+    expect(
+      before(
+        screen.getByRole('heading', { name: 'Bài viết' }),
+        screen.getByRole('heading', { name: 'Giới thiệu' }),
+      ),
+    ).toBe(true)
+    expect(screen.getByRole('link', { name: 'Bài viết' }).getAttribute('href')).toBe('/u/binh')
+    expect(screen.queryByText('ô đăng')).toBeNull()
+    expect(feedService.ofAuthor).toHaveBeenCalledWith('1', undefined)
+  })
+
+  it('shows the posts of a closed profile while the rest stays closed', async () => {
+    users.getByUsername.mockResolvedValue(summary)
+    vi.mocked(feedService.ofAuthor).mockResolvedValue(onePost)
+    open()
+
+    expect(await screen.findByText('bài của Bình')).toBeTruthy()
+    expect(screen.getByText(/giới hạn ai xem/)).toBeTruthy()
+    expect(screen.queryByRole('heading', { name: 'Giới thiệu' })).toBeNull()
+    expect(socialService.getConnections).not.toHaveBeenCalled()
+  })
+
+  it('offers the composer on my own page only', async () => {
+    users.getByUsername.mockResolvedValue({
+      ...summary,
+      relationship: 'SELF',
+      styles: [],
+      interests: [],
+    })
+    open()
+
+    expect(await screen.findByText('ô đăng')).toBeTruthy()
+  })
+
+  it('says the same friendly line whenever there is nothing to show', async () => {
+    users.getByUsername.mockResolvedValue(summary)
+    open()
+
+    expect(await screen.findByText('Chưa có bài viết nào để hiện.')).toBeTruthy()
+  })
+
+  it('leaves the page as before when the posts answer 404', async () => {
+    users.getByUsername.mockResolvedValue({ ...summary, styles: [], interests: [] })
+    vi.mocked(feedService.ofAuthor).mockRejectedValue({ status: 404 })
+    open()
+
+    await screen.findByRole('heading', { name: 'Giới thiệu' })
+    await vi.waitFor(() => expect(screen.queryByRole('heading', { name: 'Bài viết' })).toBeNull())
+    expect(screen.getByRole('link', { name: 'Giới thiệu' })).toBeTruthy()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('keeps the posts off the list tabs', async () => {
+    users.getByUsername.mockResolvedValue({ ...summary, styles: [], interests: [] })
+    open('/u/binh/followers')
+
+    await screen.findByRole('heading', { name: 'Người theo dõi' })
+    expect(feedService.ofAuthor).not.toHaveBeenCalled()
+  })
+
+  it('reads the posts again once the relationship changed', async () => {
+    users.getByUsername.mockResolvedValueOnce(summary)
+    users.getByUsername.mockResolvedValue({ ...summary, relationship: 'OUTGOING' })
+    vi.mocked(socialService.invite).mockResolvedValue('OUTGOING')
+    open()
+    await screen.findByText('Chưa có bài viết nào để hiện.')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Kết bạn' }))
+
+    await vi.waitFor(() => expect(feedService.ofAuthor).toHaveBeenCalledTimes(2))
   })
 })
