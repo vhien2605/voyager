@@ -14,7 +14,9 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Deque;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -24,6 +26,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -37,8 +40,11 @@ public class RealtimeFacade {
 
   private static final int MAX_WAITING = 100;
 
-  /** Dòng được gộp đẩy tối đa một lần trong khoảng này cho mỗi người. */
-  private static final Duration MERGED_EVERY = Duration.ofSeconds(1);
+  /** Mỗi dòng đẩy tối đa một lần trong khoảng này; dư 100 ms để hai lượt không rơi vào một giây. */
+  private static final long MERGED_EVERY = Duration.ofMillis(1100).toNanos();
+
+  /** Các dòng tới hạn gần nhau trong khoảng này đẩy chung một lượt. */
+  private static final long TOGETHER = Duration.ofMillis(100).toNanos();
 
   private final RealtimePort realtime;
   private final BellPort bell;
@@ -47,8 +53,16 @@ public class RealtimeFacade {
   /** Có mặt khi người đó còn một luồng đẩy đang chạy; chỉ sửa bên trong compute của người đó. */
   private final Map<UserId, Outbox> outboxes = new ConcurrentHashMap<>();
 
-  /** Có mặt trong một giây sau lần đẩy dòng gộp; giữ các dòng gộp chờ lượt sau. */
-  private final Map<UserId, Set<Long>> held = new ConcurrentHashMap<>();
+  /** Có mặt khi người đó còn dòng vừa đẩy hoặc đang chờ; chỉ sửa bên trong compute của người đó. */
+  private final Map<UserId, Window> windows = new ConcurrentHashMap<>();
+
+  private static final class Window {
+    /** Giờ đẩy gần nhất của từng dòng. */
+    private final Map<Long, Long> pushedAt = new HashMap<>();
+
+    /** Dòng gộp chờ tới lượt. */
+    private final Set<Long> waiting = new LinkedHashSet<>();
+  }
 
   private static final class Outbox {
     private final Deque<Push> waiting = new ArrayDeque<>();
@@ -107,7 +121,7 @@ public class RealtimeFacade {
     if (!realtime.isConnected(user)) {
       return;
     }
-    if (change.merged() && holdBack(user, change.created())) {
+    if (change.created() != null && holdBack(user, change.created(), change.merged())) {
       return;
     }
     var ids = new ArrayList<Long>();
@@ -117,49 +131,97 @@ public class RealtimeFacade {
     enqueue(user, change.removed(), new Push(ids, change.merged()));
   }
 
-  /** Trả false nếu cả giây qua chưa đẩy dòng gộp nào: đẩy ngay và mở một giây mới. */
-  private boolean holdBack(UserId user, long id) {
+  /**
+   * Trả true nếu dòng gộp phải chờ. Còn lại đẩy ngay và ghi giờ đẩy, kể cả dòng mới tạo, để lần
+   * gộp liền sau không thành tin thứ hai.
+   */
+  private boolean holdBack(UserId user, long id, boolean merged) {
     var open = new AtomicBoolean();
-    held.compute(
+    var wait = new AtomicBoolean();
+    windows.compute(
         user,
-        (key, ids) -> {
-          if (ids == null) {
+        (key, existing) -> {
+          var window = existing;
+          if (window == null) {
+            window = new Window();
             open.set(true);
-            return new LinkedHashSet<>();
           }
-          ids.add(id);
-          return ids;
+          long now = System.nanoTime();
+          Long last = window.pushedAt.get(id);
+          if (merged && last != null && now - last < MERGED_EVERY) {
+            window.waiting.add(id);
+            wait.set(true);
+          } else {
+            window.pushedAt.put(id, now);
+            window.waiting.remove(id);
+          }
+          return window;
         });
     if (open.get()) {
       Thread.startVirtualThread(() -> release(user));
     }
-    return !open.get();
+    return wait.get();
   }
 
+  /** Một luồng cho mỗi người: đẩy các dòng chờ đã tới hạn, hết việc thì đóng cửa sổ. */
   private void release(UserId user) {
+    var due = new ArrayList<Long>();
+    var sleep = new AtomicLong(MERGED_EVERY);
     while (true) {
       try {
-        Thread.sleep(MERGED_EVERY);
+        Thread.sleep(Duration.ofNanos(sleep.get()));
       } catch (InterruptedException e) {
-        held.remove(user);
+        windows.remove(user);
         return;
       }
-      var due = new ArrayList<Long>();
-      held.computeIfPresent(
-          user,
-          (key, ids) -> {
-            if (ids.isEmpty()) {
-              return null;
-            }
-            due.addAll(ids);
-            ids.clear();
-            return ids;
-          });
-      if (due.isEmpty()) {
+      due.clear();
+      var left =
+          windows.computeIfPresent(
+              user,
+              (key, window) -> {
+                sleep.set(take(window, System.nanoTime(), due));
+                return sleep.get() < 0 ? null : window;
+              });
+      if (!due.isEmpty()) {
+        enqueue(user, List.of(), new Push(new ArrayList<>(due), true));
+      }
+      if (left == null) {
         return;
       }
-      enqueue(user, List.of(), new Push(due, true));
     }
+  }
+
+  /** Lấy các dòng tới hạn vào {@code due}; trả thời gian ngủ tiếp, âm là không còn gì để giữ. */
+  private static long take(Window window, long now, List<Long> due) {
+    window
+        .pushedAt
+        .entrySet()
+        .removeIf(it -> now - it.getValue() >= MERGED_EVERY && !window.waiting.contains(it.getKey()));
+    if (window.waiting.isEmpty()) {
+      return window.pushedAt.values().stream()
+          .mapToLong(at -> at + MERGED_EVERY - now)
+          .max()
+          .orElse(-1);
+    }
+    var waits =
+        window.waiting.stream()
+            .mapToLong(id -> window.pushedAt.get(id) + MERGED_EVERY - now)
+            .sorted()
+            .toArray();
+    long together =
+        Arrays.stream(waits).filter(it -> it <= waits[0] + TOGETHER).max().orElseThrow();
+    if (together > 0) {
+      return together;
+    }
+    for (var each = window.waiting.iterator(); each.hasNext(); ) {
+      long id = each.next();
+      if (now - window.pushedAt.get(id) >= MERGED_EVERY) {
+        due.add(id);
+        window.pushedAt.put(id, now);
+        each.remove();
+      }
+    }
+    return 0;
   }
 
   /**

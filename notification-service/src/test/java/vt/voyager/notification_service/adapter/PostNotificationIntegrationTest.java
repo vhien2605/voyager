@@ -7,9 +7,11 @@ import java.sql.Connection;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Callable;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -484,6 +486,67 @@ class PostNotificationIntegrationTest extends PostEventTestSupport {
     assertThat(pushed).extracting(it -> it.get("id").asLong()).containsOnly(first.get("id").asLong());
     assertThat(joined.getLast().get("commentId").asString()).isEqualTo(last.toString());
     assertThat(tab.unreadCounts()).containsOnly(1);
+  }
+
+  @Test
+  void aHotPostSendsNoMoreThanTwoSignalsInAnySecond() {
+    var tab = open(owner);
+    var actors = IntStream.range(0, 40).mapToObj(i -> actor("H" + i)).toList();
+    int before = processed();
+    for (int i = 0; i < 40; i++) {
+      publish(
+          i % 2 == 0
+              ? reaction(postId, null, owner, actors.get(i), true, 1, now.plusMillis(i))
+              : commented(
+                  postId, UUID.randomUUID(), null, actors.get(i), now.plusMillis(i), comment(owner)));
+      pause(100);
+    }
+    long lastEvent = System.nanoTime();
+    await(() -> processed() == before + 40);
+    pause(3000);
+
+    var pushed = tab.of("notification.created").stream().map(it -> it.get("data")).toList();
+    var times = tab.createdTimes;
+    long most =
+        times.stream()
+            .mapToLong(
+                from -> times.stream().filter(it -> it >= from && it - from < 1_000_000_000L).count())
+            .max()
+            .orElse(0);
+    var last = new HashMap<Long, Integer>();
+    for (int i = 0; i < pushed.size(); i++) {
+      last.put(pushed.get(i).get("id").asLong(), i);
+    }
+    long latest =
+        last.values().stream()
+            .mapToLong(i -> (times.get(i) - lastEvent) / 1_000_000)
+            .max()
+            .orElse(0);
+    System.out.printf(
+        "TC-035 nhỏ: %d tin, nhiều nhất %d trong 1 giây, tin cuối sau %d ms%n",
+        pushed.size(), most, latest);
+
+    assertThat(last).hasSize(2);
+    assertThat(last.values())
+        .allSatisfy(i -> assertThat(pushed.get(i).get("peopleCount").asInt()).isEqualTo(20));
+    assertThat(latest).isLessThan(2000);
+    assertThat(most).isLessThanOrEqualTo(2);
+  }
+
+  @Test
+  void aJoinRightAfterALineIsCreatedStillArrives() {
+    var tab = open(owner);
+    happen(reaction(postId, null, owner, an.id(), true, 1, now));
+    await(() -> tab.of("notification.created").size() == 1);
+    long started = System.nanoTime();
+
+    happen(reaction(postId, null, owner, binh.id(), true, 1, now));
+
+    await(() -> tab.of("notification.created").size() == 2);
+    assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofMillis(2500));
+    var joined = tab.of("notification.created").getLast().get("data");
+    assertThat(joined.get("peopleCount").asInt()).isEqualTo(2);
+    assertThat(joined.get("merged").asBoolean()).isTrue();
   }
 
   @Test
