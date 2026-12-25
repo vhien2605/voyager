@@ -3,9 +3,10 @@ import { useState } from 'react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Comments } from '@/components/post/Comments'
-import { comment, post, someone } from '@/components/post/testComments'
+import { comment, post, someone, tokenOf } from '@/components/post/testComments'
 import { AuthContext } from '@/contexts/authContext'
 import { commentService } from '@/services/commentService'
+import { moderationService } from '@/services/moderationService'
 import type { Post, PostComment } from '@/types/post'
 
 vi.mock('@/services/commentService', () => ({
@@ -28,6 +29,9 @@ vi.mock('@/components/post/ReactionButton', () => ({
 }))
 vi.mock('@/components/post/ReactionSummary', () => ({ ReactionSummary: () => null }))
 
+vi.mock('@/services/moderationService', () => ({
+  moderationService: { removePost: vi.fn(), removeComment: vi.fn() },
+}))
 const service = vi.mocked(commentService)
 const gone = vi.fn()
 const at = (minute: number) => `2026-12-20T08:${String(minute).padStart(2, '0')}:00Z`
@@ -39,10 +43,17 @@ function Harness({ initial, focusId }: { initial: Post; focusId?: string }) {
   shown = value
   return <Comments post={value} onChange={setValue} onGone={gone} focusId={focusId} />
 }
-const open = (initial = post(), { me = 'toi', focusId = undefined as string | undefined } = {}) =>
+const open = (
+  initial = post(),
+  { me = 'toi', role = 'USER', focusId = undefined as string | undefined } = {},
+) =>
   render(
     <AuthContext.Provider
-      value={{ user: { profile: { sub: me } } as never, loading: false, refresh: async () => {} }}
+      value={{
+        user: { profile: { sub: me }, access_token: tokenOf(role) } as never,
+        loading: false,
+        refresh: async () => {},
+      }}
     >
       <MemoryRouter>
         <Harness initial={initial} focusId={focusId} />
@@ -562,5 +573,81 @@ describe('Comments', () => {
     expect(unsent()).toBe(0)
     type('chữ khác', screen.getByRole('textbox', { name: 'Sửa bình luận' }))
     expect(unsent()).toBe(1)
+  })
+})
+
+describe('Comments for a moderator', () => {
+  const removal = vi.mocked(moderationService.removeComment)
+  const mine = comment('c2', { author: someone('toi', 'Tôi'), createdAt: at(2) })
+  const other = comment('c1', { createdAt: at(1), replyCount: 2 })
+  beforeEach(() => {
+    vi.resetAllMocks()
+    service.list.mockResolvedValue(page([mine, other]))
+  })
+  afterEach(cleanup)
+
+  async function as(role: string, owner = 'chu') {
+    open(post({ author: someone(owner, 'Chủ'), commentCount: 4 }), { role })
+    await screen.findByText('chữ c1')
+  }
+  const items = (id: string) => {
+    fireEvent.click(card(id).getByRole('button', { name: 'Tuỳ chọn bình luận' }))
+    return ['Chỉnh sửa', 'Xoá', 'Gỡ vì vi phạm'].filter((name) =>
+      card(id).queryByRole('button', { name }),
+    )
+  }
+
+  it('a user has no menu on the comment of somebody else', async () => {
+    await as('USER')
+    expect(card('c1').queryByRole('button', { name: 'Tuỳ chọn bình luận' })).toBeNull()
+  })
+
+  it.each(['MODERATOR', 'ADMIN', 'SUPER_ADMIN'])('%s gets one item on each', async (role) => {
+    await as(role)
+    expect(items('c1')).toEqual(['Gỡ vì vi phạm'])
+    expect(items('c2')).toEqual(['Chỉnh sửa', 'Xoá'])
+  })
+
+  it('on their own post a moderator removes others the moderator way', async () => {
+    await as('MODERATOR', 'toi')
+    expect(items('c1')).toEqual(['Gỡ vì vi phạm'])
+  })
+
+  it('asks with the number of replies, removes, and the numbers fall', async () => {
+    removal.mockResolvedValue()
+    await as('MODERATOR', 'toi')
+    menu('c1', 'Gỡ vì vi phạm')
+    expect(screen.getByRole('dialog', { name: 'Gỡ bình luận này và 2 câu trả lời?' })).toBeTruthy()
+    expect(removal).not.toHaveBeenCalled()
+
+    press('Gỡ')
+
+    await waitFor(() => expect(texts()).toEqual(['chữ c2']))
+    expect(removal).toHaveBeenCalledWith('c1')
+    expect(service.remove).not.toHaveBeenCalled()
+    expect(shown.commentCount).toBe(1)
+  })
+
+  it.each([
+    [403, 'Bạn không còn quyền gỡ nội dung'],
+    [503, 'Chưa gỡ được. Vui lòng thử lại.'],
+  ])('on %i says so and keeps the comment', async (status, message) => {
+    removal.mockRejectedValue({ status })
+    await as('MODERATOR')
+    menu('c1', 'Gỡ vì vi phạm')
+    press('Gỡ')
+
+    expect((await screen.findByRole('alert')).textContent).toContain(message)
+    expect(texts()).toContain('chữ c1')
+    expect(shown.commentCount).toBe(4)
+  })
+
+  it('a post gone meanwhile is told to the parent', async () => {
+    removal.mockRejectedValue({ status: 404, code: 'POST_UNAVAILABLE' })
+    await as('MODERATOR')
+    menu('c1', 'Gỡ vì vi phạm')
+    press('Gỡ')
+
+    await waitFor(() => expect(gone).toHaveBeenCalled())
   })
 })

@@ -6,7 +6,9 @@ import { CommentItem } from '@/components/post/CommentItem'
 import { DeleteCommentDialog } from '@/components/post/DeleteCommentDialog'
 import { useAuth } from '@/hooks/useAuth'
 import { useComments } from '@/hooks/useComments'
+import { useRoleLevel } from '@/hooks/useRoleLevel'
 import { commentService } from '@/services/commentService'
+import { moderationService } from '@/services/moderationService'
 import type { MentionRequest } from '@/services/postService'
 import type { ApiError } from '@/types/api'
 import type { Post, PostComment } from '@/types/post'
@@ -30,6 +32,9 @@ export function Comments(props: Props) {
 
 function Thread({ post, onChange, onGone, focusId }: Props) {
   const me = useAuth().user?.profile.sub
+  const moderates = useRoleLevel() !== 'USER'
+  /** Bình luận của người khác: kiểm duyệt viên gỡ (người viết được báo), kể cả ở bài của mình. */
+  const takesDown = (comment: PostComment) => moderates && comment.author.userId !== me
   const list = useComments(post.id, focusId, onGone)
   const [replyTo, setReplyTo] = useState<PostComment>()
   const [deleting, setDeleting] = useState<PostComment>()
@@ -109,7 +114,8 @@ function Thread({ post, onChange, onGone, focusId }: Props) {
 
   const remove = async (comment: PostComment) => {
     try {
-      await commentService.remove(comment.id)
+      if (takesDown(comment)) await moderationService.removeComment(comment.id)
+      else await commentService.remove(comment.id)
     } catch (error) {
       const { code } = error as ApiError
       if (code === 'POST_UNAVAILABLE') return onGone()
@@ -127,7 +133,8 @@ function Thread({ post, onChange, onGone, focusId }: Props) {
       comment={comment}
       highlighted={comment.id === focusId}
       canEdit={open && comment.author.userId === me}
-      canDelete={comment.author.userId === me || post.author.userId === me}
+      canDelete={comment.author.userId === me || post.author.userId === me || moderates}
+      takedown={takesDown(comment)}
       canReact={!post.readOnly}
       onReply={
         open
@@ -271,6 +278,7 @@ function Thread({ post, onChange, onGone, focusId }: Props) {
       {deleting && (
         <DeleteCommentDialog
           replies={deleting.rootId ? 0 : deleting.replyCount}
+          takedown={takesDown(deleting)}
           onDelete={() => remove(deleting)}
           onClose={() => setDeleting(undefined)}
         />

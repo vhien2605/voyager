@@ -20,7 +20,7 @@ export function PostPage() {
   const [answer, setAnswer] = useState<{
     asked: string
     post?: Post
-    failure?: 'gone' | 'failed'
+    failure?: 'gone' | 'removed' | 'failed'
   }>()
   const [attempt, setAttempt] = useState(0)
   const current = answer?.asked === postId ? answer : undefined
@@ -39,9 +39,10 @@ export function PostPage() {
     changeKeptPost(id, update)
     setAnswer((it) => (it?.asked === id && it.post ? { ...it, post: update(it.post) } : it))
   }
-  const drop = (id: string) => {
+  const drop = (id: string, why?: 'moderated') => {
     changeKeptPost(id)
-    setAnswer((it) => (it?.asked === id ? { asked: id, failure: 'gone' } : it))
+    const failure = why ? 'removed' : 'gone'
+    setAnswer((it) => (it?.asked === id ? { asked: id, failure } : it))
   }
 
   useEffect(() => {
@@ -69,7 +70,7 @@ export function PostPage() {
           <PostCard
             post={post}
             onChange={(update) => change(post.id, update)}
-            onRemove={() => drop(post.id)}
+            onRemove={(why) => drop(post.id, why)}
             onComment={() =>
               thread.current?.querySelector<HTMLElement>('[data-comment-field]')?.focus()
             }
@@ -87,6 +88,13 @@ export function PostPage() {
       {current?.failure === 'gone' && (
         <EmptyState icon="visibility_off" title="Bài viết không còn xem được">
           <p>Bài đã bị xoá hoặc bạn không thuộc nhóm được xem.</p>
+          <Link to={PATHS.home} className="mt-3 inline-block font-semibold text-primary">
+            Về trang chủ
+          </Link>
+        </EmptyState>
+      )}
+      {current?.failure === 'removed' && (
+        <EmptyState icon="gavel" title="Đã gỡ bài viết">
           <Link to={PATHS.home} className="mt-3 inline-block font-semibold text-primary">
             Về trang chủ
           </Link>

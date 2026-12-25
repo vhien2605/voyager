@@ -27,6 +27,7 @@ export function CommentItem({
   highlighted,
   canEdit,
   canDelete,
+  takedown,
   canReact,
   onReply,
   onEdit,
@@ -39,6 +40,8 @@ export function CommentItem({
   highlighted: boolean
   canEdit: boolean
   canDelete: boolean
+  /** Mục xoá là "Gỡ vì vi phạm" của kiểm duyệt viên. */
+  takedown: boolean
   canReact: boolean
   /** Vắng mặt khi không ai được viết. */
   onReply?: () => void
@@ -189,7 +192,7 @@ export function CommentItem({
                     </span>
                   </button>
                   {menu && (
-                    <div className="absolute top-full right-0 z-30 mt-1 w-44 rounded-3xl border border-line bg-white p-2 shadow-card">
+                    <div className="absolute top-full right-0 z-30 mt-1 w-52 rounded-3xl border border-line bg-white p-2 shadow-card">
                       {canEdit && (
                         <button
                           type="button"
@@ -211,9 +214,9 @@ export function CommentItem({
                           className={ITEM}
                         >
                           <span aria-hidden className="material-symbols-outlined">
-                            delete
+                            {takedown ? 'gavel' : 'delete'}
                           </span>
-                          Xoá
+                          {takedown ? 'Gỡ vì vi phạm' : 'Xoá'}
                         </button>
                       )}
                     </div>
