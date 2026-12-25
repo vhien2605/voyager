@@ -1,8 +1,12 @@
-package vt.voyager.community_service.domain.value;
+package vt.voyager.community_service.application.dto;
 
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+import vt.voyager.community_service.domain.value.AttachmentKind;
+import vt.voyager.community_service.domain.value.ConversationKind;
+import vt.voyager.community_service.domain.value.PageCursor;
+import vt.voyager.community_service.domain.value.UserId;
 
 /**
  * Một dòng của danh sách, nhìn từ phía một thành viên. {@code peer} chỉ có ở cuộc riêng; chữ của
@@ -15,7 +19,7 @@ public record ConversationSummary(
     ConversationKind kind,
     String name,
     UserId peer,
-    Message lastMessage,
+    MessageView lastMessage,
     Instant lastMessageAt,
     long deliveredSeq,
     long readSeq,
