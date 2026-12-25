@@ -328,6 +328,27 @@ describe('1b. chuột đứng yên, chuột đi và bánh xe', () => {
     expect(c.actions()).toEqual(mine)
   })
 
+  it('R7 keeps the buttons a resting mouse shows out of the Tab order until they have the focus', async () => {
+    const stops = () => {
+      const all = h
+        .bubbles()
+        .flatMap((it) => [it, ...within(it.closest('li')!).queryAllByRole('button')])
+      return all.filter((it) => it.tabIndex === 0)
+    }
+    await open()
+    await c.focus(c.bubbleAt(1))
+    await c.focus(c.composer())
+
+    // Shift+Tab từ ô soạn phải về tin đang đọc, không vào tin tình cờ nằm dưới chuột.
+    await c.hover(3)
+    expect(c.actions()).toEqual(mine)
+    expect(stops()).toEqual([c.bubbleAt(1)])
+
+    const [reply, recall] = within(c.line(3)).getAllByRole('button')
+    await c.focus(reply)
+    expect(stops()).toEqual([c.bubbleAt(3), reply, recall])
+  })
+
   it('R7 forgets what it was waiting for when the mouse leaves the list', async () => {
     await open()
     await c.mouse(c.line(2), 10, 80)

@@ -51,11 +51,14 @@ const ACTION =
   'grid size-8 cursor-pointer place-items-center rounded-full text-ink-2 hover:bg-pc hover:text-primary focus-visible:shadow-focus focus-visible:outline-none'
 
 function Actions({
+  current,
   mine,
   canReply,
   onReply,
   onRecall,
 }: {
+  /** Tin này giữ điểm dừng Tab. Nút hiện ra chỉ vì chuột nằm trên tin thì Tab không vào. */
+  current: boolean
   mine: boolean
   canReply: boolean
   onReply: () => void
@@ -83,6 +86,7 @@ function Actions({
           type="button"
           aria-label="Trả lời"
           title="Trả lời"
+          tabIndex={current ? 0 : -1}
           onClick={onReply}
           className={ACTION}
         >
@@ -96,6 +100,7 @@ function Actions({
           type="button"
           aria-label="Thu hồi"
           title="Thu hồi"
+          tabIndex={current ? 0 : -1}
           onClick={onRecall}
           className={ACTION}
         >
@@ -250,6 +255,7 @@ const MessageRow = memo(function MessageRow({
             </p>
             {active && !recalled && (canReply || mine) && (
               <Actions
+                current={current}
                 mine={mine}
                 canReply={canReply}
                 onReply={() => on.reply(seq!)}
