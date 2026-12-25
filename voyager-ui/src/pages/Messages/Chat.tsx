@@ -17,7 +17,7 @@ import { useChatSelector, useChatStore } from '@/hooks/useChatStore'
 import type { SearchScope } from '@/hooks/useMessageSearch'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { Notice } from '@/pages/Messages/Notice'
-import { head, isolate, personName, RECALLED } from '@/utils/chat'
+import { head, isolate, personName, RECALLED, fileWord } from '@/utils/chat'
 import { cn } from '@/utils/cn'
 
 const ICON_BUTTON =
@@ -352,7 +352,10 @@ export function Chat({ id, onSearch }: { id: string; onSearch: (scope: SearchSco
               inputRef={input}
               replyName={replyName}
               replyText={
-                replyTo && (replyTo.recalled ? RECALLED : head(replyTo.text, 100) || 'Ảnh')
+                replyTo &&
+                (replyTo.recalled
+                  ? RECALLED
+                  : head(replyTo.text, 100) || fileWord(replyTo.attachments[0]?.kind))
               }
               onCancelReply={cancelReply}
               filesRef={filesRef}

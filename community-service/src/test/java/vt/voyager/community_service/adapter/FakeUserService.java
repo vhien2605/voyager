@@ -24,6 +24,8 @@ class FakeUserService {
   final Map<String, String> names = new ConcurrentHashMap<>();
   final List<String> authorizations = Collections.synchronizedList(new ArrayList<>());
   final AtomicInteger summaryCalls = new AtomicInteger();
+  /** Số id nhiều nhất trong một lời hỏi tên. */
+  final AtomicInteger largestSummary = new AtomicInteger();
   final AtomicInteger messageableCalls = new AtomicInteger();
   final AtomicInteger tokens = new AtomicInteger();
   /** Số lần gọi API nội bộ kế tiếp bị trả 401. */
@@ -153,6 +155,7 @@ class FakeUserService {
     }
     sleep(delayMillis);
     var found = new ArrayList<String>();
+    largestSummary.accumulateAndGet(ids(exchange).length, Math::max);
     for (String id : ids(exchange)) {
       if (names.containsKey(id) && !locked.contains(id)) {
         found.add(

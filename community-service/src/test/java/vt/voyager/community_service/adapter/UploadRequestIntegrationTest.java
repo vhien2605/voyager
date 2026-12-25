@@ -77,7 +77,7 @@ class UploadRequestIntegrationTest extends AttachmentTestSupport {
             new String[] {file("IMAGE", "image/gif", 10)},
             new String[] {file("IMAGE", "image/svg+xml", 10)},
             new String[] {file("IMAGE", "application/pdf", 10)},
-            new String[] {file("VIDEO", "video/mp4", 10)},
+            new String[] {file("VIDEO", "video/mp4", 10), file("VIDEO", "video/mp4", 10)},
             new String[] {good, file("VIDEO", "video/mp4", 10)},
             new String[] {good, file("AUDIO", "image/jpeg", 10)},
             new String[] {good, "null"},

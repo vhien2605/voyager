@@ -76,7 +76,7 @@ export const fakeJpg: Upload = {
 }
 
 export const tray = (page: Page) => page.getByRole('group', { name: 'Ảnh sắp gửi' })
-export const column = (page: Page) => page.getByRole('region', { name: 'Ảnh đã gửi' })
+export const column = (page: Page) => page.getByRole('region', { name: 'Ảnh và video đã gửi' })
 export const viewer = (page: Page) => page.getByRole('dialog', { name: 'Xem ảnh' })
 /** Ảnh đã tải xong trong một vùng. */
 export const loadedPictures = (page: Page, selector: string) =>

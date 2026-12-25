@@ -195,6 +195,8 @@ export interface ConversationSummary {
   name: string | null
   /** Người kia của cuộc nhắn riêng; null với nhóm. */
   peer: ChatPerson | null
+  /** Nhóm: hai thành viên đầu theo thứ tự vào, trừ mình; cuộc nhắn riêng: rỗng. */
+  faces: string[]
   lastMessage: Omit<ChatMessage, 'clientMessageId' | 'replyTo' | 'attachments'> & {
     /** Loại của file đầu; null khi không có hay đã thu hồi. */
     attachment: AttachmentKind | null
@@ -206,7 +208,7 @@ export interface ConversationSummary {
 
 export interface ConversationPage {
   items: ConversationSummary[]
-  /** Của các nhóm: người gửi tin cuối và những người dòng hệ thống nhắc tới. */
+  /** Của các nhóm: người trên ảnh, người gửi tin cuối và người dòng hệ thống nhắc tới. */
   people: ChatPerson[]
   nextCursor: string | null
 }

@@ -5,6 +5,7 @@ import java.sql.SQLException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -46,7 +47,13 @@ public class ConversationRepositoryImpl implements ConversationRepository {
           + " where f.conversation_id = c.id and f.seq = last.seq) as files,"
           + " (select f.kind from message_attachments f"
           + " where f.conversation_id = c.id and f.seq = last.seq"
-          + " order by f.position limit 1) as file_kind"
+          + " order by f.position limit 1) as file_kind,"
+          // Theo từng dòng, không dựa vào thứ tự hay giới hạn của danh sách; cuộc riêng ra rỗng.
+          + " array(select x.user_id from conversation_members x"
+          + " where c.kind = 'GROUP' and x.conversation_id = c.id and x.user_id <> me.user_id"
+          + " order by x.joined_seq, x.joined_position, x.user_id limit "
+          + ConversationSummary.FACES
+          + ") as faces"
           + " from conversation_members me"
           + " join conversations c on c.id = me.conversation_id"
           + " join messages last on last.conversation_id = c.id and last.seq = c.last_seq"
@@ -360,7 +367,10 @@ public class ConversationRepositoryImpl implements ConversationRepository {
         rs.getLong("read_seq"),
         rs.getBoolean("muted"),
         file == null ? null : AttachmentKind.valueOf(file),
-        rs.getInt("files"));
+        rs.getInt("files"),
+        Arrays.stream((Object[]) rs.getArray("faces").getArray())
+            .map(it -> new UserId((UUID) it))
+            .toList());
   }
 
   @Override

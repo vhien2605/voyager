@@ -1,5 +1,6 @@
 /** Các bước tải file của một tin: xin link, PUT, nhớ cái đã xong. Huỷ bằng `signal`. */
 import type { AttachmentKind, UploadSlot } from '@/types/api'
+import { isVideo } from '@/utils/video'
 
 export interface UploadFile {
   file: File
@@ -57,7 +58,11 @@ export async function uploadFiles(
   if (todo.length) {
     const askedAt = Date.now()
     const slots = await request(
-      todo.map(({ file }) => ({ kind: 'IMAGE', contentType: file.type, size: file.size })),
+      todo.map(({ file }) => ({
+        kind: isVideo(file) ? 'VIDEO' : 'IMAGE',
+        contentType: file.type,
+        size: file.size,
+      })),
     )
     let next = 0
     let failure: { error: unknown } | undefined

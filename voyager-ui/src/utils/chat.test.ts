@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   checkText,
-  firstName,
   systemSentence,
   listTime,
   mergeMessages,
@@ -231,11 +230,5 @@ describe('câu của dòng hệ thống', () => {
     expect(systemSentence('an', info('RENAMED', { name: 'x\u202ey' }), 'toi', who)).toContain(
       '\u2068x\u202ey\u2069',
     )
-  })
-
-  it('takes the first name, but not a piece of the fallback', () => {
-    expect(firstName(who('an'))).toBe('An')
-    expect(firstName({ ...who('an')!, displayName: 'Bình Trần' })).toBe('Bình')
-    expect(firstName(undefined)).toBe('Người dùng Voyager')
   })
 })

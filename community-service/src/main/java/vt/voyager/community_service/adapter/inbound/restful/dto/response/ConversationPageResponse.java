@@ -16,7 +16,8 @@ public record ConversationPageResponse(
       MessagePageResponse.PersonResponse peer,
       LastMessageResponse lastMessage,
       boolean unread,
-      boolean muted) {}
+      boolean muted,
+      List<UUID> faces) {}
 
   public record LastMessageResponse(
       long seq,

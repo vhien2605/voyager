@@ -35,7 +35,8 @@ public class MediaLinks {
   }
 
   public AttachmentResponse attachment(Attachment it) {
-    boolean ready = it.status() == AttachmentStatus.READY && it.kind() == AttachmentKind.IMAGE;
+    boolean ready = it.status() == AttachmentStatus.READY;
+    boolean video = it.kind() == AttachmentKind.VIDEO;
     return new AttachmentResponse(
         it.id(),
         it.kind().name(),
@@ -44,8 +45,8 @@ public class MediaLinks {
         it.height(),
         it.durationMs(),
         it.error() == null ? null : it.error().name(),
-        ready ? link(it.assetId(), "480.jpg") : null,
-        ready ? link(it.assetId(), "2048.jpg") : null);
+        ready ? link(it.assetId(), video ? "poster.jpg" : "480.jpg") : null,
+        ready ? link(it.assetId(), video ? "720.mp4" : "2048.jpg") : null);
   }
 
   public String link(UUID assetId, String variant) {

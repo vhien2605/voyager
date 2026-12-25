@@ -67,14 +67,18 @@ export function fakeServer(service: ReturnType<typeof vi.mocked<typeof messageSe
   /** Mốc 5 phút của link; tăng thì mọi link đổi phần sau dấu ?. */
   let period = 1
   let uploads = 0
+  /** Mã của những lượt xin là video. */
+  const videos = new Set<string>()
   const linked = (file: Attachment): Attachment => {
     if (file.status !== 'READY') return { ...file }
-    const link = (name: string) => `http://cdn.test/voyager-chat/${file.id}/${name}.jpg?e=${period}`
-    return { ...file, small: link('480'), large: link('2048') }
+    const link = (name: string) => `http://cdn.test/voyager-chat/${file.id}/${name}?e=${period}`
+    return file.kind === 'VIDEO'
+      ? { ...file, small: link('poster.jpg'), large: link('720.mp4') }
+      : { ...file, small: link('480.jpg'), large: link('2048.jpg') }
   }
   const attachment = (id: string): Attachment => ({
     id,
-    kind: 'IMAGE',
+    kind: videos.has(id) ? 'VIDEO' : 'IMAGE',
     status: 'PROCESSING',
     width: null,
     height: null,
@@ -119,6 +123,11 @@ export function fakeServer(service: ReturnType<typeof vi.mocked<typeof messageSe
     if (!found?.members.some((it) => it.userId === 'me')) throw { status: 404 }
     return found
   }
+  const faces = (it: Stored) =>
+    (it.group?.members ?? [])
+      .map((member) => member.userId)
+      .filter((userId) => userId !== 'me')
+      .slice(0, 2)
   const summary = (it: Stored): ConversationSummary => {
     const { clientMessageId: _, replyToSeq: __, attachments, ...rest } = last(it)
     const lastMessage = {
@@ -132,6 +141,7 @@ export function fakeServer(service: ReturnType<typeof vi.mocked<typeof messageSe
       name: it.group?.name ?? null,
       peer: it.group ? null : it.peer,
       lastMessage,
+      faces: faces(it),
       unread: lastMessage.seq > it.read,
       muted: it.muted,
     }
@@ -185,12 +195,23 @@ export function fakeServer(service: ReturnType<typeof vi.mocked<typeof messageSe
       )
       return server.message(id, seq)
     },
+    /** Người kia (hoặc `from`) gửi một tin video đang chờ xử lý. */
+    writeVideo(id: string, from?: string, text = '') {
+      const { seq } = server.write(id, text, from)
+      videos.add(`${id}-${seq}-v`)
+      of(id).messages.at(-1)!.attachments = [attachment(`${id}-${seq}-v`)]
+      return server.message(id, seq)
+    },
     /** Kết quả xử lý của ảnh thứ `n` (từ 1); không có `error` là xong. */
     process(id: string, seq: number, n: number, error?: Attachment['error']) {
       const file = of(id).messages.find((it) => it.seq === seq)!.attachments[n - 1]
       Object.assign(
         file,
-        error ? { status: 'FAILED', error } : { status: 'READY', width: 2048, height: 1536 },
+        error
+          ? { status: 'FAILED', error }
+          : file.kind === 'VIDEO'
+            ? { status: 'READY', width: 1280, height: 720, durationMs: 65_400 }
+            : { status: 'READY', width: 2048, height: 1536 },
       )
     },
     /** Sang mốc 5 phút mới: mọi link đổi. */
@@ -350,14 +371,17 @@ export function fakeServer(service: ReturnType<typeof vi.mocked<typeof messageSe
       const items = rows.slice(from, from + 20)
       return {
         items,
-        people: peopleOf(
-          items
-            .filter((it) => it.kind === 'GROUP')
-            .map((it) => ({
-              senderId: it.lastMessage.senderId,
-              system: it.lastMessage.system,
-            })),
-        ),
+        people: [
+          ...peopleOf(
+            items
+              .filter((it) => it.kind === 'GROUP')
+              .map((it) => ({
+                senderId: it.lastMessage.senderId,
+                system: it.lastMessage.system,
+              })),
+          ),
+          ...items.flatMap((it) => it.faces).map(named),
+        ],
         nextCursor: rows.length > from + 20 ? String(from + 20) : null,
       }
     },
@@ -396,11 +420,15 @@ export function fakeServer(service: ReturnType<typeof vi.mocked<typeof messageSe
   })
   service.getAttachments?.mockImplementation(async (id, cursor) => server.attachments(id, cursor))
   service.requestUploads?.mockImplementation(async (_, files) =>
-    files.map(() => ({
-      attachmentId: `up-${++uploads}`,
-      uploadUrl: `http://rustfs.test/put/up-${uploads}`,
-      expiresAt: '2026-12-24T03:10:00Z',
-    })),
+    files.map((file) => {
+      const id = `up-${++uploads}`
+      if (file.kind === 'VIDEO') videos.add(id)
+      return {
+        attachmentId: id,
+        uploadUrl: `http://rustfs.test/put/${id}`,
+        expiresAt: '2026-12-24T03:10:00Z',
+      }
+    }),
   )
   service.send.mockImplementation(async (id, clientMessageId, text, replyToSeq, attachmentIds) => {
     // Cùng mã thì trả đúng tin đã lưu, như máy chủ.
@@ -578,6 +606,48 @@ export function fakePictures() {
       const file = new File(['x'], name, { type })
       Object.defineProperty(file, 'size', { value: size })
       return file
+    },
+  }
+}
+
+/** Trình duyệt đọc được gì từ một file video. `silent`: không trả lời. */
+export type Clip = { width: number; height: number; duration: number } | 'broken' | 'silent'
+
+/** jsdom không đọc và không phát video. Gọi trong `beforeEach`, sau `fakePictures`. */
+export function fakeVideos(pictures: ReturnType<typeof fakePictures>) {
+  const clips = new Map<string, Clip>()
+  const media = HTMLMediaElement.prototype
+  // Chỉ phép kiểm file gán `src` bằng thuộc tính; React đặt bằng `setAttribute`.
+  vi.spyOn(media, 'src', 'set').mockImplementation(function (this: HTMLMediaElement, url: string) {
+    const clip = clips.get(url.slice(5, url.lastIndexOf('#'))) ?? 'broken'
+    queueMicrotask(() => {
+      if (clip === 'silent') return
+      if (clip === 'broken') return void this.onerror?.(new Event('error'))
+      Object.defineProperties(this, {
+        videoWidth: { value: clip.width, configurable: true },
+        videoHeight: { value: clip.height, configurable: true },
+        duration: { value: clip.duration, configurable: true },
+      })
+      this.onloadedmetadata?.(new Event('loadedmetadata'))
+    })
+  })
+  const play = vi.spyOn(media, 'play').mockImplementation(async () => {})
+  const pause = vi.spyOn(media, 'pause').mockImplementation(() => {})
+  const load = vi.spyOn(media, 'load').mockImplementation(() => {})
+  return {
+    play,
+    pause,
+    load,
+    file(
+      name: string,
+      {
+        type = 'video/mp4',
+        size = 5_000_000,
+        clip = { width: 640, height: 360, duration: 65.4 } as Clip,
+      } = {},
+    ) {
+      clips.set(name, clip)
+      return pictures.file(name, { type, size })
     },
   }
 }

@@ -8,7 +8,7 @@ export const uploadService = {
       await axios.put(url, file, {
         headers: { 'Content-Type': file.type },
         // Link sống 10 phút; quá đó có tải tiếp cũng vô ích.
-        timeout: 600_000,
+        timeout: file.type.startsWith('video/') ? 1_800_000 : 600_000,
         signal,
         onUploadProgress: (event) => loaded(event.loaded),
       })

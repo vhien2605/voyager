@@ -14,4 +14,5 @@ public record Draft(
     UUID clientMessageId,
     String text,
     Long replyToSeq,
-    List<UUID> attachmentIds) {}
+    List<UUID> attachmentIds,
+    boolean video) {}

@@ -133,7 +133,7 @@ const breakImage = async (image: Element) => {
   await act(async () => void fireEvent.error(image))
   await h.settle()
 }
-const column = () => screen.getByRole('region', { name: 'Ảnh đã gửi' })
+const column = () => screen.getByRole('region', { name: 'Ảnh và video đã gửi' })
 const viewer = () => screen.queryByRole('dialog', { name: 'Xem ảnh' })
 const shown = () => viewer()!.querySelector('img[data-picture]')?.getAttribute('src')
 
@@ -141,8 +141,10 @@ describe('1. chọn ảnh', () => {
   it('has a picture button that takes JPEG, PNG and WebP, several at once', async () => {
     await open()
 
-    expect(button('Thêm ảnh')).not.toBeNull()
-    expect(input().accept).toBe('image/jpeg,image/png,image/webp')
+    expect(button('Thêm ảnh hoặc video')).not.toBeNull()
+    expect(input().accept).toBe(
+      'image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/webm',
+    )
     expect(input().multiple).toBe(true)
   })
 
@@ -175,17 +177,17 @@ describe('1. chọn ảnh', () => {
 
     fireEvent.dragEnter(chat, { dataTransfer: { types: ['text/plain'] } })
     fireEvent.dragOver(chat, { dataTransfer: { types: ['text/plain'] } })
-    expect(screen.queryByText('Thả ảnh vào đây')).toBeNull()
+    expect(screen.queryByText('Thả ảnh hoặc video vào đây')).toBeNull()
 
     await act(async () => void fireEvent.dragOver(chat, { dataTransfer: { types: ['Files'] } }))
-    expect(screen.queryByText('Thả ảnh vào đây')).not.toBeNull()
+    expect(screen.queryByText('Thả ảnh hoặc video vào đây')).not.toBeNull()
 
     await act(
       async () =>
         void fireEvent.drop(chat, { dataTransfer: { types: ['Files'], files: several(2) } }),
     )
     await h.settle()
-    expect(screen.queryByText('Thả ảnh vào đây')).toBeNull()
+    expect(screen.queryByText('Thả ảnh hoặc video vào đây')).toBeNull()
     expect(trayShows()).toEqual(['blob:p1', 'blob:p2'])
   })
 
@@ -214,7 +216,7 @@ describe('1. chọn ảnh', () => {
     }))
     await app.emit('chat.conversation', { conversationId: 'c1' })
     await h.settle()
-    expect(button('Thêm ảnh')).toBeNull()
+    expect(button('Thêm ảnh hoặc video')).toBeNull()
 
     service.getConversation.mockImplementation(async (id) => server.conversation(id))
     await app.emit('chat.conversation', { conversationId: 'c1' })
@@ -229,7 +231,7 @@ describe('2. kiểm trước khi tải', () => {
 
     await pick(
       jpg('tot'),
-      jpg('phim', { type: 'video/mp4' }),
+      jpg('phim', { type: 'image/gif' }),
       jpg('nang', { size: 10 * 1024 * 1024 + 1 }),
       jpg('to', { width: 10000, height: 6000 }),
       jpg('pdf', { broken: true }),
@@ -430,7 +432,7 @@ describe('5. khi hỏng', () => {
     }))
     await sendPictures([jpg('p1')])
 
-    expect(button('Thêm ảnh')).toBeNull()
+    expect(button('Thêm ảnh hoặc video')).toBeNull()
     expect(puts).toHaveLength(0)
   })
 
@@ -757,7 +759,7 @@ describe('7. xem lớn', () => {
   })
 })
 
-describe('8. cột Ảnh đã gửi', () => {
+describe('8. cột Ảnh và video đã gửi', () => {
   async function withPictures(counts: number[]) {
     server.add('c1')
     for (const count of counts) {
@@ -772,7 +774,7 @@ describe('8. cột Ảnh đã gửi', () => {
   it('says so when there is no picture', async () => {
     await open()
 
-    expect(column().textContent).toContain('Chưa có ảnh nào trong cuộc trò chuyện này.')
+    expect(column().textContent).toContain('Chưa có ảnh hay video nào trong cuộc trò chuyện này.')
   })
 
   it('offers to try again when loading failed', async () => {

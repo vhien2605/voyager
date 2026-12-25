@@ -5,6 +5,7 @@ import type {
   ChatReceipt,
   ConversationSummary,
   SystemInfo,
+  AttachmentKind,
 } from '@/types/api'
 
 export const MAX_TEXT = 2000
@@ -56,11 +57,15 @@ export const quoteOf = (it: ChatMessage): ChatQuote => ({
 })
 
 /** Chữ thay cho tin chỉ có ảnh, ở danh sách, thông báo ngắn và câu đọc to. */
-export const sentPictures = (count: number) => `Đã gửi ${count === 1 ? 'một' : count} ảnh`
+export const sentPictures = (count: number, kind?: AttachmentKind | null) =>
+  kind === 'VIDEO' ? 'Đã gửi một video' : `Đã gửi ${count === 1 ? 'một' : count} ảnh`
 
-/** Chữ của một trích dẫn: tin chỉ có ảnh thì ghi "Ảnh". */
+/** Chữ thay cho file trong trích dẫn và thanh trả lời. */
+export const fileWord = (kind?: AttachmentKind | null) => (kind === 'VIDEO' ? 'Video' : 'Ảnh')
+
+/** Chữ của một trích dẫn: tin chỉ có file thì ghi "Ảnh" hay "Video". */
 export const quoteWords = ({ recalled, text, attachment }: ChatQuote) =>
-  recalled ? RECALLED : text || (attachment ? 'Ảnh' : '')
+  recalled ? RECALLED : text || (attachment ? fileWord(attachment) : '')
 
 export function mergeMessages(old: ChatMessage[], incoming: ChatMessage[]) {
   const bySeq = new Map([...old, ...incoming].map((it) => [it.seq, it]))
@@ -68,10 +73,6 @@ export function mergeMessages(old: ChatMessage[], incoming: ChatMessage[]) {
 }
 
 export const personName = (person?: ChatPerson) => person?.displayName ?? 'Người dùng Voyager'
-
-/** Tên để ghi trước dòng cuối của nhóm: chữ đầu của tên hiển thị. */
-export const firstName = (person?: ChatPerson) =>
-  person?.displayName?.trim().split(/\s+/)[0] ?? personName(person)
 
 /** Tra một người theo mã; không biết thì không có. */
 export type FindPerson = (userId: string) => ChatPerson | undefined
@@ -118,8 +119,11 @@ export function preview(
   if (last.system)
     return { prefix: '', text: systemSentence(last.senderId, last.system, myId, find) }
   if (last.recalled) return { prefix: '', text: mine ? RECALLED_MINE : RECALLED }
-  const prefix = mine ? 'Bạn: ' : group ? `${isolate(firstName(find(last.senderId)))}: ` : ''
-  return { prefix, text: last.text || (last.attachments ? sentPictures(last.attachments) : '') }
+  const prefix = mine ? 'Bạn: ' : group ? `${isolate(personName(find(last.senderId)))}: ` : ''
+  return {
+    prefix,
+    text: last.text || (last.attachments ? sentPictures(last.attachments, last.attachment) : ''),
+  }
 }
 
 const clock = new Intl.DateTimeFormat('vi-VN', { hour: '2-digit', minute: '2-digit' })

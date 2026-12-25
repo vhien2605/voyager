@@ -18,13 +18,9 @@ function Row({ row, active }: { row: ConversationSummary; active: boolean }) {
   const { peer, lastMessage, unread } = row
   const group = row.kind === 'GROUP'
   const store = useChatStore()
-  const faces = useChatSelector((it) => (group ? it.faces(row.id) : undefined))
-  useEffect(() => {
-    if (group) store.askFaces(row.id)
-  }, [store, group, row.id])
   const { prefix, text } = preview(lastMessage, group, myId, store.person)
   const avatar = group ? (
-    <GroupAvatar people={faces?.filter((it) => it.userId !== myId)} />
+    <GroupAvatar people={row.faces.flatMap((it) => store.person(it) ?? [])} />
   ) : (
     <ChatAvatar person={peer ?? undefined} size={10} />
   )

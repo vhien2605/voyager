@@ -33,8 +33,10 @@ public class AttachmentFacade {
                             ? null
                             : new NewFile(it.kind(), it.contentType(), it.size()))
                 .toList();
+    var batch = attachments.prepareUploads(me, conversation, files);
+    transactions.executeWithoutResult(status -> attachments.storeUploads(batch));
     return new UploadResponse(
-        attachments.requestUploads(me, conversation, files).stream()
+        batch.slots().stream()
             .map(
                 it ->
                     new UploadResponse.Slot(it.attachmentId(), it.uploadUrl(), it.expiresAt()))

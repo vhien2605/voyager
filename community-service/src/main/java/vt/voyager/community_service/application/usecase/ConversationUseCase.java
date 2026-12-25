@@ -6,6 +6,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
@@ -99,16 +100,18 @@ public class ConversationUseCase implements ConversationPort {
     if (!moved.isEmpty()) {
       conversations.markDelivered(reader, moved).forEach(id -> receipts.changed(id, reader));
     }
-    // Nhóm không có peer: cần người gửi tin cuối và những người trong System line.
+    // Nhóm không có peer: cần người gửi tin cuối, những người trong System line và faces.
     var inGroups =
         page.stream()
             .filter(it -> it.kind() == ConversationKind.GROUP)
-            .map(ConversationSummary::lastMessage)
             .flatMap(
                 it ->
-                    Stream.concat(
-                        Stream.of(it.senderId()),
-                        Stream.ofNullable(it.system()).flatMap(SystemLine::people)))
+                    Stream.of(
+                            Stream.of(it.lastMessage().senderId()),
+                            Stream.ofNullable(it.lastMessage().system())
+                                .flatMap(SystemLine::people),
+                            it.faces().stream())
+                        .flatMap(Function.identity()))
             .distinct()
             .toList();
     var names =

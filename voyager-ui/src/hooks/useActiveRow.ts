@@ -138,6 +138,8 @@ function createActiveRow() {
     onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
       const { key, shiftKey, ctrlKey, altKey, metaKey } = event
       if (!['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(key)) return
+      // Video đang giữ tiêu điểm thì phím mũi tên là của nó.
+      if ((event.target as Element).tagName === 'VIDEO') return
       const seq = seqOf(event.target)
       if (seq === undefined || shiftKey || ctrlKey || altKey || metaKey) return
       event.preventDefault()
