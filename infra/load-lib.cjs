@@ -111,6 +111,7 @@ async function accounts(count, prefix, each) {
 }
 
 // Mỗi người trong số active lặp: nextAction(i) trả [tên, method, path, body, các mã coi là đúng], gọi, nghỉ 3-7 giây.
+// Phần tử thứ sáu, nếu có, là hàm gọi thay cho call (link ngoài gateway, hoặc đọc lại mã trả về).
 // done nhận kết quả từng lời gọi. apart: tên API thuộc service đang bị khởi động lại; báo riêng, không tính đạt hay không đạt.
 async function measure(label, seconds, { active, nextAction, done, apart, limitMs = LIMIT_MS }) {
   const seen = {}
@@ -118,8 +119,8 @@ async function measure(label, seconds, { active, nextAction, done, apart, limitM
   await Promise.all(Array.from({ length: active }, async (_, i) => {
     await sleep(Math.random() * 5000)
     while (Date.now() < end) {
-      const [name, method, path, body, expected] = nextAction(i)
-      const { ms, status, data } = await call(i, method, path, body)
+      const [name, method, path, body, expected, send] = nextAction(i)
+      const { ms, status, data } = await (send ? send() : call(i, method, path, body))
       done?.(i, { name, method, path, body, status, data })
       const row = (seen[name] ??= { times: [], bad: {} })
       row.times.push(ms)
