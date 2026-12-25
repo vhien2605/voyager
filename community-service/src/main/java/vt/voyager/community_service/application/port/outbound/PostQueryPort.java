@@ -1,8 +1,10 @@
 package vt.voyager.community_service.application.port.outbound;
 
+import java.util.Map;
+import vt.voyager.community_service.domain.value.Mention;
+import vt.voyager.community_service.domain.value.PostPosition;
 import java.util.Collection;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import vt.voyager.community_service.application.dto.AttachmentView;
 import vt.voyager.community_service.domain.aggregate.Post;
@@ -15,4 +17,10 @@ public interface PostQueryPort {
 
   /** File của chính các bài (không gồm file của bình luận), theo mã bài, theo thứ tự hiện. */
   Map<UUID, List<AttachmentView>> files(Collection<UUID> postIds);
+
+  /** Bài có thẻ này (đã bỏ hoa thường và dấu) mà người xem thấy được ở danh sách, mới nhất trước. */
+  List<Post> tagged(Viewer viewer, String tag, PostPosition after, int limit);
+
+  /** Người được nhắc theo mã bài hoặc bình luận; nguồn không nhắc ai thì vắng. */
+  Map<UUID, List<Mention>> mentions(Collection<UUID> sourceIds);
 }

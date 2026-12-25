@@ -4,7 +4,6 @@ import java.time.Clock;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import vt.voyager.community_service.application.dto.MentionInput;
 import vt.voyager.community_service.application.dto.NewPost;
 import vt.voyager.community_service.application.dto.PostChange;
 import vt.voyager.community_service.application.dto.PostEdit;
@@ -33,6 +32,7 @@ public class PostWriteUseCase implements PostWritePort {
   private final PostViewUseCase views;
   private final PostRemovalUseCase removal;
   private final PostFilesUseCase files;
+  private final PostTagsUseCase tags;
   private final Clock clock;
 
   @Override
@@ -47,17 +47,18 @@ public class PostWriteUseCase implements PostWritePort {
       return stored(access.viewer(author, moderator), stored.get());
     }
     refuseShare(request.sharedPostId());
-    refuseMentions(request.mentions());
+    // Hỏi Circle trước khi ghi: user-service hỏng thì 503 mà chưa lưu gì.
+    var viewer = access.viewer(author, moderator);
+    var marked = tags.prepare(viewer, List.of(), request.text(), request.mentions());
     var change = files.prepare(author, request.attachmentIds());
     var draft =
         Post.published(
             request.clientPostId(),
             author,
-            PostText.bodyOf(request.text(), !change.ids().isEmpty()),
+            marked.body(PostText.bodyOf(marked.counted(), !change.ids().isEmpty())),
             PostVisibility.of(request.visibility()),
             clock.instant());
-    // Hỏi Circle trước khi ghi: user-service hỏng thì 503 mà chưa lưu gì.
-    return new PostWrite(access.viewer(author, moderator), draft, false, change);
+    return new PostWrite(viewer, draft, false, marked, change);
   }
 
   @Override
@@ -74,6 +75,8 @@ public class PostWriteUseCase implements PostWritePort {
     quota.take(clock.instant());
     var videos = files.lockVideo(author, write.files());
     posts.add(draft);
+    posts.saveMarks(draft, write.marked().mentions());
+    tags.announce(write.viewer(), draft, write.marked().added());
     if (!write.files().ids().isEmpty()) {
       // Mọi file vừa gắn đều đang xử lý nên bài mới chưa thể hỏng.
       files.save(draft, write.files(), videos);
@@ -89,13 +92,17 @@ public class PostWriteUseCase implements PostWritePort {
     if (change.version() == null) {
       throw new InvalidFieldException("version");
     }
-    refuseMentions(change.mentions());
+    var marked =
+        tags.prepare(viewer, posts.mentionsOf(post.id()), change.text(), change.mentions());
     var wanted = files.prepare(viewer.user(), change.attachmentIds());
     return new PostEdit(
         viewer,
         postId,
-        PostText.bodyOf(change.text(), post.sharedPostId() != null || !wanted.ids().isEmpty()),
+        marked.body(
+            PostText.bodyOf(
+                marked.counted(), post.sharedPostId() != null || !wanted.ids().isEmpty())),
         PostVisibility.of(change.visibility()),
+        marked,
         wanted);
   }
 
@@ -110,7 +117,9 @@ public class PostWriteUseCase implements PostWritePort {
     post.edit(seenVersion, edit.text(), edit.visibility(), saved.changed(), clock.instant());
     post.refreshBroken(saved.statuses());
     posts.save(post);
-    return new PostWrite(edit.viewer(), post, false, edit.files());
+    posts.saveMarks(post, edit.marked().mentions());
+    tags.announce(edit.viewer(), post, edit.marked().added());
+    return new PostWrite(edit.viewer(), post, false, edit.marked(), edit.files());
   }
 
   @Override
@@ -143,21 +152,14 @@ public class PostWriteUseCase implements PostWritePort {
     return post;
   }
 
-  // Ba loại dưới đây story sau thay bằng phần làm thật; danh sách rỗng là không có.
-
   private static PostWrite stored(Viewer viewer, Post post) {
-    return new PostWrite(viewer, post, true, new FileChange(List.of(), false));
+    return new PostWrite(viewer, post, true, null, new FileChange(List.of(), false));
   }
 
+  // Chia sẻ do story sau làm.
   private static void refuseShare(UUID sharedPostId) {
     if (sharedPostId != null) {
       throw new InvalidFieldException("sharedPostId");
-    }
-  }
-
-  private static void refuseMentions(List<MentionInput> mentions) {
-    if (mentions != null && !mentions.isEmpty()) {
-      throw new InvalidFieldException("mentions");
     }
   }
 }

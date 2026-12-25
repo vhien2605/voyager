@@ -7,7 +7,9 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
@@ -371,6 +373,68 @@ class PostFileIntegrationTest extends PostFileTestSupport {
     more.add(onePicture(a));
     assertThat(editFiles(a, id, 3, "", more).statusCode()).isEqualTo(200);
     assertThat(viewPost(other, id).statusCode()).isEqualTo(200);
+  }
+
+  /** Ảnh, thẻ và người được nhắc đi cùng một bài qua đăng, sửa, xoá. */
+  @Test
+  void aPictureAHashtagAndAMentionStayRightThroughPublishEditAndDelete() {
+    var a = author();
+    var friend = author();
+    USERS.befriend(a.id(), friend.id());
+    var first = "t" + UUID.randomUUID().toString().replace("-", "");
+    var second = "t" + UUID.randomUUID().toString().replace("-", "");
+    var picture = onePicture(a);
+    var request = new LinkedHashMap<String, Object>();
+    request.put("clientPostId", UUID.randomUUID());
+    request.put("text", "@[1] #" + first);
+    request.put("visibility", "PUBLIC");
+    request.put("attachmentIds", List.of(picture));
+    request.put("mentions", List.of(Map.of("number", 1, "userId", friend.id())));
+
+    var response = send("POST", POSTS, a.token(), json.writeValueAsString(request));
+
+    assertThat(response.statusCode()).as(response.body()).isEqualTo(201);
+    var id = body(response).path("id").asString();
+    assertThat(attachmentIds(body(response))).containsExactly(picture);
+    assertThat(body(response).path("mentions").size()).isEqualTo(1);
+    assertThat(filesOf(id)).isEqualTo(1);
+    assertThat(tags(id)).containsExactly(first);
+    assertThat(mentioned(id)).containsExactly(friend.id());
+    var asset = processed(picture);
+
+    request.remove("clientPostId");
+    request.remove("attachmentIds");
+    request.put("version", 1);
+    request.put("text", "@[1] #" + second);
+    request.put("attachmentIds", List.of());
+    var edited = send("PUT", POSTS + "/" + id, a.token(), json.writeValueAsString(request));
+
+    assertThat(edited.statusCode()).as(edited.body()).isEqualTo(200);
+    assertThat(body(edited).path("attachments").size()).isZero();
+    assertThat(body(edited).path("editedAt").isNull()).isFalse();
+    assertThat(filesOf(id)).isZero();
+    assertThat(fileRow(picture)).isNull();
+    assertThat(tags(id)).containsExactly(second);
+    assertThat(mentioned(id)).containsExactly(friend.id());
+    awaitOutbox();
+    assertThat(deletions(asset)).isEqualTo(1);
+
+    assertThat(deletePost(a, id).statusCode()).isEqualTo(204);
+
+    assertThat(postRow(id)).isNull();
+    assertThat(filesOf(id)).isZero();
+    assertThat(tags(id)).isEmpty();
+    assertThat(mentioned(id)).isEmpty();
+  }
+
+  private List<String> tags(String post) {
+    return jdbc.queryForList(
+        "select tag from post_hashtags where post_id = ?::uuid", String.class, post);
+  }
+
+  private List<UUID> mentioned(String post) {
+    return jdbc.queryForList(
+        "select user_id from mentions where post_id = ?::uuid", UUID.class, post);
   }
 
   /** File của chat vẫn đi đường cũ trên cùng hàng kết quả. */

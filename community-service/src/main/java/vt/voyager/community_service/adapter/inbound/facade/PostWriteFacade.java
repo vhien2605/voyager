@@ -65,7 +65,10 @@ public class PostWriteFacade {
   private static List<MentionInput> mentions(List<CreatePostRequest.Mention> mentions) {
     return mentions == null
         ? null
-        : mentions.stream().map(it -> new MentionInput(it.number(), it.userId())).toList();
+        // Phần tử null đi tiếp để bị từ chối 400 cùng các mục hỏng khác.
+        : mentions.stream()
+            .map(it -> it == null ? null : new MentionInput(it.number(), it.userId()))
+            .toList();
   }
 
   public void removeOldSends() {

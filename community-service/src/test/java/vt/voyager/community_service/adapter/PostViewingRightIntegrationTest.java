@@ -1,5 +1,6 @@
 package vt.voyager.community_service.adapter;
 
+import vt.voyager.community_service.application.usecase.MentionUseCase;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static vt.voyager.community_service.domain.value.PostVisibility.FRIENDS;
@@ -181,7 +182,9 @@ class PostViewingRightIntegrationTest extends PostTestSupport {
         var viewer = viewer(who, new UserId(author));
         var views =
             new PostViewUseCase(
-                directoryWithout(present ? Set.of() : Set.of(new UserId(author))), query);
+                directoryWithout(present ? Set.of() : Set.of(new UserId(author))),
+                query,
+                new MentionUseCase(directoryWithout(Set.of())));
         var listed =
             views
                 .of(viewer, query.findVisible(

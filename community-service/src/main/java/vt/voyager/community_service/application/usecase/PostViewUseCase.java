@@ -1,5 +1,6 @@
 package vt.voyager.community_service.application.usecase;
 
+import vt.voyager.community_service.application.port.outbound.PostQueryPort;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -15,7 +16,6 @@ import vt.voyager.community_service.domain.value.Person;
 import vt.voyager.community_service.domain.value.ReactionKind;
 import vt.voyager.community_service.domain.value.Viewer;
 import java.util.HashMap;
-import vt.voyager.community_service.application.port.outbound.PostQueryPort;
 import vt.voyager.community_service.domain.value.AttachmentStatus;
 
 /**
@@ -25,7 +25,8 @@ import vt.voyager.community_service.domain.value.AttachmentStatus;
 @RequiredArgsConstructor
 public class PostViewUseCase {
   private final UserDirectoryPort directory;
-  private final PostQueryPort query;
+  private final PostQueryPort queries;
+  private final MentionUseCase mentionRules;
 
   /** Giữ thứ tự; bỏ bài của người đăng đang bị khoá. */
   public List<PostView> of(Viewer viewer, List<Post> posts) {
@@ -61,7 +62,7 @@ public class PostViewUseCase {
     if (posts.isEmpty()) {
       return Map.of();
     }
-    var found = new HashMap<>(query.files(posts.stream().map(it -> it.id().value()).toList()));
+    var found = new HashMap<>(queries.files(posts.stream().map(it -> it.id().value()).toList()));
     for (var post : posts) {
       if (!post.authorId().equals(viewer.user())) {
         found.computeIfPresent(
@@ -80,7 +81,8 @@ public class PostViewUseCase {
   }
 
   private Map<UUID, List<PostView.Mention>> mentions(Viewer viewer, List<Post> posts) {
-    return Map.of();
+    return mentionRules.views(
+        viewer, queries.mentions(posts.stream().map(it -> it.id().value()).toList()));
   }
 
   private Map<UUID, PostView.SharedPost> originals(Viewer viewer, List<Post> posts) {

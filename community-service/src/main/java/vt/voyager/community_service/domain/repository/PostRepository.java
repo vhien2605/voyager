@@ -1,5 +1,7 @@
 package vt.voyager.community_service.domain.repository;
 
+import java.util.List;
+import vt.voyager.community_service.domain.value.Mention;
 import java.util.Optional;
 import java.util.UUID;
 import vt.voyager.community_service.domain.aggregate.Post;
@@ -23,6 +25,15 @@ public interface PostRepository extends Repository<Post> {
   /** Ghi các số đếm và revision; chữ không đụng tới. */
   void saveCounts(Post post);
 
-  /** Chỉ xoá dòng bài; xoá cả bài đi qua {@code PostRemovalUseCase}. */
+  /**
+   * Thay thẻ (tách từ chữ) và người được nhắc của bài. Gọi ngay sau {@link #add} hoặc {@link #save}
+   * khi chữ được ghi, trong cùng giao dịch.
+   */
+  void saveMarks(Post post, List<Mention> mentions);
+
+  /** Người được nhắc đã lưu của bài, để sửa. */
+  List<Mention> mentionsOf(PostId id);
+
+  /** Xoá dòng bài cùng thẻ và người được nhắc; xoá cả bài đi qua {@code PostRemovalUseCase}. */
   void remove(PostId id);
 }
