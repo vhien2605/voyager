@@ -19,6 +19,8 @@ import vt.voyager.community_service.domain.value.Access;
 import vt.voyager.community_service.domain.value.Person;
 import vt.voyager.community_service.domain.value.ReactionKind;
 import vt.voyager.community_service.domain.value.Viewer;
+import java.util.HashMap;
+import vt.voyager.community_service.domain.value.AttachmentStatus;
 
 /**
  * Ghép bài thành thứ người xem thấy, mỗi loại dữ liệu một truy vấn cho cả trang. Chỉ đưa vào những
@@ -40,7 +42,7 @@ public class PostViewUseCase {
             .filter(
                 it -> it.authorId().equals(viewer.user()) || people.containsKey(it.authorId()))
             .toList();
-    var files = files(shown);
+    var files = files(viewer, shown);
     var reactions = myReactions(viewer, shown);
     var mentions = mentions(viewer, shown);
     var originals = originals(viewer, shown);
@@ -60,11 +62,24 @@ public class PostViewUseCase {
     return views;
   }
 
-  // Bốn loại dưới đây do story sau điền; khoá của Map là mã bài.
-
-  private Map<UUID, List<AttachmentView>> files(List<Post> posts) {
-    return Map.of();
+  /** File hỏng chỉ người đăng thấy. */
+  private Map<UUID, List<AttachmentView>> files(Viewer viewer, List<Post> posts) {
+    if (posts.isEmpty()) {
+      return Map.of();
+    }
+    var found = new HashMap<>(queries.files(posts.stream().map(it -> it.id().value()).toList()));
+    for (var post : posts) {
+      if (!post.authorId().equals(viewer.user())) {
+        found.computeIfPresent(
+            post.id().value(),
+            (id, list) ->
+                list.stream().filter(it -> it.status() != AttachmentStatus.FAILED).toList());
+      }
+    }
+    return found;
   }
+
+  // Ba loại dưới đây do story sau điền; khoá của Map là mã bài.
 
   private Map<UUID, ReactionKind> myReactions(Viewer viewer, List<Post> posts) {
     return reactionStore.kindsOf(

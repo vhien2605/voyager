@@ -22,6 +22,7 @@ import vt.voyager.community_service.domain.event.PostMentioned;
 import vt.voyager.community_service.domain.event.PostReactionChanged;
 import vt.voyager.community_service.domain.event.VideoRequested;
 import vt.voyager.community_service.domain.port.EventPublisherPort;
+import vt.voyager.community_service.domain.event.PostFilesChanged;
 
 @Component
 @RequiredArgsConstructor
@@ -44,6 +45,7 @@ public class OutboxEventPublisherAdapter implements EventPublisherPort {
           case ContentRemoved ignored -> "post.content.removed";
           case CommentCreated ignored -> "post.comment.created";
           case CommentsDeleted ignored -> "post.comment.deleted";
+          case PostFilesChanged ignored -> "signal.post.changed";
           case PostMentioned ignored -> "post.mentioned";
           case PostReactionChanged ignored -> "post.reaction.changed";
         };

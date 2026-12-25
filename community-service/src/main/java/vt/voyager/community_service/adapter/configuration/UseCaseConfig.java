@@ -64,6 +64,8 @@ import vt.voyager.community_service.domain.repository.AttachmentRepository;
 import vt.voyager.community_service.domain.repository.ConversationRepository;
 import vt.voyager.community_service.domain.repository.MessageRepository;
 import vt.voyager.community_service.domain.repository.VideoQuotaRepository;
+import vt.voyager.community_service.application.usecase.PostFilesUseCase;
+import vt.voyager.community_service.domain.repository.PostAttachmentRepository;
 
 @Configuration
 public class UseCaseConfig {
@@ -139,6 +141,7 @@ public class UseCaseConfig {
       MessageablePort messageable,
       EventPublisherPort events,
       VideoQuotaRepository videos,
+      PostFilesUseCase postFiles,
       Clock clock) {
     return new AttachmentUseCase(
         conversations,
@@ -148,7 +151,19 @@ public class UseCaseConfig {
         messageable,
         events,
         videos,
+        postFiles,
         clock);
+  }
+
+  @Bean
+  PostFilesUseCase postFiles(
+      PostAttachmentRepository files,
+      PostRepository posts,
+      ObjectStoragePort storage,
+      EventPublisherPort events,
+      VideoQuotaRepository videos,
+      Clock clock) {
+    return new PostFilesUseCase(files, posts, storage, events, videos, clock);
   }
 
   @Bean
@@ -225,8 +240,9 @@ public class UseCaseConfig {
       PostRepository posts,
       ReactionRepository reactions,
       CommentRepository comments,
+      PostFilesUseCase files,
       PostShareUseCase shares) {
-    return new PostRemovalUseCase(posts, reactions, comments, shares);
+    return new PostRemovalUseCase(posts, reactions, comments, files, shares);
   }
 
   @Bean
@@ -250,10 +266,12 @@ public class UseCaseConfig {
       PostAccessUseCase access,
       PostViewUseCase views,
       PostRemovalUseCase removal,
+      PostFilesUseCase files,
       PostTagsUseCase tags,
       PostShareUseCase shares,
       Clock clock) {
-    return new PostWriteUseCase(posts, quotas, access, views, removal, tags, shares, clock);
+    return new PostWriteUseCase(
+        posts, quotas, access, views, removal, files, tags, shares, clock);
   }
 
   @Bean

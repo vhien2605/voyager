@@ -14,6 +14,8 @@ import vt.voyager.community_service.domain.exception.InvalidFieldException;
 import vt.voyager.community_service.domain.value.AttachmentError;
 import vt.voyager.community_service.domain.value.GalleryCursor;
 import vt.voyager.community_service.domain.value.NewFile;
+import java.util.List;
+import vt.voyager.community_service.application.dto.UploadSlot;
 
 @Component
 @RequiredArgsConstructor
@@ -23,20 +25,22 @@ public class AttachmentFacade {
   private final MediaLinks links;
 
   public UploadResponse requestUploads(UUID me, UUID conversation, UploadRequest request) {
-    var files =
-        request.files() == null
-            ? null
-            : request.files().stream()
-                .map(
-                    it ->
-                        it == null
-                            ? null
-                            : new NewFile(it.kind(), it.contentType(), it.size()))
-                .toList();
-    var batch = attachments.prepareUploads(me, conversation, files);
+    var batch = attachments.prepareUploads(me, conversation, newFiles(request));
     transactions.executeWithoutResult(status -> attachments.storeUploads(batch));
+    return response(batch.slots());
+  }
+
+  static List<NewFile> newFiles(UploadRequest request) {
+    return request.files() == null
+        ? null
+        : request.files().stream()
+            .map(it -> it == null ? null : new NewFile(it.kind(), it.contentType(), it.size()))
+            .toList();
+  }
+
+  static UploadResponse response(List<UploadSlot> slots) {
     return new UploadResponse(
-        batch.slots().stream()
+        slots.stream()
             .map(
                 it ->
                     new UploadResponse.Slot(it.attachmentId(), it.uploadUrl(), it.expiresAt()))

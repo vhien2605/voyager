@@ -11,6 +11,8 @@ import vt.voyager.community_service.domain.value.PostVisibility;
 import vt.voyager.community_service.domain.value.ReactionCounts;
 import vt.voyager.community_service.domain.value.ReactionKind;
 import vt.voyager.community_service.domain.value.UserId;
+import java.util.Collection;
+import vt.voyager.community_service.domain.value.AttachmentStatus;
 
 /**
  * Một bài viết. {@code broken}: bài không có chữ mà mọi file đều hỏng, chỉ người đăng thấy. {@code
@@ -154,17 +156,27 @@ public class Post implements Aggregate<PostId> {
     }
   }
 
-  /**
-   * Sửa bài. Chỉ chữ đổi mới tính là "đã chỉnh sửa" (P7), đổi mức xem thì không; giờ đăng giữ
-   * nguyên.
-   *
-   * @param seenVersion bản mà người sửa đã đọc
-   */
-  public void edit(long seenVersion, String text, PostVisibility visibility, Instant now) {
+  /** Người sửa đọc bản cũ thì từ chối, trước khi đụng tới bất cứ gì của bài. */
+  public void requireVersion(long seenVersion) {
     if (seenVersion != version) {
       throw new VersionConflictException();
     }
-    if (!text.equals(this.text)) {
+  }
+
+  /**
+   * Sửa bài. Chữ đổi, hay bộ file hoặc thứ tự file đổi, thì tính là "đã chỉnh sửa" (P7, FR-004);
+   * đổi mức xem thì không. Giờ đăng giữ nguyên.
+   *
+   * @param seenVersion bản mà người sửa đã đọc
+   */
+  public void edit(
+      long seenVersion,
+      String text,
+      PostVisibility visibility,
+      boolean filesChanged,
+      Instant now) {
+    requireVersion(seenVersion);
+    if (filesChanged || !text.equals(this.text)) {
       editedAt = now.truncatedTo(ChronoUnit.MICROS);
     }
     this.text = text;
@@ -211,6 +223,17 @@ public class Post implements Aggregate<PostId> {
     }
     reactions = new ReactionCounts(counts);
     return ++revision;
+  }
+
+  /**
+   * Xét lại bài hỏng từ trạng thái các file của bài: không có chữ mà mọi file đều hỏng. Gọi sau mỗi
+   * lần chữ hay file đổi; không phải một bản sửa nên version giữ nguyên.
+   */
+  public void refreshBroken(Collection<AttachmentStatus> files) {
+    broken =
+        text.isEmpty()
+            && !files.isEmpty()
+            && files.stream().allMatch(it -> it == AttachmentStatus.FAILED);
   }
 
   @Override

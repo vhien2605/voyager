@@ -14,6 +14,23 @@ public record NewFile(String kind, String contentType, Long size) {
    * của chúng.
    */
   public static AttachmentKind requireAcceptable(List<NewFile> files) {
+    var kinds = requireEach(files);
+    if (!AttachmentKind.fitOneMessage(kinds)) {
+      throw new InvalidFieldException("files");
+    }
+    return kinds.getFirst();
+  }
+
+  /** Các file của một bài; trả loại của từng file theo thứ tự. */
+  public static List<AttachmentKind> requireForPost(List<NewFile> files) {
+    var kinds = requireEach(files);
+    if (!AttachmentKind.fitOnePost(kinds)) {
+      throw new InvalidFieldException("files");
+    }
+    return kinds;
+  }
+
+  private static List<AttachmentKind> requireEach(List<NewFile> files) {
     if (files == null || files.isEmpty() || files.size() > Attachment.MAX_PER_MESSAGE) {
       throw new InvalidFieldException("files");
     }
@@ -22,10 +39,10 @@ public record NewFile(String kind, String contentType, Long size) {
             .map(it -> it == null ? null : it.acceptedKind())
             .filter(Objects::nonNull)
             .toList();
-    if (kinds.size() != files.size() || !AttachmentKind.fitOneMessage(kinds)) {
+    if (kinds.size() != files.size()) {
       throw new InvalidFieldException("files");
     }
-    return kinds.getFirst();
+    return kinds;
   }
 
   private AttachmentKind acceptedKind() {

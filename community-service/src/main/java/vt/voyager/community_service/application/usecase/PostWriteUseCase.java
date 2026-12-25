@@ -21,6 +21,7 @@ import vt.voyager.community_service.domain.value.PostText;
 import vt.voyager.community_service.domain.value.PostVisibility;
 import vt.voyager.community_service.domain.value.UserId;
 import vt.voyager.community_service.domain.value.Viewer;
+import vt.voyager.community_service.application.dto.FileChange;
 
 /** Đăng, sửa, xoá bài. */
 @RequiredArgsConstructor
@@ -30,6 +31,7 @@ public class PostWriteUseCase implements PostWritePort {
   private final PostAccessUseCase access;
   private final PostViewUseCase views;
   private final PostRemovalUseCase removal;
+  private final PostFilesUseCase files;
   private final PostTagsUseCase tags;
   private final PostShareUseCase shares;
   private final Clock clock;
@@ -43,14 +45,15 @@ public class PostWriteUseCase implements PostWritePort {
     // Gửi lại: trả bài đã lưu trước khi kiểm bất cứ gì khác, kể cả lượt đăng (EC-001).
     var stored = posts.findByClient(author, request.clientPostId());
     if (stored.isPresent()) {
-      return new PostWrite(access.viewer(author, moderator), stored.get(), true);
+      return stored(access.viewer(author, moderator), stored.get());
     }
     shares.refuseFiles(request.sharedPostId(), request.attachmentIds());
-    refuseFiles(request.attachmentIds());
     // Hỏi Circle trước khi ghi: user-service hỏng thì 503 mà chưa lưu gì.
     var viewer = access.viewer(author, moderator);
     var marked = tags.prepare(viewer, List.of(), request.text(), request.mentions());
-    var text = marked.body(PostText.bodyOf(marked.counted(), request.sharedPostId() != null));
+    var change = files.prepare(author, request.attachmentIds());
+    boolean mayBeEmpty = request.sharedPostId() != null || !change.ids().isEmpty();
+    var text = marked.body(PostText.bodyOf(marked.counted(), mayBeEmpty));
     var visibility = PostVisibility.of(request.visibility());
     var draft =
         request.sharedPostId() == null
@@ -62,7 +65,7 @@ public class PostWriteUseCase implements PostWritePort {
                 visibility,
                 shares.originalOf(viewer, request.sharedPostId()),
                 clock.instant());
-    return new PostWrite(viewer, draft, false, marked);
+    return new PostWrite(viewer, draft, false, marked, change);
   }
 
   @Override
@@ -74,13 +77,18 @@ public class PostWriteUseCase implements PostWritePort {
     var quota = quotas.lock(author);
     var stored = posts.findByClient(author, draft.clientPostId());
     if (stored.isPresent()) {
-      return new PostWrite(write.viewer(), stored.get(), true);
+      return stored(write.viewer(), stored.get());
     }
     quota.take(clock.instant());
+    var videos = files.lockVideo(author, write.files());
     shares.count(write.viewer(), draft);
     posts.add(draft);
     posts.saveMarks(draft, write.marked().mentions());
     tags.announce(write.viewer(), draft, write.marked().added());
+    if (!write.files().ids().isEmpty()) {
+      // Mọi file vừa gắn đều đang xử lý nên bài mới chưa thể hỏng.
+      files.save(draft, write.files(), videos);
+    }
     quotas.save(quota);
     return write;
   }
@@ -93,26 +101,34 @@ public class PostWriteUseCase implements PostWritePort {
       throw new InvalidFieldException("version");
     }
     shares.refuseFiles(post.sharedPostId(), change.attachmentIds());
-    refuseFiles(change.attachmentIds());
     var marked =
         tags.prepare(viewer, posts.mentionsOf(post.id()), change.text(), change.mentions());
+    var wanted = files.prepare(viewer.user(), change.attachmentIds());
     return new PostEdit(
         viewer,
         postId,
-        marked.body(PostText.bodyOf(marked.counted(), post.sharedPostId() != null)),
+        marked.body(
+            PostText.bodyOf(
+                marked.counted(), post.sharedPostId() != null || !wanted.ids().isEmpty())),
         PostVisibility.of(change.visibility()),
-        marked);
+        marked,
+        wanted);
   }
 
   @Override
   public PostWrite edit(PostEdit edit, long seenVersion) {
     // Hai thiết bị cùng sửa (lost update): khoá dòng rồi mới so version client đã đọc.
+    // Khoá người (video mới) trước, dòng bài sau, các dòng file cuối cùng.
+    var videos = files.lockVideo(edit.viewer().user(), edit.files());
     var post = posts.lock(new PostId(edit.postId())).orElseThrow(PostUnavailableException::new);
-    post.edit(seenVersion, edit.text(), edit.visibility(), clock.instant());
+    post.requireVersion(seenVersion);
+    var saved = files.save(post, edit.files(), videos);
+    post.edit(seenVersion, edit.text(), edit.visibility(), saved.changed(), clock.instant());
+    post.refreshBroken(saved.statuses());
     posts.save(post);
     posts.saveMarks(post, edit.marked().mentions());
     tags.announce(edit.viewer(), post, edit.marked().added());
-    return new PostWrite(edit.viewer(), post, false);
+    return new PostWrite(edit.viewer(), post, false, edit.marked(), edit.files());
   }
 
   @Override
@@ -145,11 +161,7 @@ public class PostWriteUseCase implements PostWritePort {
     return post;
   }
 
-  // Hai loại dưới đây story sau thay bằng phần làm thật; danh sách rỗng là không có.
-
-  private static void refuseFiles(List<UUID> attachmentIds) {
-    if (attachmentIds != null && !attachmentIds.isEmpty()) {
-      throw new InvalidFieldException("attachmentIds");
-    }
+  private static PostWrite stored(Viewer viewer, Post post) {
+    return new PostWrite(viewer, post, true, null, new FileChange(List.of(), false));
   }
 }
