@@ -3,6 +3,7 @@ package vt.voyager.community_service.domain.value;
 import java.util.List;
 import java.util.Objects;
 import java.util.stream.Stream;
+import vt.voyager.community_service.domain.aggregate.Attachment;
 import vt.voyager.community_service.domain.exception.InvalidFieldException;
 
 /** File người gửi khai trước khi tải lên. */

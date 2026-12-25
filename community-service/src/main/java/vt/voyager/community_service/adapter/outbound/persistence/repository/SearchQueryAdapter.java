@@ -8,15 +8,15 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import vt.voyager.community_service.domain.repository.SearchRepository;
-import vt.voyager.community_service.domain.value.ConversationTitle;
+import vt.voyager.community_service.application.dto.ConversationTitle;
+import vt.voyager.community_service.application.dto.SearchHit;
+import vt.voyager.community_service.application.port.outbound.SearchQueryPort;
 import vt.voyager.community_service.domain.value.SearchCursor;
-import vt.voyager.community_service.domain.value.SearchHit;
 import vt.voyager.community_service.domain.value.SearchTerm;
 import vt.voyager.community_service.domain.value.UserId;
 
 @Repository
-public class SearchRepositoryImpl implements SearchRepository {
+public class SearchQueryAdapter implements SearchQueryPort {
   // Quyền nằm ngay trong câu lệnh: chỉ đi từ dòng thành viên của người tìm. Mỗi cuộc dừng ở các
   // tin trùng mới nhất theo seq: giờ gửi đọc khi đang khoá dòng cuộc trò chuyện nên trong một cuộc
   // sent_at không lùi khi seq tăng, mới nhất theo seq cũng là mới nhất theo sent_at.
@@ -36,7 +36,7 @@ public class SearchRepositoryImpl implements SearchRepository {
   private final JdbcClient jdbc;
   private final TransactionTemplate readOnly;
 
-  public SearchRepositoryImpl(JdbcClient jdbc, PlatformTransactionManager transactions) {
+  public SearchQueryAdapter(JdbcClient jdbc, PlatformTransactionManager transactions) {
     this.jdbc = jdbc;
     // Template riêng: không đổi thiết lập của bean dùng chung.
     this.readOnly = new TransactionTemplate(transactions);

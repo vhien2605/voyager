@@ -1,7 +1,5 @@
 package vt.voyager.community_service.adapter;
 
-import static org.assertj.core.api.Assertions.assertThat;
-
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
@@ -20,8 +18,10 @@ import java.util.function.IntFunction;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import static org.assertj.core.api.Assertions.assertThat;
 import tools.jackson.databind.JsonNode;
 import vt.voyager.community_service.domain.repository.ConversationRepository;
+import vt.voyager.community_service.domain.value.ConversationId;
 import vt.voyager.community_service.domain.value.UserId;
 
 /** TC-008: danh sách cuộc trò chuyện, số chưa đọc, tắt thông báo. */
@@ -342,7 +342,7 @@ class ConversationListIntegrationTest extends ApiTestSupport {
     var talk = talk(me, "một");
     post(talk.peer(), talk.id(), "hai");
     var reader = new UserId(me.id());
-    var id = UUID.fromString(talk.id());
+    var id = new ConversationId(UUID.fromString(talk.id()));
 
     assertThat(repository.markDelivered(reader, Map.of(id, 1L))).containsExactly(id);
     assertThat(pointers(me, talk.id())).containsExactly(1L, 0L);

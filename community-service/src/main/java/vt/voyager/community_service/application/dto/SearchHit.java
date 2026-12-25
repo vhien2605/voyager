@@ -1,7 +1,9 @@
-package vt.voyager.community_service.domain.value;
+package vt.voyager.community_service.application.dto;
 
 import java.time.Instant;
 import java.util.UUID;
+import vt.voyager.community_service.domain.value.SearchCursor;
+import vt.voyager.community_service.domain.value.UserId;
 
 /** Một tin trùng từ khoá, chữ còn nguyên. */
 public record SearchHit(

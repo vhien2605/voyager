@@ -1,4 +1,7 @@
-package vt.voyager.community_service.domain.value;
+package vt.voyager.community_service.application.dto;
+
+import vt.voyager.community_service.domain.value.AttachmentKind;
+import vt.voyager.community_service.domain.value.UserId;
 
 /**
  * Trích dẫn, đọc lại từ tin gốc ở mỗi lần trả dữ liệu, không lưu bản sao. {@code attachment} là
