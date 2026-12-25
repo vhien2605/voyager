@@ -48,4 +48,21 @@ describe('messageService', () => {
     await messageService.markRead('c1', 9)
     expect(put).toHaveBeenLastCalledWith('/conversations/c1/read', { seq: 9 })
   })
+
+  it('sends the searched word in the body only', async () => {
+    const post = vi.spyOn(http, 'post').mockResolvedValue({ data: 'found' })
+
+    expect(await messageService.search('đà nẵng')).toBe('found')
+    expect(post).toHaveBeenLastCalledWith('/conversations/search', {
+      q: 'đà nẵng',
+      conversationId: undefined,
+      cursor: undefined,
+    })
+    await messageService.search('50%', 'c1', 'trang2')
+    expect(post).toHaveBeenLastCalledWith('/conversations/search', {
+      q: '50%',
+      conversationId: 'c1',
+      cursor: 'trang2',
+    })
+  })
 })

@@ -118,6 +118,7 @@ export function InfoPanel({
   open,
   onClose,
   onJump,
+  onSearch,
   onChanged,
   onLeaving,
   onLeft,
@@ -127,6 +128,7 @@ export function InfoPanel({
   open: boolean
   onClose: () => void
   onJump: (seq: number) => void
+  onSearch: () => void
   /** Thành viên hay tên nhóm vừa đổi; không kèm bản mới thì hỏi lại. */
   onChanged: (found?: Conversation) => void
   /** Sắp xin rời (`true`), hoặc lần xin vừa hỏng: 404 tới trước câu trả lời vẫn là tự rời. */
@@ -223,6 +225,16 @@ export function InfoPanel({
             </Button>
           </div>
         )}
+        <button
+          type="button"
+          onClick={onSearch}
+          className="mt-4 flex w-full cursor-pointer items-center gap-3 rounded-2xl p-2 text-left font-semibold hover:bg-canvas focus-visible:shadow-focus focus-visible:outline-none"
+        >
+          <span aria-hidden className="material-symbols-outlined shrink-0 text-ink-2">
+            search
+          </span>
+          Tìm trong cuộc trò chuyện
+        </button>
         <MuteSwitch conversationId={conversationId} />
         <SentPictures
           conversationId={conversationId}

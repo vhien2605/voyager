@@ -1,12 +1,14 @@
-import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, type KeyboardEvent } from 'react'
 import { Link } from 'react-router'
 import { ChatAvatar, GroupAvatar } from '@/components/chat/ChatAvatar'
 import { Farewell } from '@/components/chat/Farewell'
+import { SearchBar, SearchResults } from '@/components/chat/MessageSearch'
 import { Button } from '@/components/common/Button'
 import { OnlineBadge } from '@/components/social/OnlineBadge'
 import { conversationPath } from '@/constants/paths'
 import { useAuth } from '@/hooks/useAuth'
 import { useChatSelector, useChatStore } from '@/hooks/useChatStore'
+import { useMessageSearch, type SearchScope } from '@/hooks/useMessageSearch'
 import type { ConversationSummary } from '@/types/api'
 import { listTime, messageTime, personName, preview } from '@/utils/chat'
 import { cn } from '@/utils/cn'
@@ -80,13 +82,43 @@ export function ConversationList({
   className,
   gone,
   onCreate,
+  scope,
+  focusSearch,
+  onWiden,
+  onCloseSearch,
 }: {
   activeId?: string
   className?: string
   /** Câu báo vừa ra khỏi một nhóm. */
   gone?: string
   onCreate: () => void
+  /** Cuộc duy nhất đang được tìm; không có là tìm mọi cuộc. */
+  scope?: SearchScope
+  /** Đổi thì ô tìm nhận tiêu điểm. */
+  focusSearch?: number
+  onWiden: () => void
+  /** Esc khi ô tìm đã trống. */
+  onCloseSearch: () => void
 }) {
+  const search = useMessageSearch(scope?.id)
+  const searching = search.results !== undefined
+  const input = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    if (focusSearch) input.current?.focus()
+  }, [focusSearch])
+  /** Ô trống và thôi giới hạn trong một cuộc: danh sách trở lại. */
+  const leaveSearch = () => {
+    search.setText('')
+    onWiden()
+    input.current?.focus()
+  }
+  const escape = (event: KeyboardEvent) => {
+    if (event.key !== 'Escape') return
+    // Trình duyệt tự xoá ô `search` khi Esc: để một nơi quyết định.
+    event.preventDefault()
+    if (search.text || scope) leaveSearch()
+    else onCloseSearch()
+  }
   const store = useChatStore()
   const { rows, status, more } = useChatSelector((it) => it.list())
   const scroller = useRef<HTMLDivElement>(null)
@@ -108,9 +140,10 @@ export function ConversationList({
   }, [])
   const Heading = activeId ? 'h2' : 'h1'
 
+  // Cả khi vừa hết tìm: trình duyệt có thể quên chỗ cuộn của phần tử bị ẩn.
   useLayoutEffect(() => {
-    scroller.current!.scrollTop = store.listScroll()
-  }, [store])
+    if (!searching) scroller.current!.scrollTop = store.listScroll()
+  }, [store, searching])
 
   // Theo số dòng: danh sách ngắn hơn khung thì sau mỗi trang phải xét lại.
   useEffect(() => {
@@ -124,6 +157,7 @@ export function ConversationList({
 
   return (
     <section
+      onKeyDown={escape}
       className={cn(
         'flex min-h-0 min-w-0 flex-col overflow-hidden bg-white shadow-card md:rounded-3xl',
         className,
@@ -138,10 +172,22 @@ export function ConversationList({
           Tạo nhóm
         </Button>
       </div>
+      <SearchBar
+        search={search}
+        scope={scope}
+        inputRef={input}
+        onClear={leaveSearch}
+        onWiden={() => {
+          onWiden()
+          input.current?.focus()
+        }}
+      />
       {gone && <Farewell key={gone} text={gone} />}
+      {searching && <SearchResults search={search} activeId={activeId} inputRef={input} />}
       <div
         ref={scroller}
         data-testid="conversations"
+        hidden={searching}
         tabIndex={-1}
         onScroll={(event) => store.setListScroll(event.currentTarget.scrollTop)}
         className="relative min-h-0 flex-1 overflow-x-hidden overflow-y-auto p-2 focus-visible:shadow-[inset_0_0_0_2px_var(--color-primary)] focus-visible:outline-none"

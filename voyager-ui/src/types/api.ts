@@ -211,6 +211,32 @@ export interface ConversationPage {
   nextCursor: string | null
 }
 
+/** Cuộc trò chuyện trong kết quả tìm; `faces` như ở danh sách. */
+export interface SearchFound {
+  id: string
+  kind: 'DIRECT' | 'GROUP'
+  name: string | null
+  peer: ChatPerson | null
+  faces: string[]
+}
+
+export interface SearchHit {
+  conversation: SearchFound
+  seq: number
+  senderId: string
+  sentAt: string
+  snippet: string
+}
+
+export interface SearchPage {
+  /** Chỉ có ở trang đầu khi tìm trong mọi cuộc. */
+  conversations: SearchFound[]
+  messages: SearchHit[]
+  /** Người gửi các tin và các `faces`. */
+  people: ChatPerson[]
+  nextCursor: string | null
+}
+
 export interface ChatReceipt {
   userId: string
   deliveredSeq: number

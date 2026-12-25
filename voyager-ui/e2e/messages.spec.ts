@@ -1160,3 +1160,138 @@ test('TC-016 thu hồi tin có hai ảnh: người kia mất ảnh trong 2 giây
   await expect(region(binh.page).locator('img[data-picture]')).toHaveCount(0)
   await expect(bubbles(binh.page).last()).toHaveText(RECALLED)
 })
+
+const searchBox = (page: Page) => page.getByRole('searchbox', { name: 'Tìm trong tin nhắn' })
+const found = (page: Page) => page.getByRole('navigation', { name: 'Kết quả tìm kiếm' })
+const hits = (page: Page) => found(page).getByRole('link')
+const unseeable = (page: Page) => page.getByText('Bạn không còn xem được cuộc trò chuyện này.')
+const userId = (page: Page) =>
+  page.evaluate(() => {
+    const key = Object.keys(sessionStorage).find((it) => it.startsWith('oidc.user:'))!
+    return JSON.parse(sessionStorage.getItem(key)!).profile.sub as string
+  })
+
+test('TC-030 ba cách gõ, 45 tin qua các trang, tới tin cũ nhất, nhóm đã rời', async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(300_000)
+  const [an, binh] = await friends(page, browser)
+  const path = await chatFromProfile(an, binh)
+  await chatFromFriends(binh, an)
+  await patiently(an.page, path, 'Mai đi Đà Nẵng 1')
+  for (let i = 2; i <= 45; i++) {
+    await patiently(i % 2 ? an.page : binh.page, path, `Mai đi Đà Nẵng ${i}`)
+  }
+  for (let i = 0; i < 15; i++) await patiently(binh.page, path, `chuyện khác ${i}`)
+  const chi = await another(browser, 'Chi')
+  await befriend(an, chi)
+  const made = await api(an.page, 'POST', '/api/conversations/groups', {
+    clientRequestId: crypto.randomUUID(),
+    name: 'Nhom ban',
+    memberIds: [await userId(binh.page), await userId(chi.page)],
+  })
+  expect(made.status).toBe(201)
+  await patiently(an.page, `/messages/${made.body.id}`, 'Hẹn ở Hội An')
+
+  await an.page.goto('/messages')
+  for (const word of ['da nang', 'ĐÀ NẴNG', 'nan']) {
+    await searchBox(an.page).fill(word)
+    await expect(hits(an.page).first()).toContainText('Mai đi Đà Nẵng 45')
+  }
+  for (const count of [40, 45]) {
+    await hits(an.page).last().scrollIntoViewIfNeeded()
+    await expect.poll(() => hits(an.page).count()).toBeGreaterThanOrEqual(count)
+  }
+  await expect(hits(an.page)).toHaveCount(45)
+  await hits(an.page).last().click()
+  const oldest = region(an.page).locator('[data-seq="1"]')
+  await expect(oldest).toBeInViewport()
+  await expect(oldest).toHaveAttribute('data-marked')
+  await expect(oldest).toBeFocused()
+  await expect(hits(an.page), 'kết quả còn đó').toHaveCount(45)
+  expect(an.page.url()).not.toMatch(/nan/i)
+
+  await searchBox(an.page).fill('hoi an')
+  await expect(hits(an.page)).toHaveCount(1)
+  const left = await api(
+    an.page,
+    'DELETE',
+    `/api/conversations/${made.body.id}/members/${await userId(an.page)}`,
+  )
+  expect(left.status).toBeLessThan(300)
+  await hits(an.page).click()
+  await expect(unseeable(an.page)).toBeVisible()
+  await expect(hits(an.page)).toHaveCount(1)
+})
+
+test('TC-037 và TC-042 tìm chỉ bằng bàn phím, năm bề rộng không cuộn ngang', async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(300_000)
+  const [an, binh] = await friends(page, browser)
+  const path = await chatFromProfile(an, binh)
+  await chatFromFriends(binh, an)
+  await patiently(binh.page, path, `tìm ${'dài'.repeat(300)}`)
+  await patiently(binh.page, path, 'tìm thấy rồi')
+  const reach = async (target: Locator, key: 'Tab' | 'Shift+Tab' = 'Tab') => {
+    await expect(target).toBeVisible()
+    const here = () => target.evaluate((it) => it === document.activeElement)
+    for (let i = 0; i < 40 && !(await here()); i++) await an.page.keyboard.press(key)
+    await expect(target).toBeFocused()
+  }
+
+  await an.page.setViewportSize({ width: 390, height: 600 })
+  await an.page.goto('/messages')
+  await reach(searchBox(an.page))
+  await an.page.keyboard.type('tim thay')
+  await expect(hits(an.page)).toHaveCount(1)
+  await reach(hits(an.page))
+  await an.page.keyboard.press('Enter')
+  await expect(region(an.page).locator('[data-seq="2"]')).toBeFocused()
+  await reach(an.page.getByRole('button', { name: 'Quay lại' }), 'Shift+Tab')
+  await an.page.keyboard.press('Enter')
+  await expect(hits(an.page), 'kết quả còn sau khi quay lại').toHaveCount(1)
+  await reach(hits(an.page))
+  await an.page.keyboard.press('Escape')
+  await expect(list(an.page)).toBeVisible()
+  await expect(searchBox(an.page)).toBeFocused()
+
+  await reach(row(an.page, binh.name))
+  await an.page.keyboard.press('Enter')
+  await reach(an.page.getByRole('button', { name: 'Thông tin cuộc trò chuyện' }))
+  await an.page.keyboard.press('Enter')
+  await reach(an.page.getByRole('button', { name: 'Tìm trong cuộc trò chuyện' }))
+  await an.page.keyboard.press('Enter')
+  await expect(searchBox(an.page)).toBeFocused()
+  await expect(an.page.getByText(/^Đang tìm trong/)).toContainText(binh.name)
+  await an.page.keyboard.press('Escape')
+  await an.page.keyboard.press('Escape')
+  await expect(composer(an.page)).toBeVisible()
+
+  await an.page.setViewportSize({ width: 1366, height: 800 })
+  await an.page.getByRole('button', { name: 'Tìm trong cuộc trò chuyện' }).click()
+  await searchBox(an.page).fill('tìm')
+  await expect(hits(an.page)).toHaveCount(2)
+  for (const width of [390, 900, 1366, 1920, 2560]) {
+    await an.page.setViewportSize({ width, height: 800 })
+    // Ở 390 đang là khung chat: về danh sách để thấy kết quả.
+    if (width === 390) {
+      await an.page.getByRole('button', { name: 'Quay lại' }).click()
+    }
+    await expect(hits(an.page).first()).toBeVisible()
+    expect(
+      await an.page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+      `${width}: cuộn ngang trang`,
+    ).toBeLessThanOrEqual(0)
+    expect(
+      await found(an.page).evaluate((it) => {
+        const box = it.parentElement!
+        return box.scrollWidth - box.clientWidth
+      }),
+      `${width}: cuộn ngang trong kết quả`,
+    ).toBeLessThanOrEqual(0)
+    if (width === 390) await hits(an.page).first().click()
+  }
+})

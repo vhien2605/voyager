@@ -6,6 +6,7 @@ import type {
   Conversation,
   ConversationPage,
   MessagePage,
+  SearchPage,
   UploadSlot,
 } from '@/types/api'
 
@@ -71,6 +72,9 @@ export const messageService = {
   /** Ảnh đã xử lý xong của cuộc, mới nhất trước. */
   getAttachments: async (id: string, cursor?: string) =>
     (await http.get<AttachmentPage>(`${at(id)}/attachments`, { params: { cursor } })).data,
+  /** Từ khoá chỉ nằm trong thân yêu cầu, không vào địa chỉ. */
+  search: async (q: string, conversationId?: string, cursor?: string) =>
+    (await http.post<SearchPage>('/conversations/search', { q, conversationId, cursor })).data,
   /** Gỡ tin của mình ở mọi phía; thu hồi lại vẫn thành công. */
   recall: async (id: string, seq: number) => {
     await http.delete(`${at(id)}/messages/${seq}`)
