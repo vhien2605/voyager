@@ -6,6 +6,7 @@ import { NotificationBell } from '@/components/social/NotificationBell'
 import { NotificationNotice } from '@/components/social/NotificationNotice'
 import { AuthContext } from '@/contexts/authContext'
 import { NotificationsProvider } from '@/contexts/NotificationsProvider'
+import { postSignals } from '@/contexts/postSignals'
 import { notificationService } from '@/services/notificationService'
 import { realtimeService, type RealtimeHandlers } from '@/services/realtimeService'
 import { socialService } from '@/services/socialService'
@@ -92,6 +93,19 @@ describe('realtime notifications', () => {
   afterEach(() => {
     cleanup()
     vi.useRealTimers()
+  })
+
+  it('hands post.changed on to whoever shows that post', async () => {
+    render(tree('1'))
+    await flush()
+    const heard = vi.fn()
+    const stop = postSignals.listen('p1', heard)
+
+    await emit({ id: 's1', type: 'post.changed', data: { postId: 'p1', commentId: null } })
+    await emit({ id: 's2', type: 'post.changed', data: { postId: 'p2', commentId: null } })
+    stop()
+
+    expect(heard.mock.calls).toEqual([[null]])
   })
 
   it('holds exactly one connection, only while someone is signed in', async () => {

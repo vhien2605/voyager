@@ -1,5 +1,5 @@
 import { http } from '@/services/http'
-import type { ChatPerson } from '@/types/api'
+import type { AttachmentKind, ChatPerson, UploadSlot } from '@/types/api'
 import type { Post, PostVisibility } from '@/types/post'
 
 export interface MentionRequest {
@@ -22,6 +22,7 @@ export const postService = {
     clientPostId: string
     text: string
     visibility: PostVisibility
+    attachmentIds?: string[]
     mentions?: MentionRequest[]
     sharedPostId?: string
   }) => (await http.post<Post>('/posts', body)).data,
@@ -32,6 +33,9 @@ export const postService = {
         params: { ids: ids.join(',') },
       })
     ).data.items,
+  /** Xin link tải lên, mỗi file một link, đúng thứ tự đã hỏi. */
+  requestUploads: async (files: { kind: AttachmentKind; contentType: string; size: number }[]) =>
+    (await http.post<{ items: UploadSlot[] }>('/posts/attachments', { files })).data.items,
   get: async (id: string) => (await http.get<Post>(at(id))).data,
   /** `version` là bản đang sửa; bài đã đổi ở nơi khác thì 409. */
   update: async (
@@ -41,6 +45,7 @@ export const postService = {
       text: string
       visibility: PostVisibility
       attachmentIds: string[]
+      /** Chỉ người mới: số đã lưu giữ nguyên người của nó. */
       mentions?: MentionRequest[]
     },
   ) => (await http.put<Post>(at(id), body)).data,

@@ -2,6 +2,7 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'r
 import type { ReactNode } from 'react'
 import { ChatContext } from '@/contexts/chatContext'
 import { NotificationsContext, type NotificationsState } from '@/contexts/notificationsContext'
+import { postSignals } from '@/contexts/postSignals'
 import { PresenceFeedContext } from '@/contexts/presenceContext'
 import { useAuth } from '@/hooks/useAuth'
 import { notificationService } from '@/services/notificationService'
@@ -97,8 +98,9 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
           })
         } else if (event.type === 'notification.removed') {
           setNotice((shown) => (shown?.item.id === event.data.id ? undefined : shown))
-          // post.changed chưa có ai nghe ở đây; không phải tín hiệu của chat.
-        } else if (event.type !== 'post.changed') {
+        } else if (event.type === 'post.changed') {
+          postSignals.tell(event.data)
+        } else {
           chat(event)
         }
       },
