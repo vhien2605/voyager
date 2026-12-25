@@ -5,9 +5,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.net.http.HttpResponse;
 import java.text.Normalizer;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Random;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -369,6 +373,97 @@ class MessageSearchIntegrationTest extends GroupTestSupport {
     var face = named.path("people").get(0);
     assertThat(face.path("username").asString()).startsWith("u_");
     assertThat(face.path("avatar").path("url128").asString()).isNotEmpty();
+  }
+
+  /** Một tin đã chèn, để tính kết quả đúng bằng Java. */
+  private record Row(String conversation, long seq, Instant sentAt, boolean found) {}
+
+  @Test
+  void pagingThroughManyConversationsGivesEveryMatchOnceNewestFirst() {
+    var me = member();
+    var other = member();
+    var random = new Random(8);
+    var base = Instant.parse("2026-12-01T00:00:00Z");
+    var rows = new ArrayList<Row>();
+    var mine = new ArrayList<String>();
+    for (int c = 0; c < 8; c++) {
+      boolean own = c < 6;
+      var group = group(own ? List.of(me, other) : List.of(other));
+      if (own) {
+        mine.add(group);
+      }
+      // Giờ gửi không lùi khi seq tăng; bước 0 hoặc 1 giây nên trùng giờ trong và giữa các cuộc.
+      int second = 0;
+      int count = c == 0 ? 100 : 40;
+      for (int seq = 1; seq <= count; seq++) {
+        // Cuộc đầu: 60 tin cuối mới hơn mọi tin khác, nên chiếm liền mấy trang.
+        if (c == 0 && seq == 41) {
+          second = 1000;
+        }
+        second += random.nextInt(2);
+        boolean recalled = seq % 11 == 0;
+        boolean matching = seq % 9 != 0;
+        var at = base.plusSeconds(second);
+        jdbc.update(
+            "insert into messages (conversation_id, seq, sender_id, client_message_id, kind,"
+                + " body, sent_at, recalled_at)"
+                + " values (?::uuid, ?, ?, gen_random_uuid(), 'TEXT', ?, ?, ?)",
+            group,
+            seq,
+            other.id(),
+            recalled ? "" : (matching ? "trùng " : "khác ") + seq,
+            at.atOffset(ZoneOffset.UTC),
+            recalled ? at.atOffset(ZoneOffset.UTC) : null);
+        rows.add(new Row(group, seq, at, matching && !recalled));
+      }
+      jdbc.update(
+          "update conversations set last_seq = ?, last_message_at = ? where id = ?::uuid",
+          count,
+          base.plusSeconds(second).atOffset(ZoneOffset.UTC),
+          group);
+    }
+    // PostgreSQL so uuid theo byte, giống so chuỗi; UUID.compareTo của Java thì không.
+    var newestFirst =
+        Comparator.comparing(Row::sentAt)
+            .thenComparing(Row::conversation)
+            .thenComparingLong(Row::seq)
+            .reversed();
+    var expected =
+        rows.stream()
+            .filter(it -> it.found() && mine.contains(it.conversation()))
+            .sorted(newestFirst)
+            .toList();
+    assertThat(expected).hasSizeGreaterThanOrEqualTo(150);
+    assertThat(expected.subList(0, 45)).allMatch(it -> it.conversation().equals(mine.get(0)));
+
+    assertThat(allHits(me, null)).containsExactlyElementsOf(keys(expected));
+    for (var one : List.of(mine.get(0), mine.get(3))) {
+      assertThat(allHits(me, one))
+          .containsExactlyElementsOf(
+              keys(expected.stream().filter(it -> it.conversation().equals(one)).toList()));
+    }
+  }
+
+  private static List<String> keys(List<Row> rows) {
+    return rows.stream().map(it -> it.conversation() + ":" + it.seq()).toList();
+  }
+
+  private List<String> allHits(Member me, String conversation) {
+    var seen = new ArrayList<String>();
+    String cursor = null;
+    do {
+      var answer = found(me, "trung", conversation, cursor);
+      answer
+          .path("messages")
+          .forEach(
+              it ->
+                  seen.add(
+                      it.path("conversation").path("id").asString()
+                          + ":"
+                          + it.path("seq").asLong()));
+      cursor = answer.path("nextCursor").isNull() ? null : answer.path("nextCursor").asString();
+    } while (cursor != null && seen.size() <= 500);
+    return seen;
   }
 
   private static List<String> faces(JsonNode conversation) {

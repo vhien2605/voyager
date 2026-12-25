@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.zaxxer.hikari.HikariDataSource;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -49,21 +48,8 @@ class SearchQueryPlanTest {
       System.out.printf("V7 trên 1 triệu tin: %d ms%n", millis(started));
       jdbc.sql("vacuum analyze").update();
 
-      var index = "create index messages_search on messages using gin (";
-      var found = " where kind = 'TEXT' and recalled_at is null";
-      // Hai cách; cách của V7 đo sau cùng để kế hoạch bên dưới là của nó.
-      // Đã đo thêm btree_gin (conversation_id, search_text): chậm hơn nhiều, không giữ lại.
-      var variants = new LinkedHashMap<String, List<String>>();
-      variants.put("không chỉ mục tìm", List.of("drop index messages_search"));
-      variants.put("trigram (V7)", List.of(index + "search_text gin_trgm_ops)" + found));
-      long worst = 0;
-      for (var variant : variants.entrySet()) {
-        variant.getValue().forEach(sql -> jdbc.sql(sql).update());
-        jdbc.sql("analyze messages").update();
-        System.out.println("=== " + variant.getKey());
-        alone(postgres);
-        worst = together(postgres);
-      }
+      alone(postgres);
+      long worst = together(postgres);
       plans(postgres);
       assertThat(worst).isLessThanOrEqualTo(1000);
     }

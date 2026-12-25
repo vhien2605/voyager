@@ -17,13 +17,21 @@ import vt.voyager.community_service.domain.value.UserId;
 @Repository
 @RequiredArgsConstructor
 public class SearchRepositoryImpl implements SearchRepository {
-  // Quyền nằm ngay trong câu lệnh: chỉ nối từ dòng thành viên của người tìm.
+  // Quyền nằm ngay trong câu lệnh: chỉ đi từ dòng thành viên của người tìm. Mỗi cuộc dừng ở các
+  // tin trùng mới nhất theo seq: giờ gửi đọc khi đang khoá dòng cuộc trò chuyện nên trong một cuộc
+  // sent_at không lùi khi seq tăng, mới nhất theo seq cũng là mới nhất theo sent_at.
   private static final String HITS =
       "select m.conversation_id, m.seq, m.sender_id, m.sent_at, m.body"
           + " from conversation_members me"
-          + " join messages m on m.conversation_id = me.conversation_id"
-          + " where me.user_id = :user and m.kind = 'TEXT' and m.recalled_at is null"
-          + " and m.search_text like '%' || like_literal(fold_text(:q)) || '%'";
+          + " cross join lateral ("
+          + "select conversation_id, seq, sender_id, sent_at, body from messages"
+          + " where conversation_id = me.conversation_id"
+          + " and kind = 'TEXT' and recalled_at is null"
+          + " and search_text like '%' || like_literal(fold_text(:q)) || '%'";
+  private static final String BEFORE_CURSOR =
+      " and (sent_at, conversation_id, seq) < (:at, :after, :seq)";
+  private static final String PER_CONVERSATION =
+      " order by seq desc limit :limit) m where me.user_id = :user";
 
   private final JdbcClient jdbc;
 
@@ -31,11 +39,12 @@ public class SearchRepositoryImpl implements SearchRepository {
   public List<SearchHit> messages(
       UserId user, SearchTerm term, UUID conversationId, SearchCursor after, int limit) {
     var sql = new StringBuilder(HITS);
+    if (after != null) {
+      sql.append(BEFORE_CURSOR);
+    }
+    sql.append(PER_CONVERSATION);
     if (conversationId != null) {
       sql.append(" and me.conversation_id = :conversation");
-    }
-    if (after != null) {
-      sql.append(" and (m.sent_at, m.conversation_id, m.seq) < (:at, :after, :seq)");
     }
     sql.append(" order by m.sent_at desc, m.conversation_id desc, m.seq desc limit :limit");
     var query =

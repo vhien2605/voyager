@@ -1158,9 +1158,12 @@ function prepareMessages() {
 // Hai câu lệnh chép theo SearchRepositoryImpl của community-service, giá trị ghi thẳng vào: tin nhắn (trang đầu, mọi cuộc)
 // và tên các cuộc của người tìm (service so tên trong Java).
 const searchSql = (user, word) => `select m.conversation_id, m.seq, m.sender_id, m.sent_at, m.body
-  from conversation_members me join messages m on m.conversation_id = me.conversation_id
-  where me.user_id = '${user}' and m.kind = 'TEXT' and m.recalled_at is null
-    and m.search_text like '%' || like_literal(fold_text('${word}')) || '%'
+  from conversation_members me cross join lateral (
+    select conversation_id, seq, sender_id, sent_at, body from messages
+    where conversation_id = me.conversation_id and kind = 'TEXT' and recalled_at is null
+      and search_text like '%' || like_literal(fold_text('${word}')) || '%'
+    order by seq desc limit ${PAGE + 1}) m
+  where me.user_id = '${user}'
   order by m.sent_at desc, m.conversation_id desc, m.seq desc limit ${PAGE + 1}`
 const titlesSql = (user) => `select c.id, c.name, peer.user_id as peer_id from conversation_members me
   join conversations c on c.id = me.conversation_id
