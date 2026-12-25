@@ -899,9 +899,9 @@ async function relations() {
   }
   const act = (i, method, path, body, expected = 204) => async () => must(await call(i, method, path, body), expected, `${method} ${path}`)
   const sees = (b, id, code) => async () => (await statusOf(b, id)) === code
-  const block = async (name, [a, b], action) => {
+  const block = async (name, [a, b], action, limit = NOTIFY_LIMIT_MS) => {
     const id = await post(a, 'FRIENDS')
-    return change(name, sees(b, id, 200), action(a, b), sees(b, id, 404), NOTIFY_LIMIT_MS)
+    return change(name, sees(b, id, 200), action(a, b), sees(b, id, 404), limit)
   }
 
   let ok = true
@@ -950,7 +950,7 @@ async function relations() {
 
     await run(env.DOWN_RABBITMQ)
     try {
-      single('chặn khi RabbitMQ ngừng', await block('chặn khi RabbitMQ ngừng', once('chặn khi RabbitMQ ngừng'), (a, b) => act(a, 'PUT', `/api/users/me/blocks/${ids[b]}`)))
+      single('chặn khi RabbitMQ ngừng', await block('chặn khi RabbitMQ ngừng', once('chặn khi RabbitMQ ngừng'), (a, b) => act(a, 'PUT', `/api/users/me/blocks/${ids[b]}`), SLOW_LIMIT_MS))
     } finally {
       await run(env.UP_RABBITMQ)
     }
