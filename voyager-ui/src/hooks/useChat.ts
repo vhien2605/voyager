@@ -3,8 +3,8 @@ import type { ScrollArea } from '@/components/chat/ScrollArea'
 import type { PendingMessage } from '@/contexts/chatStore'
 import { useChatStore } from '@/hooks/useChatStore'
 import { messageService } from '@/services/messageService'
-import type { ApiError, ChatMessage, Conversation, MessagePage } from '@/types/api'
-import { mergeMessages, personName } from '@/utils/chat'
+import type { ApiError, ChatMessage, ChatReceipt, Conversation, MessagePage } from '@/types/api'
+import { mergeMessages, mergePointers, personName, type Pointers } from '@/utils/chat'
 
 /** Thiếu tới chừng này tin thì lấy tiếp; xa hơn thì bỏ cửa sổ cũ, lấy trang mới nhất. */
 const NEAR = 150
@@ -21,6 +21,8 @@ export function useChat(id: string, area: RefObject<ScrollArea | null>) {
   const [conversation, setConversation] = useState<Conversation>()
   const [messages, setMessages] = useState<ChatMessage[]>()
   const [lastSeq, setLastSeq] = useState(0)
+  /** Đã nhận, đã xem của những người khác: từ `GET /{id}` và từ tín hiệu, gộp theo số lớn nhất. */
+  const [pointers, setPointers] = useState<Pointers>({})
   /** Có tin mới tới trong lúc người đọc không ở đáy. */
   const [unseen, setUnseen] = useState(false)
   const [missing, setMissing] = useState(false)
@@ -98,6 +100,14 @@ export function useChat(id: string, area: RefObject<ScrollArea | null>) {
     [id, store],
   )
 
+  const note = useCallback(
+    (entries: ChatReceipt[]) => {
+      const theirs = entries.filter((it) => it.userId !== store.me)
+      setPointers((old) => mergePointers(old, theirs))
+    },
+    [store],
+  )
+
   const ask = useCallback(() => {
     const mine = ++asks.current
     const refused = refusals.current
@@ -107,12 +117,13 @@ export function useChat(id: string, area: RefObject<ScrollArea | null>) {
         if (mine !== asks.current || !alive.current) return
         store.conversation(found, at)
         members.current = found.members
+        note(found.members)
         setConversation(refused === refusals.current ? found : { ...found, canSend: false })
         setAskFailed(false)
       },
       (error: ApiError) => mine === asks.current && fail(error, setAskFailed),
     )
-  }, [id, store, fail])
+  }, [id, store, fail, note])
 
   /** Trang để thay cửa sổ: mới nhất, hoặc quanh tin đang đọc. `keep`: nếu lúc trang về người đọc
    *  đang ở trên mà trang không có tin đang đọc thì hỏi lại quanh tin đó. */
@@ -279,6 +290,7 @@ export function useChat(id: string, area: RefObject<ScrollArea | null>) {
         )
       },
       gone: () => setMissing(true),
+      receipts: note,
     })
     ask()
     void replace().then((done) => done && follow())
@@ -294,7 +306,22 @@ export function useChat(id: string, area: RefObject<ScrollArea | null>) {
       detach()
       document.removeEventListener('visibilitychange', back)
     }
-  }, [id, store, area, atEnd, raise, forward, reload, ask, extend, catchUp, show, replace, follow])
+  }, [
+    id,
+    store,
+    area,
+    atEnd,
+    raise,
+    forward,
+    reload,
+    ask,
+    note,
+    extend,
+    catchUp,
+    show,
+    replace,
+    follow,
+  ])
 
   // Vừa mất quyền gửi thì báo cho trình đọc màn hình: tiêu điểm có thể đang ở nơi khác.
   const couldSend = useRef(false)
@@ -325,11 +352,13 @@ export function useChat(id: string, area: RefObject<ScrollArea | null>) {
     loadingOlder.current = false
   }
 
-  const post = (dispatch: () => void) => {
+  const post = useCallback((dispatch: () => void) => {
     setSent((it) => it + 1)
     setAnnouncement('Đang gửi tin.')
     dispatch()
-  }
+  }, [])
+  // Giữ nguyên qua các lần vẽ: tín hiệu đã xem không được vẽ lại ô soạn.
+  const send = useCallback((text: string) => post(() => store.send(id, text)), [post, store, id])
 
   const behind = !!messages?.length && messages.at(-1)!.seq < lastSeq
 
@@ -337,6 +366,8 @@ export function useChat(id: string, area: RefObject<ScrollArea | null>) {
     conversation,
     messages,
     pending,
+    lastSeq,
+    pointers,
     missing,
     failed: askFailed || loadFailed,
     older,
@@ -344,7 +375,7 @@ export function useChat(id: string, area: RefObject<ScrollArea | null>) {
     announcement,
     hasNew: behind || unseen,
     loadOlder,
-    send: (text: string) => post(() => store.send(id, text)),
+    send,
     resend: (message: PendingMessage) => post(() => store.resend(id, message)),
     retry: () => {
       if (stale.current) return void reload()

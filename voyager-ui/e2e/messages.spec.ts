@@ -39,6 +39,27 @@ const tab = (page: Page) =>
 const unreadTab = (page: Page, count: number) =>
   expect(tab(page)).toHaveAccessibleName(count ? `Tin nhắn, ${count} cuộc chưa đọc` : 'Tin nhắn')
 const toast = (page: Page) => page.getByRole('link', { name: /^Tin mới từ/ })
+/** Dòng tin (cả chữ, trạng thái, ảnh đã xem) có bong bóng đúng chữ đó. */
+const line = (page: Page, text: string) =>
+  region(page)
+    .getByRole('listitem')
+    .filter({ has: page.locator('[data-anchor]').getByText(text, { exact: true }) })
+/** Mọi dòng đang có ảnh đã xem. */
+const seenLines = (page: Page) =>
+  region(page)
+    .getByRole('listitem')
+    .filter({ hasText: /Đã xem:/ })
+
+/** Chromium không màn hình coi mọi trang là đang hiện: giả tab ẩn. */
+async function setHidden(page: Page, hidden: boolean) {
+  await page.evaluate((hidden) => {
+    Object.defineProperty(document, 'visibilityState', {
+      value: hidden ? 'hidden' : 'visible',
+      configurable: true,
+    })
+    document.dispatchEvent(new Event('visibilitychange'))
+  }, hidden)
+}
 const another = async (browser: Browser, firstName: string) =>
   newPerson(await (await browser.newContext()).newPage(), firstName)
 
@@ -302,6 +323,10 @@ test('TC-042 cột theo bề rộng, hai phía, không có nút của chức nă
   await expect(binh.page.getByText('Đang gửi…')).toHaveCount(0)
   await an.page.reload()
   await expect(bubbles(an.page)).toHaveCount(4)
+  // Bình đang mở cuộc: tin mới được xem ngay, ảnh nằm dưới đúng tin đó.
+  await write(an.page, 'năm')
+  await expect(line(an.page, 'năm')).toContainText(`Đã xem: ${binh.name}`)
+  await expect(seenLines(an.page)).toHaveCount(1)
 
   const info = an.page.getByRole('complementary', { name: 'Thông tin' })
   const open = an.page.getByRole('button', { name: 'Thông tin cuộc trò chuyện' })
@@ -651,4 +676,97 @@ test('TC-011 mất mạng 55 tin: đủ, đúng thứ tự, chỗ đang đọc g
   await expect(bubbles(binh.page).last()).toHaveText(all.at(-1)!)
   await everything()
   expect(await binh.page.evaluate(() => 'notReloaded' in window), 'trang bị tải lại').toBe(true)
+})
+
+test('TC-013 Đã gửi, Đã nhận, Đã xem trên hai trình duyệt, mỗi lần đổi không quá 2 giây', async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(180_000)
+  const [an, binh] = await friends(page, browser)
+  const path = await chatFromProfile(an, binh)
+  await chatFromFriends(binh, an)
+  // Đủ tin để Bình kéo lên thì tin mới nằm ngoài phần đang hiện.
+  for (let i = 0; i < 30; i++) await post(binh.page, path, `tin cũ ${i}`)
+  await expect(line(an.page, 'tin cũ 29')).toBeVisible()
+
+  const times: string[] = []
+  /** `act` là việc làm đổi trạng thái; đo từ lúc nó xong tới khi An thấy. */
+  const within = async (what: string, act: () => Promise<unknown>, seen: () => Promise<void>) => {
+    await act()
+    const start = Date.now()
+    await seen()
+    const took = Date.now() - start
+    times.push(`${what}: ${took} ms`)
+    expect(took, what).toBeLessThanOrEqual(2_000)
+  }
+  const shows = (text: string, word: string) =>
+    expect(line(an.page, text).getByText(word, { exact: true })).toBeVisible()
+  /** Đợi đủ lâu cho một lần đổi rồi mới kết luận là không đổi. */
+  const stays = async (text: string, word: string) => {
+    await an.page.waitForTimeout(2_000)
+    await shows(text, word)
+    await expect(seenLines(an.page)).toHaveCount(0)
+  }
+
+  // 1. Bình không mở ứng dụng.
+  await binh.page.goto('about:blank')
+  await within(
+    'B offline, Đã gửi',
+    () => write(an.page, 'tin một'),
+    () => shows('tin một', 'Đã gửi'),
+  )
+  await stays('tin một', 'Đã gửi')
+
+  // 2. Bình mở trang khác của ứng dụng: có danh sách là đã nhận. Không tính giờ tải trang.
+  const loaded = binh.page.waitForResponse(/\/conversations(\?|$)/)
+  await within(
+    'B ở trang khác, Đã nhận',
+    async () => {
+      await binh.page.goto('/', { waitUntil: 'commit' })
+      await loaded
+    },
+    () => shows('tin một', 'Đã nhận'),
+  )
+  await stays('tin một', 'Đã nhận')
+
+  // 3. Bình mở cuộc nhưng tab ẩn.
+  await setHidden(binh.page, true)
+  await tab(binh.page).click()
+  await row(binh.page, an.name).click()
+  await expect(line(binh.page, 'tin một')).toBeAttached()
+  await within(
+    'B tab ẩn, Đã nhận',
+    () => write(an.page, 'tin hai'),
+    () => shows('tin hai', 'Đã nhận'),
+  )
+  await stays('tin hai', 'Đã nhận')
+
+  // 4. Bình nhìn cuộc đó nhưng tin nằm dưới phần đang hiện.
+  await region(binh.page).evaluate((box) => (box.scrollTop = 0))
+  await expect(line(binh.page, 'tin hai')).not.toBeInViewport()
+  await setHidden(binh.page, false)
+  await within(
+    'B kéo lên, Đã nhận',
+    () => write(an.page, 'tin ba'),
+    () => shows('tin ba', 'Đã nhận'),
+  )
+  await stays('tin ba', 'Đã nhận')
+
+  // 5. Bình thấy tin.
+  await within(
+    'B thấy tin, Đã xem',
+    () => binh.page.getByRole('button', { name: 'Tin nhắn mới' }).click(),
+    () => expect(line(an.page, 'tin ba')).toContainText(`Đã xem: ${binh.name}`),
+  )
+  const same = async () => {
+    await expect(line(an.page, 'tin ba')).toContainText(`Đã xem: ${binh.name}`)
+    await expect(seenLines(an.page)).toHaveCount(1)
+    await expect(region(an.page).getByText(/^Đã (gửi|nhận)$/)).toHaveCount(0)
+  }
+  await same()
+
+  await an.page.reload()
+  await same()
+  console.log(`TC-013: ${times.join('; ')}`)
 })

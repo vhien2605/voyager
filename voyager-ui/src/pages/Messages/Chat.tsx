@@ -186,6 +186,9 @@ export function Chat({ id }: { id: string }) {
               <MessageList
                 myId={myId}
                 other={other}
+                members={conversation.members}
+                pointers={chat.pointers}
+                lastSeq={chat.lastSeq}
                 messages={messages}
                 pending={pending}
                 onResend={resend}
