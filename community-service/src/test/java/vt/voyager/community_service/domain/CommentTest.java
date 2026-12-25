@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import vt.voyager.community_service.domain.value.ReactionKind;
 import vt.voyager.community_service.domain.aggregate.Comment;
 import vt.voyager.community_service.domain.exception.CommentVersionConflictException;
 import vt.voyager.community_service.domain.value.CommentId;
@@ -120,5 +121,26 @@ class CommentTest {
     assertThatThrownBy(() -> root.countReplies(-2)).isInstanceOf(IllegalStateException.class);
     assertThatThrownBy(() -> reply.countReplies(1)).isInstanceOf(IllegalStateException.class);
     assertThat(root.replyCount()).isEqualTo(1);
+  }
+
+  @Test
+  void aReactionMovesTheCountersOfTheCommentAndRaisesItsRevision() {
+    var comment =
+        Comment.root(
+            new CommentId(UUID.randomUUID()),
+            new PostId(UUID.randomUUID()),
+            new UserId(UUID.randomUUID()),
+            UUID.randomUUID(),
+            "chữ",
+            Instant.EPOCH);
+
+    assertThat(comment.countReaction(null, ReactionKind.LIKE)).isEqualTo(1);
+    assertThat(comment.countReaction(ReactionKind.LIKE, ReactionKind.SAD)).isEqualTo(2);
+    assertThat(comment.countReaction(ReactionKind.SAD, ReactionKind.SAD)).isEqualTo(2);
+    assertThat(comment.reactions().of(ReactionKind.SAD)).isEqualTo(1);
+    assertThat(comment.reactions().total()).isEqualTo(1);
+    assertThat(comment.version()).isEqualTo(1);
+    assertThatThrownBy(() -> comment.countReaction(ReactionKind.WOW, null))
+        .isInstanceOf(IllegalStateException.class);
   }
 }

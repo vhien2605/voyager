@@ -56,6 +56,27 @@ public final class CommentNotices {
     return people;
   }
 
+  /**
+   * Người viết bình luận có được báo về cảm xúc của {@code actor} không: cùng điều kiện như bình
+   * luận mới.
+   */
+  public static boolean reaches(
+      UserId writer,
+      Post post,
+      Viewer actor,
+      Circle authorCircle,
+      UserId rootWriter,
+      Circle writerCircle) {
+    return told(
+        writer,
+        post,
+        actor,
+        authorCircle,
+        rootWriter,
+        Map.of(writer, writerCircle),
+        Set.of(writer));
+  }
+
   private static boolean told(
       UserId it,
       Post post,
