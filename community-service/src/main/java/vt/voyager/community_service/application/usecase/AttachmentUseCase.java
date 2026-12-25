@@ -10,29 +10,31 @@ import vt.voyager.community_service.application.dto.Gallery;
 import vt.voyager.community_service.application.dto.UploadBatch;
 import vt.voyager.community_service.application.dto.UploadSlot;
 import vt.voyager.community_service.application.port.inbound.AttachmentPort;
+import vt.voyager.community_service.application.port.outbound.AttachmentQueryPort;
+import vt.voyager.community_service.domain.aggregate.Attachment;
 import vt.voyager.community_service.domain.aggregate.Conversation;
 import vt.voyager.community_service.domain.event.MediaDeleteRequested;
 import vt.voyager.community_service.domain.event.MessageChanged;
 import vt.voyager.community_service.domain.exception.NotFoundException;
 import vt.voyager.community_service.domain.exception.NotMessageableException;
-import vt.voyager.community_service.domain.exception.VideoLimitException;
 import vt.voyager.community_service.domain.port.EventPublisherPort;
 import vt.voyager.community_service.domain.port.MessageablePort;
 import vt.voyager.community_service.domain.port.ObjectStoragePort;
 import vt.voyager.community_service.domain.repository.AttachmentRepository;
 import vt.voyager.community_service.domain.repository.ConversationRepository;
-import vt.voyager.community_service.domain.repository.VideoSendRepository;
-import vt.voyager.community_service.domain.value.Attachment;
+import vt.voyager.community_service.domain.repository.VideoQuotaRepository;
 import vt.voyager.community_service.domain.value.AttachmentError;
+import vt.voyager.community_service.domain.value.AttachmentId;
 import vt.voyager.community_service.domain.value.AttachmentKind;
+import vt.voyager.community_service.domain.value.ConversationId;
 import vt.voyager.community_service.domain.value.ConversationKind;
 import vt.voyager.community_service.domain.value.GalleryCursor;
 import vt.voyager.community_service.domain.value.GalleryWindow;
-import vt.voyager.community_service.domain.value.MessageRef;
+import vt.voyager.community_service.domain.value.MessageId;
 import vt.voyager.community_service.domain.value.NewFile;
+import vt.voyager.community_service.domain.value.ProcessedFile;
 import vt.voyager.community_service.domain.value.Upload;
 import vt.voyager.community_service.domain.value.UserId;
-import vt.voyager.community_service.domain.value.VideoUse;
 
 @RequiredArgsConstructor
 public class AttachmentUseCase implements AttachmentPort {
@@ -40,66 +42,71 @@ public class AttachmentUseCase implements AttachmentPort {
 
   private final ConversationRepository conversations;
   private final AttachmentRepository attachments;
+  private final AttachmentQueryPort attachmentQuery;
   private final ObjectStoragePort storage;
   private final MessageablePort messageable;
   private final EventPublisherPort events;
-  private final VideoSendRepository videos;
+  private final VideoQuotaRepository videos;
   private final Clock clock;
 
   @Override
   public UploadBatch prepareUploads(UUID me, UUID conversationId, List<NewFile> files) {
     var kind = NewFile.requireAcceptable(files);
     var owner = new UserId(me);
-    var conversation = conversationOf(owner, conversationId);
+    var conversation = conversationOf(owner, new ConversationId(conversationId));
     if (conversation.kind() == ConversationKind.DIRECT
         && !messageable.between(owner, conversation.peerOf(owner)).allowed()) {
       throw new NotMessageableException();
     }
-    var uploads =
-        files.stream()
-            .map(
-                it -> {
-                  var id = UUID.randomUUID();
-                  return new Upload(id, "chat/" + id, it.contentType(), it.size());
-                })
-            .toList();
+    var ids = files.stream().map(it -> new AttachmentId(UUID.randomUUID())).toList();
+    var uploads = new ArrayList<Upload>();
+    for (int i = 0; i < ids.size(); i++) {
+      var file = files.get(i);
+      uploads.add(
+          new Upload(Attachment.objectKeyOf(ids.get(i)), file.contentType(), file.size()));
+    }
     var expiresAt = clock.instant().plus(kind.uploadLink());
     // Hỏi kho trước khi ghi: kho ngừng thì không còn lại dòng nào.
     var urls = storage.presignUploads(uploads, kind.uploadLink());
     var slots = new ArrayList<UploadSlot>();
-    for (int i = 0; i < uploads.size(); i++) {
-      slots.add(new UploadSlot(uploads.get(i).attachmentId(), urls.get(i), expiresAt));
+    for (int i = 0; i < ids.size(); i++) {
+      slots.add(new UploadSlot(ids.get(i).value(), urls.get(i), expiresAt));
     }
-    return new UploadBatch(conversationId, owner, kind, uploads, slots);
+    return new UploadBatch(conversationId, owner, kind, slots);
   }
 
   @Override
   public void storeUploads(UploadBatch batch) {
     // Xin song song vượt 20 video (write skew): khoá người rồi mới đọc giờ, đếm và ghi.
-    var video = batch.kind() == AttachmentKind.VIDEO;
-    if (video) {
-      videos.lock(batch.owner());
-    }
+    var quota = batch.kind() == AttachmentKind.VIDEO ? videos.lock(batch.owner()) : null;
     // Cắt về độ chính xác của database: retryAt tính lại từ dòng đã ghi phải khớp.
     var now = clock.instant().truncatedTo(ChronoUnit.MICROS);
-    if (video) {
-      VideoUse.nextFreeSlot(videos.uses(batch.owner()), now)
-          .ifPresent(
-              retryAt -> {
-                throw new VideoLimitException(retryAt);
-              });
-      batch.uploads().forEach(it -> videos.add(it.attachmentId(), batch.owner(), now));
+    var conversation = new ConversationId(batch.conversationId());
+    var files =
+        batch.slots().stream()
+            .map(
+                it ->
+                    Attachment.request(
+                        new AttachmentId(it.attachmentId()),
+                        conversation,
+                        batch.owner(),
+                        batch.kind(),
+                        now))
+            .toList();
+    if (quota != null) {
+      files.forEach(it -> quota.ask(it.id(), now));
+      videos.save(quota);
     }
-    attachments.add(
-        batch.conversationId(), batch.owner(), batch.kind(), batch.uploads(), now);
+    attachments.add(files);
   }
 
   @Override
   public Gallery list(UUID me, UUID conversationId, GalleryCursor after, Integer size) {
     var window = GalleryWindow.of(after, size);
-    conversationOf(new UserId(me), conversationId);
+    var id = new ConversationId(conversationId);
+    conversationOf(new UserId(me), id);
     // Lấy dư một dòng để biết còn trang sau.
-    var found = attachments.gallery(conversationId, window, window.size() + 1);
+    var found = attachmentQuery.gallery(id, window, window.size() + 1);
     var page = found.stream().limit(window.size()).toList();
     var next =
         found.size() > window.size()
@@ -119,12 +126,14 @@ public class AttachmentUseCase implements AttachmentPort {
     if (!attachments.firstTime(eventId)) {
       return;
     }
-    // Thu hồi hoặc job cùng lúc với kết quả (file mồ côi, hai kết cục): một UPDATE có điều kiện
-    // trên dòng file; khoá dòng xếp thứ tự, ai tới sau thấy kết quả của người trước.
-    var changed = attachments.complete(attachmentId, assetId, width, height, durationMs);
-    if (changed.isPresent()) {
-      announce(changed.get());
-    } else if (!attachments.assetOf(attachmentId).map(assetId::equals).orElse(false)) {
+    // Thu hồi hoặc job cùng lúc với kết quả (file mồ côi, hai kết cục): khoá dòng file rồi mới xét
+    // trạng thái; ai tới sau thấy kết quả của người trước.
+    var file = attachments.lock(new AttachmentId(attachmentId));
+    var processed = new ProcessedFile(assetId, width, height, durationMs);
+    if (file.isPresent() && file.get().ready(processed)) {
+      attachments.save(List.of(file.get()));
+      announce(file.get().message());
+    } else if (!file.map(Attachment::result).map(it -> it.assetId().equals(assetId)).orElse(false)) {
       // Lạ, đã thu hồi hoặc đã thành lỗi: không ai còn dùng được file vừa tạo.
       events.publish(new MediaDeleteRequested(assetId));
     }
@@ -132,35 +141,52 @@ public class AttachmentUseCase implements AttachmentPort {
 
   @Override
   public void failed(UUID eventId, UUID attachmentId, AttachmentError error) {
-    if (attachments.firstTime(eventId)) {
-      attachments.fail(attachmentId, error).ifPresent(this::announce);
+    if (!attachments.firstTime(eventId)) {
+      return;
     }
+    // Hai kết cục cho một file: khoá dòng file rồi mới xét trạng thái, như ready.
+    attachments
+        .lock(new AttachmentId(attachmentId))
+        .filter(it -> it.fail(error))
+        .ifPresent(
+            it -> {
+              attachments.save(List.of(it));
+              announce(it.message());
+            });
   }
 
   @Override
   public boolean cleanUp() {
-    var before = clock.instant().minus(Attachment.GIVE_UP_AFTER);
+    var now = clock.instant();
+    var before = now.minus(Attachment.GIVE_UP_AFTER);
     // Hai instance hoặc job chạy lại: mỗi lô khoá dòng của mình và bỏ qua dòng đang bị giữ.
     int removed = attachments.removeAbandoned(before, BATCH);
-    var stuck = attachments.failStuck(before, BATCH);
-    stuck.stream().distinct().forEach(this::announce);
+    // Job và kết quả cùng lúc (hai kết cục cho một file): khoá rồi mới xét trạng thái.
+    var stuck =
+        attachments.lockStuck(before, BATCH).stream().filter(it -> it.giveUp(now)).toList();
+    if (!stuck.isEmpty()) {
+      attachments.save(stuck);
+    }
+    stuck.stream().map(Attachment::message).distinct().forEach(this::announce);
     // Lượt còn tính không bao giờ cũ hơn mốc này: gửi tính 24 giờ, xin chưa gửi tính 1 giờ.
     int uses = videos.removeOld(before, BATCH);
     return removed == BATCH || stuck.size() == BATCH || uses == BATCH;
   }
 
   /** Nhóm có thể vừa bị xoá (người cuối rời): khi đó không còn ai để báo. */
-  private void announce(MessageRef message) {
+  private void announce(MessageId message) {
     conversations
-        .find(message.conversationId())
+        .find(message.conversation())
         .ifPresent(
             conversation ->
                 events.publish(
                     new MessageChanged(
-                        message.conversationId(), message.seq(), conversation.memberIds())));
+                        message.conversation().value(),
+                        message.seq(),
+                        conversation.memberIds())));
   }
 
-  private Conversation conversationOf(UserId user, UUID id) {
+  private Conversation conversationOf(UserId user, ConversationId id) {
     var conversation = conversations.find(id).orElseThrow(NotFoundException::new);
     conversation.member(user);
     return conversation;

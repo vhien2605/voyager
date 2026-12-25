@@ -19,8 +19,8 @@ export function PostCard({
 }: {
   post: Post
   onChange: (update: (post: Post) => Post) => void
-  /** Bài đã xoá hay không còn xem được. */
-  onRemove: () => void
+  /** Bài đã xoá, bị gỡ (`moderated`) hay không còn xem được. */
+  onRemove: (why?: 'moderated') => void
   /** Đưa con trỏ vào ô bình luận đang ở cạnh thẻ; vắng thì thẻ mở hộp nổi. */
   onComment?: () => void
 }) {

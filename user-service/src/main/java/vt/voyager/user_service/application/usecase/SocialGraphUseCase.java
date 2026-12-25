@@ -22,10 +22,10 @@ import vt.voyager.user_service.domain.exception.NotFollowableException;
 import vt.voyager.user_service.domain.exception.UserNotFoundException;
 import vt.voyager.user_service.domain.port.EventPublisherPort;
 import vt.voyager.user_service.domain.port.PairLockPort;
-import vt.voyager.user_service.domain.repository.PublicProfileRepository;
+import vt.voyager.user_service.application.port.outbound.PublicProfileQueryPort;
 import vt.voyager.user_service.domain.repository.SocialGraphRepository;
 import vt.voyager.user_service.domain.value.InvitationQuota;
-import vt.voyager.user_service.domain.value.PublicProfile;
+import vt.voyager.user_service.application.dto.PublicProfile;
 import vt.voyager.user_service.domain.value.ProfileVisibility;
 import vt.voyager.user_service.domain.value.Relationship;
 import vt.voyager.user_service.domain.value.UserId;
@@ -37,7 +37,7 @@ public class SocialGraphUseCase implements SocialGraphPort {
 
   private final PairLockPort pairs;
   private final SocialGraphRepository graph;
-  private final PublicProfileRepository people;
+  private final PublicProfileQueryPort people;
   private final EventPublisherPort events;
   private final Clock clock;
 

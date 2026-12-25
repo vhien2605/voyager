@@ -18,6 +18,7 @@ import vt.voyager.notification_service.domain.aggregate.Notification;
 import vt.voyager.notification_service.domain.exception.DirectoryUnavailableException;
 import vt.voyager.notification_service.domain.exception.InvalidFieldException;
 import vt.voyager.notification_service.domain.exception.NotificationNotFoundException;
+import vt.voyager.notification_service.domain.repository.ActorMarkRepository;
 import vt.voyager.notification_service.domain.port.UserDirectoryPort;
 import vt.voyager.notification_service.domain.repository.NotificationRepository;
 import vt.voyager.notification_service.domain.repository.SocialHistoryRepository;
@@ -34,6 +35,7 @@ public class BellUseCase implements BellPort {
 
   private final NotificationRepository notifications;
   private final SocialHistoryRepository history;
+  private final ActorMarkRepository marks;
   private final UserDirectoryPort directory;
   private final Clock clock;
 
@@ -55,13 +57,13 @@ public class BellUseCase implements BellPort {
       if (found.size() <= size) {
         break;
       }
-      before = found.getLast().id();
+      before = found.getLast().position();
     }
     if (lines.size() <= size) {
       return new BellResult(lines, null);
     }
     var page = List.copyOf(lines.subList(0, size));
-    return new BellResult(page, page.getLast().id());
+    return new BellResult(page, page.getLast().position());
   }
 
   @Override
@@ -90,16 +92,17 @@ public class BellUseCase implements BellPort {
   }
 
   @Override
-  public void readUpTo(UUID me, long id) {
+  public void readUpTo(UUID me, long position) {
     var recipient = new UserId(me);
     notifications.lockBells(recipient);
-    notifications.markReadUpTo(recipient, id, clock.instant());
+    notifications.markReadUpTo(recipient, position, clock.instant());
   }
 
   @Override
   public void purge() {
     notifications.purge(clock.instant().minus(KEEP_NOTIFICATIONS));
     history.purge(clock.instant().minus(KEEP_HISTORY));
+    marks.purge(clock.instant().minus(KEEP_HISTORY));
   }
 
   private List<BellResult.Line> visible(List<Notification> found) {
@@ -109,7 +112,7 @@ public class BellUseCase implements BellPort {
   private static List<BellResult.Line> visible(
       List<Notification> found, Map<UserId, Person> people) {
     return found.stream()
-        .filter(it -> it.visibleCount(people) > 0)
+        .filter(it -> it.shownIn(people))
         .map(
             it ->
                 new BellResult.Line(
@@ -118,7 +121,12 @@ public class BellUseCase implements BellPort {
                     it.createdAt(),
                     it.read(),
                     it.visibleIn(people).stream().limit(SHOWN_PEOPLE).toList(),
-                    it.visibleCount(people)))
+                    it.visibleCount(people),
+                    it.position(),
+                    it.postId(),
+                    it.commentId(),
+                    it.contentKind() == null ? null : it.contentKind().name(),
+                    it.contentAt()))
         .toList();
   }
 
