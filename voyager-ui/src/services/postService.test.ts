@@ -1,0 +1,28 @@
+import { describe, expect, it, vi } from 'vitest'
+import { http } from '@/services/http'
+import { postService } from '@/services/postService'
+
+vi.mock('@/services/http', () => ({
+  http: { get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() },
+}))
+
+describe('postService', () => {
+  it('calls the four post routes', async () => {
+    vi.mocked(http.post).mockResolvedValue({ data: 'made' })
+    vi.mocked(http.get).mockResolvedValue({ data: 'read' })
+    vi.mocked(http.put).mockResolvedValue({ data: 'changed' })
+    vi.mocked(http.delete).mockResolvedValue({})
+    const create = { clientPostId: 'c', text: 't', visibility: 'ONLY_ME' as const }
+    const update = { version: 2, text: 't', visibility: 'PUBLIC' as const, attachmentIds: ['a'] }
+
+    await expect(postService.create(create)).resolves.toBe('made')
+    await expect(postService.get('a/b')).resolves.toBe('read')
+    await expect(postService.update('p1', update)).resolves.toBe('changed')
+    await postService.remove('p1')
+
+    expect(http.post).toHaveBeenCalledWith('/posts', create)
+    expect(http.get).toHaveBeenCalledWith('/posts/a%2Fb')
+    expect(http.put).toHaveBeenCalledWith('/posts/p1', update)
+    expect(http.delete).toHaveBeenCalledWith('/posts/p1')
+  })
+})

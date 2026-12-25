@@ -11,6 +11,7 @@ import { PeopleGridPage } from '@/pages/Friends/PeopleGridPage'
 import { MessagesPage } from '@/pages/Messages/MessagesPage'
 import { NotificationsPage } from '@/pages/Notifications/NotificationsPage'
 import { PeoplePage } from '@/pages/People/PeoplePage'
+import { PostPage } from '@/pages/Post/PostPage'
 import { PreferencesPage } from '@/pages/Preferences/PreferencesPage'
 import { ProfilePage } from '@/pages/Profile/ProfilePage'
 import { PublicProfilePage } from '@/pages/PublicProfile/PublicProfilePage'
@@ -46,6 +47,7 @@ export const router = createBrowserRouter([
           { path: PATHS.messages, element: <MessagesPage /> },
           { path: PATHS.conversation, element: <MessagesPage /> },
           { path: PATHS.notifications, element: <NotificationsPage /> },
+          { path: PATHS.post, element: <PostPage /> },
           { path: PATHS.publicProfile, element: <PublicProfilePage /> },
           { path: `${PATHS.publicProfile}/:tab`, element: <PublicProfilePage /> },
           { path: PATHS.adminUsers, element: <AdminUsersPage /> },

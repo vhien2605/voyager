@@ -5,11 +5,11 @@ import { authService } from '@/services/authService'
 
 export function RequireAuth() {
   const { user, loading } = useAuth()
-  const { pathname } = useLocation()
+  const { pathname, search } = useLocation()
 
   useEffect(() => {
-    if (!loading && !user) void authService.login(pathname)
-  }, [loading, user, pathname])
+    if (!loading && !user) void authService.login(pathname + search)
+  }, [loading, user, pathname, search])
 
   return user ? <Outlet /> : <p className="text-ink-2">Đang chuyển tới trang đăng nhập…</p>
 }
