@@ -4,6 +4,9 @@ import java.time.Clock;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import vt.voyager.community_service.domain.repository.PostRepository;
+import vt.voyager.community_service.domain.repository.CommentRepository;
+import vt.voyager.community_service.application.port.inbound.CommentPort;
+import vt.voyager.community_service.application.usecase.CommentUseCase;
 import vt.voyager.community_service.domain.port.CirclePort;
 import vt.voyager.community_service.application.usecase.PostViewUseCase;
 import vt.voyager.community_service.application.usecase.PostUseCase;
@@ -134,6 +137,19 @@ public class UseCaseConfig {
   @Bean
   PostViewUseCase postViews(UserDirectoryPort directory) {
     return new PostViewUseCase(directory);
+  }
+
+  @Bean
+  CommentPort commentPort(
+      PostAccessUseCase access,
+      CommentRepository comments,
+      CirclePort circles,
+      UserDirectoryPort directory,
+      ActionQuotaPort quota,
+      EventPublisherPort events,
+      Clock clock) {
+    return new CommentUseCase(
+        access, comments, circles, directory, quota, events, clock);
   }
 
   @Bean

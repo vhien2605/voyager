@@ -25,7 +25,22 @@ class PostViewingMatrixIntegrationTest extends PostTestSupport {
       String name, boolean writes, BiFunction<Member, UUID, HttpResponse<String>> call) {}
 
   private List<Path> paths() {
-    return List.of(new Path("GET bài", false, this::view));
+    return List.of(
+        new Path("GET bài", false, this::view),
+        new Path("GET bình luận", false, this::rootComments),
+        new Path("viết bình luận", true, this::writeComment));
+  }
+
+  private HttpResponse<String> rootComments(Member me, UUID post) {
+    return call("GET", POSTS + "/" + post + "/comments", me.token());
+  }
+
+  private HttpResponse<String> writeComment(Member me, UUID post) {
+    return send(
+        "POST",
+        POSTS + "/" + post + "/comments",
+        me.token(),
+        "{\"clientCommentId\":\"" + UUID.randomUUID() + "\",\"text\":\"x\"}");
   }
 
   private List<Actor> actors(Member a) {
@@ -80,7 +95,10 @@ class PostViewingMatrixIntegrationTest extends PostTestSupport {
           var where = path.name() + ", " + actor.name() + ", " + post.getKey();
           if (allowed) {
             if (response.statusCode() >= 300
-                || !path.writes() && body(response).path("readOnly").asBoolean() != (cell == 'R')) {
+                // Chỉ thân của bài mang readOnly; việc nó luôn có mặt được test ở dưới.
+                || !path.writes()
+                    && body(response).has("readOnly")
+                    && body(response).path("readOnly").asBoolean() != (cell == 'R')) {
               wrong.add(where + ": " + response.statusCode() + " " + response.body());
             }
           } else if (response.statusCode() != 404 || !response.body().equals(unknown.body())) {
