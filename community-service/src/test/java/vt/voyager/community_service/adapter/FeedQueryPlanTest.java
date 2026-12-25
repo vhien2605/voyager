@@ -18,7 +18,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.testcontainers.postgresql.PostgreSQLContainer;
-import vt.voyager.community_service.adapter.outbound.persistence.repository.FeedRepositoryImpl;
+import vt.voyager.community_service.adapter.outbound.persistence.repository.FeedQueryAdapter;
 import vt.voyager.community_service.domain.aggregate.Post;
 import vt.voyager.community_service.domain.value.Circle;
 import vt.voyager.community_service.domain.value.PostPosition;
@@ -75,7 +75,7 @@ class FeedQueryPlanTest {
         var viewer = viewer(authors);
         for (var after : new PostPosition[] {null, deep}) {
           try (var one = single(postgres)) {
-            var repository = new FeedRepositoryImpl(JdbcClient.create(one));
+            var repository = new FeedQueryAdapter(JdbcClient.create(one));
             System.out.printf(
                 "%d người%s%s: bước 1 %s; bước 2 %s%n",
                 size,
@@ -113,6 +113,9 @@ class FeedQueryPlanTest {
           r -> r.amongNewest(viewer(active), ids(active), after, PAGE));
       explain(postgres, "bước 1, 1.500 người lâu không đăng", after,
           r -> r.amongNewest(viewer(cold), ids(cold), after, PAGE));
+      var thousand = FeedData.authors(8501, 9500);
+      explain(postgres, "bước 2, 1.000 người lâu không đăng", after,
+          r -> r.byAuthors(viewer(thousand), ids(thousand), after, PAGE));
       explain(postgres, "bước 2, 1.500 người lâu không đăng", after,
           r -> r.byAuthors(viewer(cold), ids(cold), after, PAGE));
       explain(postgres, "bước 2, 3 người", after,
@@ -123,7 +126,7 @@ class FeedQueryPlanTest {
   }
 
   private interface Query {
-    List<Post> run(FeedRepositoryImpl repository);
+    List<Post> run(FeedQueryAdapter repository);
   }
 
   /** Kế hoạch của lần 1 và lần 30, do auto_explain ghi. */
@@ -135,7 +138,7 @@ class FeedQueryPlanTest {
       for (var setting : List.of("log_min_duration = 0", "log_analyze = on")) {
         jdbc.sql("set auto_explain." + setting).update();
       }
-      var repository = new FeedRepositoryImpl(jdbc);
+      var repository = new FeedQueryAdapter(jdbc);
       for (int i = 1; i <= RUNS; i++) {
         int before = postgres.getLogs().length();
         query.run(repository);

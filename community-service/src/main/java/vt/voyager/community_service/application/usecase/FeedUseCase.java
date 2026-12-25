@@ -10,10 +10,10 @@ import vt.voyager.community_service.application.dto.FeedPage;
 import vt.voyager.community_service.application.dto.PostPage;
 import vt.voyager.community_service.application.dto.PostView;
 import vt.voyager.community_service.application.port.inbound.FeedPort;
+import vt.voyager.community_service.application.port.outbound.FeedQueryPort;
 import vt.voyager.community_service.domain.aggregate.Post;
 import vt.voyager.community_service.domain.exception.PostUnavailableException;
 import vt.voyager.community_service.domain.port.UserDirectoryPort;
-import vt.voyager.community_service.domain.repository.FeedRepository;
 import vt.voyager.community_service.domain.value.FeedCursor;
 import vt.voyager.community_service.domain.value.FeedSection;
 import vt.voyager.community_service.domain.value.PostPageSize;
@@ -30,14 +30,14 @@ public class FeedUseCase implements FeedPort {
   /**
    * Từ số người này trở xuống thì hỏi thẳng từng người, không lọc trong các bài mới nhất trước. Đo
    * 2026-12-25 trên 200.000 bài của 10.000 người, trang 10 bài, trung vị (bước 1 / bước 2): 10 người
-   * 2,8 / 1,9 ms (bước 1 chỉ được 1 bài); 30 người 3,1 / 3,4 ms (3 bài); 60 người 3,6 / 6,0 ms (đủ
-   * trang); 100 người 4,0 / 10,1 ms; 1.500 người 6,1 / 811 ms.
+   * 1,9 / 0,9 ms (bước 1 chỉ được 1 bài); 30 người 1,4 / 1,4 ms (3 bài); 60 người 1,6 / 2,4 ms (đủ
+   * trang); 100 người 2,2 / 2,7 ms; 1.500 người 2,1 / 21 ms.
    */
   private static final int FEW_AUTHORS = 50;
 
   private final PostAccessUseCase access;
   private final PostViewUseCase views;
-  private final FeedRepository lists;
+  private final FeedQueryPort lists;
   private final UserDirectoryPort directory;
 
   @Override

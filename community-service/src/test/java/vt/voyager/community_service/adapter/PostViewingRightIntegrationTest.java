@@ -22,7 +22,7 @@ import vt.voyager.community_service.application.usecase.PostViewUseCase;
 import vt.voyager.community_service.domain.aggregate.Post;
 import vt.voyager.community_service.domain.exception.PostUnavailableException;
 import vt.voyager.community_service.domain.port.UserDirectoryPort;
-import vt.voyager.community_service.domain.repository.FeedRepository;
+import vt.voyager.community_service.application.port.outbound.FeedQueryPort;
 import vt.voyager.community_service.domain.value.Access;
 import vt.voyager.community_service.domain.value.Circle;
 import vt.voyager.community_service.domain.value.Person;
@@ -198,7 +198,7 @@ class PostViewingRightIntegrationTest extends PostTestSupport {
     assertThat(wrong).isEmpty();
   }
 
-  @Autowired FeedRepository lists;
+  @Autowired FeedQueryPort lists;
 
   /** Ba câu của bảng tin và trang cá nhân, từng câu một, theo cùng bảng. */
   @Test

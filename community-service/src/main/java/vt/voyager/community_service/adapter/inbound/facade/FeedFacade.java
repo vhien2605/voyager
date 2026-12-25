@@ -66,7 +66,7 @@ public class FeedFacade {
   }
 
   private static String text(PostPosition position) {
-    return ChronoUnit.MICROS.between(Instant.EPOCH, position.createdAt()) + ":" + position.id();
+    return ChronoUnit.MICROS.between(Instant.EPOCH, position.createdAt()) + ":" + position.postId();
   }
 
   private static PostPosition parse(String plain) {

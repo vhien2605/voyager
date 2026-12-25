@@ -7,7 +7,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import vt.voyager.community_service.domain.aggregate.Post;
-import vt.voyager.community_service.domain.repository.FeedRepository;
+import vt.voyager.community_service.application.port.outbound.FeedQueryPort;
 import vt.voyager.community_service.domain.value.PostPosition;
 import vt.voyager.community_service.domain.value.UserId;
 import vt.voyager.community_service.domain.value.Viewer;
@@ -15,7 +15,7 @@ import vt.voyager.community_service.domain.value.Viewer;
 /** Ba câu của bảng tin; quyền xem lấy nguyên từ {@link PostVisibilitySql}. */
 @Repository
 @RequiredArgsConstructor
-public class FeedRepositoryImpl implements FeedRepository {
+public class FeedQueryAdapter implements FeedQueryPort {
   /** Số bài mới nhất bước 1 của phần CIRCLE nhìn tới (ADR-001). */
   private static final int NEWEST = 2000;
 
@@ -87,7 +87,7 @@ public class FeedRepositoryImpl implements FeedRepository {
       statement =
           statement
               .param("at", after.createdAt().atOffset(ZoneOffset.UTC))
-              .param("id", after.id());
+              .param("id", after.postId());
     }
     return PostVisibilitySql.bind(statement, viewer).query(PostRepositoryImpl::post).list();
   }

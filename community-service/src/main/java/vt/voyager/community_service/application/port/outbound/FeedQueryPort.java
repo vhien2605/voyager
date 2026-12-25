@@ -1,4 +1,4 @@
-package vt.voyager.community_service.domain.repository;
+package vt.voyager.community_service.application.port.outbound;
 
 import java.util.List;
 import java.util.Set;
@@ -11,7 +11,7 @@ import vt.voyager.community_service.domain.value.Viewer;
  * Các danh sách bài. Câu nào cũng chỉ trả bài người xem thấy được, mới nhất trước, đứng sau {@code
  * after} (trống là từ đầu), nhiều nhất {@code limit} bài. Chưa bỏ người đăng bị khoá.
  */
-public interface FeedRepository {
+public interface FeedQueryPort {
   /**
    * Của những người trong {@code authors}, chỉ tìm trong một số có hạn bài mới nhất của cả hệ
    * thống: trả thiếu {@code limit} không có nghĩa là hết bài.

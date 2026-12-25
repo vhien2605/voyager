@@ -3,7 +3,7 @@ package vt.voyager.community_service.adapter.configuration;
 import java.time.Clock;
 import vt.voyager.community_service.application.port.inbound.FeedPort;
 import vt.voyager.community_service.application.usecase.FeedUseCase;
-import vt.voyager.community_service.domain.repository.FeedRepository;
+import vt.voyager.community_service.application.port.outbound.FeedQueryPort;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import vt.voyager.community_service.domain.repository.PostRepository;
@@ -165,7 +165,7 @@ public class UseCaseConfig {
   FeedPort feedPort(
       PostAccessUseCase access,
       PostViewUseCase views,
-      FeedRepository feed,
+      FeedQueryPort feed,
       UserDirectoryPort directory) {
     return new FeedUseCase(access, views, feed, directory);
   }
