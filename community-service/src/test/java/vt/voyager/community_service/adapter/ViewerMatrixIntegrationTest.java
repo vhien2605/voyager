@@ -341,7 +341,9 @@ class ViewerMatrixIntegrationTest extends ApiTestSupport {
             "action",
             "subjects",
             "new_admin",
-            "search_text");
+            "search_text",
+            // V13 (M17), được để trống: câu ghi cũ ở trên không nhắc tới cột này.
+            "shared_post_id");
   }
 
   @Test

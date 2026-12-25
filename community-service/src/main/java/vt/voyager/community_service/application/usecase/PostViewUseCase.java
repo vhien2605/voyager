@@ -79,7 +79,7 @@ public class PostViewUseCase {
     return found;
   }
 
-  // Ba loại dưới đây do story sau điền; khoá của Map là mã bài.
+  // Các phần dưới đây hỏi một lần cho cả trang; khoá của Map là mã bài.
 
   private Map<UUID, ReactionKind> myReactions(Viewer viewer, List<Post> posts) {
     return reactionStore.kindsOf(
