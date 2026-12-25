@@ -19,6 +19,8 @@ import org.springframework.context.annotation.Configuration;
 public class MessagingConfig {
   public static final String WORK_QUEUE = "media.q";
   public static final String RETRY_QUEUE = WORK_QUEUE + ".retry";
+  public static final String VIDEO_QUEUE = "media.video.q";
+  public static final String VIDEO_RETRY_QUEUE = VIDEO_QUEUE + ".retry";
 
   @Bean
   Declarables mediaMessaging() {
@@ -58,6 +60,28 @@ public class MessagingConfig {
         BindingBuilder.bind(work).to(requests).with("media.delete.requested"),
         BindingBuilder.bind(reply).to(results).with("media.attachment.ready"),
         BindingBuilder.bind(reply).to(results).with("media.attachment.failed"));
+  }
+
+  /**
+   * Video có hàng riêng để ảnh và lệnh xoá không phải chờ. Exchange, hàng việc, DLQ và binding khai
+   * giống hệt community-service.
+   */
+  @Bean
+  Declarables videoMessaging() {
+    var requests = new TopicExchange("voyager.community");
+    Queue work = durable(VIDEO_QUEUE);
+    Queue retry =
+        QueueBuilder.durable(VIDEO_RETRY_QUEUE)
+            .deadLetterExchange("")
+            .deadLetterRoutingKey(VIDEO_QUEUE)
+            .build();
+    Queue dead = QueueBuilder.durable(VIDEO_QUEUE + ".dlq").build();
+    return new Declarables(
+        requests,
+        work,
+        retry,
+        dead,
+        BindingBuilder.bind(work).to(requests).with("media.attachment.video.requested"));
   }
 
   private static Queue durable(String name) {

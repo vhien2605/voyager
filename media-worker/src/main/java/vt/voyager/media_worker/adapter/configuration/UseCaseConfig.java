@@ -10,13 +10,14 @@ import vt.voyager.media_worker.application.usecase.MediaUseCase;
 import vt.voyager.media_worker.domain.port.EventPublisherPort;
 import vt.voyager.media_worker.domain.port.ImageProcessorPort;
 import vt.voyager.media_worker.domain.port.ObjectStoragePort;
+import vt.voyager.media_worker.domain.port.VideoProcessorPort;
 import vt.voyager.media_worker.domain.repository.InboxRepository;
 import vt.voyager.media_worker.domain.repository.MediaAssetRepository;
 import vt.voyager.media_worker.domain.repository.ProcessingJobRepository;
 
 @Configuration
 @EnableScheduling
-@EnableConfigurationProperties(StorageProperties.class)
+@EnableConfigurationProperties({StorageProperties.class, VideoProperties.class})
 public class UseCaseConfig {
 
   @Bean
@@ -32,7 +33,10 @@ public class UseCaseConfig {
       MediaAssetRepository assets,
       ProcessingJobRepository jobs,
       InboxRepository inbox,
-      Clock clock) {
-    return new MediaUseCase(images, storage, events, assets, jobs, inbox, clock);
+      Clock clock,
+      VideoProcessorPort videos,
+      VideoProperties video) {
+    return new MediaUseCase(
+        images, storage, events, assets, jobs, inbox, clock, videos, video.timeLimit());
   }
 }
