@@ -1276,10 +1276,7 @@ test('TC-037 và TC-042 tìm chỉ bằng bàn phím, năm bề rộng không cu
   await expect(hits(an.page)).toHaveCount(2)
   for (const width of [390, 900, 1366, 1920, 2560]) {
     await an.page.setViewportSize({ width, height: 800 })
-    // Ở 390 đang là khung chat: về danh sách để thấy kết quả.
-    if (width === 390) {
-      await an.page.getByRole('button', { name: 'Quay lại' }).click()
-    }
+    // Đang tìm thì ở 390 kết quả nằm trước, khung chat ở sau.
     await expect(hits(an.page).first()).toBeVisible()
     expect(
       await an.page.evaluate(() => document.documentElement.scrollWidth - innerWidth),

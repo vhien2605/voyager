@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { StrictMode, useLayoutEffect, useRef } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ScrollArea } from '@/components/chat/ScrollArea'
 
@@ -70,6 +71,35 @@ describe('ScrollArea', () => {
     expect(box.scrollTop).toBe(200)
     view.rerender(area(1, 13, 1))
     expect(box.scrollTop).toBe(1300)
+  })
+
+  // StrictMode gắn khung hai lần; lần sau không được bỏ chỗ vừa tới.
+  it('stays at the row it was opened at when React mounts it twice', () => {
+    vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockReturnValue(1000)
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(300)
+    function Opening({ ready }: { ready: boolean }) {
+      const area = useRef<ScrollArea>(null)
+      useLayoutEffect(() => {
+        if (!ready) return
+        const first = screen.getByText('1')
+        first.scrollIntoView = () => {
+          screen.getByTestId('scroll').scrollTop = 0
+        }
+        area.current!.reveal(first)
+      }, [ready])
+      return (
+        ready && (
+          <ScrollArea ref={area} sent={0} stick={false} onNearTop={onNearTop}>
+            {rows(1, 10)}
+          </ScrollArea>
+        )
+      )
+    }
+    const view = render(<Opening ready={false} />, { wrapper: StrictMode })
+
+    view.rerender(<Opening ready />)
+
+    expect(screen.getByTestId('scroll').scrollTop).toBe(0)
   })
 
   it('asks for older rows near the top only', () => {
