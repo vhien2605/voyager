@@ -1,8 +1,8 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 
 /**
  * M02 Khám phá địa điểm, khách chưa đăng nhập. Tên test theo TC của
- * docs/features/place-explore/06-testcases.md. TC-041 thêm ở TASK-008.
+ * docs/features/place-explore/06-testcases.md. TC-041 là người đã đăng nhập.
  */
 test.describe('place-explore (khách)', () => {
   test('TC-039 khách tìm, lọc và mở chi tiết', async ({ page }) => {
@@ -57,5 +57,39 @@ test.describe('place-explore (khách)', () => {
     await expect(page.getByRole('table', { name: 'Giờ mở cửa' })).toContainText('Mở cả ngày')
     await expect(page.getByText(/Giờ mở cửa và giá vé có thể thay đổi/)).toBeVisible()
     expect(page.url()).not.toContain(':8180')
+  })
+})
+
+const submit = (page: Page) =>
+  page.locator('button[type=submit], input[type=submit]').first().click()
+
+test.describe('place-explore (đã đăng nhập)', () => {
+  test('TC-041 người đã đăng nhập duyệt Explore không bị mất phiên', async ({ page }) => {
+    const password = process.env.SEED_PASSWORD
+    test.skip(!password, 'Cần SEED_PASSWORD từ infra/.env')
+    const unauthorized: string[] = []
+    page.on('response', (r) => {
+      if (r.status() === 401) unauthorized.push(r.url())
+    })
+
+    await page.goto('/profile')
+    await page.locator('#username').fill('user@voyager.test')
+    await page.locator('#password').fill(password!)
+    await submit(page)
+    await expect(page.getByText('user@voyager.test')).toBeVisible()
+
+    await page.getByRole('link', { name: 'Khám phá' }).click()
+    const box = page.getByRole('searchbox', { name: 'Tìm địa điểm' })
+    await box.fill('my khe')
+    await box.press('Enter')
+    await page.getByRole('link', { name: /Bãi biển Mỹ Khê/ }).click()
+    await expect(page.getByRole('heading', { name: 'Bãi biển Mỹ Khê' })).toBeVisible()
+    await expect(page.getByRole('table', { name: 'Giờ mở cửa' })).toContainText('Mở cả ngày')
+
+    // Tải lại trang hồ sơ: phiên vẫn còn, không phải đăng nhập lại (EC-012).
+    await page.goto('/profile')
+    await expect(page.getByText('user@voyager.test')).toBeVisible()
+    await expect(page.locator('#username')).toHaveCount(0)
+    expect(unauthorized).toEqual([])
   })
 })
