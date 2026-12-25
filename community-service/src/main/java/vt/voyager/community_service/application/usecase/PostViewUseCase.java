@@ -1,19 +1,26 @@
 package vt.voyager.community_service.application.usecase;
 
+import vt.voyager.community_service.application.port.outbound.PostQueryPort;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import vt.voyager.community_service.application.dto.AttachmentView;
 import vt.voyager.community_service.application.dto.PostView;
 import vt.voyager.community_service.domain.aggregate.Post;
 import vt.voyager.community_service.domain.port.UserDirectoryPort;
+import vt.voyager.community_service.application.port.outbound.PostQueryPort;
+import vt.voyager.community_service.application.port.outbound.ReactionQueryPort;
 import vt.voyager.community_service.domain.value.Access;
 import vt.voyager.community_service.domain.value.Person;
 import vt.voyager.community_service.domain.value.ReactionKind;
 import vt.voyager.community_service.domain.value.Viewer;
+import java.util.HashMap;
+import vt.voyager.community_service.domain.value.AttachmentStatus;
 
 /**
  * Ghép bài thành thứ người xem thấy, mỗi loại dữ liệu một truy vấn cho cả trang. Chỉ đưa vào những
@@ -22,6 +29,9 @@ import vt.voyager.community_service.domain.value.Viewer;
 @RequiredArgsConstructor
 public class PostViewUseCase {
   private final UserDirectoryPort directory;
+  private final PostQueryPort queries;
+  private final MentionUseCase mentionRules;
+  private final ReactionQueryPort reactionStore;
 
   /** Giữ thứ tự; bỏ bài của người đăng đang bị khoá. */
   public List<PostView> of(Viewer viewer, List<Post> posts) {
@@ -30,9 +40,9 @@ public class PostViewUseCase {
     var shown =
         posts.stream()
             .filter(
-                it -> it.authorId().equals(viewer.id()) || people.containsKey(it.authorId()))
+                it -> it.authorId().equals(viewer.user()) || people.containsKey(it.authorId()))
             .toList();
-    var files = files(shown);
+    var files = files(viewer, shown);
     var reactions = myReactions(viewer, shown);
     var mentions = mentions(viewer, shown);
     var originals = originals(viewer, shown);
@@ -44,29 +54,64 @@ public class PostViewUseCase {
               post,
               author,
               viewer.access(post, true, true) == Access.READ_ONLY,
-              reactions.get(post.id()),
-              files.getOrDefault(post.id(), List.of()),
-              mentions.getOrDefault(post.id(), List.of()),
-              originals.get(post.id())));
+              reactions.get(post.id().value()),
+              files.getOrDefault(post.id().value(), List.of()),
+              mentions.getOrDefault(post.id().value(), List.of()),
+              originals.get(post.id().value())));
     }
     return views;
   }
 
-  // Bốn loại dưới đây do story sau điền; khoá của Map là mã bài.
-
-  private Map<UUID, List<AttachmentView>> files(List<Post> posts) {
-    return Map.of();
+  /** File hỏng chỉ người đăng thấy. */
+  private Map<UUID, List<AttachmentView>> files(Viewer viewer, List<Post> posts) {
+    if (posts.isEmpty()) {
+      return Map.of();
+    }
+    var found = new HashMap<>(queries.files(posts.stream().map(it -> it.id().value()).toList()));
+    for (var post : posts) {
+      if (!post.authorId().equals(viewer.user())) {
+        found.computeIfPresent(
+            post.id().value(),
+            (id, list) ->
+                list.stream().filter(it -> it.status() != AttachmentStatus.FAILED).toList());
+      }
+    }
+    return found;
   }
 
+  // Ba loại dưới đây do story sau điền; khoá của Map là mã bài.
+
   private Map<UUID, ReactionKind> myReactions(Viewer viewer, List<Post> posts) {
-    return Map.of();
+    return reactionStore.kindsOf(
+        viewer.user(), posts.stream().map(it -> it.id().value()).toList());
   }
 
   private Map<UUID, List<PostView.Mention>> mentions(Viewer viewer, List<Post> posts) {
-    return Map.of();
+    return mentionRules.views(
+        viewer, queries.mentions(posts.stream().map(it -> it.id().value()).toList()));
   }
 
+  /**
+   * Bài gốc của cả trang trong một truy vấn, theo đúng luật của danh sách; rồi ghép như mọi bài (bài
+   * gốc không bao giờ là bài chia sẻ nên không đệ quy tiếp).
+   */
   private Map<UUID, PostView.SharedPost> originals(Viewer viewer, List<Post> posts) {
-    return Map.of();
+    var ids =
+        posts.stream().map(Post::sharedPostId).filter(Objects::nonNull).collect(Collectors.toSet());
+    if (ids.isEmpty()) {
+      return Map.of();
+    }
+    var found =
+        of(viewer, queries.findVisible(viewer, ids)).stream()
+            .collect(Collectors.toMap(it -> it.post().id().value(), Function.identity()));
+    return posts.stream()
+        .filter(it -> it.sharedPostId() != null)
+        .collect(
+            Collectors.toMap(
+                it -> it.id().value(),
+                it -> {
+                  var original = found.get(it.sharedPostId());
+                  return new PostView.SharedPost(original != null, original);
+                }));
   }
 }

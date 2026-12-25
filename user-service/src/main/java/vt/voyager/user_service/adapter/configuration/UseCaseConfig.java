@@ -13,6 +13,7 @@ import vt.voyager.user_service.application.port.inbound.AvatarPort;
 import vt.voyager.user_service.application.port.inbound.CredentialChangePort;
 import vt.voyager.user_service.application.port.inbound.EmailSyncPort;
 import vt.voyager.user_service.application.port.inbound.InternalSocialPort;
+import vt.voyager.user_service.application.port.outbound.CircleQueryPort;
 import vt.voyager.user_service.application.port.inbound.ProfileCommandPort;
 import vt.voyager.user_service.application.port.inbound.ProfileQueryPort;
 import vt.voyager.user_service.application.port.inbound.PublicProfilePort;
@@ -162,7 +163,10 @@ public class UseCaseConfig {
 
   @Bean
   InternalSocialPort internalSocialPort(
-      PublicProfileQueryPort people, SocialGraphRepository graph, Clock clock) {
-    return new InternalSocialUseCase(people, graph, clock);
+      PublicProfileQueryPort people,
+      SocialGraphRepository graph,
+      CircleQueryPort circles,
+      Clock clock) {
+    return new InternalSocialUseCase(people, graph, circles, clock);
   }
 }

@@ -24,7 +24,10 @@ import vt.voyager.community_service.domain.exception.NotFoundException;
 import vt.voyager.community_service.domain.exception.NotGroupAdminException;
 import vt.voyager.community_service.domain.exception.NotMessageSenderException;
 import vt.voyager.community_service.domain.exception.NotMessageableException;
+import vt.voyager.community_service.domain.exception.NotPostAuthorException;
+import vt.voyager.community_service.domain.exception.PostLimitException;
 import vt.voyager.community_service.domain.exception.PostUnavailableException;
+import vt.voyager.community_service.domain.exception.ReactionLimitException;
 import vt.voyager.community_service.domain.exception.UploadMissingException;
 import vt.voyager.community_service.domain.exception.VersionConflictException;
 import vt.voyager.community_service.domain.exception.VideoLimitException;
@@ -63,6 +66,18 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     var problem = problem(HttpStatus.NOT_FOUND, "POST_UNAVAILABLE", e.getMessage());
     // Mặc định Spring ghi đường dẫn đã gọi vào instance; đặt cố định để mọi thân 404 giống hệt nhau.
     problem.setInstance(URI.create("/api/posts"));
+    return problem;
+  }
+
+  @ExceptionHandler(NotPostAuthorException.class)
+  ProblemDetail notPostAuthor(NotPostAuthorException e) {
+    return problem(HttpStatus.FORBIDDEN, "NOT_POST_AUTHOR", e.getMessage());
+  }
+
+  @ExceptionHandler(PostLimitException.class)
+  ProblemDetail postLimit(PostLimitException e) {
+    var problem = problem(HttpStatus.TOO_MANY_REQUESTS, "POST_LIMIT", e.getMessage());
+    problem.setProperty("retryAt", e.getRetryAt());
     return problem;
   }
 
@@ -106,6 +121,13 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
   @ExceptionHandler(MessageLimitException.class)
   ProblemDetail messageLimit(MessageLimitException e) {
     var problem = problem(HttpStatus.TOO_MANY_REQUESTS, "MESSAGE_LIMIT", e.getMessage());
+    problem.setProperty("retryAt", e.getRetryAt());
+    return problem;
+  }
+
+  @ExceptionHandler(ReactionLimitException.class)
+  ProblemDetail reactionLimit(ReactionLimitException e) {
+    var problem = problem(HttpStatus.TOO_MANY_REQUESTS, "REACTION_LIMIT", e.getMessage());
     problem.setProperty("retryAt", e.getRetryAt());
     return problem;
   }

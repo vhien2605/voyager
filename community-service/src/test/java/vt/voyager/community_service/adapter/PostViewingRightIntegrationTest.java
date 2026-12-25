@@ -1,5 +1,6 @@
 package vt.voyager.community_service.adapter;
 
+import vt.voyager.community_service.application.usecase.MentionUseCase;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static vt.voyager.community_service.domain.value.PostVisibility.FRIENDS;
@@ -17,15 +18,22 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.support.TransactionTemplate;
+import vt.voyager.community_service.application.port.outbound.ReactionQueryPort;
+import vt.voyager.community_service.application.port.outbound.PostQueryPort;
 import vt.voyager.community_service.application.usecase.PostAccessUseCase;
 import vt.voyager.community_service.application.usecase.PostViewUseCase;
 import vt.voyager.community_service.domain.aggregate.Post;
 import vt.voyager.community_service.domain.exception.PostUnavailableException;
 import vt.voyager.community_service.domain.port.UserDirectoryPort;
+import vt.voyager.community_service.application.port.outbound.FeedQueryPort;
+import vt.voyager.community_service.domain.repository.PostQuotaRepository;
 import vt.voyager.community_service.domain.value.Access;
 import vt.voyager.community_service.domain.value.Circle;
 import vt.voyager.community_service.domain.value.Person;
+import vt.voyager.community_service.domain.value.PostId;
 import vt.voyager.community_service.domain.value.PostVisibility;
+import vt.voyager.community_service.domain.value.ReactionCounts;
+import vt.voyager.community_service.domain.value.ReactionKind;
 import vt.voyager.community_service.domain.value.UserId;
 import vt.voyager.community_service.domain.value.Viewer;
 
@@ -176,10 +184,14 @@ class PostViewingRightIntegrationTest extends PostTestSupport {
         var viewer = viewer(who, new UserId(author));
         var views =
             new PostViewUseCase(
-                directoryWithout(present ? Set.of() : Set.of(new UserId(author))));
+                directoryWithout(present ? Set.of() : Set.of(new UserId(author))),
+                query,
+                new MentionUseCase(directoryWithout(Set.of())),
+                reactions);
         var listed =
             views
-                .of(viewer, posts.findVisible(viewer, written.stream().map(Post::id).toList()))
+                .of(viewer, query.findVisible(
+                    viewer, written.stream().map(it -> it.id().value()).toList()))
                 .stream()
                 .map(it -> it.post().id())
                 .collect(Collectors.toSet());
@@ -197,7 +209,60 @@ class PostViewingRightIntegrationTest extends PostTestSupport {
     assertThat(wrong).isEmpty();
   }
 
+  @Autowired FeedQueryPort lists;
+
+  /** Ba câu của bảng tin và trang cá nhân, từng câu một, theo cùng bảng. */
+  @Test
+  void theFeedQueriesMatchTheSameTable() {
+    var wrong = new ArrayList<String>();
+    for (var who : Who.values()) {
+      var author = UUID.randomUUID();
+      var written = new ArrayList<Post>();
+      for (var visibility : PostVisibility.values()) {
+        for (boolean broken : new boolean[] {false, true}) {
+          var post = post(author, visibility, broken);
+          posts.add(post);
+          written.add(post);
+        }
+      }
+      var viewer = viewer(who, new UserId(author));
+      var known = viewer.acquaintances();
+      var writer = Set.of(new UserId(author));
+      // Người đăng ở trong số người quen hay không thì bài thuộc phần CIRCLE hay PUBLIC.
+      boolean acquainted = known.contains(new UserId(author));
+      var queries =
+          Map.of(
+              "bước 1",
+              lists.amongNewest(viewer, acquainted ? known : writer, null, 6),
+              "bước 2",
+              lists.byAuthors(viewer, acquainted ? known : writer, null, 50),
+              "trang cá nhân",
+              lists.byAuthors(viewer, writer, null, 50),
+              "người khác",
+              lists.fromOthers(viewer, acquainted ? Set.of(viewer.user()) : known, null, 50));
+      for (var query : queries.entrySet()) {
+        var listed = query.getValue().stream().map(Post::id).collect(Collectors.toSet());
+        for (var post : written) {
+          boolean expected =
+              expected(who, post.visibility(), true, post.broken(), IN_A_LIST) == Access.FULL
+                  // Phần PUBLIC không có bài của chính mình.
+                  && !(who == Who.SELF && query.getKey().equals("người khác"));
+          if (listed.contains(post.id()) != expected) {
+            wrong.add(
+                "%s %s %s broken=%s: listed=%s"
+                    .formatted(
+                        query.getKey(), who, post.visibility(), post.broken(), !expected));
+          }
+        }
+      }
+    }
+    assertThat(wrong).isEmpty();
+  }
+
   @Autowired TransactionTemplate transactions;
+  @Autowired ReactionQueryPort reactions;
+  @Autowired PostQueryPort query;
+  @Autowired PostQuotaRepository quotas;
 
   private PostAccessUseCase gate(Set<UserId> locked) {
     // Cửa không tự hỏi Circle khi đã được đưa Viewer.
@@ -217,27 +282,27 @@ class PostViewingRightIntegrationTest extends PostTestSupport {
     var stranger = viewer(Who.STRANGER, writer);
     var moderator = viewer(Who.MODERATOR_BLOCKED, writer);
 
-    assertThat(gate.requireReadable(stranger, publicPost.id())).isEqualTo(publicPost);
-    assertThat(gate.requireFull(stranger, publicPost.id())).isEqualTo(publicPost);
-    assertThat(gate.requireReadable(moderator, publicPost.id())).isEqualTo(publicPost);
-    Post lockedRow = transactions.execute(s -> gate.lock(stranger, publicPost.id()));
+    assertThat(gate.requireReadable(stranger, publicPost.id().value())).isEqualTo(publicPost);
+    assertThat(gate.requireFull(stranger, publicPost.id().value())).isEqualTo(publicPost);
+    assertThat(gate.requireReadable(moderator, publicPost.id().value())).isEqualTo(publicPost);
+    Post lockedRow = transactions.execute(s -> gate.lock(stranger, publicPost.id().value()));
     assertThat(lockedRow).isEqualTo(publicPost);
     for (var refused :
         List.<Runnable>of(
-            () -> gate.requireReadable(stranger, friendsPost.id()),
+            () -> gate.requireReadable(stranger, friendsPost.id().value()),
             () -> gate.requireReadable(stranger, UUID.randomUUID()),
-            () -> gate.requireFull(moderator, publicPost.id()),
-            () -> gate.requireFull(stranger, mine.id()),
-            () -> gate(Set.of(writer)).requireReadable(stranger, publicPost.id()),
-            () -> gate(Set.of(writer)).requireFull(stranger, publicPost.id()),
-            () -> transactions.execute(s -> gate.lock(stranger, friendsPost.id())),
-            () -> transactions.execute(s -> gate.lock(moderator, publicPost.id())),
+            () -> gate.requireFull(moderator, publicPost.id().value()),
+            () -> gate.requireFull(stranger, mine.id().value()),
+            () -> gate(Set.of(writer)).requireReadable(stranger, publicPost.id().value()),
+            () -> gate(Set.of(writer)).requireFull(stranger, publicPost.id().value()),
+            () -> transactions.execute(s -> gate.lock(stranger, friendsPost.id().value())),
+            () -> transactions.execute(s -> gate.lock(moderator, publicPost.id().value())),
             () -> transactions.execute(s -> gate.lock(stranger, UUID.randomUUID())))) {
       assertThatThrownBy(refused::run).isInstanceOf(PostUnavailableException.class);
     }
     // Người đăng luôn vào được bài của mình, không cần hỏi tên.
     var self = viewer(Who.SELF, writer);
-    assertThat(gate(Set.of(writer)).requireFull(self, mine.id())).isEqualTo(mine);
+    assertThat(gate(Set.of(writer)).requireFull(self, mine.id().value())).isEqualTo(mine);
   }
 
   @Test
@@ -245,8 +310,52 @@ class PostViewingRightIntegrationTest extends PostTestSupport {
     var post = post(UUID.randomUUID(), FRIENDS, true);
     posts.add(post);
 
-    assertThat(posts.find(post.id())).contains(post);
-    assertThat(posts.find(UUID.randomUUID())).isEmpty();
+    // equals chỉ so định danh, nên so từng trường.
+    assertThat(posts.find(post.id())).get().usingRecursiveComparison().isEqualTo(post);
+    assertThat(posts.find(new PostId(UUID.randomUUID()))).isEmpty();
+  }
+
+  /** Hai đường ghi tách nhau: bày tỏ không ghi đè chữ, sửa chữ không ghi đè số đếm. */
+  @Test
+  void theTextAndTheCountsAreWrittenApart() {
+    var post = post(UUID.randomUUID(), PUBLIC, false);
+    posts.add(post);
+    var changed =
+        Post.reconstitute(
+            post.id(),
+            post.authorId(),
+            post.clientPostId(),
+            "chữ mới",
+            FRIENDS,
+            null,
+            false,
+            true,
+            2,
+            post.createdAt(),
+            post.createdAt(),
+            new ReactionCounts(Map.of(ReactionKind.LIKE, 1, ReactionKind.ANGRY, 6)),
+            7,
+            8,
+            9);
+
+    posts.save(changed);
+    assertThat(posts.find(post.id()))
+        .get()
+        .usingRecursiveComparison()
+        .ignoringFields("reactions", "commentCount", "shareCount", "revision")
+        .isEqualTo(changed);
+    assertThat(posts.find(post.id()).orElseThrow().revision()).isZero();
+    assertThat(posts.find(post.id()).orElseThrow().commentCount()).isZero();
+
+    posts.save(post);
+    posts.saveCounts(changed);
+    var counted = posts.find(post.id()).orElseThrow();
+    assertThat(counted.text()).isEqualTo(post.text());
+    assertThat(counted.version()).isEqualTo(1);
+    assertThat(counted.reactions()).isEqualTo(changed.reactions());
+    assertThat(counted.commentCount()).isEqualTo(7);
+    assertThat(counted.shareCount()).isEqualTo(8);
+    assertThat(counted.revision()).isEqualTo(9);
   }
 
   @Test
@@ -259,7 +368,7 @@ class PostViewingRightIntegrationTest extends PostTestSupport {
     posts.add(newer);
     var viewer = viewer(Who.STRANGER, new UserId(author));
 
-    assertThat(posts.findVisible(viewer, List.of(older.id(), newer.id())))
+    assertThat(query.findVisible(viewer, List.of(older.id().value(), newer.id().value())))
         .containsExactly(newer, older);
   }
 
@@ -272,13 +381,13 @@ class PostViewingRightIntegrationTest extends PostTestSupport {
     transactions.executeWithoutResult(
         outer -> {
           assertThat(posts.lock(post.id())).contains(post);
-          posts.lockAuthor(author);
+          quotas.lock(author);
           // Kết nối khác phải chờ, quá 2 giây thì bỏ.
           assertThat(elsewhere(() -> posts.lock(post.id())))
               .hasMessageContaining("lock timeout");
-          assertThat(elsewhere(() -> posts.lockAuthor(author)))
+          assertThat(elsewhere(() -> quotas.lock(author)))
               .hasMessageContaining("lock timeout");
-          assertThat(elsewhere(() -> posts.lockAuthor(new UserId(UUID.randomUUID())))).isNull();
+          assertThat(elsewhere(() -> quotas.lock(new UserId(UUID.randomUUID())))).isNull();
         });
     assertThat(elsewhere(() -> posts.lock(post.id()))).isNull();
   }

@@ -84,4 +84,18 @@ class MessageTest {
     assertThat(line.clientMessageId()).isNotNull();
     assertThat(line.line()).isEqualTo(SystemLine.renamed("tên"));
   }
+
+  @Test
+  void aMessageMayCarryAPostAndForgetsItWhenRecalled() {
+    var post = UUID.randomUUID();
+    var message =
+        Message.text(
+            new MessageId(conversation, 4), sender, UUID.randomUUID(), "", null, post, NOW);
+    assertThat(message.sharedPostId()).isEqualTo(post);
+    assertThat(message(MessageKind.TEXT).sharedPostId()).isNull();
+
+    message.recallBy(sender, NOW);
+
+    assertThat(message.sharedPostId()).isNull();
+  }
 }

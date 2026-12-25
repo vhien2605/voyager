@@ -179,6 +179,49 @@ class OutageIntegrationTest extends HttpTestSupport {
   }
 
   @Test
+  void redisDownLetsAReactionThroughWithAWarning(CapturedOutput output) {
+    var a = member();
+    var b = member();
+    USERS.name(a.id(), "An");
+    var id = UUID.randomUUID();
+    jdbc.update(
+        "insert into posts (id, author_id, client_post_id, body, visibility, created_at)"
+            + " values (?, ?, gen_random_uuid(), 'bài', 'PUBLIC', now())",
+        id,
+        a.id());
+
+    stop(CACHE);
+    try {
+      var response =
+          send("PUT", "/api/posts/" + id + "/reaction", b.token(), "{\"kind\":\"LIKE\"}");
+      assertThat(response.statusCode()).isEqualTo(200);
+      assertThat(output.getOut()).contains("bỏ giới hạn 60 cảm xúc");
+    } finally {
+      start(CACHE);
+    }
+    await(Duration.ofSeconds(45), this::reachable);
+  }
+
+  @Test
+  void redisDownClosesModerationButKeepsEveryOtherPathOpen() {
+    var id = UUID.randomUUID();
+    var moderator = new Member(id, token(id, KEY, List.of("USER", "MODERATOR"), 3600));
+    var path = "/api/moderation/posts/" + UUID.randomUUID();
+    assertThat(call("DELETE", path, moderator.token()).statusCode()).isNotIn(401, 403, 503);
+
+    stop(CACHE);
+    try {
+      var response = call("DELETE", path, moderator.token());
+      assertThat(response.statusCode()).isEqualTo(503);
+      assertThat(code(response)).isEqualTo("DEPENDENCY_UNAVAILABLE");
+      assertThat(call("GET", BASE, moderator.token()).statusCode()).isEqualTo(200);
+    } finally {
+      start(CACHE);
+    }
+    await(Duration.ofSeconds(30), this::reachable);
+  }
+
+  @Test
   void rabbitDownDoesNotSlowSendingAndTheEventLeavesOnceWhenItIsBack(CapturedOutput output)
       throws Exception {
     var members = IntStream.range(0, 50).mapToObj(i -> member()).toList();

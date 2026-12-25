@@ -6,4 +6,10 @@ public sealed interface DomainEvent
         ConversationChanged,
         ImageRequested,
         VideoRequested,
-        MediaDeleteRequested {}
+        MediaDeleteRequested,
+        ContentRemoved,
+        CommentCreated,
+        CommentsDeleted,
+        PostFilesChanged,
+        PostMentioned,
+        PostReactionChanged {}

@@ -52,7 +52,32 @@ public class MessagingConfig {
     // Tín hiệu cũ quá 60 giây là vô ích (client nối lại thì tự lấy), nên không có DLQ.
     Queue queue = QueueBuilder.durable("notification.chat.q").ttl(60_000).build();
     return new Declarables(
-        exchange, queue, BindingBuilder.bind(queue).to(exchange).with("chat.#"));
+        exchange,
+        queue,
+        BindingBuilder.bind(queue).to(exchange).with("chat.#"),
+        BindingBuilder.bind(queue).to(exchange).with("signal.#"));
+  }
+
+  /**
+   * Hàng của chuông, khai y hệt notification-service (ADR-006): event nằm chờ cả khi bên đó chưa
+   * chạy lần nào. Hàng thử lại và DLQ do bên nhận khai.
+   */
+  @Bean
+  Declarables postMessaging() {
+    var exchange = new TopicExchange("voyager.community");
+    Queue queue =
+        QueueBuilder.durable("notification.post.q")
+            .deadLetterExchange("")
+            .deadLetterRoutingKey("notification.post.q.dlq")
+            .build();
+    return new Declarables(
+        exchange,
+        queue,
+        BindingBuilder.bind(queue).to(exchange).with("post.reaction.changed"),
+        BindingBuilder.bind(queue).to(exchange).with("post.comment.created"),
+        BindingBuilder.bind(queue).to(exchange).with("post.comment.deleted"),
+        BindingBuilder.bind(queue).to(exchange).with("post.mentioned"),
+        BindingBuilder.bind(queue).to(exchange).with("post.content.removed"));
   }
 
   /**
