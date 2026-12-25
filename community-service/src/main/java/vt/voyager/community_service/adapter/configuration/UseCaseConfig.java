@@ -23,6 +23,7 @@ import vt.voyager.community_service.domain.repository.PostRepository;
 import vt.voyager.community_service.domain.repository.CommentRepository;
 import vt.voyager.community_service.application.port.inbound.CommentPort;
 import vt.voyager.community_service.application.usecase.CommentUseCase;
+import vt.voyager.community_service.application.usecase.CommentRemovalUseCase;
 import vt.voyager.community_service.application.usecase.CommentersUseCase;
 import vt.voyager.community_service.application.usecase.PostPeopleUseCase;
 import vt.voyager.community_service.application.port.inbound.PostPeoplePort;
@@ -226,7 +227,10 @@ public class UseCaseConfig {
       EventPublisherPort events,
       Clock clock,
       MentionUseCase mentions,
-      CommentersUseCase commenters) {
+      CommentersUseCase commenters,
+      PostFilesUseCase files,
+      CommentRemovalUseCase removal,
+      ReactionQueryPort reactionReads) {
     return new CommentUseCase(
         access,
         commentAccess,
@@ -239,7 +243,20 @@ public class UseCaseConfig {
         events,
         clock,
         mentions,
-        commenters);
+        commenters,
+        files,
+        removal,
+        reactionReads);
+  }
+
+  @Bean
+  CommentRemovalUseCase commentRemoval(
+      CommentRepository comments,
+      PostRepository posts,
+      ReactionRepository reactions,
+      PostFilesUseCase files,
+      EventPublisherPort events) {
+    return new CommentRemovalUseCase(comments, posts, reactions, files, events);
   }
 
   @Bean
@@ -270,9 +287,22 @@ public class UseCaseConfig {
       ActionQuotaPort quota,
       EventPublisherPort events,
       UserDirectoryPort directory,
-      Clock clock) {
+      Clock clock,
+      CommentAccessUseCase commentAccess,
+      CommentRepository comments,
+      CirclePort circles) {
     return new ReactionUseCase(
-        access, posts, reactions, reactionReads, quota, events, directory, clock);
+        access,
+        posts,
+        reactions,
+        reactionReads,
+        quota,
+        events,
+        directory,
+        clock,
+        commentAccess,
+        comments,
+        circles);
   }
 
   @Bean
@@ -301,10 +331,14 @@ public class UseCaseConfig {
       PostAccessUseCase access,
       PostRepository posts,
       PostRemovalUseCase removal,
+      CommentAccessUseCase commentAccess,
+      CommentRepository comments,
+      CommentRemovalUseCase commentRemoval,
       ContentRemovalRepository removals,
       EventPublisherPort events,
       Clock clock) {
-    return new ModerationUseCase(access, posts, removal, removals, events, clock);
+    return new ModerationUseCase(
+        access, posts, removal, commentAccess, comments, commentRemoval, removals, events, clock);
   }
 
   @Bean

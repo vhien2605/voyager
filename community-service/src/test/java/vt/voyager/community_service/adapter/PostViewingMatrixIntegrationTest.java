@@ -289,6 +289,99 @@ class PostViewingMatrixIntegrationTest extends PostTestSupport {
     assertThat(postsOf(a)).isEqualTo(6);
   }
 
+  /** Gỡ bình luận theo đúng quyền đọc bình luận đó; không được thì như mã lạ. */
+  @Test
+  void moderatorsRemoveTheCommentsTheyMayReadAndNoOther() {
+    var a = named("An");
+    var moderators =
+        actors(a).stream()
+            .filter(it -> it.name().startsWith("kiểm duyệt viên") || it.name().startsWith("quản trị"))
+            .toList();
+    var wrong = new ArrayList<String>();
+    for (var actor : moderators) {
+      var unknown = removeComment(actor.member(), UUID.randomUUID());
+      assertThat(unknown.statusCode()).isEqualTo(404);
+      assertThat(code(unknown)).isEqualTo("COMMENT_UNAVAILABLE");
+      for (var visibility : PostVisibility.values()) {
+        var written = writeComment(a, stored(a, visibility));
+        var response =
+            removeComment(
+                actor.member(), UUID.fromString(body(written).path("id").asString()));
+        boolean allowed = actor.expected().charAt(visibility.ordinal()) != '-';
+        if (allowed
+            ? response.statusCode() != 204
+            : response.statusCode() != 404 || !response.body().equals(unknown.body())) {
+          wrong.add(actor.name() + ", " + visibility + ": " + response.statusCode());
+        }
+      }
+    }
+    assertThat(wrong).isEmpty();
+  }
+
+  /** Ba đường cảm xúc của bình luận; mã ở đây là mã bình luận. */
+  private List<Path> commentReactionPaths() {
+    return List.of(
+        new Path(
+            "PUT cảm xúc bình luận",
+            true,
+            (me, id) ->
+                send(
+                    "PUT",
+                    "/api/comments/" + id + "/reaction",
+                    me.token(),
+                    "{\"kind\":\"LIKE\"}")),
+        new Path(
+            "DELETE cảm xúc bình luận",
+            true,
+            (me, id) -> call("DELETE", "/api/comments/" + id + "/reaction", me.token())),
+        new Path(
+            "GET người bày tỏ bình luận",
+            false,
+            (me, id) -> call("GET", "/api/comments/" + id + "/reactions", me.token())));
+  }
+
+  @Test
+  void theReactionsOfACommentFollowTheRightOfItsPost() {
+    var a = named("An");
+    var ids = new LinkedHashMap<PostVisibility, UUID>();
+    for (var visibility : PostVisibility.values()) {
+      var comment = UUID.randomUUID();
+      jdbc.update(
+          "insert into post_comments (id, post_id, author_id, client_comment_id, body,"
+              + " created_at) values (?, ?, ?, gen_random_uuid(), 'x', now())",
+          comment,
+          stored(a, visibility),
+          a.id());
+      ids.put(visibility, comment);
+    }
+
+    var actors = actors(a);
+    var wrong = new ArrayList<String>();
+    for (var path : commentReactionPaths()) {
+      for (var actor : actors) {
+        var unknown = path.call().apply(actor.member(), UUID.randomUUID());
+        assertThat(code(unknown)).isEqualTo("COMMENT_UNAVAILABLE");
+        for (var comment : ids.entrySet()) {
+          char cell = actor.expected().charAt(comment.getKey().ordinal());
+          boolean allowed = path.writes() ? cell == 'F' : cell != '-';
+          var response = path.call().apply(actor.member(), comment.getValue());
+          if (allowed
+              ? response.statusCode() != 200
+              : response.statusCode() != 404 || !response.body().equals(unknown.body())) {
+            wrong.add(
+                path.name() + ", " + actor.name() + ", " + comment.getKey() + ": "
+                    + response.statusCode() + " " + response.body());
+          }
+        }
+      }
+    }
+    assertThat(wrong).isEmpty();
+  }
+
+  private HttpResponse<String> removeComment(Member me, UUID comment) {
+    return call("DELETE", "/api/moderation/comments/" + comment, me.token());
+  }
+
   @Test
   void serviceTokensAnonymousAndRevokedSessionsAreRefused() {
     var a = named("An");
@@ -304,7 +397,8 @@ class PostViewingMatrixIntegrationTest extends PostTestSupport {
                 false,
                 (me, post) -> call("GET", POSTS + "?authorId=" + a.id(), me.token())));
     for (var path :
-        Stream.of(paths(), authorPaths(), moderationPaths(), lists).flatMap(List::stream).toList()) {
+        Stream.of(
+                paths(), authorPaths(), moderationPaths(), lists, commentReactionPaths()).flatMap(List::stream).toList()) {
       var service =
           path.call().apply(new Member(revoked, serviceToken("ai.tools.read")), id);
       var internal =

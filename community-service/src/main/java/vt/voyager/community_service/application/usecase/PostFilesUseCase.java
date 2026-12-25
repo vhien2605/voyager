@@ -41,6 +41,7 @@ import vt.voyager.community_service.domain.value.ProcessedFile;
 import vt.voyager.community_service.domain.value.Upload;
 import vt.voyager.community_service.domain.value.UserId;
 import vt.voyager.community_service.domain.value.AttachmentStatus;
+import vt.voyager.community_service.domain.value.CommentId;
 
 /**
  * Vòng đời file của bài viết: xin tải, gắn khi đăng hoặc sửa, nhận kết quả, xoá và dọn. Trừ
@@ -132,6 +133,64 @@ public class PostFilesUseCase implements PostFilePort {
     }
     return new FileChange(
         ids, mine.values().stream().anyMatch(it -> it.kind() == AttachmentKind.VIDEO));
+  }
+
+  /** Kiểm ảnh của một bình luận và hỏi kho, ngoài giao dịch; trống là không có ảnh. */
+  public void preparePicture(UserId me, UUID picture) {
+    if (picture == null) {
+      return;
+    }
+    var found =
+        files.find(me, List.of(new AttachmentId(picture))).stream()
+            .filter(it -> it.sendable(me, clock.instant()))
+            .findFirst();
+    if (found.isEmpty()) {
+      // Lúc ghi sẽ xét lại: có thể chính là ảnh bình luận đang giữ.
+      return;
+    }
+    if (found.get().kind() != AttachmentKind.IMAGE) {
+      throw new InvalidFieldException("attachmentId");
+    }
+    if (!storage.hasUpload(found.get().objectKey())) {
+      throw new UploadMissingException(List.of(picture));
+    }
+  }
+
+  /**
+   * Đưa ảnh của một bình luận về đúng {@code wanted} (trống là không còn ảnh); trả {@code true} khi
+   * đổi. Người gọi đã khoá dòng bài.
+   */
+  public boolean savePicture(PostId post, CommentId comment, UserId writer, UUID wanted) {
+    var place = new FilePlace(post, comment);
+    var current = files.lock(place).stream().map(PostAttachment::id).toList();
+    var id = wanted == null ? null : new AttachmentId(wanted);
+    if (id == null ? current.isEmpty() : current.contains(id)) {
+      return false;
+    }
+    PostAttachment added = null;
+    if (id != null) {
+      var now = clock.instant();
+      // Hai nơi cùng lấy một file: khoá dòng rồi mới xét.
+      added =
+          files.lock(writer, List.of(id)).stream()
+              .filter(it -> it.kind() == AttachmentKind.IMAGE && it.sendable(writer, now))
+              .findFirst()
+              .orElseThrow(() -> new InvalidFieldException("attachmentId"));
+      added.attach(place, writer, 1, now);
+    }
+    if (!current.isEmpty()) {
+      askToDelete(files.remove(current));
+    }
+    if (added != null) {
+      files.save(List.of(added));
+      events.publish(new ImageRequested(added.id().value(), writer.value(), added.objectKey()));
+    }
+    return true;
+  }
+
+  /** Xoá ảnh của các bình luận; người gọi đã khoá dòng bài. */
+  public void removeOfComments(PostId post, List<CommentId> comments) {
+    askToDelete(files.removeAllOfComments(post, comments));
   }
 
   /** Gắn video mới thì khoá người trước khi khoá dòng bài, cùng khoá với lúc xin tải. */

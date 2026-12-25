@@ -12,6 +12,8 @@ import vt.voyager.community_service.domain.repository.ReactionRepository;
 import vt.voyager.community_service.domain.value.PostId;
 import vt.voyager.community_service.domain.value.ReactionId;
 import vt.voyager.community_service.domain.value.ReactionKind;
+import java.util.List;
+import vt.voyager.community_service.domain.value.CommentId;
 
 @Repository
 @RequiredArgsConstructor
@@ -68,5 +70,13 @@ public class ReactionRepositoryImpl implements ReactionRepository {
   @Override
   public void removeAllOfPost(PostId post) {
     jdbc.sql("delete from reactions where post_id = :post").param("post", post.value()).update();
+  }
+
+  @Override
+  public void removeAllOfComments(PostId post, List<CommentId> comments) {
+    jdbc.sql("delete from reactions where post_id = :post and target_id = any(:ids::uuid[])")
+        .param("post", post.value())
+        .param("ids", comments.stream().map(it -> it.value().toString()).toArray(String[]::new))
+        .update();
   }
 }

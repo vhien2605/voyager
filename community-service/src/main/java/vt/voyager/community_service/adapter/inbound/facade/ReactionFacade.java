@@ -10,7 +10,9 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 import vt.voyager.community_service.adapter.inbound.restful.dto.response.PostResponse;
 import vt.voyager.community_service.adapter.inbound.restful.dto.response.ReactionPeopleResponse;
+import vt.voyager.community_service.application.dto.CommentReactionDraft;
 import vt.voyager.community_service.application.dto.ReactionDraft;
+import vt.voyager.community_service.application.dto.ReactionPeople;
 import vt.voyager.community_service.application.port.inbound.ReactionPort;
 import vt.voyager.community_service.domain.exception.InvalidFieldException;
 import vt.voyager.community_service.domain.value.ReactorCursor;
@@ -38,12 +40,36 @@ public class ReactionFacade {
     return PostResponses.reactions(state.counts(), state.mine());
   }
 
+  public PostResponse.Reactions setOnComment(
+      UUID me, boolean moderator, UUID commentId, String kind) {
+    return apply(reactions.checkComment(me, moderator, commentId, kind));
+  }
+
+  public PostResponse.Reactions removeFromComment(UUID me, boolean moderator, UUID commentId) {
+    return apply(reactions.checkCommentRemoval(me, moderator, commentId));
+  }
+
+  private PostResponse.Reactions apply(CommentReactionDraft draft) {
+    var state = transactions.execute(status -> reactions.applyToComment(draft));
+    return PostResponses.reactions(state.counts(), state.mine());
+  }
+
   /** Không mở giao dịch: chỉ đọc, và có hỏi user-service. */
   public ReactionPeopleResponse people(
       UUID me, boolean moderator, UUID postId, String kind, String cursor, Integer size) {
-    var page =
+    return response(
         reactions.people(
-            me, moderator, postId, kind, cursor == null ? null : decode(cursor), size);
+            me, moderator, postId, kind, cursor == null ? null : decode(cursor), size));
+  }
+
+  public ReactionPeopleResponse commentPeople(
+      UUID me, boolean moderator, UUID commentId, String kind, String cursor, Integer size) {
+    return response(
+        reactions.commentPeople(
+            me, moderator, commentId, kind, cursor == null ? null : decode(cursor), size));
+  }
+
+  private static ReactionPeopleResponse response(ReactionPeople page) {
     var numbers = PostResponses.reactions(page.counts(), null);
     return new ReactionPeopleResponse(
         numbers.total(),

@@ -16,6 +16,19 @@ public record ReactionCounts(Map<ReactionKind, Integer> counts) {
     counts = Collections.unmodifiableMap(all);
   }
 
+  /** Số mới khi một người đổi từ {@code before} sang {@code after}; {@code null} là không có. */
+  public ReactionCounts moved(ReactionKind before, ReactionKind after) {
+    var next = new EnumMap<ReactionKind, Integer>(counts);
+    // Số âm nghĩa là cột đếm đã lệch khỏi số dòng: dừng, không che đi.
+    if (before != null && next.merge(before, -1, Integer::sum) < 0) {
+      throw new IllegalStateException("Số cảm xúc không được âm");
+    }
+    if (after != null) {
+      next.merge(after, 1, Integer::sum);
+    }
+    return new ReactionCounts(next);
+  }
+
   public int of(ReactionKind kind) {
     return counts.get(kind);
   }

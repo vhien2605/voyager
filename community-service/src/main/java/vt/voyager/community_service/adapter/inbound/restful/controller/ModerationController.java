@@ -24,4 +24,10 @@ public class ModerationController {
   public void removePost(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
     facade.removePost(UUID.fromString(jwt.getSubject()), id);
   }
+
+  @DeleteMapping("/comments/{id}")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  public void removeComment(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID id) {
+    facade.removeComment(UUID.fromString(jwt.getSubject()), id);
+  }
 }
