@@ -1077,6 +1077,11 @@ async function outage() {
     },
   }
 
+  const stuck = async () => {
+    const left = []
+    for (const { label, id } of pictures) if ((await fileOf(A, `/api/posts/${id}`))?.status !== 'READY') left.push(label)
+    return left
+  }
   for (const [name, scenario] of Object.entries(SCENARIOS)) {
     console.log(`---- ${name}`)
     const answer = await newPost(`trước khi dừng ${name}`, [201])
@@ -1097,6 +1102,8 @@ async function outage() {
     while (!back && performance.now() - from < 60_000) {
       back = (await statusOf(B, P)) === 200 && (await call(B, 'GET', `/api/conversations/${group}/messages`)).status === 200
         && (await call(A, 'GET', '/api/notifications')).status === 200
+        // media-worker không trả lời API nào của bài: chạy lại là khi file chờ đã xong, rồi mới tắt thứ tiếp theo.
+        && (name !== 'MEDIA_WORKER' || !(await stuck()).length)
       if (!back) await sleep(1000)
     }
     console.log(`  ${verdict(back)} chạy lại sau ${((performance.now() - from) / 1000).toFixed(1)} giây kể từ lúc lệnh bật xong`)
@@ -1127,11 +1134,6 @@ async function outage() {
     const found = all.filter((it) => it.postId === id && it.kind === kind)
     return found.length === 1 && found[0].peopleCount === 1 ? [] : [`${label}: ${kind} ${found.length} dòng, số người ${found.map((it) => it.peopleCount)}`]
   }))
-  const stuck = async () => {
-    const left = []
-    for (const { label, id } of pictures) if ((await fileOf(A, `/api/posts/${id}`))?.status !== 'READY') left.push(label)
-    return left
-  }
   let missingLines
   let stuckFiles
   for (const end = Date.now() + FINAL * 1000; ; await sleep(1000)) {
