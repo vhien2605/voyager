@@ -1,7 +1,5 @@
 package vt.voyager.community_service.adapter;
 
-import static org.assertj.core.api.Assertions.assertThat;
-
 import com.zaxxer.hikari.HikariDataSource;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -18,8 +16,10 @@ import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.testcontainers.postgresql.PostgreSQLContainer;
+import static org.assertj.core.api.Assertions.assertThat;
+import vt.voyager.community_service.adapter.outbound.persistence.repository.ConversationQueryAdapter;
 import vt.voyager.community_service.adapter.outbound.persistence.repository.ConversationRepositoryImpl;
-import vt.voyager.community_service.adapter.outbound.persistence.repository.SearchRepositoryImpl;
+import vt.voyager.community_service.adapter.outbound.persistence.repository.SearchQueryAdapter;
 import vt.voyager.community_service.application.usecase.SearchUseCase;
 
 /**
@@ -98,7 +98,8 @@ class SearchQueryPlanTest {
     var jdbc = JdbcClient.create(dataSource);
     return new SearchUseCase(
         new ConversationRepositoryImpl(jdbc),
-        new SearchRepositoryImpl(jdbc, new DataSourceTransactionManager(dataSource)),
+        new ConversationQueryAdapter(jdbc),
+        new SearchQueryAdapter(jdbc, new DataSourceTransactionManager(dataSource)),
         ids -> Map.of());
   }
 
@@ -171,7 +172,7 @@ class SearchQueryPlanTest {
               List.of("log_min_duration = 0", "log_analyze = on", "log_buffers = on")) {
             jdbc.sql("set auto_explain." + setting).update();
           }
-          var repository = new SearchRepositoryImpl(jdbc, new DataSourceTransactionManager(one));
+          var repository = new SearchQueryAdapter(jdbc, new DataSourceTransactionManager(one));
           for (int i = 1; i <= 12; i++) {
             int before = postgres.getLogs().length();
             repository.messages(

@@ -11,9 +11,12 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import vt.voyager.community_service.application.dto.ConversationList;
+import vt.voyager.community_service.application.dto.ConversationSummary;
 import vt.voyager.community_service.application.dto.ConversationView;
 import vt.voyager.community_service.application.port.inbound.ConversationPort;
+import vt.voyager.community_service.application.port.outbound.ConversationQueryPort;
 import vt.voyager.community_service.domain.aggregate.Conversation;
+import vt.voyager.community_service.domain.aggregate.Member;
 import vt.voyager.community_service.domain.event.ConversationChanged;
 import vt.voyager.community_service.domain.exception.DependencyUnavailableException;
 import vt.voyager.community_service.domain.exception.InvalidFieldException;
@@ -24,10 +27,9 @@ import vt.voyager.community_service.domain.port.MessageablePort;
 import vt.voyager.community_service.domain.port.ReceiptSignalPort;
 import vt.voyager.community_service.domain.port.UserDirectoryPort;
 import vt.voyager.community_service.domain.repository.ConversationRepository;
+import vt.voyager.community_service.domain.value.ConversationId;
 import vt.voyager.community_service.domain.value.ConversationKind;
-import vt.voyager.community_service.domain.value.ConversationSummary;
 import vt.voyager.community_service.domain.value.ListWindow;
-import vt.voyager.community_service.domain.value.Member;
 import vt.voyager.community_service.domain.value.Messageable;
 import vt.voyager.community_service.domain.value.PageCursor;
 import vt.voyager.community_service.domain.value.Person;
@@ -37,6 +39,7 @@ import vt.voyager.community_service.domain.value.UserId;
 @RequiredArgsConstructor
 public class ConversationUseCase implements ConversationPort {
   private final ConversationRepository conversations;
+  private final ConversationQueryPort conversationQuery;
   private final MessageablePort messageable;
   private final UserDirectoryPort directory;
   private final EventPublisherPort events;
@@ -52,19 +55,22 @@ public class ConversationUseCase implements ConversationPort {
     if (existing.isEmpty() && !messageable.between(mine, theirs).allowed()) {
       throw new NotMessageableException();
     }
-    return existing;
+    return existing.map(ConversationId::value);
   }
 
   @Override
   public UUID createDirect(UUID me, UUID other) {
-    return conversations.createDirect(
-        UUID.randomUUID(), new UserId(me), new UserId(other), clock.instant());
+    var id = new ConversationId(UUID.randomUUID());
+    return conversations
+        .add(Conversation.direct(id, new UserId(me), new UserId(other), clock.instant()))
+        .value();
   }
 
   @Override
   public ConversationView view(UUID me, UUID id) {
     var mine = new UserId(me);
-    var conversation = conversations.find(id).orElseThrow(NotFoundException::new);
+    var conversation =
+        conversations.find(new ConversationId(id)).orElseThrow(NotFoundException::new);
     boolean muted = conversation.member(mine).muted();
     // Không hỏi được thì để ô soạn mở: lúc gửi mới quyết.
     var answer = new Messageable(true, false);
@@ -90,15 +96,19 @@ public class ConversationUseCase implements ConversationPort {
     var window = ListWindow.of(after, size);
     var reader = new UserId(me);
     // Lấy dư một dòng để biết còn trang sau.
-    var found = conversations.summaries(reader, window.after(), window.size() + 1);
+    var found = conversationQuery.summaries(reader, window.after(), window.size() + 1);
     var page = found.stream().limit(window.size()).toList();
     // Đã nhận tới đúng số vừa trả, không phải last_seq lúc ghi: tin có thể tới ở giữa.
     var moved =
         page.stream()
             .filter(it -> it.lastMessage().seq() > it.deliveredSeq())
-            .collect(Collectors.toMap(ConversationSummary::id, it -> it.lastMessage().seq()));
+            .collect(
+                Collectors.toMap(
+                    it -> new ConversationId(it.id()), it -> it.lastMessage().seq()));
     if (!moved.isEmpty()) {
-      conversations.markDelivered(reader, moved).forEach(id -> receipts.changed(id, reader));
+      conversations
+          .markDelivered(reader, moved)
+          .forEach(id -> receipts.changed(id.value(), reader));
     }
     // Nhóm không có peer: cần người gửi tin cuối, những người trong System line và faces.
     var inGroups =
@@ -139,7 +149,7 @@ public class ConversationUseCase implements ConversationPort {
 
   @Override
   public int unreadCount(UUID me) {
-    return conversations.unreadCount(new UserId(me));
+    return conversationQuery.unreadCount(new UserId(me));
   }
 
   @Override
@@ -148,9 +158,10 @@ public class ConversationUseCase implements ConversationPort {
       throw new InvalidFieldException("seq");
     }
     var reader = new UserId(me);
-    if (conversations.markRead(id, reader, seq)) {
+    var conversation = new ConversationId(id);
+    if (conversations.markRead(conversation, reader, seq)) {
       receipts.changed(id, reader);
-    } else if (!conversations.isMember(id, reader)) {
+    } else if (!conversations.isMember(conversation, reader)) {
       throw new NotFoundException();
     }
   }
@@ -158,9 +169,10 @@ public class ConversationUseCase implements ConversationPort {
   @Override
   public void mute(UUID me, UUID id, boolean muted) {
     var mine = new UserId(me);
-    if (conversations.mute(id, mine, muted)) {
+    var conversation = new ConversationId(id);
+    if (conversations.mute(conversation, mine, muted)) {
       events.publish(new ConversationChanged(id, List.of(me)));
-    } else if (!conversations.isMember(id, mine)) {
+    } else if (!conversations.isMember(conversation, mine)) {
       throw new NotFoundException();
     }
   }
