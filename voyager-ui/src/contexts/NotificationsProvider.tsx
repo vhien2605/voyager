@@ -7,6 +7,7 @@ import { useAuth } from '@/hooks/useAuth'
 import { notificationService } from '@/services/notificationService'
 import { realtimeService } from '@/services/realtimeService'
 import { socialService } from '@/services/socialService'
+import { isKnownKind } from '@/utils/notificationTarget'
 
 /** Giữ các con số trên thanh đầu trang; lỗi thì giữ số cũ, không làm hỏng trang. */
 export function NotificationsProvider({ children }: { children: ReactNode }) {
@@ -23,6 +24,13 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   const [notice, setNotice] = useState<NotificationsState['notice'] & { of: string }>()
   const refresh = useCallback(() => setRevision((it) => it + 1), [])
   const dismissNotice = useCallback(() => setNotice(undefined), [])
+  /** Id các dòng đang hiện, mỗi danh sách đang mở một tập. */
+  const lists = useRef(new Set<Set<number>>())
+  const showing = useCallback((ids: number[]) => {
+    const list = new Set(ids)
+    lists.current.add(list)
+    return () => void lists.current.delete(list)
+  }, [])
   /** Đếm số lần được đẩy, để câu trả lời REST chậm hơn không đè số mới. */
   const pushes = useRef(0)
   const presence = useContext(PresenceFeedContext)
@@ -79,10 +87,18 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
           keep(myId, { unread: event.data.count })
           setPushed((it) => it + 1)
         } else if (event.type === 'notification.created') {
-          setNotice({ key: event.id, item: event.data, of: myId })
+          const { data } = event
+          if (!isKnownKind(data)) return
+          // Dòng gộp hay dòng đang hiện: không báo lần nữa; danh sách tải lại theo số được đẩy.
+          const known = data.merged || [...lists.current].some((list) => list.has(data.id))
+          setNotice((shown) => {
+            if (shown?.item.id === data.id) return { ...shown, item: data }
+            return known ? shown : { key: event.id, item: data, of: myId }
+          })
         } else if (event.type === 'notification.removed') {
           setNotice((shown) => (shown?.item.id === event.data.id ? undefined : shown))
-        } else {
+          // post.changed chưa có ai nghe ở đây; không phải tín hiệu của chat.
+        } else if (event.type !== 'post.changed') {
           chat(event)
         }
       },
@@ -112,6 +128,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
       refresh,
       opened,
       markOpened,
+      showing,
       notice: shownNotice,
       dismissNotice,
     }),
@@ -123,6 +140,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
       refresh,
       opened,
       markOpened,
+      showing,
       shownNotice,
       dismissNotice,
     ],

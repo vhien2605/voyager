@@ -1,10 +1,9 @@
-import { Link } from 'react-router'
 import { ShortNotice } from '@/components/common/ShortNotice'
 import { NotificationPicture, NotificationSentence } from '@/components/social/NotificationContent'
+import { NotificationOpener } from '@/components/social/NotificationOpener'
 import { useNotifications } from '@/hooks/useNotifications'
 import { useOpenNotification } from '@/hooks/useOpenNotification'
 import type { NotificationItem } from '@/types/api'
-import { notificationTarget } from '@/utils/notificationTarget'
 
 function Notice({
   contentKey,
@@ -18,9 +17,9 @@ function Notice({
   const open = useOpenNotification()
   return (
     <ShortNotice contentKey={contentKey} closeLabel="Đóng thông báo" onDone={onDone}>
-      <Link
-        to={notificationTarget(item)}
-        onClick={() => {
+      <NotificationOpener
+        item={item}
+        onOpen={() => {
           open(item)
           onDone()
         }}
@@ -30,7 +29,7 @@ function Notice({
         <span className="min-w-0 text-sm break-words">
           <NotificationSentence item={item} />
         </span>
-      </Link>
+      </NotificationOpener>
     </ShortNotice>
   )
 }

@@ -1,18 +1,18 @@
-import { useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/common/Button'
 import { NotificationPicture, NotificationSentence } from '@/components/social/NotificationContent'
+import { NotificationOpener } from '@/components/social/NotificationOpener'
 import { useNotifications } from '@/hooks/useNotifications'
 import { useOpenNotification } from '@/hooks/useOpenNotification'
 import { notificationService } from '@/services/notificationService'
 import type { NotificationItem } from '@/types/api'
 import { cn } from '@/utils/cn'
-import { notificationTarget } from '@/utils/notificationTarget'
+import { isKnownKind } from '@/utils/notificationTarget'
 import { timeAgo } from '@/utils/timeAgo'
 
 /** Danh sách trong chuông và ở trang Thông báo; tự tải lại khi chuông đổi. */
 export function NotificationList({ onOpen }: { onOpen?: () => void }) {
-  const { revision, refresh } = useNotifications()
+  const { revision, refresh, showing } = useNotifications()
   const [shown, setShown] = useState<{ items: NotificationItem[]; cursor: number | null }>()
   const [failed, setFailed] = useState(false)
   const [loading, setLoading] = useState(false)
@@ -75,18 +75,22 @@ export function NotificationList({ onOpen }: { onOpen?: () => void }) {
     setLoading(false)
   }
 
-  const items = shown?.items
+  const items = useMemo(() => shown?.items.filter(isKnownKind), [shown])
   const cursor = shown?.cursor ?? null
 
-  const open = (item: NotificationItem) => {
-    onOpen?.()
+  // Dòng đang trên màn hình thì có ai gộp thêm cũng không báo ngắn nữa.
+  useEffect(() => showing(items?.map((it) => it.id) ?? []), [items, showing])
+
+  const open = (item: NotificationItem, leaving: boolean) => {
+    if (leaving) onOpen?.()
     markRead(item)
   }
 
   const readAll = async () => {
     if (!items?.length) return
     try {
-      await notificationService.readAll(items[0].id)
+      // Theo vị trí đang hiện: dòng vừa được gộp thêm mà chưa tải lại vẫn chưa đọc.
+      await notificationService.readAll(Math.max(...items.map((it) => it.position)))
       // Nút này sắp biến mất, giữ tiêu điểm ở lại trong bảng.
       heading.current?.focus()
       refresh()
@@ -130,17 +134,19 @@ export function NotificationList({ onOpen }: { onOpen?: () => void }) {
             <span className="material-symbols-outlined">notifications</span>
           </span>
           <p className="mt-3 font-display font-bold">Chưa có thông báo nào</p>
-          <p className="text-sm text-ink-2">Lời mời kết bạn và người theo dõi mới sẽ hiện ở đây.</p>
+          <p className="text-sm text-ink-2">
+            Lời mời kết bạn, người theo dõi mới và phản hồi về bài viết sẽ hiện ở đây.
+          </p>
         </div>
       )}
       {items && items.length > 0 && (
         <ul aria-label="Danh sách thông báo" className="mt-2">
           {items.map((item) => (
             <li key={item.id}>
-              <Link
-                to={notificationTarget(item)}
-                onClick={() => open(item)}
-                className="flex items-center gap-3 rounded-2xl p-2 hover:bg-canvas"
+              <NotificationOpener
+                item={item}
+                onOpen={(leaving) => open(item, leaving)}
+                className="flex w-full items-center gap-3 rounded-2xl p-2 hover:bg-canvas"
               >
                 <NotificationPicture item={item} />
                 <span className="min-w-0 flex-1">
@@ -163,7 +169,7 @@ export function NotificationList({ onOpen }: { onOpen?: () => void }) {
                     className="size-3 shrink-0 rounded-full bg-primary"
                   />
                 )}
-              </Link>
+              </NotificationOpener>
             </li>
           ))}
         </ul>

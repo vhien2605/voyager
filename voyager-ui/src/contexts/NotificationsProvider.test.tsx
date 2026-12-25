@@ -37,6 +37,11 @@ const item = (id: number): NotificationItem => ({
     { userId: 'a', username: 'an', displayName: 'An', avatar: { url512: null, url128: null } },
   ],
   peopleCount: 1,
+  position: id,
+  postId: null,
+  commentId: null,
+  contentKind: null,
+  contentAt: null,
 })
 
 function tree(sub: string | null) {

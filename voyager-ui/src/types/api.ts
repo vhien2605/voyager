@@ -123,7 +123,16 @@ export type ProfileUpdate = Pick<
   'displayName' | 'bio' | 'location' | 'phone' | 'birthDate' | 'language' | 'currency' | 'version'
 >
 
-export type NotificationKind = 'FRIEND_REQUEST' | 'FRIEND_ACCEPTED' | 'NEW_FOLLOWERS'
+export type NotificationKind =
+  | 'FRIEND_REQUEST'
+  | 'FRIEND_ACCEPTED'
+  | 'NEW_FOLLOWERS'
+  | 'POST_REACTION'
+  | 'COMMENT_REACTION'
+  | 'POST_COMMENT'
+  | 'COMMENT_REPLY'
+  | 'MENTION'
+  | 'CONTENT_REMOVED'
 
 export interface NotificationItem {
   id: number
@@ -138,20 +147,32 @@ export interface NotificationItem {
     avatar: { url512: string | null; url128: string | null }
   }[]
   peopleCount: number
+  /** Thứ tự trong chuông; dòng được gộp thêm thì tăng, còn `id` giữ nguyên. */
+  position: number
+  /** Trống với ba loại của bạn bè và với nội dung bị gỡ. */
+  postId: string | null
+  commentId: string | null
+  /** Chỉ có ở CONTENT_REMOVED: loại nội dung bị gỡ và lúc nó được viết. */
+  contentKind: 'POST' | 'COMMENT' | null
+  contentAt: string | null
 }
 
 /** Tin máy chủ đẩy qua WebSocket. */
-export type RealtimeEvent = { id: string } & (
-  | { type: 'notification.created'; data: NotificationItem }
-  | { type: 'notification.removed'; data: { id: number } }
-  | { type: 'notification.unread'; data: { count: number } }
-  | { type: 'presence.snapshot'; data: { known: boolean; online: string[] } }
-  | { type: 'presence.changed'; data: { userId: string; online: boolean } }
-  | { type: 'chat.message'; data: { conversationId: string; seq: number } }
-  | { type: 'chat.changed'; data: { conversationId: string; seq: number } }
-  | { type: 'chat.conversation'; data: { conversationId: string } }
-  | { type: 'chat.receipts'; data: { conversationId: string; receipts: ChatReceipt[] } }
-)
+export type RealtimeEvent = { id: string } &
+  /** `merged`: gộp vào một dòng đã có. */
+  (
+    | { type: 'notification.created'; data: NotificationItem & { merged: boolean } }
+    | { type: 'notification.removed'; data: { id: number } }
+    | { type: 'notification.unread'; data: { count: number } }
+    | { type: 'presence.snapshot'; data: { known: boolean; online: string[] } }
+    | { type: 'presence.changed'; data: { userId: string; online: boolean } }
+    | { type: 'chat.message'; data: { conversationId: string; seq: number } }
+    | { type: 'chat.changed'; data: { conversationId: string; seq: number } }
+    | { type: 'chat.conversation'; data: { conversationId: string } }
+    | { type: 'chat.receipts'; data: { conversationId: string; receipts: ChatReceipt[] } }
+    /** File của bài hay bình luận của mình đã xong hoặc hỏng. */
+    | { type: 'post.changed'; data: { postId: string; commentId: string | null } }
+  )
 
 export type PresenceEvent = Extract<RealtimeEvent, { type: `presence.${string}` }>
 export type ChatEvent = Extract<RealtimeEvent, { type: `chat.${string}` }>
