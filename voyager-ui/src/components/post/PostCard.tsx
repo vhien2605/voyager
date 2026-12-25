@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router'
 import { ConfirmDialog } from '@/components/chat/GroupDialogs'
 import { PersonAvatar } from '@/components/common/PersonAvatar'
+import { PostCardMedia } from '@/components/post/PostCardMedia'
 import { PostComposer } from '@/components/post/PostComposer'
 import { PostMenu } from '@/components/post/PostMenu'
 import { PostText } from '@/components/post/PostText'
@@ -83,7 +84,7 @@ export function PostCard({
         )}
       </header>
       <PostText text={post.text} />
-      {/* Chỗ của ảnh, video. */}
+      <PostCardMedia post={post} onChange={onChange} onGone={onRemove} />
       {/* Chỗ của bài gốc được chia sẻ. */}
       {/* Chỗ của dòng số cảm xúc, bình luận, chia sẻ. */}
       {/* Chỗ của hàng nút Thích, Bình luận, Chia sẻ. */}

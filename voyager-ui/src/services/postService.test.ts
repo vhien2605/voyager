@@ -25,4 +25,12 @@ describe('postService', () => {
     expect(http.put).toHaveBeenCalledWith('/posts/p1', update)
     expect(http.delete).toHaveBeenCalledWith('/posts/p1')
   })
+
+  it('asks for upload links, one per file', async () => {
+    vi.mocked(http.post).mockResolvedValue({ data: { items: ['slot'] } })
+    const files = [{ kind: 'IMAGE' as const, contentType: 'image/png', size: 3 }]
+
+    await expect(postService.requestUploads(files)).resolves.toEqual(['slot'])
+    expect(http.post).toHaveBeenCalledWith('/posts/attachments', { files })
+  })
 })
