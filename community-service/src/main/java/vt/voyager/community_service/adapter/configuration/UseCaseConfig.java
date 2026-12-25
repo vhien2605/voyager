@@ -19,6 +19,10 @@ import vt.voyager.community_service.application.port.inbound.MessagePort;
 import vt.voyager.community_service.application.port.inbound.SearchPort;
 import vt.voyager.community_service.application.port.inbound.SessionPort;
 import vt.voyager.community_service.application.port.inbound.SocialEventPort;
+import vt.voyager.community_service.application.port.outbound.AttachmentQueryPort;
+import vt.voyager.community_service.application.port.outbound.ConversationQueryPort;
+import vt.voyager.community_service.application.port.outbound.MessageQueryPort;
+import vt.voyager.community_service.application.port.outbound.SearchQueryPort;
 import vt.voyager.community_service.application.usecase.AttachmentUseCase;
 import vt.voyager.community_service.application.usecase.ConversationUseCase;
 import vt.voyager.community_service.application.usecase.GroupUseCase;
@@ -36,8 +40,7 @@ import vt.voyager.community_service.domain.port.UserDirectoryPort;
 import vt.voyager.community_service.domain.repository.AttachmentRepository;
 import vt.voyager.community_service.domain.repository.ConversationRepository;
 import vt.voyager.community_service.domain.repository.MessageRepository;
-import vt.voyager.community_service.domain.repository.SearchRepository;
-import vt.voyager.community_service.domain.repository.VideoSendRepository;
+import vt.voyager.community_service.domain.repository.VideoQuotaRepository;
 
 @Configuration
 public class UseCaseConfig {
@@ -50,19 +53,22 @@ public class UseCaseConfig {
   @Bean
   ConversationPort conversationPort(
       ConversationRepository conversations,
+      ConversationQueryPort conversationQuery,
       MessageablePort messageable,
       UserDirectoryPort directory,
       EventPublisherPort events,
       ReceiptSignalPort receipts,
       Clock clock) {
     return new ConversationUseCase(
-        conversations, messageable, directory, events, receipts, clock);
+        conversations, conversationQuery, messageable, directory, events, receipts, clock);
   }
 
   @Bean
   MessagePort messagePort(
       ConversationRepository conversations,
+      ConversationQueryPort conversationQuery,
       MessageRepository messages,
+      MessageQueryPort messageQuery,
       MessageablePort messageable,
       UserDirectoryPort directory,
       ActionQuotaPort quota,
@@ -70,11 +76,13 @@ public class UseCaseConfig {
       ReceiptSignalPort receipts,
       AttachmentRepository attachments,
       ObjectStoragePort storage,
-      VideoSendRepository videos,
+      VideoQuotaRepository videos,
       Clock clock) {
     return new MessageUseCase(
         conversations,
+        conversationQuery,
         messages,
+        messageQuery,
         messageable,
         directory,
         quota,
@@ -101,21 +109,30 @@ public class UseCaseConfig {
   AttachmentPort attachmentPort(
       ConversationRepository conversations,
       AttachmentRepository attachments,
+      AttachmentQueryPort attachmentQuery,
       ObjectStoragePort storage,
       MessageablePort messageable,
       EventPublisherPort events,
-      VideoSendRepository videos,
+      VideoQuotaRepository videos,
       Clock clock) {
     return new AttachmentUseCase(
-        conversations, attachments, storage, messageable, events, videos, clock);
+        conversations,
+        attachments,
+        attachmentQuery,
+        storage,
+        messageable,
+        events,
+        videos,
+        clock);
   }
 
   @Bean
   SearchPort searchPort(
       ConversationRepository conversations,
-      SearchRepository search,
+      ConversationQueryPort conversationQuery,
+      SearchQueryPort search,
       UserDirectoryPort directory) {
-    return new SearchUseCase(conversations, search, directory);
+    return new SearchUseCase(conversations, conversationQuery, search, directory);
   }
 
   @Bean

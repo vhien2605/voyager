@@ -18,6 +18,7 @@ export const PictureTray = memo(function PictureTray({
   fullText = 'Mỗi tin tối đa 10 ảnh; các ảnh sau không được thêm.',
   progress,
   locked,
+  unnumbered,
 }: {
   tray: Tray
   onRemove: (key: number) => void
@@ -32,6 +33,8 @@ export const PictureTray = memo(function PictureTray({
   progress?: number[]
   /** Đang gửi: không bỏ được mục nào. */
   locked?: boolean
+  /** Chỉ có một ảnh: nút bỏ không đánh số. */
+  unnumbered?: boolean
 }) {
   const box = useRef<HTMLDivElement>(null)
   const removed = useRef<number>(undefined)
@@ -54,6 +57,7 @@ export const PictureTray = memo(function PictureTray({
 
   if (!stored.length && !pictures.length && !refused.length && !full) return null
   const video = pictures.some((it) => isVideo(it.file))
+  const dropName = (i: number) => (unnumbered ? 'Bỏ ảnh' : `Bỏ ảnh ${i + 1}`)
   const removeButton = (name: string, onClick: () => void) =>
     !locked && (
       <button
@@ -100,7 +104,7 @@ export const PictureTray = memo(function PictureTray({
                   play_circle
                 </span>
               )}
-              {removeButton(it.video ? 'Bỏ video' : `Bỏ ảnh ${i + 1}`, () => {
+              {removeButton(it.video ? 'Bỏ video' : dropName(i), () => {
                 removed.current = i
                 onRemoveStored!(it.id)
               })}
@@ -129,7 +133,7 @@ export const PictureTray = memo(function PictureTray({
                     {progress[i]}%
                   </span>
                 )}
-                {removeButton(clip ? 'Bỏ video' : `Bỏ ảnh ${at + 1}`, () => remove(it.key, at))}
+                {removeButton(clip ? 'Bỏ video' : dropName(at), () => remove(it.key, at))}
               </li>
             )
           })}

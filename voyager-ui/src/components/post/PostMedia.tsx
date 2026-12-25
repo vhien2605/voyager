@@ -14,6 +14,17 @@ const REASONS: Record<string, string> = {
 }
 /** Số ô nhiều nhất; phần còn lại nằm sau "+N" ở ô cuối. */
 const CELLS = 5
+/** Câu báo khi bỏ mục hỏng không được, theo mã trả về. */
+const DROP_FAILED = {
+  post: {
+    400: 'Bỏ mục này thì bài không còn gì. Hãy sửa bài để thêm chữ, hoặc xoá bài.',
+    409: 'Bài vừa được sửa ở nơi khác. Xem lại rồi bỏ mục này.',
+  },
+  comment: {
+    400: 'Bỏ ảnh này thì không còn gì. Hãy viết thêm chữ hoặc xoá bình luận.',
+    409: 'Bình luận vừa được sửa ở nơi khác. Xem lại rồi bỏ mục này.',
+  },
+}
 /** Một mục giữ hình của nó, trong khoảng từ 4:5 tới 1,91:1. */
 const shape = ({ width, height }: PostFile) =>
   width && height ? Math.min(1.91, Math.max(0.8, width / height)) : 4 / 3
@@ -61,13 +72,8 @@ export function PostMedia({
       await onDrop!(id)
     } catch (failure) {
       const { status } = failure as ApiError
-      setError(
-        status === 400
-          ? 'Bỏ mục này thì bài không còn gì. Hãy sửa bài để thêm chữ, hoặc xoá bài.'
-          : status === 409
-            ? 'Bài vừa được sửa ở nơi khác. Xem lại rồi bỏ mục này.'
-            : 'Chưa bỏ được mục này. Vui lòng thử lại.',
-      )
+      const known: Record<number, string> = DROP_FAILED[size]
+      setError(known[status] ?? 'Chưa bỏ được mục này. Vui lòng thử lại.')
     }
     setDropping(false)
   }

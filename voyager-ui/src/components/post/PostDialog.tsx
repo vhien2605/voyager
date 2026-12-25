@@ -15,13 +15,15 @@ export function PostDialog({
 }: {
   post: Post
   onChange: (update: (post: Post) => Post) => void
-  onRemove: () => void
+  onRemove: (why?: 'moderated') => void
   onClose: () => void
 }) {
   const box = useRef<HTMLDialogElement>(null)
   const heading = useId()
   const [gone, setGone] = useState(false)
   const field = () => box.current!.querySelector<HTMLElement>('[data-comment-field]')
+  // Chỗ của ô viết, dưới vùng cuộn. Có sẵn từ lần vẽ đầu nên mở hộp là đặt được con trỏ.
+  const [dock] = useState(() => document.createElement('div'))
   // Số của lần hỏi (0: không hỏi). Hỏi lại là một hộp mới, mở sau nên nằm trên cùng.
   const [asking, setAsking] = useState(0)
   const asks = useRef(0)
@@ -30,7 +32,13 @@ export function PostDialog({
     if (gone) onRemove()
     onClose()
   }
-  const close = () => (unsent() ? setAsking(++asks.current) : leave())
+  const close = () => {
+    if (!unsent()) return leave()
+    box.current!.querySelectorAll('[data-unsent]').forEach((it) => {
+      it.dispatchEvent(new Event('close-asked'))
+    })
+    setAsking(++asks.current)
+  }
 
   useLayoutEffect(() => {
     const dialog = box.current!
@@ -97,19 +105,20 @@ export function PostDialog({
           </p>
         </div>
       ) : (
-        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-3 pt-3 sm:px-4">
+        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain px-3 py-3 sm:px-4">
           <PostCard
             post={post}
             onChange={onChange}
-            onRemove={() => {
-              onRemove()
+            onRemove={(why) => {
+              onRemove(why)
               onClose()
             }}
             onComment={() => field()?.focus()}
           />
-          <Comments post={post} onChange={onChange} onGone={() => setGone(true)} />
+          <Comments post={post} onChange={onChange} onGone={() => setGone(true)} dock={dock} />
         </div>
       )}
+      {!gone && <div ref={(it) => void it?.append(dock)} className="shrink-0 px-3 sm:px-4" />}
       {asking > 0 && (
         <Dialog key={asking} title="Bỏ bình luận đang viết?" onClose={() => setAsking(0)}>
           <p className="mt-2 text-sm text-ink-2">Những gì bạn vừa viết sẽ mất.</p>

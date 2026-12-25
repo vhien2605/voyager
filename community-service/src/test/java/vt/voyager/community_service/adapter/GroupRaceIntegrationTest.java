@@ -237,4 +237,37 @@ class GroupRaceIntegrationTest extends GroupTestSupport {
     }
     assertThat(deadlocks()).isEqualTo(deadlocks);
   }
+
+  @Test
+  void h_theNextAdminReadsAndMutesWhileTheAdminLeaves() throws Exception {
+    long deadlocks = deadlocks();
+    var a = member();
+    var others = friendsOf(a, 2);
+    var b = others.get(0);
+    for (int round = 0; round < ROUNDS; round++) {
+      var id = newGroup(a, others);
+      long last = body(post(a, id, "tin cuối")).path("seq").asLong();
+      long delay = (round % 10) * 2L;
+
+      var answers =
+          together(
+              List.<Callable<HttpResponse<String>>>of(
+                  after(delay, () -> leave(a, id)),
+                  () -> markRead(b, id, last),
+                  () -> mute(b, id, true)));
+
+      assertThat(outcomes(answers)).as("vòng " + round).containsExactly("204", "204", "204");
+      assertThat(adminsOf(id)).as("vòng " + round).containsExactly(b.id());
+      var row =
+          jdbc.queryForMap(
+              "select read_seq, delivered_seq, muted from conversation_members"
+                  + " where conversation_id = ?::uuid and user_id = ?",
+              id,
+              b.id());
+      assertThat((Long) row.get("read_seq")).as("vòng " + round).isGreaterThanOrEqualTo(last);
+      assertThat((Long) row.get("delivered_seq")).as("vòng " + round).isGreaterThanOrEqualTo(last);
+      assertThat((Boolean) row.get("muted")).as("vòng " + round).isTrue();
+    }
+    assertThat(deadlocks()).isEqualTo(deadlocks);
+  }
 }

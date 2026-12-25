@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Button } from '@/components/common/Button'
 import { CommentForm } from '@/components/post/CommentForm'
 import { CommentingNotice } from '@/components/post/CommentingNotice'
@@ -6,7 +7,9 @@ import { CommentItem } from '@/components/post/CommentItem'
 import { DeleteCommentDialog } from '@/components/post/DeleteCommentDialog'
 import { useAuth } from '@/hooks/useAuth'
 import { useComments } from '@/hooks/useComments'
+import { useRoleLevel } from '@/hooks/useRoleLevel'
 import { commentService } from '@/services/commentService'
+import { moderationService } from '@/services/moderationService'
 import type { MentionRequest } from '@/services/postService'
 import type { ApiError } from '@/types/api'
 import type { Post, PostComment } from '@/types/post'
@@ -18,6 +21,8 @@ interface Props {
   onGone: () => void
   /** Bình luận của địa chỉ `?comment=`. */
   focusId?: string
+  /** Chỗ đặt ô viết ngoài vùng cuộn (hộp nổi); vắng thì ô viết dính ở đáy phần bình luận. */
+  dock?: HTMLElement
 }
 
 const MORE =
@@ -28,8 +33,11 @@ export function Comments(props: Props) {
   return <Thread key={props.post.id} {...props} />
 }
 
-function Thread({ post, onChange, onGone, focusId }: Props) {
+function Thread({ post, onChange, onGone, focusId, dock }: Props) {
   const me = useAuth().user?.profile.sub
+  const moderates = useRoleLevel() !== 'USER'
+  /** Bình luận của người khác: kiểm duyệt viên gỡ (người viết được báo), kể cả ở bài của mình. */
+  const takesDown = (comment: PostComment) => moderates && comment.author.userId !== me
   const list = useComments(post.id, focusId, onGone)
   const [replyTo, setReplyTo] = useState<PostComment>()
   const [deleting, setDeleting] = useState<PostComment>()
@@ -52,13 +60,19 @@ function Thread({ post, onChange, onGone, focusId }: Props) {
     if (replyTo?.id === comment.id || replyTo?.rootId === comment.id) setReplyTo(undefined)
   }
 
-  const send = async (text: string, clientCommentId: string, mentions?: MentionRequest[]) => {
+  const send = async (
+    text: string,
+    clientCommentId: string,
+    mentions?: MentionRequest[],
+    attachmentId?: string,
+  ) => {
     try {
       const saved = await commentService.create(post.id, {
         clientCommentId,
         replyToId: replyTo?.id,
         text,
         mentions,
+        attachmentId,
       })
       list.add(saved)
       count(1)
@@ -74,12 +88,17 @@ function Thread({ post, onChange, onGone, focusId }: Props) {
     }
   }
 
-  const edit = async (comment: PostComment, text: string, mentions?: MentionRequest[]) => {
+  const edit = async (
+    comment: PostComment,
+    text: string,
+    mentions?: MentionRequest[],
+    attachmentId?: string,
+  ) => {
     try {
       const saved = await commentService.update(comment.id, {
         version: comment.version,
         text,
-        attachmentId: comment.attachment?.id,
+        attachmentId,
         mentions,
       })
       list.update(comment.id, saved)
@@ -87,6 +106,7 @@ function Thread({ post, onChange, onGone, focusId }: Props) {
       const { code } = error as ApiError
       if (code === 'POST_UNAVAILABLE') onGone()
       if (code === 'COMMENTS_CLOSED') close()
+      if (code === 'COMMENT_UNAVAILABLE') forget(comment)
       // Lấy bản mới để hiện cạnh chữ đang gõ; lần lưu sau dùng version của nó.
       if (code === 'VERSION_CONFLICT') {
         list.update(comment.id, (await commentService.get(comment.id)).comment)
@@ -97,7 +117,8 @@ function Thread({ post, onChange, onGone, focusId }: Props) {
 
   const remove = async (comment: PostComment) => {
     try {
-      await commentService.remove(comment.id)
+      if (takesDown(comment)) await moderationService.removeComment(comment.id)
+      else await commentService.remove(comment.id)
     } catch (error) {
       const { code } = error as ApiError
       if (code === 'POST_UNAVAILABLE') return onGone()
@@ -115,7 +136,8 @@ function Thread({ post, onChange, onGone, focusId }: Props) {
       comment={comment}
       highlighted={comment.id === focusId}
       canEdit={open && comment.author.userId === me}
-      canDelete={comment.author.userId === me || post.author.userId === me}
+      canDelete={comment.author.userId === me || post.author.userId === me || moderates}
+      takedown={takesDown(comment)}
       canReact={!post.readOnly}
       onReply={
         open
@@ -125,11 +147,46 @@ function Thread({ post, onChange, onGone, focusId }: Props) {
             }
           : undefined
       }
-      onEdit={(text, mentions) => edit(comment, text, mentions)}
+      onEdit={(text, mentions, attachmentId) => edit(comment, text, mentions, attachmentId)}
+      onReread={() => list.reread(comment.id)}
       onDelete={() => setDeleting(comment)}
       onReactions={(reactions) => list.update(comment.id, { reactions })}
       onGone={() => forget(comment)}
     />
+  )
+
+  const row = !post.readOnly && (
+    <div className="sticky bottom-0 z-10 mt-auto border-t border-line bg-white py-3">
+      <CommentForm
+        label={replyTo ? 'Viết câu trả lời' : 'Viết bình luận'}
+        replyTo={
+          replyTo && {
+            id: replyTo.id,
+            name: personName(replyTo.author),
+            // Trả lời một câu trả lời: nhắc sẵn tên người đó.
+            mention: replyTo.rootId && replyTo.author.userId !== me ? replyTo.author : undefined,
+          }
+        }
+        postId={post.id}
+        onDropReply={() => setReplyTo(undefined)}
+        onSubmit={send}
+        inputRef={field}
+        closed={
+          post.commentsOpen ? undefined : (
+            <CommentingNotice
+              onReopen={
+                post.author.userId === me
+                  ? async () => {
+                      await commentService.setCommenting(post.id, true)
+                      onChange((it) => ({ ...it, commentsOpen: true }))
+                    }
+                  : undefined
+              }
+            />
+          )
+        }
+      />
+    </div>
   )
 
   return (
@@ -221,43 +278,11 @@ function Thread({ post, onChange, onGone, focusId }: Props) {
           {list.more === 'loading' ? 'Đang tải…' : 'Xem thêm bình luận'}
         </button>
       )}
-      {!post.readOnly && (
-        <div className="sticky bottom-0 z-10 mt-auto border-t border-line bg-white py-3">
-          <CommentForm
-            label={replyTo ? 'Viết câu trả lời' : 'Viết bình luận'}
-            replyTo={
-              replyTo && {
-                id: replyTo.id,
-                name: personName(replyTo.author),
-                // Trả lời một câu trả lời: nhắc sẵn tên người đó.
-                mention:
-                  replyTo.rootId && replyTo.author.userId !== me ? replyTo.author : undefined,
-              }
-            }
-            postId={post.id}
-            onDropReply={() => setReplyTo(undefined)}
-            onSubmit={send}
-            inputRef={field}
-            closed={
-              post.commentsOpen ? undefined : (
-                <CommentingNotice
-                  onReopen={
-                    post.author.userId === me
-                      ? async () => {
-                          await commentService.setCommenting(post.id, true)
-                          onChange((it) => ({ ...it, commentsOpen: true }))
-                        }
-                      : undefined
-                  }
-                />
-              )
-            }
-          />
-        </div>
-      )}
+      {dock && row ? createPortal(row, dock) : row}
       {deleting && (
         <DeleteCommentDialog
           replies={deleting.rootId ? 0 : deleting.replyCount}
+          takedown={takesDown(deleting)}
           onDelete={() => remove(deleting)}
           onClose={() => setDeleting(undefined)}
         />

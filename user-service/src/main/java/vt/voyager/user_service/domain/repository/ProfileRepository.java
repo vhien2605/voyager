@@ -7,7 +7,7 @@ import vt.voyager.user_service.domain.value.EmailChange;
 import vt.voyager.user_service.domain.value.ProfileVisibility;
 import vt.voyager.user_service.domain.value.UserId;
 
-public interface ProfileRepository {
+public interface ProfileRepository extends Repository<Profile> {
   Optional<Profile> findById(UserId userId);
 
   Optional<String> findEmail(UserId userId);

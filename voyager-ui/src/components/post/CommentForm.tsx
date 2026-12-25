@@ -6,13 +6,16 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react'
+import { PictureTray } from '@/components/chat/PictureTray'
 import { MentionField } from '@/components/post/MentionField'
+import { usePostFiles } from '@/hooks/usePostFiles'
 import type { MentionRequest } from '@/services/postService'
 import type { ApiError, ChatPerson } from '@/types/api'
-import type { Mention } from '@/types/post'
+import type { Mention, PostFile } from '@/types/post'
 import { checkText, MAX_TEXT } from '@/utils/chat'
 import { cn } from '@/utils/cn'
 import { countedText, draftOf, limitOf, mentionAt, toRequest, viewOf } from '@/utils/mentions'
+import { PICTURE_TYPES } from '@/utils/pictures'
 import { clockTime } from '@/utils/timeAgo'
 
 /** Từ mức này thì báo còn gõ được bao nhiêu. */
@@ -44,6 +47,7 @@ export function CommentForm({
   label,
   initial = '',
   savedMentions,
+  attachment,
   postId,
   replyTo,
   onDropReply,
@@ -57,12 +61,19 @@ export function CommentForm({
   initial?: string
   /** Người đã lưu trong bình luận đang sửa. */
   savedMentions?: Mention[]
+  /** Ảnh đã lưu của bình luận đang sửa. */
+  attachment?: PostFile | null
   postId?: string
   /** Người đang được trả lời; `mention` thì tên đứng sẵn đầu ô. */
   replyTo?: { id: string; name: string; mention?: ChatPerson }
   onDropReply?: () => void
-  /** `clientCommentId` giữ nguyên cho mọi lần gửi lại của cùng một chữ. */
-  onSubmit: (text: string, clientCommentId: string, mentions?: MentionRequest[]) => Promise<void>
+  /** `clientCommentId` giữ nguyên cho mọi lần gửi lại của cùng chữ và ảnh. */
+  onSubmit: (
+    text: string,
+    clientCommentId: string,
+    mentions?: MentionRequest[],
+    attachmentId?: string,
+  ) => Promise<void>
   onCancel?: () => void
   /** Có thì đứng thay ô viết; chữ đang gõ vẫn còn. */
   closed?: ReactNode
@@ -75,17 +86,22 @@ export function CommentForm({
   const [error, setError] = useState<ApiError>()
   const sending = useRef(false)
   const attempt = useRef({ of: '', id: '' })
+  const files = usePostFiles(attachment ? [attachment] : [], true)
+  const picker = useRef<HTMLInputElement>(null)
+  const root = useRef<HTMLFormElement>(null)
   const counted = checkText(countedText(value))
   const { length } = counted
   const limit = limitOf(value, false)
-  const valid = counted.valid && !limit
+  // Có ảnh thì chữ được để trống.
+  const bare = files.total > 0 && !counted.visible && length <= MAX_TEXT
+  const valid = (counted.valid || bare) && !files.checking && !limit
   const shown = viewOf(value).text
   const editing = !!onCancel
   const typed = value.text.trim()
   const onlyName =
     /^@\[\d+\]$/.test(typed) && value.mentions[0]?.userId === replyTo?.mention?.userId
   // Hộp nổi nhìn dấu này để hỏi trước khi đóng; tên đứng sẵn mà chưa viết gì thì chưa tính.
-  const unsent = (typed !== initial.trim() && !onlyName) || undefined
+  const unsent = files.changed || (typed !== initial.trim() && !onlyName) || undefined
   // Ô mới đã tắt thì dòng báo nói thay.
   const problem =
     error && !(error.code === 'COMMENTS_CLOSED' && !editing) ? problemOf(error) : undefined
@@ -109,20 +125,48 @@ export function CommentForm({
     // Chỉ khi đổi người được trả lời.
   }, [replyTo?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Hộp nổi sắp hỏi có bỏ không: ảnh đang tải không được gửi đi trong lúc hỏi.
+  const cancel = useRef(files.cancel)
+  useEffect(() => {
+    cancel.current = files.cancel
+  })
+  useEffect(() => {
+    const form = root.current
+    const stop = () => void cancel.current()
+    form?.addEventListener('close-asked', stop)
+    return () => form?.removeEventListener('close-asked', stop)
+  }, [closed])
+
   const submit = async () => {
     if (!valid || sending.current) return
     sending.current = true
     setBusy(true)
     setError(undefined)
     const { text, mentions } = toRequest(value, savedMentions)
-    const of = JSON.stringify([replyTo?.id, text, mentions])
+    const picture = [files.kept[0]?.id, files.tray.pictures[0]?.key]
+    const of = JSON.stringify([replyTo?.id, text, mentions, picture])
     if (attempt.current.of !== of) attempt.current = { of, id: crypto.randomUUID() }
+    const send = async () => {
+      // Không có file mới thì gửi ngay, trong cùng lượt bấm.
+      const added = files.tray.pictures.length ? await files.upload() : []
+      await onSubmit(text, attempt.current.id, mentions, files.kept[0]?.id ?? added[0])
+    }
     try {
-      await onSubmit(text, attempt.current.id, mentions)
+      await send().catch((failure: ApiError) => {
+        if (failure.code !== 'UPLOAD_MISSING') throw failure
+        // Tải lại ảnh một lần.
+        files.forget(failure.attachmentIds)
+        return send()
+      })
       attempt.current = { of: '', id: '' }
       setValue(draftOf(''))
+      files.clear()
     } catch (failure) {
-      setError(failure as ApiError)
+      // AbortError: người viết đã huỷ lượt tải.
+      if ((failure as Error).name !== 'AbortError') {
+        if ((failure as ApiError).field?.startsWith('attachment')) files.forget()
+        setError(failure as ApiError)
+      }
     }
     sending.current = false
     setBusy(false)
@@ -159,8 +203,11 @@ export function CommentForm({
     )
   }
 
+  const addFiles = busy ? undefined : files.add
+
   return (
     <form
+      ref={root}
       data-unsent={unsent}
       className="flex min-w-0 flex-col gap-1"
       onSubmit={(event) => {
@@ -175,6 +222,7 @@ export function CommentForm({
             type="button"
             aria-label="Bỏ trả lời"
             title="Bỏ trả lời"
+            disabled={busy}
             onClick={() => {
               onDropReply!()
               inputRef.current?.focus()
@@ -187,8 +235,43 @@ export function CommentForm({
           </button>
         </p>
       )}
-      {/* Ảnh kèm bình luận: story 3 đặt nút chọn ảnh và khay ở đây. */}
+      <div className="-mx-3 empty:hidden *:max-h-none!">
+        <PictureTray
+          tray={files.tray}
+          stored={files.kept.map((it) => ({ id: it.id, url: it.small, video: false }))}
+          onRemove={files.remove}
+          onRemoveStored={files.removeStored}
+          onEmpty={() => inputRef.current?.focus()}
+          label="Ảnh trong bình luận"
+          progress={files.progress}
+          locked={busy}
+          unnumbered
+        />
+      </div>
       <div className="flex items-end gap-2">
+        <button
+          type="button"
+          aria-label="Thêm ảnh"
+          title="Thêm ảnh"
+          disabled={busy}
+          onClick={() => picker.current?.click()}
+          className={cn(ROUND, 'text-primary hover:bg-pc disabled:opacity-40')}
+        >
+          <span aria-hidden className="material-symbols-outlined">
+            add_photo_alternate
+          </span>
+        </button>
+        <input
+          ref={picker}
+          type="file"
+          hidden
+          accept={PICTURE_TYPES.join(',')}
+          onChange={(event) => {
+            addFiles?.([...(event.target.files ?? [])])
+            // Cho phép chọn lại đúng file đó.
+            event.target.value = ''
+          }}
+        />
         {/* Ô tự cao theo chữ bằng CSS, như ô soạn tin nhắn. */}
         <MentionField
           wrapperClassName="grid min-w-0 flex-1 rounded-2xl bg-white after:invisible after:max-h-[min(7lh,25dvh)] after:overflow-hidden after:rounded-2xl after:border after:px-4 after:py-2 after:wrap-anywhere after:whitespace-pre-wrap after:content-[attr(data-value)_'_'] after:[grid-area:1/1]"
@@ -206,6 +289,13 @@ export function CommentForm({
           value={value}
           onChange={setValue}
           onKeyDown={key}
+          // Dán chữ để nguyên, kể cả khi bảng nhớ tạm kèm một ảnh chụp của chính chữ đó.
+          onPaste={(event) => {
+            const pasted = [...event.clipboardData.files]
+            if (!pasted.length || event.clipboardData.getData('text/plain') || !addFiles) return
+            event.preventDefault()
+            addFiles(pasted)
+          }}
         />
         <button
           type="submit"
