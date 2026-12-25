@@ -6,13 +6,14 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
 import vt.voyager.place_service.adapter.ApiTestSupport;
 
-/** TC-013, TC-014: seed thật đủ ngưỡng, và nạp lại không đổi Place ID. */
+/** TC-013, TC-014, TC-019 (b): seed thật đủ ngưỡng, nạp lại không đổi ID, đổi link ảnh thì nhập lại. */
 class SeedIntegrationTest extends ApiTestSupport {
 
   static final List<String> CATEGORIES =
@@ -90,12 +91,74 @@ class SeedIntegrationTest extends ApiTestSupport {
         .isNotEqualTo("tạm");
   }
 
+  static final String OLD_TOWN = "3f6c1a52-0d1e-4c52-9a51-6b1d2e7a0001";
+
+  @Test
+  void seedCarriesVerifiedCcPhotosWaitingForImport() {
+    assertThat(
+            jdbc.queryForObject(
+                "select count(distinct place_id) from place_photos", Integer.class))
+        .isGreaterThanOrEqualTo(5);
+    assertThat(
+            jdbc.queryForObject(
+                "select count(*) from place_photos where place_id = ?::uuid",
+                Integer.class,
+                OLD_TOWN))
+        .isGreaterThanOrEqualTo(1);
+    assertThat(
+            jdbc.queryForObject(
+                "select count(*) from place_photos where status <> 'PENDING'", Integer.class))
+        .isZero();
+  }
+
+  @Test
+  void changedSourceLinkInTheSeedSendsThePhotoBackToPending() throws IOException {
+    String seed =
+        new ClassPathResource("db/migration/R__place_seed.sql")
+            .getContentAsString(StandardCharsets.UTF_8);
+    jdbc.update(
+        "update place_photos set status = 'STORED', thumb_key = 'k-thumb', display_key = 'k-display',"
+            + " attempts = 2 where place_id = ?::uuid",
+        OLD_TOWN);
+    try {
+      // Seed không đổi: ảnh đã lưu giữ nguyên.
+      jdbc.execute(seed);
+      assertThat(photoStatus()).containsOnly("STORED/2");
+      assertThat(JsonPath.<List<Object>>read(get("/api/places/" + OLD_TOWN).body(), "$.photos"))
+          .isNotEmpty();
+
+      // Dòng trong DB mang link cũ, tức là seed vừa đổi link (TC-019 b).
+      jdbc.update(
+          "update place_photos set display_source_url = 'https://old.example/x.jpg'"
+              + " where place_id = ?::uuid",
+          OLD_TOWN);
+      jdbc.execute(seed);
+
+      assertThat(photoStatus()).containsOnly("PENDING/0");
+      assertThat(JsonPath.<List<Object>>read(get("/api/places/" + OLD_TOWN).body(), "$.photos"))
+          .isEmpty();
+    } finally {
+      jdbc.update(
+          "update place_photos set status = 'PENDING', thumb_key = null, display_key = null,"
+              + " attempts = 0 where place_id = ?::uuid",
+          OLD_TOWN);
+    }
+  }
+
+  private List<String> photoStatus() {
+    return jdbc.queryForList(
+        "select status || '/' || attempts from place_photos where place_id = ?::uuid",
+        String.class,
+        OLD_TOWN);
+  }
+
   private Map<String, Integer> tableCounts() {
     return Map.of(
         "places", count("places"),
         "place_category_links", count("place_category_links"),
         "opening_periods", count("opening_periods"),
-        "place_provider_refs", count("place_provider_refs"));
+        "place_provider_refs", count("place_provider_refs"),
+        "place_photos", count("place_photos"));
   }
 
   private Integer count(String table) {

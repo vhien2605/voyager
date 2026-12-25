@@ -13,6 +13,21 @@ spring:
   mvc:
     problemdetails:
       enabled: true
+voyager:
+  # Bucket ảnh Place (ADR-005). Local là rustfs trong infra/compose.yaml.
+  storage:
+    endpoint: ${STORAGE_ENDPOINT:http://localhost:9000}
+    public-url: ${STORAGE_PUBLIC_URL:http://localhost:9000}
+    access-key: ${STORAGE_ACCESS_KEY:voyager}
+    secret-key: ${STORAGE_SECRET_KEY:}
+    bucket: voyager-places
+    initialize: ${VOYAGER_STORAGE_INITIALIZE:true}
+  photos:
+    import:
+      enabled: ${VOYAGER_PHOTOS_IMPORT_ENABLED:true}
+      interval: ${VOYAGER_PHOTOS_IMPORT_INTERVAL:10m}
+      # Liên hệ cho User-Agent theo chính sách Wikimedia; đặt trong infra/.env.
+      contact: ${PHOTO_IMPORT_CONTACT:}
 server:
   port: ${PORT:8084}
   # Chỉ nghe trên máy này, giống các service khác: chỉ gateway gọi vào.

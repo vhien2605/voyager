@@ -14,14 +14,58 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.transaction.support.TransactionTemplate;
 import vt.voyager.place_service.adapter.ApiTestSupport;
 
-/** TC-015 (phần không liên quan tới ảnh), TC-016: ràng buộc DB chặn seed sai; schema không chứa dữ liệu bị cấm. */
+/** TC-015, TC-016: ràng buộc DB chặn seed sai; schema không chứa dữ liệu bị cấm. */
 class SchemaConstraintTest extends ApiTestSupport {
 
   static final String PLACE =
       "insert into places(id, name, description, area, address, data_updated_on)"
           + " values ('%s', 'Thử', 'Thử', 'DA_NANG', 'Thử', date '2026-12-25');";
 
+  /** Một ảnh hợp lệ của Place '%s'; các ca dưới đây sửa đúng một cột cho sai. */
+  static final String PHOTO =
+      "insert into place_photos(id, place_id, position, source, source_page_url, thumb_source_url,"
+          + " display_source_url, author, license, license_url, status, thumb_key, display_key)"
+          + " values (gen_random_uuid(), '%s', 0, 'WIKIMEDIA_COMMONS', 'https://commons.wikimedia.org/wiki/File:X.jpg',"
+          + " 'https://upload.wikimedia.org/t.jpg', 'https://upload.wikimedia.org/d.jpg', 'Nguyễn A',"
+          + " 'CC-BY-SA-4.0', 'https://creativecommons.org/licenses/by-sa/4.0/', 'PENDING', null, null)";
+
   @Autowired TransactionTemplate tx;
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "'CC-BY-SA-4.0'→'CC-BY-NC-4.0'",
+        "'CC-BY-SA-4.0'→'CC-BY-ND-4.0'",
+        "'Nguyễn A'→''",
+        "'https://creativecommons.org/licenses/by-sa/4.0/'→''",
+        "'https://commons.wikimedia.org/wiki/File:X.jpg'→''",
+        "'WIKIMEDIA_COMMONS'→'GOOGLE'",
+        "'PENDING', null, null→'STORED', 'places/a-thumb', null",
+        "'PENDING', null, null→'DONE', null, null"
+      })
+  void rejectsInvalidSeedPhotos(String change) {
+    String[] parts = change.split("→");
+    assertThat(PHOTO).contains(parts[0]);
+    String id = UUID.randomUUID().toString();
+    String sql = PLACE.formatted(id) + PHOTO.replace(parts[0], parts[1]).formatted(id);
+    Integer before = jdbc.queryForObject("select count(*) from place_photos", Integer.class);
+
+    assertThatThrownBy(() -> tx.executeWithoutResult(status -> jdbc.execute(sql)))
+        .as(change)
+        .isInstanceOf(DataIntegrityViolationException.class)
+        .hasMessageContaining("constraint");
+    assertThat(jdbc.queryForObject("select count(*) from place_photos", Integer.class)).isEqualTo(before);
+  }
+
+  @Test
+  void aValidPhotoIsAccepted() {
+    String id = UUID.randomUUID().toString();
+    tx.executeWithoutResult(
+        status -> {
+          jdbc.execute(PLACE.formatted(id) + PHOTO.formatted(id));
+          status.setRollbackOnly();
+        });
+  }
 
   @ParameterizedTest
   @ValueSource(

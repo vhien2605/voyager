@@ -47,6 +47,6 @@ class PlaceTest {
   private static Place place(List<PlaceCategory> categories) {
     return new Place(
         ID, "Tên", "Mô tả", Area.HOI_AN, categories, "Địa chỉ", null, null, null,
-        new OpeningHours(List.of()), LocalDate.of(2026, 12, 25));
+        new OpeningHours(List.of()), LocalDate.of(2026, 12, 25), List.of());
   }
 }

@@ -9,7 +9,7 @@ import vt.voyager.place_service.domain.value.PlaceCategory;
 import vt.voyager.place_service.domain.value.PlaceId;
 import vt.voyager.place_service.domain.value.TicketPrice;
 
-/** Chi tiết một Place cho client. Ảnh và ảnh nhà cung cấp được thêm ở TASK-006, TASK-007. */
+/** Chi tiết một Place cho client. Ảnh nhà cung cấp được thêm ở TASK-007. */
 public record PlaceDetailResult(
     PlaceId id,
     String name,
@@ -23,4 +23,5 @@ public record PlaceDetailResult(
     TicketPrice ticketPrice,
     Integer suggestedDurationMinutes,
     LocalDate dataUpdatedOn,
+    List<PhotoResult> photos,
     boolean providerPhotosAvailable) {}

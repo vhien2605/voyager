@@ -28,7 +28,12 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
  */
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-    properties = {"eureka.client.enabled=false", "spring.datasource.hikari.minimum-idle=1"})
+    properties = {
+      "eureka.client.enabled=false",
+      "spring.datasource.hikari.minimum-idle=1",
+      "voyager.photos.import.enabled=false",
+      "voyager.storage.initialize=false"
+    })
 @Import(EmptyCatalogTestSupport.ClockConfig.class)
 public abstract class EmptyCatalogTestSupport {
 

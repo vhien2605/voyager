@@ -1,7 +1,6 @@
 package vt.voyager.place_service.adapter.inbound.facade;
 
 import java.time.format.DateTimeFormatter;
-import java.util.List;
 import org.springframework.stereotype.Component;
 import vt.voyager.place_service.adapter.inbound.restful.dto.response.PlaceDetailResponse;
 import vt.voyager.place_service.adapter.inbound.restful.dto.response.PlaceFiltersResponse;
@@ -80,7 +79,18 @@ public class PlaceQueryFacade {
             ? null
             : new PlaceDetailResponse.TicketPrice(price.minVnd(), price.maxVnd(), price.note()),
         r.suggestedDurationMinutes(),
-        List.of(),
+        r.photos().stream()
+            .map(
+                ph ->
+                    new PlaceDetailResponse.Photo(
+                        ph.thumbnailUrl().toString(),
+                        ph.displayUrl().toString(),
+                        ph.author(),
+                        ph.license(),
+                        ph.licenseUrl(),
+                        ph.sourceUrl(),
+                        ph.source()))
+            .toList(),
         r.dataUpdatedOn().toString(),
         r.providerPhotosAvailable());
   }

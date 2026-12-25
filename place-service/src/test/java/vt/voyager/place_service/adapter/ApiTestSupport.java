@@ -17,6 +17,9 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = {
       "eureka.client.enabled=false",
+      // Không tải ảnh từ mạng ngoài và không tạo bucket trong test chung (TC-017…TC-021 bật riêng).
+      "voyager.photos.import.enabled=false",
+      "voyager.storage.initialize=false",
       "spring.datasource.hikari.minimum-idle=1",
       "spring.datasource.hikari.idle-timeout=10000"
     })

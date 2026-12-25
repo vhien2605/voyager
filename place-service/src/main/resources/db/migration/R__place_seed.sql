@@ -223,3 +223,76 @@ insert into opening_periods (place_id, day_of_week, opens, closes, all_day) valu
   ('3f6c1a52-0d1e-4c52-9a51-6b1d2e7a0111', 7, '06:00', '19:00', false);
 
 drop table seed_place_ids;
+
+-- Ảnh CC (ADR-005). Agent đã mở trang nguồn của từng ảnh ngày 2026-12-25 để đối chiếu tác giả và
+-- giấy phép; project owner rà lại trước release (R-04). Gỡ ảnh: đổi status thành 'REMOVED'.
+-- Đổi link nguồn thì ảnh về PENDING và được nhập lại (TC-019 b). Seed không xoá dòng ảnh.
+insert into place_photos (id, place_id, position, source, source_page_url, thumb_source_url,
+                          display_source_url, author, license, license_url, status) values
+  ('3f6c1a52-0d1e-4c52-9a51-6b1d2e7b0001', '3f6c1a52-0d1e-4c52-9a51-6b1d2e7a0001', 0, 'WIKIMEDIA_COMMONS',
+   'https://commons.wikimedia.org/wiki/File:Boat_by_the_water_-_Hoi_An_(16922189291).jpg',
+   'https://upload.wikimedia.org/wikipedia/commons/thumb/d/d5/Boat_by_the_water_-_Hoi_An_%2816922189291%29.jpg/500px-Boat_by_the_water_-_Hoi_An_%2816922189291%29.jpg',
+   'https://upload.wikimedia.org/wikipedia/commons/thumb/d/d5/Boat_by_the_water_-_Hoi_An_%2816922189291%29.jpg/1280px-Boat_by_the_water_-_Hoi_An_%2816922189291%29.jpg',
+   'Ryan Milani', 'CC-BY-SA-2.0', 'https://creativecommons.org/licenses/by-sa/2.0/', 'PENDING'),
+  ('3f6c1a52-0d1e-4c52-9a51-6b1d2e7b0002', '3f6c1a52-0d1e-4c52-9a51-6b1d2e7a0002', 0, 'WIKIMEDIA_COMMONS',
+   'https://commons.wikimedia.org/wiki/File:2024_H%E1%BB%99i_An_-_Japanese_Covered_Bridge_(Ch%C3%B9a_C%E1%BA%A7u)_after_renovation_-_img_11.jpg',
+   'https://upload.wikimedia.org/wikipedia/commons/thumb/b/b8/2024_H%E1%BB%99i_An_-_Japanese_Covered_Bridge_%28Ch%C3%B9a_C%E1%BA%A7u%29_after_renovation_-_img_11.jpg/500px-2024_H%E1%BB%99i_An_-_Japanese_Covered_Bridge_%28Ch%C3%B9a_C%E1%BA%A7u%29_after_renovation_-_img_11.jpg',
+   'https://upload.wikimedia.org/wikipedia/commons/thumb/b/b8/2024_H%E1%BB%99i_An_-_Japanese_Covered_Bridge_%28Ch%C3%B9a_C%E1%BA%A7u%29_after_renovation_-_img_11.jpg/1280px-2024_H%E1%BB%99i_An_-_Japanese_Covered_Bridge_%28Ch%C3%B9a_C%E1%BA%A7u%29_after_renovation_-_img_11.jpg',
+   'Chainwit.', 'CC-BY-4.0', 'https://creativecommons.org/licenses/by/4.0/', 'PENDING'),
+  ('3f6c1a52-0d1e-4c52-9a51-6b1d2e7b0003', '3f6c1a52-0d1e-4c52-9a51-6b1d2e7a0004', 0, 'WIKIMEDIA_COMMONS',
+   'https://commons.wikimedia.org/wiki/File:Hoi_An_-_Tan_Ky_Old_House.jpg',
+   'https://upload.wikimedia.org/wikipedia/commons/thumb/c/c1/Hoi_An_-_Tan_Ky_Old_House.jpg/500px-Hoi_An_-_Tan_Ky_Old_House.jpg',
+   'https://upload.wikimedia.org/wikipedia/commons/thumb/c/c1/Hoi_An_-_Tan_Ky_Old_House.jpg/1280px-Hoi_An_-_Tan_Ky_Old_House.jpg',
+   'P. Hughes', 'CC-BY-4.0', 'https://creativecommons.org/licenses/by/4.0/', 'PENDING'),
+  ('3f6c1a52-0d1e-4c52-9a51-6b1d2e7b0004', '3f6c1a52-0d1e-4c52-9a51-6b1d2e7a0005', 0, 'WIKIMEDIA_COMMONS',
+   'https://commons.wikimedia.org/wiki/File:Sa_Huynh_Museum,_Hoi_An.jpg',
+   'https://upload.wikimedia.org/wikipedia/commons/thumb/c/ce/Sa_Huynh_Museum%2C_Hoi_An.jpg/500px-Sa_Huynh_Museum%2C_Hoi_An.jpg',
+   'https://upload.wikimedia.org/wikipedia/commons/thumb/c/ce/Sa_Huynh_Museum%2C_Hoi_An.jpg/1280px-Sa_Huynh_Museum%2C_Hoi_An.jpg',
+   'librarianidol', 'CC-BY-SA-3.0', 'https://creativecommons.org/licenses/by-sa/3.0/', 'PENDING'),
+  ('3f6c1a52-0d1e-4c52-9a51-6b1d2e7b0005', '3f6c1a52-0d1e-4c52-9a51-6b1d2e7a0101', 0, 'WIKIMEDIA_COMMONS',
+   'https://commons.wikimedia.org/wiki/File:My_Khe_Beach,_Da_Nang,_Vietnam.jpg',
+   'https://upload.wikimedia.org/wikipedia/commons/thumb/c/c0/My_Khe_Beach%2C_Da_Nang%2C_Vietnam.jpg/500px-My_Khe_Beach%2C_Da_Nang%2C_Vietnam.jpg',
+   'https://upload.wikimedia.org/wikipedia/commons/thumb/c/c0/My_Khe_Beach%2C_Da_Nang%2C_Vietnam.jpg/1280px-My_Khe_Beach%2C_Da_Nang%2C_Vietnam.jpg',
+   '. Ray in Manila', 'CC-BY-2.0', 'https://creativecommons.org/licenses/by/2.0/', 'PENDING'),
+  ('3f6c1a52-0d1e-4c52-9a51-6b1d2e7b0006', '3f6c1a52-0d1e-4c52-9a51-6b1d2e7a0104', 0, 'WIKIMEDIA_COMMONS',
+   'https://commons.wikimedia.org/wiki/File:Son-Tra-Peninsula_Da-Nang_Vietnam_Linh-Ung-Pagoda-01.jpg',
+   'https://upload.wikimedia.org/wikipedia/commons/thumb/f/fe/Son-Tra-Peninsula_Da-Nang_Vietnam_Linh-Ung-Pagoda-01.jpg/500px-Son-Tra-Peninsula_Da-Nang_Vietnam_Linh-Ung-Pagoda-01.jpg',
+   'https://upload.wikimedia.org/wikipedia/commons/thumb/f/fe/Son-Tra-Peninsula_Da-Nang_Vietnam_Linh-Ung-Pagoda-01.jpg/1280px-Son-Tra-Peninsula_Da-Nang_Vietnam_Linh-Ung-Pagoda-01.jpg',
+   'CEphoto, Uwe Aranas', 'CC-BY-SA-3.0', 'https://creativecommons.org/licenses/by-sa/3.0/', 'PENDING'),
+  ('3f6c1a52-0d1e-4c52-9a51-6b1d2e7b0007', '3f6c1a52-0d1e-4c52-9a51-6b1d2e7a0106', 0, 'WIKIMEDIA_COMMONS',
+   'https://commons.wikimedia.org/wiki/File:C%E1%BA%A7u_R%E1%BB%93ng.jpg',
+   'https://upload.wikimedia.org/wikipedia/commons/thumb/4/4a/C%E1%BA%A7u_R%E1%BB%93ng.jpg/500px-C%E1%BA%A7u_R%E1%BB%93ng.jpg',
+   'https://upload.wikimedia.org/wikipedia/commons/thumb/4/4a/C%E1%BA%A7u_R%E1%BB%93ng.jpg/1280px-C%E1%BA%A7u_R%E1%BB%93ng.jpg',
+   'Bùi Thụy Đào Nguyên', 'CC-BY-SA-3.0', 'https://creativecommons.org/licenses/by-sa/3.0/', 'PENDING'),
+  ('3f6c1a52-0d1e-4c52-9a51-6b1d2e7b0008', '3f6c1a52-0d1e-4c52-9a51-6b1d2e7a0107', 0, 'WIKIMEDIA_COMMONS',
+   'https://commons.wikimedia.org/wiki/File:Le_mus%C3%A9e_Cham_(Da_Nang)_(4395751687).jpg',
+   'https://upload.wikimedia.org/wikipedia/commons/thumb/b/be/Le_mus%C3%A9e_Cham_%28Da_Nang%29_%284395751687%29.jpg/500px-Le_mus%C3%A9e_Cham_%28Da_Nang%29_%284395751687%29.jpg',
+   'https://upload.wikimedia.org/wikipedia/commons/thumb/b/be/Le_mus%C3%A9e_Cham_%28Da_Nang%29_%284395751687%29.jpg/1280px-Le_mus%C3%A9e_Cham_%28Da_Nang%29_%284395751687%29.jpg',
+   'Jean-Pierre Dalbéra from Paris, France', 'CC-BY-2.0', 'https://creativecommons.org/licenses/by/2.0/', 'PENDING'),
+  ('3f6c1a52-0d1e-4c52-9a51-6b1d2e7b0009', '3f6c1a52-0d1e-4c52-9a51-6b1d2e7a0113', 0, 'WIKIMEDIA_COMMONS',
+   'https://commons.wikimedia.org/wiki/File:Hai_Van_Pass.jpg',
+   'https://upload.wikimedia.org/wikipedia/commons/thumb/7/7f/Hai_Van_Pass.jpg/500px-Hai_Van_Pass.jpg',
+   'https://upload.wikimedia.org/wikipedia/commons/thumb/7/7f/Hai_Van_Pass.jpg/1280px-Hai_Van_Pass.jpg',
+   'Andre Hospers', 'CC-BY-4.0', 'https://creativecommons.org/licenses/by/4.0/', 'PENDING')
+on conflict (id) do update set
+  place_id = excluded.place_id, position = excluded.position, source = excluded.source,
+  source_page_url = excluded.source_page_url, author = excluded.author,
+  license = excluded.license, license_url = excluded.license_url,
+  status = case
+    when excluded.status = 'REMOVED' then 'REMOVED'
+    when (place_photos.status = 'REMOVED'
+      or place_photos.thumb_source_url <> excluded.thumb_source_url
+      or place_photos.display_source_url <> excluded.display_source_url) then 'PENDING'
+    else place_photos.status end,
+  attempts = case
+    when excluded.status <> 'REMOVED' and (place_photos.status = 'REMOVED'
+      or place_photos.thumb_source_url <> excluded.thumb_source_url
+      or place_photos.display_source_url <> excluded.display_source_url) then 0
+    else place_photos.attempts end,
+  updated_at = case
+    when excluded.status <> 'REMOVED' and (place_photos.status = 'REMOVED'
+      or place_photos.thumb_source_url <> excluded.thumb_source_url
+      or place_photos.display_source_url <> excluded.display_source_url) then now()
+    else place_photos.updated_at end,
+  thumb_source_url = excluded.thumb_source_url,
+  display_source_url = excluded.display_source_url;

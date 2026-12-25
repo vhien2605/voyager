@@ -3,12 +3,17 @@ package vt.voyager.place_service.adapter.configuration;
 import java.time.Clock;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import vt.voyager.place_service.application.port.inbound.PhotoImportPort;
 import vt.voyager.place_service.application.port.inbound.PlaceFiltersPort;
 import vt.voyager.place_service.application.port.inbound.PlaceQueryPort;
 import vt.voyager.place_service.application.port.inbound.SearchPlacesPort;
+import vt.voyager.place_service.application.usecase.PhotoImportUseCase;
 import vt.voyager.place_service.application.usecase.PlaceDetailUseCase;
 import vt.voyager.place_service.application.usecase.PlaceFiltersUseCase;
 import vt.voyager.place_service.application.usecase.SearchPlacesUseCase;
+import vt.voyager.place_service.domain.port.PhotoSourceFetcher;
+import vt.voyager.place_service.domain.port.PhotoStorage;
+import vt.voyager.place_service.domain.repository.PlacePhotoRepository;
 import vt.voyager.place_service.domain.repository.PlaceRepository;
 
 /** Use case là Java thuần; bean được tạo ở đây để application không phụ thuộc Spring. */
@@ -22,13 +27,19 @@ public class UseCaseConfig {
   }
 
   @Bean
-  PlaceQueryPort placeQueryPort(PlaceRepository places) {
-    return new PlaceDetailUseCase(places);
+  PlaceQueryPort placeQueryPort(PlaceRepository places, PhotoStorage storage) {
+    return new PlaceDetailUseCase(places, storage);
   }
 
   @Bean
-  SearchPlacesPort searchPlacesPort(PlaceRepository places, Clock clock) {
-    return new SearchPlacesUseCase(places, clock);
+  SearchPlacesPort searchPlacesPort(PlaceRepository places, Clock clock, PhotoStorage storage) {
+    return new SearchPlacesUseCase(places, clock, storage);
+  }
+
+  @Bean
+  PhotoImportPort photoImportPort(
+      PlacePhotoRepository photos, PhotoSourceFetcher fetcher, PhotoStorage storage) {
+    return new PhotoImportUseCase(photos, fetcher, storage);
   }
 
   @Bean

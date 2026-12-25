@@ -19,6 +19,7 @@ import vt.voyager.place_service.domain.value.OpeningPeriod;
 import vt.voyager.place_service.domain.value.PlaceCategory;
 import vt.voyager.place_service.domain.value.PlaceId;
 import vt.voyager.place_service.domain.value.PlacePage;
+import vt.voyager.place_service.domain.value.PlacePhoto;
 import vt.voyager.place_service.domain.value.PlaceSummary;
 import vt.voyager.place_service.domain.value.TicketPrice;
 
@@ -48,12 +49,32 @@ public class JdbcPlaceRepository implements PlaceRepository {
             .param(key)
             .query(JdbcPlaceRepository::period)
             .list();
+    // Chỉ ảnh đã lưu xong mới hiện; REMOVED ẩn ngay cả khi file chưa xoá (RULE-17).
+    var photos =
+        jdbc.sql(
+                "select id, position, source, source_page_url, author, license, license_url,"
+                    + " thumb_key, display_key from place_photos"
+                    + " where place_id = ? and status = 'STORED' order by position")
+            .param(key)
+            .query(
+                (rs, n) ->
+                    new PlacePhoto(
+                        rs.getObject("id", UUID.class),
+                        rs.getInt("position"),
+                        rs.getString("source"),
+                        rs.getString("source_page_url"),
+                        rs.getString("author"),
+                        rs.getString("license"),
+                        rs.getString("license_url"),
+                        rs.getString("thumb_key"),
+                        rs.getString("display_key")))
+            .list();
     return jdbc.sql(
             "select id, name, description, area, address, latitude, longitude,"
                 + " ticket_price_min_vnd, ticket_price_max_vnd, ticket_note,"
                 + " suggested_duration_minutes, data_updated_on from places where id = ?")
         .param(key)
-        .query((rs, n) -> place(rs, categories, periods))
+        .query((rs, n) -> place(rs, categories, periods, photos))
         .optional();
   }
 
@@ -99,6 +120,8 @@ public class JdbcPlaceRepository implements PlaceRepository {
                 "select p.id, p.name, p.area,"
                     + " array(select c.category from place_category_links c"
                     + " where c.place_id = p.id order by c.category) as categories,"
+                    + " (select ph.thumb_key from place_photos ph where ph.place_id = p.id"
+                    + " and ph.status = 'STORED' order by ph.position limit 1) as thumb_key,"
                     + " count(*) over () as total"
                     + where
                     + order
@@ -128,11 +151,13 @@ public class JdbcPlaceRepository implements PlaceRepository {
             new PlaceId(rs.getObject("id", UUID.class)),
             rs.getString("name"),
             Area.valueOf(rs.getString("area")),
-            categories),
+            categories,
+            rs.getString("thumb_key")),
         rs.getLong("total"));
   }
 
-  private static Place place(ResultSet rs, List<PlaceCategory> categories, List<OpeningPeriod> periods)
+  private static Place place(
+      ResultSet rs, List<PlaceCategory> categories, List<OpeningPeriod> periods, List<PlacePhoto> photos)
       throws SQLException {
     // numeric(9,6): đọc qua BigDecimal, pgjdbc không đổi thẳng sang Double.
     BigDecimal latitude = rs.getBigDecimal("latitude");
@@ -152,7 +177,8 @@ public class JdbcPlaceRepository implements PlaceRepository {
                 minVnd, rs.getInt("ticket_price_max_vnd"), rs.getString("ticket_note")),
         rs.getObject("suggested_duration_minutes", Integer.class),
         new OpeningHours(periods),
-        rs.getObject("data_updated_on", java.time.LocalDate.class));
+        rs.getObject("data_updated_on", java.time.LocalDate.class),
+        photos);
   }
 
   private static OpeningPeriod period(ResultSet rs, int n) throws SQLException {

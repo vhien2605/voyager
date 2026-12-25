@@ -15,7 +15,7 @@ public record PlaceDetailResponse(
     OpeningHours openingHours,
     TicketPrice ticketPrice,
     Integer suggestedDurationMinutes,
-    List<Object> photos,
+    List<Photo> photos,
     String dataUpdatedOn,
     boolean providerPhotosAvailable) {
 
@@ -24,6 +24,16 @@ public record PlaceDetailResponse(
   public record Day(int dayOfWeek, List<Period> periods) {}
 
   public record Period(String opens, String closes, boolean allDay) {}
+
+  /** Ảnh CC kèm ghi công (RULE-05); {@code source} là WIKIMEDIA_COMMONS hoặc FLICKR. */
+  public record Photo(
+      String thumbnailUrl,
+      String displayUrl,
+      String author,
+      String license,
+      String licenseUrl,
+      String sourceUrl,
+      String source) {}
 
   public record TicketPrice(int minVnd, int maxVnd, String note) {}
 }

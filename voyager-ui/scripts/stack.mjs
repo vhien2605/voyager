@@ -32,7 +32,12 @@ const SERVICES = [
     ready: 'http://localhost:8761/eureka/apps/USER-SERVICE',
     env: { SPRING_PROFILES_ACTIVE: 'development' }, // tài khoản mẫu, như README
   },
-  { name: 'place-service', ready: 'http://localhost:8761/eureka/apps/PLACE-SERVICE' },
+  {
+    name: 'place-service',
+    ready: 'http://localhost:8761/eureka/apps/PLACE-SERVICE',
+    // E2E không tải ảnh từ Commons: trang chỉ thấy ảnh mặc định (ADR-005).
+    env: { VOYAGER_PHOTOS_IMPORT_ENABLED: 'false' },
+  },
   { name: 'media-worker', ready: 'http://localhost:8761/eureka/apps/MEDIA-WORKER' },
   {
     name: 'notification-service',

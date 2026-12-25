@@ -1,21 +1,38 @@
 package vt.voyager.place_service.application.usecase;
 
+import vt.voyager.place_service.application.dto.PhotoResult;
 import vt.voyager.place_service.application.dto.PlaceDetailResult;
 import vt.voyager.place_service.application.port.inbound.PlaceQueryPort;
 import vt.voyager.place_service.domain.exception.PlaceNotFoundException;
+import vt.voyager.place_service.domain.port.PhotoStorage;
 import vt.voyager.place_service.domain.repository.PlaceRepository;
 import vt.voyager.place_service.domain.value.PlaceId;
 
 public class PlaceDetailUseCase implements PlaceQueryPort {
   private final PlaceRepository places;
+  private final PhotoStorage storage;
 
-  public PlaceDetailUseCase(PlaceRepository places) {
+  public PlaceDetailUseCase(PlaceRepository places, PhotoStorage storage) {
     this.places = places;
+    this.storage = storage;
   }
 
   @Override
   public PlaceDetailResult detail(PlaceId id) {
     var place = places.findById(id).orElseThrow(PlaceNotFoundException::new);
+    var photos =
+        place.photos().stream()
+            .map(
+                p ->
+                    new PhotoResult(
+                        storage.publicUrl(p.thumbKey()),
+                        storage.publicUrl(p.displayKey()),
+                        p.author(),
+                        p.license(),
+                        p.licenseUrl(),
+                        p.sourcePageUrl(),
+                        p.source()))
+            .toList();
     return new PlaceDetailResult(
         place.id(),
         place.name(),
@@ -29,6 +46,7 @@ public class PlaceDetailUseCase implements PlaceQueryPort {
         place.ticketPrice(),
         place.suggestedDurationMinutes(),
         place.dataUpdatedOn(),
+        photos,
         false);
   }
 }

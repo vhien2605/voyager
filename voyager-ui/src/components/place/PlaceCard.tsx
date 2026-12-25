@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Link } from 'react-router'
 import { DEFAULT_PHOTOS } from '@/components/place/defaultPhotos'
 import { PATHS } from '@/constants/paths'
@@ -6,13 +7,17 @@ import type { PlaceSummary } from '@/types/place'
 
 /** Thẻ của một Place trong danh sách; cả thẻ là link tới trang chi tiết. */
 export function PlaceCard({ place }: { place: PlaceSummary }) {
+  // Ảnh trong bucket lỗi thì dùng ảnh mặc định của danh mục đầu (FR-010).
+  const [failed, setFailed] = useState(false)
+  const fallback = DEFAULT_PHOTOS[place.categories[0]]
   return (
     <Link
       to={PATHS.placeDetail.replace(':placeId', place.id)}
       className="block overflow-hidden rounded-3xl bg-white shadow-card transition hover:shadow-raised"
     >
       <img
-        src={place.thumbnailUrl ?? DEFAULT_PHOTOS[place.categories[0]]}
+        src={failed ? fallback : (place.thumbnailUrl ?? fallback)}
+        onError={() => setFailed(true)}
         alt=""
         loading="lazy"
         className="aspect-video w-full object-cover"
