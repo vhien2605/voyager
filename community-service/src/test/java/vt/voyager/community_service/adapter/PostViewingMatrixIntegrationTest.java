@@ -1,0 +1,191 @@
+package vt.voyager.community_service.adapter;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.net.http.HttpResponse;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.function.BiFunction;
+import org.junit.jupiter.api.Test;
+import vt.voyager.community_service.domain.value.PostVisibility;
+
+/**
+ * TC-004: mọi người xem trên mọi đường của API, với ba bài của A. Story sau thêm đường của mình vào
+ * {@link #paths()}.
+ */
+class PostViewingMatrixIntegrationTest extends PostTestSupport {
+
+  /** Ba chữ theo mức Công khai, Bạn bè, Chỉ mình tôi: F đủ quyền, R chỉ đọc, - không thấy. */
+  private record Actor(String name, Member member, String expected) {}
+
+  private record Path(
+      String name, boolean writes, BiFunction<Member, UUID, HttpResponse<String>> call) {}
+
+  private List<Path> paths() {
+    return List.of(new Path("GET bài", false, this::view));
+  }
+
+  private List<Actor> actors(Member a) {
+    var friend = named("Bạn");
+    var follower = named("Theo dõi");
+    var both = named("Cả hai");
+    var blocker = named("Đi chặn");
+    var blocked = named("Bị chặn");
+    var moderatorBlocked = moderator();
+    var adminId = UUID.randomUUID();
+    var admin =
+        new Member(adminId, token(adminId, KEY, List.of("USER", "MODERATOR", "ADMIN"), 3600));
+    USERS.befriend(a.id(), friend.id());
+    USERS.follow(follower.id(), a.id());
+    USERS.befriend(a.id(), both.id());
+    USERS.follow(both.id(), a.id());
+    USERS.block(blocker.id(), a.id());
+    USERS.block(a.id(), blocked.id());
+    USERS.block(a.id(), moderatorBlocked.id());
+    return List.of(
+        new Actor("chính mình", a, "FFF"),
+        new Actor("bạn", friend, "FF-"),
+        new Actor("chỉ theo dõi", follower, "F--"),
+        new Actor("vừa bạn vừa theo dõi", both, "FF-"),
+        new Actor("người lạ", named("Lạ"), "F--"),
+        new Actor("đi chặn", blocker, "---"),
+        new Actor("bị chặn", blocked, "---"),
+        new Actor("kiểm duyệt viên", moderator(), "F--"),
+        new Actor("kiểm duyệt viên đang bị chặn", moderatorBlocked, "R--"),
+        new Actor("quản trị viên", admin, "F--"));
+  }
+
+  @Test
+  void onlyTheAllowedCellsHaveThePostAndTheRestLookLikeAnUnknownId() {
+    var a = named("An");
+    var ids = new LinkedHashMap<PostVisibility, UUID>();
+    for (var visibility : PostVisibility.values()) {
+      ids.put(visibility, stored(a, visibility));
+    }
+
+    var actors = actors(a);
+    var wrong = new ArrayList<String>();
+    for (var path : paths()) {
+      for (var actor : actors) {
+        var unknown = path.call().apply(actor.member(), UUID.randomUUID());
+        assertThat(unknown.statusCode()).isEqualTo(404);
+        assertThat(code(unknown)).isEqualTo("POST_UNAVAILABLE");
+        for (var post : ids.entrySet()) {
+          char cell = actor.expected().charAt(post.getKey().ordinal());
+          boolean allowed = path.writes() ? cell == 'F' : cell != '-';
+          var response = path.call().apply(actor.member(), post.getValue());
+          var where = path.name() + ", " + actor.name() + ", " + post.getKey();
+          if (allowed) {
+            if (response.statusCode() >= 300
+                || !path.writes() && body(response).path("readOnly").asBoolean() != (cell == 'R')) {
+              wrong.add(where + ": " + response.statusCode() + " " + response.body());
+            }
+          } else if (response.statusCode() != 404 || !response.body().equals(unknown.body())) {
+            wrong.add(where + ": " + response.statusCode() + " " + response.body());
+          }
+        }
+      }
+    }
+    assertThat(wrong).isEmpty();
+  }
+
+  @Test
+  void serviceTokensAnonymousAndRevokedSessionsAreRefused() {
+    var a = named("An");
+    var id = stored(a, PostVisibility.PUBLIC);
+    var revoked = UUID.randomUUID();
+    redis.opsForValue().set("revoked:sid:bai-viet", "1");
+
+    for (var path : paths()) {
+      var service =
+          path.call().apply(new Member(revoked, serviceToken("ai.tools.read")), id);
+      var internal =
+          path.call().apply(new Member(revoked, serviceToken("social.internal.read")), id);
+      var anonymous = path.call().apply(new Member(revoked, null), id);
+      var loggedOut =
+          path.call().apply(new Member(revoked, sessionToken(revoked, "bai-viet")), id);
+
+      assertThat(List.of(service.statusCode(), internal.statusCode())).containsOnly(403);
+      assertThat(List.of(anonymous.statusCode(), loggedOut.statusCode())).containsOnly(401);
+      assertThat(List.of(service, internal, anonymous, loggedOut))
+          .noneMatch(it -> it.body().contains("bài PUBLIC"));
+    }
+  }
+
+  @Test
+  void theAnswerCarriesEveryFieldOfTheContract() {
+    var a = named("An");
+    var id = stored(a, PostVisibility.FRIENDS);
+
+    var post = body(view(a, id));
+
+    assertThat(post.propertyNames())
+        .containsExactlyInAnyOrder(
+            "id", "author", "text", "visibility", "createdAt", "editedAt", "version",
+            "commentsOpen", "commentCount", "shareCount", "reactions", "attachments", "mentions",
+            "sharedPost", "readOnly");
+    assertThat(post.path("id").asString()).isEqualTo(id.toString());
+    assertThat(post.path("author").path("userId").asString()).isEqualTo(a.id().toString());
+    assertThat(post.path("author").path("displayName").asString()).isEqualTo("An");
+    assertThat(post.path("author").path("username").asString()).startsWith("u_");
+    assertThat(post.path("author").path("avatar").path("url128").asString()).isEqualTo("/a/128");
+    assertThat(post.path("text").asString()).isEqualTo("bài FRIENDS");
+    assertThat(post.path("visibility").asString()).isEqualTo("FRIENDS");
+    assertThat(post.path("createdAt").asString()).endsWith("Z");
+    assertThat(post.path("editedAt").isNull()).isTrue();
+    assertThat(post.path("sharedPost").isNull()).isTrue();
+    assertThat(post.path("version").asInt()).isEqualTo(1);
+    assertThat(post.path("commentsOpen").asBoolean()).isTrue();
+    assertThat(post.path("readOnly").asBoolean()).isFalse();
+    assertThat(post.path("commentCount").asInt(-1)).isZero();
+    assertThat(post.path("shareCount").asInt(-1)).isZero();
+    assertThat(post.path("attachments").isArray()).isTrue();
+    assertThat(post.path("mentions").isArray()).isTrue();
+    var reactions = post.path("reactions");
+    assertThat(reactions.path("total").asInt(-1)).isZero();
+    assertThat(reactions.path("mine").isNull()).isTrue();
+    assertThat(reactions.path("counts").propertyNames())
+        .containsExactly("LIKE", "LOVE", "HAHA", "WOW", "SAD", "ANGRY");
+  }
+
+  @Test
+  void countersAndAClosedCommentBoxComeFromTheRow() {
+    var a = named("An");
+    var id = stored(a, PostVisibility.PUBLIC);
+    jdbc.update(
+        "update posts set like_count = 2, angry_count = 1, comment_count = 4, share_count = 5,"
+            + " comments_open = false, version = 3, edited_at = now() where id = ?",
+        id);
+
+    var post = body(view(a, id));
+
+    assertThat(post.path("reactions").path("total").asInt()).isEqualTo(3);
+    assertThat(post.path("reactions").path("counts").path("LIKE").asInt()).isEqualTo(2);
+    assertThat(post.path("reactions").path("counts").path("ANGRY").asInt()).isEqualTo(1);
+    assertThat(post.path("commentCount").asInt()).isEqualTo(4);
+    assertThat(post.path("shareCount").asInt()).isEqualTo(5);
+    assertThat(post.path("commentsOpen").asBoolean()).isFalse();
+    assertThat(post.path("version").asInt()).isEqualTo(3);
+    assertThat(post.path("editedAt").asString()).endsWith("Z");
+  }
+
+  @Test
+  void aLockedAuthorIsGoneForEveryoneElseAndBackWhenUnlocked() {
+    var a = named("An");
+    var viewer = named("Lạ");
+    var id = stored(a, PostVisibility.PUBLIC);
+    var unknown = view(viewer, UUID.randomUUID());
+    USERS.lock(a.id());
+
+    var locked = view(viewer, id);
+
+    assertThat(locked.statusCode()).isEqualTo(404);
+    assertThat(locked.body()).isEqualTo(unknown.body());
+    USERS.unlock(a.id());
+    redis.delete("community:user-summary:" + a.id());
+    assertThat(view(viewer, id).statusCode()).isEqualTo(200);
+  }
+}

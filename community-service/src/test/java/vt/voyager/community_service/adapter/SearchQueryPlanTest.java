@@ -1,5 +1,9 @@
 package vt.voyager.community_service.adapter;
 
+import vt.voyager.community_service.domain.value.UserId;
+import vt.voyager.community_service.domain.value.Person;
+import vt.voyager.community_service.domain.port.UserDirectoryPort;
+import java.util.Collection;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.zaxxer.hikari.HikariDataSource;
@@ -99,7 +103,18 @@ class SearchQueryPlanTest {
     return new SearchUseCase(
         new ConversationRepositoryImpl(jdbc),
         new SearchRepositoryImpl(jdbc, new DataSourceTransactionManager(dataSource)),
-        ids -> Map.of());
+        // Tìm kiếm chỉ dùng find.
+        new UserDirectoryPort() {
+          @Override
+          public Map<UserId, Person> find(Collection<UserId> users) {
+            return Map.of();
+          }
+
+          @Override
+          public Map<UserId, Person> require(Collection<UserId> users) {
+            throw new UnsupportedOperationException();
+          }
+        });
   }
 
   /** Một người, một kết nối, 12 lần: PostgreSQL có thể đổi sang kế hoạch chung sau lần thứ 10. */

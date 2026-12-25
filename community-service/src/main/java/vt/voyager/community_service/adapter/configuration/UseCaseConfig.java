@@ -3,6 +3,12 @@ package vt.voyager.community_service.adapter.configuration;
 import java.time.Clock;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import vt.voyager.community_service.domain.repository.PostRepository;
+import vt.voyager.community_service.domain.port.CirclePort;
+import vt.voyager.community_service.application.usecase.PostViewUseCase;
+import vt.voyager.community_service.application.usecase.PostUseCase;
+import vt.voyager.community_service.application.usecase.PostAccessUseCase;
+import vt.voyager.community_service.application.port.inbound.PostPort;
 import vt.voyager.community_service.application.port.inbound.AttachmentPort;
 import vt.voyager.community_service.application.port.inbound.ConversationPort;
 import vt.voyager.community_service.application.port.inbound.GroupPort;
@@ -21,7 +27,7 @@ import vt.voyager.community_service.domain.port.EventPublisherPort;
 import vt.voyager.community_service.domain.port.MessageablePort;
 import vt.voyager.community_service.domain.port.ObjectStoragePort;
 import vt.voyager.community_service.domain.port.ReceiptSignalPort;
-import vt.voyager.community_service.domain.port.SendQuotaPort;
+import vt.voyager.community_service.domain.port.ActionQuotaPort;
 import vt.voyager.community_service.domain.port.TokenRevocationPort;
 import vt.voyager.community_service.domain.port.UserDirectoryPort;
 import vt.voyager.community_service.domain.repository.AttachmentRepository;
@@ -56,7 +62,7 @@ public class UseCaseConfig {
       MessageRepository messages,
       MessageablePort messageable,
       UserDirectoryPort directory,
-      SendQuotaPort quota,
+      ActionQuotaPort quota,
       EventPublisherPort events,
       ReceiptSignalPort receipts,
       AttachmentRepository attachments,
@@ -115,7 +121,23 @@ public class UseCaseConfig {
   }
 
   @Bean
-  SocialEventPort socialEventPort(MessageablePort messageable) {
-    return new SocialEventUseCase(messageable);
+  SocialEventPort socialEventPort(MessageablePort messageable, CirclePort circles) {
+    return new SocialEventUseCase(messageable, circles);
+  }
+
+  @Bean
+  PostAccessUseCase postAccess(
+      PostRepository posts, CirclePort circles, UserDirectoryPort directory) {
+    return new PostAccessUseCase(posts, circles, directory);
+  }
+
+  @Bean
+  PostViewUseCase postViews(UserDirectoryPort directory) {
+    return new PostViewUseCase(directory);
+  }
+
+  @Bean
+  PostPort postPort(PostAccessUseCase access, PostViewUseCase views) {
+    return new PostUseCase(access, views);
   }
 }

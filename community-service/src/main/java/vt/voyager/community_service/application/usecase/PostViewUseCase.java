@@ -1,0 +1,72 @@
+package vt.voyager.community_service.application.usecase;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
+import vt.voyager.community_service.application.dto.PostView;
+import vt.voyager.community_service.domain.aggregate.Post;
+import vt.voyager.community_service.domain.port.UserDirectoryPort;
+import vt.voyager.community_service.domain.value.Access;
+import vt.voyager.community_service.domain.value.Attachment;
+import vt.voyager.community_service.domain.value.Person;
+import vt.voyager.community_service.domain.value.ReactionKind;
+import vt.voyager.community_service.domain.value.Viewer;
+
+/**
+ * Ghép bài thành thứ người xem thấy, mỗi loại dữ liệu một truy vấn cho cả trang. Chỉ đưa vào những
+ * bài đã qua cửa quyền xem hoặc điều kiện của danh sách. Gọi ngoài giao dịch.
+ */
+@RequiredArgsConstructor
+public class PostViewUseCase {
+  private final UserDirectoryPort directory;
+
+  /** Giữ thứ tự; bỏ bài của người đăng đang bị khoá. */
+  public List<PostView> of(Viewer viewer, List<Post> posts) {
+    var people =
+        directory.require(posts.stream().map(Post::authorId).collect(Collectors.toSet()));
+    var shown =
+        posts.stream()
+            .filter(
+                it -> it.authorId().equals(viewer.id()) || people.containsKey(it.authorId()))
+            .toList();
+    var files = files(shown);
+    var reactions = myReactions(viewer, shown);
+    var mentions = mentions(viewer, shown);
+    var originals = originals(viewer, shown);
+    var views = new ArrayList<PostView>();
+    for (var post : shown) {
+      var author = people.getOrDefault(post.authorId(), Person.unknown(post.authorId()));
+      views.add(
+          new PostView(
+              post,
+              author,
+              viewer.access(post, true, true) == Access.READ_ONLY,
+              reactions.get(post.id()),
+              files.getOrDefault(post.id(), List.of()),
+              mentions.getOrDefault(post.id(), List.of()),
+              originals.get(post.id())));
+    }
+    return views;
+  }
+
+  // Bốn loại dưới đây do story sau điền; khoá của Map là mã bài.
+
+  private Map<UUID, List<Attachment>> files(List<Post> posts) {
+    return Map.of();
+  }
+
+  private Map<UUID, ReactionKind> myReactions(Viewer viewer, List<Post> posts) {
+    return Map.of();
+  }
+
+  private Map<UUID, List<PostView.Mention>> mentions(Viewer viewer, List<Post> posts) {
+    return Map.of();
+  }
+
+  private Map<UUID, PostView.SharedPost> originals(Viewer viewer, List<Post> posts) {
+    return Map.of();
+  }
+}

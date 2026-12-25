@@ -39,7 +39,9 @@ public class MessagingConfig {
         dead,
         queue,
         retry,
+        BindingBuilder.bind(queue).to(exchange).with("social.friend.accepted"),
         BindingBuilder.bind(queue).to(exchange).with("social.friend.removed"),
+        BindingBuilder.bind(queue).to(exchange).with("social.user.followed"),
         BindingBuilder.bind(queue).to(exchange).with("social.user.blocked"));
   }
 

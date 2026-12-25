@@ -28,12 +28,13 @@ import vt.voyager.community_service.domain.port.EventPublisherPort;
 import vt.voyager.community_service.domain.port.MessageablePort;
 import vt.voyager.community_service.domain.port.ObjectStoragePort;
 import vt.voyager.community_service.domain.port.ReceiptSignalPort;
-import vt.voyager.community_service.domain.port.SendQuotaPort;
+import vt.voyager.community_service.domain.port.ActionQuotaPort;
 import vt.voyager.community_service.domain.port.UserDirectoryPort;
 import vt.voyager.community_service.domain.repository.AttachmentRepository;
 import vt.voyager.community_service.domain.repository.ConversationRepository;
 import vt.voyager.community_service.domain.repository.MessageRepository;
 import vt.voyager.community_service.domain.repository.VideoSendRepository;
+import vt.voyager.community_service.domain.value.ActionLimit;
 import vt.voyager.community_service.domain.value.Attachment;
 import vt.voyager.community_service.domain.value.AttachmentKind;
 import vt.voyager.community_service.domain.value.ConversationKind;
@@ -53,7 +54,7 @@ public class MessageUseCase implements MessagePort {
   private final MessageRepository messages;
   private final MessageablePort messageable;
   private final UserDirectoryPort directory;
-  private final SendQuotaPort quota;
+  private final ActionQuotaPort quota;
   private final EventPublisherPort events;
   private final ReceiptSignalPort receipts;
   private final AttachmentRepository attachments;
@@ -79,8 +80,7 @@ public class MessageUseCase implements MessagePort {
     if (stored.isPresent()) {
       return new SendCheck(stored.get(), null);
     }
-    quota
-        .take(sender, clock.instant())
+    quota.take(ActionLimit.MESSAGE, sender, clock.instant())
         .ifPresent(
             retryAt -> {
               throw new MessageLimitException(retryAt);
