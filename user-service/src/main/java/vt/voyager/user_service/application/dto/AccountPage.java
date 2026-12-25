@@ -1,4 +1,4 @@
-package vt.voyager.user_service.domain.value;
+package vt.voyager.user_service.application.dto;
 
 import java.util.List;
 

@@ -1,16 +1,16 @@
-package vt.voyager.user_service.domain.repository;
+package vt.voyager.user_service.application.port.outbound;
 
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import vt.voyager.user_service.application.dto.PublicProfile;
+import vt.voyager.user_service.application.dto.UserSummary;
 import vt.voyager.user_service.domain.value.Connection;
-import vt.voyager.user_service.domain.value.PublicProfile;
 import vt.voyager.user_service.domain.value.Relationship;
 import vt.voyager.user_service.domain.value.UserId;
-import vt.voyager.user_service.domain.value.UserSummary;
 
 /** Mọi truy vấn chỉ trả người mà {@code viewer} được phép tìm thấy. */
-public interface PublicProfileRepository {
+public interface PublicProfileQueryPort {
   Optional<PublicProfile> findById(UserId viewer, UserId target);
 
   /** {@code key} là tên đang dùng, viết thường. */

@@ -9,17 +9,17 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
-import vt.voyager.user_service.domain.repository.PublicProfileRepository;
+import vt.voyager.user_service.application.port.outbound.PublicProfileQueryPort;
 import vt.voyager.user_service.domain.value.Connection;
 import vt.voyager.user_service.domain.value.ProfileVisibility;
-import vt.voyager.user_service.domain.value.PublicProfile;
+import vt.voyager.user_service.application.dto.PublicProfile;
 import vt.voyager.user_service.domain.value.Relationship;
 import vt.voyager.user_service.domain.value.UserId;
-import vt.voyager.user_service.domain.value.UserSummary;
+import vt.voyager.user_service.application.dto.UserSummary;
 
 @Repository
 @RequiredArgsConstructor
-public class PublicProfileRepositoryImpl implements PublicProfileRepository {
+public class PublicProfileQueryAdapter implements PublicProfileQueryPort {
   private static final String COLUMNS =
       "select u.user_id, n.display, u.display_name, a.url512, a.url128, u.bio, u.location,"
           + " u.visibility, case when u.user_id = :viewer then 'SELF'"

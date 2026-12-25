@@ -8,6 +8,7 @@ import vt.voyager.user_service.application.dto.ActivityQuery;
 import vt.voyager.user_service.application.port.inbound.ActivityPort;
 import vt.voyager.user_service.domain.exception.InvalidFieldException;
 import vt.voyager.user_service.domain.port.IdentityProviderPort;
+import vt.voyager.user_service.application.port.outbound.ActivityQueryPort;
 import vt.voyager.user_service.domain.repository.ActivityRepository;
 import vt.voyager.user_service.domain.value.UserId;
 
@@ -18,6 +19,7 @@ public class ActivityUseCase implements ActivityPort {
   private static final Duration WINDOW = Duration.ofDays(1);
 
   private final ActivityRepository activities;
+  private final ActivityQueryPort history;
   private final IdentityProviderPort identityProvider;
   private final Clock clock;
 
@@ -29,7 +31,7 @@ public class ActivityUseCase implements ActivityPort {
     if (query.size() < 1 || query.size() > MAX_SIZE) {
       throw new InvalidFieldException("size");
     }
-    var page = activities.page(new UserId(query.userId()), query.page(), query.size());
+    var page = history.page(new UserId(query.userId()), query.page(), query.size());
     return new ActivityPageResult(
         page.items().stream()
             .map(it -> new ActivityPageResult.Item(it.type().name(), it.occurredAt()))

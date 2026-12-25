@@ -10,7 +10,7 @@ import vt.voyager.user_service.domain.value.ProfileVisibility;
 import vt.voyager.user_service.domain.value.UserId;
 
 /** Gọi sau khi đã giữ khoá của cặp. */
-public interface SocialGraphRepository {
+public interface SocialGraphRepository extends Repository<Friendship> {
   Optional<Friendship> find(UserId one, UserId other);
 
   /** Khoá người gửi rồi trả thời điểm các lời mời từ {@code since}, mới nhất trước. */

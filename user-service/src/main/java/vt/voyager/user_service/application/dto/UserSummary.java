@@ -1,4 +1,6 @@
-package vt.voyager.user_service.domain.value;
+package vt.voyager.user_service.application.dto;
+
+import vt.voyager.user_service.domain.value.UserId;
 
 /** Phần ai cũng thấy của một User, dùng cho service khác. */
 public record UserSummary(

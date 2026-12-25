@@ -1,4 +1,8 @@
-package vt.voyager.user_service.domain.value;
+package vt.voyager.user_service.application.dto;
+
+import vt.voyager.user_service.domain.value.ProfileVisibility;
+import vt.voyager.user_service.domain.value.Relationship;
+import vt.voyager.user_service.domain.value.UserId;
 
 /** Phần hồ sơ có thể cho User khác xem; không có email, điện thoại, ngày sinh, ngân sách. */
 public record PublicProfile(
@@ -28,9 +32,6 @@ public record PublicProfile(
 
   /** Không đủ quyền thì người xem chỉ thấy tên, @username và ảnh. */
   public boolean detailsVisible() {
-    return !blocksViewer
-        && (relationship == Relationship.SELF
-            || visibility == ProfileVisibility.MEMBERS
-            || (visibility == ProfileVisibility.FRIENDS && relationship == Relationship.FRIENDS));
+    return !blocksViewer && visibility.opensTo(relationship);
   }
 }

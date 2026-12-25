@@ -1,4 +1,4 @@
-package vt.voyager.user_service.domain.value;
+package vt.voyager.user_service.application.dto;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -6,6 +6,9 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import vt.voyager.user_service.domain.value.ProfileVisibility;
+import vt.voyager.user_service.domain.value.Relationship;
+import vt.voyager.user_service.domain.value.UserId;
 
 /** Bảng "Mức xem đầy đủ" trong SRS của M16. */
 class PublicProfileTest {

@@ -12,16 +12,16 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 import vt.voyager.user_service.domain.criteria.AccountCriteria;
 import vt.voyager.user_service.domain.exception.DirectoryUnavailableException;
-import vt.voyager.user_service.domain.repository.AccountRepository;
-import vt.voyager.user_service.domain.value.AccountPage;
-import vt.voyager.user_service.domain.value.AccountSummary;
+import vt.voyager.user_service.application.port.outbound.AccountDirectoryPort;
+import vt.voyager.user_service.application.dto.AccountPage;
+import vt.voyager.user_service.application.dto.AccountSummary;
 import vt.voyager.user_service.domain.value.RoleLevel;
 import vt.voyager.user_service.domain.value.UserId;
 
 /** Đọc và sửa hai cột danh bạ bằng SQL, không đụng tới optimistic lock của hồ sơ. */
 @Repository
 @RequiredArgsConstructor
-public class AccountRepositoryImpl implements AccountRepository {
+public class AccountDirectoryAdapter implements AccountDirectoryPort {
   private static final String COLUMNS = "select user_id, email, display_name, role_level, locked";
   private static final RowMapper<AccountSummary> SUMMARY =
       (row, number) ->
