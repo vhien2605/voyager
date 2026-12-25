@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { Link } from 'react-router'
 import { Button } from '@/components/common/Button'
 import { Dialog } from '@/components/common/Dialog'
@@ -26,31 +26,28 @@ const CHOICE =
 export function ShareButton({
   post,
   onChange,
-  onRemove,
+  onGone,
 }: {
   post: Post
   onChange: (update: (post: Post) => Post) => void
-  onRemove: () => void
+  onGone: () => void
 }) {
   const myId = useAuth().user?.profile.sub
   const [step, setStep] = useState<'choose' | 'page' | 'chat'>()
-  /** Id bài vừa đăng lên trang, hoặc bài không còn. */
-  const [done, setDone] = useState<{ postId: string } | 'gone'>()
+  /** Id bài vừa đăng lên trang. */
+  const [done, setDone] = useState<string>()
   // Chia sẻ một bài chia sẻ là chia sẻ bài gốc của nó.
   const original = post.sharedPost ? post.sharedPost.post : post
   const close = () => setStep(undefined)
 
   const gone = () => {
     close()
-    // Bài chia sẻ vẫn còn, chỉ bài gốc mất; bài thường thì báo xong mới gỡ thẻ.
+    // Bài chia sẻ vẫn còn, chỉ bài gốc mất.
     if (post.sharedPost) {
       onChange((it) => ({ ...it, sharedPost: { available: false, post: null } }))
-    } else setDone('gone')
+    } else onGone()
   }
-  const dismiss = () => {
-    setDone(undefined)
-    if (done === 'gone') onRemove()
-  }
+  const dismiss = useCallback(() => setDone(undefined), [])
 
   if (post.readOnly) return null
   return (
@@ -58,13 +55,12 @@ export function ShareButton({
       <button
         type="button"
         onClick={() => setStep('choose')}
-        className="mt-2 flex h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-full font-display text-sm font-semibold text-ink-2 hover:bg-canvas focus-visible:shadow-focus focus-visible:outline-none"
+        className="flex h-10 cursor-pointer items-center justify-center gap-2 rounded-full font-display text-sm font-semibold text-ink-2 hover:bg-canvas focus-visible:shadow-focus focus-visible:outline-none"
       >
         <span aria-hidden className="material-symbols-outlined">
           share
         </span>
         Chia sẻ
-        {post.shareCount > 0 && <span>{post.shareCount}</span>}
       </button>
 
       {step === 'choose' && (
@@ -103,7 +99,7 @@ export function ShareButton({
           onGone={gone}
           onClose={close}
           onSaved={(saved) => {
-            setDone({ postId: saved.id })
+            setDone(saved.id)
             // Số trên thẻ đếm bài này được chia sẻ; bài chia sẻ thì lượt tính cho bài gốc.
             if (!post.sharedPost) onChange((it) => ({ ...it, shareCount: it.shareCount + 1 }))
           }}
@@ -114,21 +110,13 @@ export function ShareButton({
       )}
       {done && (
         <div className="fixed right-4 bottom-4 left-4 z-50 sm:right-auto sm:w-90">
-          <ShortNotice
-            contentKey={done === 'gone' ? done : done.postId}
-            closeLabel="Đóng thông báo"
-            onDone={dismiss}
-          >
-            {done === 'gone' ? (
-              <p className="grow self-center px-2 text-sm">{GONE}</p>
-            ) : (
-              <p className="grow self-center px-2 text-sm">
-                Đã chia sẻ lên trang của bạn.{' '}
-                <Link to={postPath(done.postId)} className="font-semibold text-primary underline">
-                  Xem bài
-                </Link>
-              </p>
-            )}
+          <ShortNotice contentKey={done} closeLabel="Đóng thông báo" onDone={dismiss}>
+            <p className="grow self-center px-2 text-sm">
+              Đã chia sẻ lên trang của bạn.{' '}
+              <Link to={postPath(done)} className="font-semibold text-primary underline">
+                Xem bài
+              </Link>
+            </p>
           </ShortNotice>
         </div>
       )}

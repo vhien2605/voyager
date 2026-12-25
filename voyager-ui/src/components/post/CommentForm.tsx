@@ -13,17 +13,16 @@ import type { Mention } from '@/types/post'
 import { checkText, MAX_TEXT } from '@/utils/chat'
 import { cn } from '@/utils/cn'
 import { countedText, draftOf, limitOf, mentionAt, toRequest, viewOf } from '@/utils/mentions'
+import { clockTime } from '@/utils/timeAgo'
 
 /** Từ mức này thì báo còn gõ được bao nhiêu. */
 const NEAR = MAX_TEXT - 200
-
-const clock = new Intl.DateTimeFormat('vi-VN', { timeStyle: 'medium', hour12: false })
 
 function problemOf({ status, code, retryAt }: ApiError) {
   if (status === 0) return { words: 'Chưa gửi được vì mất kết nối.', retry: true }
   switch (code) {
     case 'COMMENT_LIMIT': {
-      const from = retryAt ? `từ ${clock.format(new Date(retryAt))}` : 'sau ít phút'
+      const from = retryAt ? `từ ${clockTime(retryAt)}` : 'sau ít phút'
       return { words: `Bạn bình luận quá nhanh. Viết tiếp được ${from}.` }
     }
     case 'COMMENTS_CLOSED':
@@ -82,6 +81,11 @@ export function CommentForm({
   const valid = counted.valid && !limit
   const shown = viewOf(value).text
   const editing = !!onCancel
+  const typed = value.text.trim()
+  const onlyName =
+    /^@\[\d+\]$/.test(typed) && value.mentions[0]?.userId === replyTo?.mention?.userId
+  // Hộp nổi nhìn dấu này để hỏi trước khi đóng; tên đứng sẵn mà chưa viết gì thì chưa tính.
+  const unsent = (typed !== initial.trim() && !onlyName) || undefined
   // Ô mới đã tắt thì dòng báo nói thay.
   const problem =
     error && !(error.code === 'COMMENTS_CLOSED' && !editing) ? problemOf(error) : undefined
@@ -141,7 +145,7 @@ export function CommentForm({
 
   if (closed) {
     return (
-      <div className="flex flex-col gap-2">
+      <div data-unsent={unsent} className="flex flex-col gap-2">
         {closed}
         {shown && (
           <div className="rounded-2xl bg-canvas px-4 py-2 text-sm">
@@ -157,6 +161,7 @@ export function CommentForm({
 
   return (
     <form
+      data-unsent={unsent}
       className="flex min-w-0 flex-col gap-1"
       onSubmit={(event) => {
         event.preventDefault()

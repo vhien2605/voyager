@@ -18,7 +18,14 @@ vi.mock('@/components/post/PostCard', () => ({
 vi.mock('@/components/post/Comments', () => ({
   Comments: ({ onGone }: { onGone: () => void }) => (
     <>
-      <textarea data-comment-field aria-label="Viết bình luận" />
+      <form
+        ref={(form) => {
+          const field = form?.querySelector('textarea')
+          if (field) field.oninput = () => form!.toggleAttribute('data-unsent', !!field.value)
+        }}
+      >
+        <textarea data-comment-field aria-label="Viết bình luận" />
+      </form>
       <button type="button" onClick={onGone}>
         mất bài
       </button>
@@ -66,6 +73,53 @@ describe('PostDialog', () => {
     fireEvent(box(), new Event('cancel', { cancelable: true }))
     press('Đóng')
     expect(close).toHaveBeenCalledTimes(2)
+  })
+
+  const write = () => fireEvent.input(field(), { target: { value: 'đang viết' } })
+
+  it.each([
+    ['its button', () => press('Đóng')],
+    ['Escape', () => fireEvent(box(), new Event('cancel', { cancelable: true }))],
+  ])('asks before throwing away a half-written comment (%s)', (_, leave) => {
+    open()
+    write()
+    leave()
+    expect(close).not.toHaveBeenCalled()
+    expect(screen.getByRole('dialog', { name: 'Bỏ bình luận đang viết?' })).toBeTruthy()
+
+    press('Viết tiếp')
+    expect(screen.queryByRole('dialog', { name: 'Bỏ bình luận đang viết?' })).toBeNull()
+    expect((field() as HTMLTextAreaElement).value).toBe('đang viết')
+    leave()
+    press('Bỏ bình luận')
+    expect(close).toHaveBeenCalledTimes(1)
+  })
+
+  it('opens again and asks when the browser closes it over a half-written comment', () => {
+    open()
+    const dialog = box() as HTMLDialogElement
+    write()
+    // jsdom không tự bắn `close` khi hộp đóng.
+    dialog.close()
+    fireEvent(dialog, new Event('close'))
+
+    expect(dialog.open).toBe(true)
+    expect(screen.getByRole('dialog', { name: 'Bỏ bình luận đang viết?' })).toBeTruthy()
+    expect(close).not.toHaveBeenCalled()
+  })
+
+  it('puts the question back above the box when the browser closes both', () => {
+    open()
+    const dialog = box() as HTMLDialogElement
+    write()
+    press('Đóng')
+    const ask = () => screen.getByRole('dialog', { name: 'Bỏ bình luận đang viết?' })
+    const first = ask()
+    dialog.close()
+    fireEvent(dialog, new Event('close'))
+
+    // Hộp bài vừa mở lại nằm trên cùng: câu hỏi phải mở lại sau nó, không nằm khuất bên dưới.
+    expect(ask()).not.toBe(first)
   })
 
   it('returns the focus to where it was opened', () => {

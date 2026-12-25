@@ -1,4 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { Button } from '@/components/common/Button'
+import { Dialog } from '@/components/common/Dialog'
 import { Comments } from '@/components/post/Comments'
 import { PostCard } from '@/components/post/PostCard'
 import type { Post } from '@/types/post'
@@ -20,10 +22,15 @@ export function PostDialog({
   const heading = useId()
   const [gone, setGone] = useState(false)
   const field = () => box.current!.querySelector<HTMLElement>('[data-comment-field]')
-  const close = () => {
+  // Số của lần hỏi (0: không hỏi). Hỏi lại là một hộp mới, mở sau nên nằm trên cùng.
+  const [asking, setAsking] = useState(0)
+  const asks = useRef(0)
+  const unsent = () => !gone && !!box.current!.querySelector('[data-unsent]')
+  const leave = () => {
     if (gone) onRemove()
     onClose()
   }
+  const close = () => (unsent() ? setAsking(++asks.current) : leave())
 
   useLayoutEffect(() => {
     const dialog = box.current!
@@ -35,6 +42,8 @@ export function PostDialog({
     ;(field() ?? dialog.querySelector<HTMLElement>('[data-close]'))?.focus()
     return () => {
       page.overflow = overflow
+      // Hộp hỏi lại nằm trong còn mở thì cả trang bị khoá, không trả được tiêu điểm.
+      dialog.querySelectorAll('dialog').forEach((it) => it.close())
       dialog.close()
       if (opener?.isConnected) opener.focus()
     }
@@ -54,9 +63,12 @@ export function PostDialog({
         event.preventDefault()
         close()
       }}
-      onClose={(event) =>
-        event.target === event.currentTarget && !event.currentTarget.open && close()
-      }
+      onClose={(event) => {
+        if (event.target !== event.currentTarget || event.currentTarget.open) return
+        // Trình duyệt tự đóng (Esc lần hai) khi còn chữ: mở lại rồi mới hỏi.
+        if (unsent()) event.currentTarget.showModal()
+        close()
+      }}
       className="m-auto w-[min(44rem,calc(100%-2rem))] max-h-[calc(100dvh-3rem)] flex-col overflow-hidden rounded-3xl bg-white p-0 text-ink shadow-card backdrop:bg-ink/40 open:flex max-md:m-0 max-md:h-dvh max-md:max-h-none max-md:w-dvw max-md:max-w-none max-md:rounded-none"
     >
       <div className="flex shrink-0 items-center gap-2 border-b border-line p-3">
@@ -97,6 +109,17 @@ export function PostDialog({
           />
           <Comments post={post} onChange={onChange} onGone={() => setGone(true)} />
         </div>
+      )}
+      {asking > 0 && (
+        <Dialog key={asking} title="Bỏ bình luận đang viết?" onClose={() => setAsking(0)}>
+          <p className="mt-2 text-sm text-ink-2">Những gì bạn vừa viết sẽ mất.</p>
+          <div className="mt-4 flex justify-end gap-2">
+            <Button data-safe variant="ghost" onClick={() => setAsking(0)}>
+              Viết tiếp
+            </Button>
+            <Button onClick={leave}>Bỏ bình luận</Button>
+          </div>
+        </Dialog>
       )}
     </dialog>
   )

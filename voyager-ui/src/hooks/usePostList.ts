@@ -24,6 +24,28 @@ const kept = new Map<string, { list: List; scroll: number; at: number }>()
 /** Link ảnh ký sống từ 5 phút; cũ hơn thì tải lại từ đầu. */
 const KEPT_FOR = 5 * 60_000
 
+/** Tăng mỗi lần quên hết: danh sách đang hiện lúc đó cũng không được nhớ lại. */
+let forgotten = 0
+
+/** Bài đổi ở nơi khác: sửa trong mọi danh sách đang nhớ; không có `update` thì gỡ. */
+export function changeKeptPost(id: string, update?: (post: Post) => Post) {
+  kept.forEach((it) => {
+    const { entries } = it.list
+    it.list = {
+      ...it.list,
+      entries: update
+        ? entries.map((e) => (e.post.id === id ? { ...e, post: update(e.post) } : e))
+        : entries.filter((e) => e.post.id !== id),
+    }
+  })
+}
+
+/** Quan hệ với người khác vừa đổi (chặn, kết bạn…): bài được xem đã khác, tải lại hết. */
+export function forgetKeptLists() {
+  kept.clear()
+  forgotten += 1
+}
+
 /** `load` phải giữ nguyên giữa các lần vẽ; đổi `name` thì phải đổi `key` của nơi dùng. */
 export function usePostList(name: string, load: (cursor?: string) => Promise<ListedPage>) {
   const me = useAuth().user?.profile.sub
@@ -32,6 +54,7 @@ export function usePostList(name: string, load: (cursor?: string) => Promise<Lis
     const found = kept.get(key)
     return found && Date.now() - found.at < KEPT_FOR ? found : undefined
   })
+  const [born] = useState(() => forgotten)
   const [list, setList] = useState<List>(restored?.list ?? { entries: [] })
   const [failure, setFailure] = useState<ApiError>()
   const [loading, setLoading] = useState(false)
@@ -47,13 +70,13 @@ export function usePostList(name: string, load: (cursor?: string) => Promise<Lis
     if (restored) window.scrollTo(0, restored.scroll)
     return () => {
       const { key, list } = latest.current
-      if (list.next === undefined) return
+      if (list.next === undefined || born !== forgotten) return
       const at = Date.now()
       // Bỏ mục đã quá hạn, để Map không lớn mãi.
       kept.forEach((it, old) => at - it.at >= KEPT_FOR && kept.delete(old))
       kept.set(key, { list, scroll: window.scrollY, at })
     }
-  }, [restored])
+  }, [restored, born])
 
   const more = useCallback(async () => {
     if (list.next === null || asked.current === list.next) return

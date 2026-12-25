@@ -52,7 +52,8 @@ function About({
     <div
       className={cn(
         'grid grid-cols-1 items-start gap-4',
-        !column && 'md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]',
+        // Cạnh mục Bài viết: màn hẹp ẩn đi (đã có tab Giới thiệu), không để dưới danh sách dài.
+        column ? 'max-md:hidden' : 'md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]',
       )}
     >
       <div className="space-y-4">
@@ -159,7 +160,7 @@ export function PublicProfilePage() {
   const kind = TABS.find((it) => it.path === tab)?.path
   const reload = () => setVersion((it) => it + 1)
   const posts = postsMissing !== profile.userId
-  const withPosts = posts && !(profile.styles && kind)
+  const withPosts = posts && !(profile.styles && (kind || tab === 'about'))
 
   return (
     <>
@@ -219,25 +220,27 @@ export function PublicProfilePage() {
               aria-label="Mục hồ sơ"
               className="mx-4 flex flex-wrap gap-1 border-t border-line md:mx-10"
             >
-              {[{ path: undefined, label: posts ? 'Bài viết' : 'Giới thiệu' }, ...TABS].map(
-                ({ path, label }) => (
-                  <NavLink
-                    key={label}
-                    end
-                    to={publicProfilePath(profile.username) + (path ? `/${path}` : '')}
-                    className={({ isActive }) =>
-                      cn(
-                        'border-b-3 px-3 py-3 text-sm font-semibold',
-                        isActive
-                          ? 'border-primary text-primary'
-                          : 'border-transparent text-ink-2 hover:text-primary',
-                      )
-                    }
-                  >
-                    {label}
-                  </NavLink>
-                ),
-              )}
+              {[
+                ...(posts ? [{ path: undefined, label: 'Bài viết' }] : []),
+                { path: posts ? 'about' : undefined, label: 'Giới thiệu' },
+                ...TABS,
+              ].map(({ path, label }) => (
+                <NavLink
+                  key={label}
+                  end
+                  to={publicProfilePath(profile.username) + (path ? `/${path}` : '')}
+                  className={({ isActive }) =>
+                    cn(
+                      'border-b-3 px-3 py-3 text-sm font-semibold',
+                      isActive
+                        ? 'border-primary text-primary'
+                        : 'border-transparent text-ink-2 hover:text-primary',
+                    )
+                  }
+                >
+                  {label}
+                </NavLink>
+              ))}
             </nav>
           )}
         </div>
@@ -245,7 +248,7 @@ export function PublicProfilePage() {
       <div
         className={cn(
           'mx-auto max-w-5xl p-4',
-          // Bài viết đứng trước trong trang; từ màn vừa thì phần giới thiệu sang cột trái.
+          // Từ màn vừa thì phần giới thiệu sang cột trái, mục Bài viết ở cột phải.
           withPosts &&
             'grid grid-cols-1 items-start gap-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]',
         )}

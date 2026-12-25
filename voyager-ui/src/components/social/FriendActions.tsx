@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { Button } from '@/components/common/Button'
+import { forgetKeptLists } from '@/hooks/usePostList'
 import { useNotifications } from '@/hooks/useNotifications'
 import { socialService } from '@/services/socialService'
 import type { ApiError, Person, Relationship } from '@/types/api'
@@ -62,7 +63,9 @@ export function FriendActions({
     setBusy(true)
     setError(undefined)
     try {
-      onChange(await action(person.userId))
+      const relationship = await action(person.userId)
+      forgetKeptLists()
+      onChange(relationship)
       refresh()
     } catch (failure) {
       const problem = failure as ApiError

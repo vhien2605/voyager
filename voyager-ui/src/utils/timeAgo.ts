@@ -12,3 +12,8 @@ export function timeAgo(iso: string, now = Date.now()) {
   const step = STEPS.find(([, size]) => seconds >= size)
   return step ? words.format(-Math.floor(seconds / step[1]), step[0]) : 'Vừa xong'
 }
+
+const clock = new Intl.DateTimeFormat('vi-VN', { timeStyle: 'medium', hour12: false })
+
+/** Giờ tới từng giây, cho các giới hạn tính theo giây. */
+export const clockTime = (iso: string) => clock.format(new Date(iso))

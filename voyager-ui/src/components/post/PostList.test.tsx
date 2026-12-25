@@ -4,6 +4,7 @@ import { MemoryRouter, useNavigate } from 'react-router'
 import { Route, Routes } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { PostList } from '@/components/post/PostList'
+import { changeKeptPost, forgetKeptLists } from '@/hooks/usePostList'
 import type { FeedPage, Post } from '@/types/post'
 
 const who = { sub: 'an' }
@@ -266,5 +267,39 @@ describe('PostList', () => {
 
     await waitFor(() => expect(onMissing).toHaveBeenCalled())
     expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  const leaveAndReturn = async (meanwhile: () => void) => {
+    load.mockResolvedValue(page(['1', '2']))
+    open()
+    await screen.findByText('bài 2')
+    fireEvent.click(screen.getByRole('button', { name: 'mở bài' }))
+    meanwhile()
+    fireEvent.click(screen.getByRole('button', { name: 'về' }))
+    await screen.findByRole('button', { name: 'mở bài' })
+  }
+
+  it('shows on the way back what was changed or deleted elsewhere', async () => {
+    await leaveAndReturn(() => {
+      changeKeptPost('1', (it) => ({ ...it, text: 'bài đã sửa' }))
+      changeKeptPost('2')
+    })
+    expect(texts()).toEqual(['bài đã sửa'])
+    expect(load).toHaveBeenCalledTimes(1)
+  })
+
+  it('loads again after the lists were forgotten', async () => {
+    await leaveAndReturn(forgetKeptLists)
+    await waitFor(() => expect(load).toHaveBeenCalledTimes(2))
+  })
+
+  it('does not remember a list that was on screen when the lists were forgotten', async () => {
+    load.mockResolvedValue(page(['1']))
+    open()
+    await screen.findByText('bài 1')
+    forgetKeptLists()
+    fireEvent.click(screen.getByRole('button', { name: 'mở bài' }))
+    fireEvent.click(screen.getByRole('button', { name: 'về' }))
+    await waitFor(() => expect(load).toHaveBeenCalledTimes(2))
   })
 })

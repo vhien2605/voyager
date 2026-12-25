@@ -27,17 +27,17 @@ const FROM_PROFILE = { MEMBERS: 'PUBLIC', FRIENDS: 'FRIENDS', ONLY_ME: 'ONLY_ME'
 export function PostComposer({
   post,
   shared,
-  onGone,
   onClose,
   onSaved,
+  onGone,
 }: {
   post?: Post
   /** Bài gốc đang được chia sẻ lên trang; không kèm file. */
   shared?: Post
-  /** Chia sẻ mà bài không còn xem được. */
-  onGone?: () => void
   onClose: () => void
   onSaved: (post: Post) => void
+  /** Bài đã mất: đang chia sẻ thì gọi ngay, đang sửa thì gọi lúc đóng hộp để chữ còn đọc được. */
+  onGone?: () => void
 }) {
   // Một mã cho cả lần mở: gửi lại sau lỗi không ra hai bài.
   const [clientPostId] = useState(() => crypto.randomUUID())
@@ -54,6 +54,7 @@ export function PostComposer({
   const [asking, setAsking] = useState(false)
   const [error, setError] = useState<string>()
   const sending = useRef(false)
+  const gone = useRef(false)
   const files = usePostFiles(base?.attachments ?? [])
   const picker = useRef<HTMLInputElement>(null)
   const textBox = useRef<HTMLTextAreaElement>(null)
@@ -90,6 +91,10 @@ export function PostComposer({
     }
   }, [])
 
+  const leave = () => {
+    if (gone.current) onGone?.()
+    onClose()
+  }
   const close = () => {
     // Đang tải file thì đóng là huỷ lượt tải; đang gửi bài thì chờ.
     if (files.cancel()) {
@@ -97,7 +102,7 @@ export function PostComposer({
       setBusy(false)
     } else if (busy) return
     if (changed) setAsking(true)
-    else onClose()
+    else leave()
   }
 
   const send = async (event: FormEvent) => {
@@ -171,9 +176,11 @@ export function PostComposer({
       } else if (code === 'VIDEO_LIMIT') {
         const when = retryAt ? `lúc ${messageTime(retryAt)}` : 'sau'
         setError(`Bạn đã gửi 20 video trong 24 giờ. Đăng tiếp được ${when}.`)
-      } else if (status === 404 && onGone) return onGone()
-      else if (status === 404) setError('Bài viết không còn xem được.')
-      else if (status === 400) setError('Bài viết chưa hợp lệ. Xem lại nội dung rồi thử lại.')
+      } else if (status === 404) {
+        if (shared && onGone) return onGone()
+        gone.current = Boolean(base)
+        setError('Bài viết không còn xem được.')
+      } else if (status === 400) setError('Bài viết chưa hợp lệ. Xem lại nội dung rồi thử lại.')
       else {
         const action = base ? 'Lưu' : 'Đăng'
         setError(`Chưa ${action.toLowerCase()} được. Kiểm tra kết nối rồi bấm ${action} lại.`)
@@ -192,7 +199,7 @@ export function PostComposer({
           <Button data-safe variant="ghost" onClick={() => setAsking(false)}>
             Viết tiếp
           </Button>
-          <Button onClick={onClose}>{post ? 'Bỏ thay đổi' : 'Bỏ bài'}</Button>
+          <Button onClick={leave}>{post ? 'Bỏ thay đổi' : 'Bỏ bài'}</Button>
         </div>
       </Dialog>
     )

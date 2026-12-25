@@ -95,7 +95,10 @@ test('mọi màn hình thích ứng theo cửa sổ', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Lịch sử hoạt động' })).toBeVisible()
   await expectAdaptive(page, 'lịch sử')
 
-  await page.getByRole('link', { name: 'Bạn bè' }).click()
+  await page
+    .getByRole('navigation', { name: 'Chính' })
+    .getByRole('link', { name: 'Bạn bè' })
+    .click()
   await expect(page.getByText('Chưa có lời mời nào')).toBeVisible()
   // Công tắc trạng thái online nằm trong menu trái, hàng chip ở màn hẹp.
   const presence = page.getByRole('switch', { name: 'Hiện khi tôi đang online' })
@@ -223,6 +226,7 @@ test('hồ sơ công khai và các danh sách có người tên dài', async ({ 
     ['/friends/following', 'đang theo dõi'],
     ['/friends/followers', 'người theo dõi'],
     [`/u/${friendName}`, 'hồ sơ công khai đầy đủ'],
+    [`/u/${friendName}/about`, 'tab giới thiệu'],
     [`/u/${friendName}/friends`, 'tab bạn bè'],
     [`/u/${friendName}/followers`, 'tab người theo dõi'],
     [`/u/${friendName}/following`, 'tab đang theo dõi'],

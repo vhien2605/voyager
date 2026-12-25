@@ -10,6 +10,12 @@ export interface Reactions {
   mine: ReactionKind | null
 }
 
+/** Thứ được bày tỏ cảm xúc. */
+export interface ReactionTarget {
+  type: 'post' | 'comment'
+  id: string
+}
+
 export interface PostFile {
   id: string
   kind: 'IMAGE' | 'VIDEO'

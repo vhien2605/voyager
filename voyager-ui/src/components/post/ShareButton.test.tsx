@@ -25,7 +25,7 @@ const chats = vi.mocked(messageService)
 const social = vi.mocked(socialService)
 
 const changed = vi.fn()
-const onRemove = vi.fn()
+const onGone = vi.fn()
 const person = (userId: string, displayName: string) => ({
   userId,
   username: userId,
@@ -45,7 +45,7 @@ function Card({ first }: { first: Post }) {
         changed(update(post))
         setPost(update)
       }}
-      onRemove={onRemove}
+      onGone={onGone}
     />
   )
 }
@@ -126,9 +126,9 @@ beforeEach(() => {
 afterEach(cleanup)
 
 describe('ShareButton', () => {
-  it('shows the number of shares, also on my private post, and nothing when read only', () => {
-    show(testPost({ visibility: 'ONLY_ME', shareCount: 3 }))
-    expect(screen.getByRole('button', { name: /^Chia sẻ/ }).textContent).toContain('3')
+  it('stands also on my private post, and not when read only', () => {
+    show(testPost({ visibility: 'ONLY_ME' }))
+    expect(screen.getByRole('button', { name: /^Chia sẻ/ })).toBeTruthy()
     cleanup()
     show(testPost({ readOnly: true }))
     expect(screen.queryByRole('button')).toBeNull()
@@ -187,18 +187,13 @@ describe('ShareButton', () => {
     expect(posts.create.mock.calls[0][0].sharedPostId).toBe('goc')
   })
 
-  it('tells that a post is gone when sharing it, then removes it', async () => {
-    vi.useFakeTimers()
+  it('closes and tells the card that the post is gone when sharing it', async () => {
     posts.create.mockRejectedValue({ status: 404 })
     show(testPost())
     await toPage()
     await click('Đăng')
     expect(screen.queryByRole('dialog')).toBeNull()
-    expect(screen.getByRole('status').textContent).toContain('Bài viết không còn xem được')
-    expect(onRemove).not.toHaveBeenCalled()
-    await act(() => vi.advanceTimersByTimeAsync(6_000))
-    expect(onRemove).toHaveBeenCalledTimes(1)
-    vi.useRealTimers()
+    expect(onGone).toHaveBeenCalledTimes(1)
   })
 
   it('keeps a share whose original has just gone, and hides the original', async () => {
@@ -207,7 +202,7 @@ describe('ShareButton', () => {
     await toPage()
     await click('Đăng')
     expect(changed.mock.lastCall![0].sharedPost).toEqual({ available: false, post: null })
-    expect(onRemove).not.toHaveBeenCalled()
+    expect(onGone).not.toHaveBeenCalled()
   })
 })
 
@@ -281,12 +276,12 @@ describe('sending a post in a message', () => {
     expect(within(row('Đà Nẵng')).queryByRole('button')).toBeNull()
   })
 
-  it('closes and removes a post that cannot be seen any more', async () => {
+  it('closes and tells the card when the post cannot be seen any more', async () => {
     chats.sharePost.mockRejectedValue({ status: 404, code: 'POST_UNAVAILABLE' })
     show(testPost())
     await toChat()
     await send('Bình')
     expect(screen.queryByRole('dialog')).toBeNull()
-    expect(screen.getByRole('status').textContent).toContain('Bài viết không còn xem được')
+    expect(onGone).toHaveBeenCalledTimes(1)
   })
 })
