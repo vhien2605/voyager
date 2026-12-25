@@ -45,7 +45,7 @@ class RedisDownTests {
     assertThat(status("POST", "/api/users/me/logout", token)).isEqualTo(503);
   }
 
-  private int status(String method, String path, String token) throws Exception {
+  int status(String method, String path, String token) throws Exception {
     return ApiGatewayApplicationTests.send(port, method, path, token).statusCode();
   }
 }
