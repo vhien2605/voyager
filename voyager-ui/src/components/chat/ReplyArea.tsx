@@ -1,9 +1,20 @@
-import { memo, useCallback, useEffect, useRef, useState, type RefObject } from 'react'
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+  type RefObject,
+} from 'react'
 import { Link } from 'react-router'
 import { Composer } from '@/components/chat/Composer'
+import { PictureTray } from '@/components/chat/PictureTray'
 import { PATHS } from '@/constants/paths'
+import type { LocalPicture } from '@/contexts/chatStore'
+import { useTray } from '@/hooks/useTray'
 
-/** Ô soạn hoặc câu báo đang khoá. Chữ đang gõ nằm ở đây: khoá rồi mở không làm mất,
+/** Ô soạn hoặc câu báo đang khoá. Chữ đang gõ và khay ảnh nằm ở đây: khoá rồi mở không làm mất,
  *  và gõ phím không vẽ lại danh sách tin. */
 export const ReplyArea = memo(function ReplyArea({
   canSend,
@@ -13,10 +24,13 @@ export const ReplyArea = memo(function ReplyArea({
   replyName,
   replyText,
   onCancelReply,
+  filesRef,
 }: {
   canSend: boolean
   blockedByMe: boolean
-  onSend: (text: string) => void
+  onSend: (text: string, pictures?: LocalPicture[]) => void
+  /** Chỗ để khung chat đưa file kéo vào tới khay. */
+  filesRef: RefObject<((files: File[]) => void) | null>
   inputRef: RefObject<HTMLTextAreaElement | null>
   /** Đang trả lời ai ("chính mình" với tin của mình); không có là tin thường. */
   replyName?: string
@@ -24,6 +38,17 @@ export const ReplyArea = memo(function ReplyArea({
   onCancelReply: () => void
 }) {
   const [draft, setDraft] = useState('')
+  const { tray, checking, add, remove, take } = useTray()
+  useImperativeHandle(filesRef, () => add, [add])
+  const focusInput = useCallback(() => inputRef.current?.focus(), [inputRef])
+  const send = (text: string) => {
+    if (tray.pictures.length) onSend(text, take())
+    else {
+      // File không nhận đã báo xong thì đi cùng tin vừa gửi.
+      if (tray.refused.length || tray.full) take()
+      onSend(text)
+    }
+  }
   const opened = useRef(false)
   useEffect(() => {
     if (canSend) opened.current = true
@@ -63,10 +88,14 @@ export const ReplyArea = memo(function ReplyArea({
             </button>
           </div>
         )}
+        <PictureTray tray={tray} onRemove={remove} onEmpty={focusInput} />
         <Composer
+          pictures={tray.pictures.length}
+          checking={checking}
+          onFiles={add}
           value={draft}
           onChange={setDraft}
-          onSend={onSend}
+          onSend={send}
           onEscape={replyName ? onCancelReply : undefined}
           inputRef={inputRef}
         />

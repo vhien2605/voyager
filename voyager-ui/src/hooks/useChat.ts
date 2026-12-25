@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import type { ScrollArea } from '@/components/chat/ScrollArea'
-import type { PendingMessage } from '@/contexts/chatStore'
+import type { LocalPicture, PendingMessage } from '@/contexts/chatStore'
 import { useChatStore } from '@/hooks/useChatStore'
 import { messageService } from '@/services/messageService'
 import type { ApiError, ChatMessage, ChatReceipt, Conversation, MessagePage } from '@/types/api'
 import {
   head,
+  sentPictures,
   mergeMessages,
   mergePointers,
   personName,
@@ -376,7 +377,8 @@ export function useChat(id: string, area: RefObject<ScrollArea | null>) {
         if (message.recalled) return
         if (document.visibilityState !== 'visible' || area.current?.visible() === false) return
         const sender = members.current.find((it) => it.userId === message.senderId)
-        const line = `Tin mới từ ${personName(sender)}: ${head(message.text, 200)}`
+        const words = head(message.text, 200) || sentPictures(message.attachments.length)
+        const line = `Tin mới từ ${personName(sender)}: ${words}`
         spoken.current = { seq: message.seq, line }
         // Chữ không đổi thì trình đọc màn hình không đọc lại.
         setAnnouncement((old) => (old === line ? `${line}\u00a0` : line))
@@ -527,9 +529,9 @@ export function useChat(id: string, area: RefObject<ScrollArea | null>) {
   }, [])
   // Giữ nguyên qua các lần vẽ: tín hiệu đã xem không được vẽ lại ô soạn.
   const send = useCallback(
-    (text: string) => {
+    (text: string, pictures?: LocalPicture[]) => {
       const original = replying.current
-      post(() => store.send(id, text, original && quoteOf(original)))
+      post(() => store.send(id, text, original && quoteOf(original), pictures))
       answer(undefined)
     },
     [post, store, id, answer],
@@ -559,6 +561,7 @@ export function useChat(id: string, area: RefObject<ScrollArea | null>) {
     unseen,
     loadOlder,
     send,
+    cancel: (message: PendingMessage) => store.cancel(id, message.clientMessageId),
     resend: (message: PendingMessage) => post(() => store.resend(id, message)),
     retry: () => {
       if (missed.current !== undefined) {

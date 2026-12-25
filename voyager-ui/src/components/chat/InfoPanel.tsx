@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { ChatAvatar } from '@/components/chat/ChatAvatar'
+import { SentPictures } from '@/components/chat/SentPictures'
 import { publicProfilePath } from '@/constants/paths'
 import { useChatSelector, useChatStore } from '@/hooks/useChatStore'
 import type { ChatMember } from '@/types/api'
@@ -82,19 +83,23 @@ export function InfoPanel({
   members,
   open,
   onClose,
+  onJump,
 }: {
   conversationId: string
   myId: string
   members: ChatMember[]
   open: boolean
   onClose: () => void
+  onJump: (seq: number) => void
 }) {
   const close = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
     if (!open) return
     close.current?.focus()
-    const esc = (event: KeyboardEvent) => event.key === 'Escape' && onClose()
+    // Esc trong hộp xem ảnh chỉ đóng hộp đó.
+    const esc = (event: KeyboardEvent) =>
+      event.key === 'Escape' && !(event.target as Element).closest?.('dialog') && onClose()
     document.addEventListener('keydown', esc)
     return () => document.removeEventListener('keydown', esc)
   }, [open, onClose])
@@ -102,6 +107,7 @@ export function InfoPanel({
   return (
     <aside
       id="chat-info"
+      tabIndex={-1}
       aria-label="Thông tin"
       className={cn(
         'min-h-0 overflow-y-auto bg-white p-4 shadow-card md:rounded-3xl',
@@ -129,6 +135,7 @@ export function InfoPanel({
         ))}
       </ul>
       <MuteSwitch conversationId={conversationId} />
+      <SentPictures conversationId={conversationId} myId={myId} members={members} onJump={onJump} />
     </aside>
   )
 }

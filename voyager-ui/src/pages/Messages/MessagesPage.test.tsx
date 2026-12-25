@@ -14,6 +14,7 @@ vi.mock('@/services/messageService', () => ({
     getMessages: vi.fn(),
     markRead: vi.fn(),
     send: vi.fn(),
+    getAttachments: vi.fn(),
   },
 }))
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: { profile: { sub: 'me' } } }) }))
@@ -48,6 +49,7 @@ const message = (seq: number, senderId = 'binh', more: Partial<ChatMessage> = {}
   sentAt: new Date(Date.UTC(2026, 11, 24, 3, 0, seq)).toISOString(),
   replyTo: null,
   recalled: false,
+  attachments: [],
   ...more,
 })
 const page = (items: ChatMessage[], lastSeq = items.at(-1)?.seq ?? 0): MessagePage => ({
@@ -115,6 +117,7 @@ describe('MessagesPage', () => {
     service.getConversations.mockResolvedValue({ items: [], nextCursor: null })
     service.getUnreadCount.mockResolvedValue(0)
     service.markRead.mockResolvedValue()
+    service.getAttachments.mockResolvedValue({ items: [], nextCursor: null })
   })
   afterEach(cleanup)
 

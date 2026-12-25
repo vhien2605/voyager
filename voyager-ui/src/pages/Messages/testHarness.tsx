@@ -15,7 +15,7 @@ import type { messageService } from '@/services/messageService'
 import type { notificationService } from '@/services/notificationService'
 import type { realtimeService, RealtimeHandlers } from '@/services/realtimeService'
 import type { socialService } from '@/services/socialService'
-import type { ChatMessage, ChatPerson, ConversationSummary } from '@/types/api'
+import type { Attachment, ChatMessage, ChatPerson, ConversationSummary } from '@/types/api'
 
 export const person = (userId: string, displayName: string | null): ChatPerson => ({
   userId,
@@ -43,6 +43,25 @@ export function fakeServer(service: ReturnType<typeof vi.mocked<typeof messageSe
     return found
   }
   const last = (it: Stored) => it.messages.at(-1)!
+  /** Mốc 5 phút của link; tăng thì mọi link đổi phần sau dấu ?. */
+  let period = 1
+  let uploads = 0
+  const linked = (file: Attachment): Attachment => {
+    if (file.status !== 'READY') return { ...file }
+    const link = (name: string) => `http://cdn.test/voyager-chat/${file.id}/${name}.jpg?e=${period}`
+    return { ...file, small: link('480'), large: link('2048') }
+  }
+  const attachment = (id: string): Attachment => ({
+    id,
+    kind: 'IMAGE',
+    status: 'PROCESSING',
+    width: null,
+    height: null,
+    durationMs: null,
+    error: null,
+    small: null,
+    large: null,
+  })
   const unreadCount = () =>
     [...all.values()].filter((it) => !it.muted && it.messages.length && last(it).seq > it.read)
       .length
@@ -52,6 +71,7 @@ export function fakeServer(service: ReturnType<typeof vi.mocked<typeof messageSe
     const original = it.messages.find((one) => one.seq === replyToSeq)
     return {
       ...rest,
+      attachments: message.attachments.map(linked),
       replyTo:
         message.recalled || !original
           ? null
@@ -60,11 +80,17 @@ export function fakeServer(service: ReturnType<typeof vi.mocked<typeof messageSe
               senderId: original.senderId,
               text: [...original.text].slice(0, 100).join(''),
               recalled: original.recalled,
+              attachment: original.attachments[0]?.kind ?? null,
             },
     }
   }
   const summary = (it: Stored): ConversationSummary => {
-    const { clientMessageId: _, replyToSeq: __, ...lastMessage } = last(it)
+    const { clientMessageId: _, replyToSeq: __, attachments, ...rest } = last(it)
+    const lastMessage = {
+      ...rest,
+      attachment: attachments[0]?.kind ?? null,
+      attachments: attachments.length,
+    }
     return {
       id: it.id,
       kind: 'DIRECT',
@@ -102,6 +128,7 @@ export function fakeServer(service: ReturnType<typeof vi.mocked<typeof messageSe
         text: text ?? `${id} tin ${seq}`,
         sentAt: new Date((clock += 1000)).toISOString(),
         recalled: false,
+        attachments: [],
         replyToSeq,
       }
       it.messages.push(message)
@@ -112,7 +139,40 @@ export function fakeServer(service: ReturnType<typeof vi.mocked<typeof messageSe
     recall(id: string, seq: number) {
       const found = of(id).messages.find((it) => it.seq === seq)
       if (!found) throw { status: 404 }
-      Object.assign(found, { text: '', recalled: true })
+      Object.assign(found, { text: '', recalled: true, attachments: [] })
+    },
+    /** Người kia (hoặc `from`) gửi một tin kèm `count` ảnh đang chờ xử lý. */
+    writePictures(id: string, count: number, text = '', from?: string) {
+      const { seq } = server.write(id, text, from)
+      of(id).messages.at(-1)!.attachments = Array.from({ length: count }, (_, i) =>
+        attachment(`${id}-${seq}-${i + 1}`),
+      )
+      return server.message(id, seq)
+    },
+    /** Kết quả xử lý của ảnh thứ `n` (từ 1); không có `error` là xong. */
+    process(id: string, seq: number, n: number, error?: Attachment['error']) {
+      const file = of(id).messages.find((it) => it.seq === seq)!.attachments[n - 1]
+      Object.assign(
+        file,
+        error ? { status: 'FAILED', error } : { status: 'READY', width: 2048, height: 1536 },
+      )
+    },
+    /** Sang mốc 5 phút mới: mọi link đổi. */
+    newLinks: () => void period++,
+    attachments(id: string, cursor?: string) {
+      const all = of(id)
+        .messages.toReversed()
+        .flatMap((it) =>
+          it.attachments
+            .filter((file) => file.status === 'READY')
+            .toReversed()
+            .map((file) => ({ seq: it.seq, attachment: linked(file) })),
+        )
+      const from = Number(cursor ?? 0)
+      return {
+        items: all.slice(from, from + 30),
+        nextCursor: all.length > from + 30 ? String(from + 30) : null,
+      }
     },
     /** Một tin như máy chủ trả lúc này. */
     message(id: string, seq: number) {
@@ -187,9 +247,21 @@ export function fakeServer(service: ReturnType<typeof vi.mocked<typeof messageSe
   service.setMuted.mockImplementation(async (id, muted) => {
     of(id).muted = muted
   })
-  service.send.mockImplementation(async (id, clientMessageId, text, replyToSeq) => {
+  service.getAttachments?.mockImplementation(async (id, cursor) => server.attachments(id, cursor))
+  service.requestUploads?.mockImplementation(async (_, files) =>
+    files.map(() => ({
+      attachmentId: `up-${++uploads}`,
+      uploadUrl: `http://rustfs.test/put/up-${uploads}`,
+      expiresAt: '2026-12-24T03:10:00Z',
+    })),
+  )
+  service.send.mockImplementation(async (id, clientMessageId, text, replyToSeq, attachmentIds) => {
+    // Cùng mã thì trả đúng tin đã lưu, như máy chủ.
+    const had = of(id).messages.find((it) => it.clientMessageId === clientMessageId)
+    if (had) return server.message(id, had.seq)
     const { seq } = server.write(id, text, 'me', replyToSeq)
     of(id).messages.at(-1)!.clientMessageId = clientMessageId
+    of(id).messages.at(-1)!.attachments = (attachmentIds ?? []).map(attachment)
     return server.message(id, seq)
   })
   return server
@@ -322,4 +394,43 @@ export function hidden(value: boolean) {
     configurable: true,
   })
   return act(async () => void fireEvent(document, new Event('visibilitychange')))
+}
+
+/** jsdom không đọc ảnh và không có object URL: giả theo tên file. Gọi trong `beforeEach`. */
+export function fakePictures() {
+  const sizes = new Map<string, [number, number] | null>()
+  let urls = 0
+  const revoked: string[] = []
+  URL.createObjectURL = (file: Blob) => `blob:${(file as File).name}#${++urls}`
+  URL.revokeObjectURL = (url: string) => void revoked.push(url)
+  vi.stubGlobal(
+    'Image',
+    class {
+      naturalWidth = 0
+      naturalHeight = 0
+      onload?: () => void
+      onerror?: () => void
+      set src(url: string) {
+        const size = sizes.get(url.slice(5, url.lastIndexOf('#')))
+        queueMicrotask(() => {
+          if (!size) return this.onerror?.()
+          ;[this.naturalWidth, this.naturalHeight] = size
+          this.onload?.()
+        })
+      }
+    },
+  )
+  return {
+    revoked,
+    /** `broken`: trình duyệt không đọc được (PDF đổi đuôi). */
+    file(
+      name: string,
+      { type = 'image/jpeg', size = 1000, width = 400, height = 300, broken = false } = {},
+    ) {
+      sizes.set(name, broken ? null : [width, height])
+      const file = new File(['x'], name, { type })
+      Object.defineProperty(file, 'size', { value: size })
+      return file
+    },
+  }
 }

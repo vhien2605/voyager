@@ -1,12 +1,14 @@
 import { memo, useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { ChatAvatar } from '@/components/chat/ChatAvatar'
+import { MessagePictures } from '@/components/chat/MessagePictures'
 import type { PendingMessage } from '@/contexts/chatStore'
 import { useActiveRow, useRowState, type ActiveRow } from '@/hooks/useActiveRow'
-import type { ChatMember, ChatMessage, ChatQuote } from '@/types/api'
+import type { Attachment, ChatMember, ChatMessage, ChatQuote } from '@/types/api'
 import {
   messageTime,
   needsSeparator,
   personName,
+  quoteWords,
   receiptMarks,
   RECALLED,
   RECALLED_MINE,
@@ -17,9 +19,11 @@ import { cn } from '@/utils/cn'
 
 const seconds = new Intl.DateTimeFormat('vi-VN', { timeStyle: 'medium', hour12: false })
 
-function problem({ status, retryAt }: PendingMessage) {
+function problem({ status, retryAt, pictures, posting, progress }: PendingMessage) {
   if (status === 'sent') return ''
-  if (status === 'sending') return 'Đang gửi…'
+  if (status === 'sending') {
+    return pictures && !posting ? `Đang tải ảnh lên… ${progress}%` : 'Đang gửi…'
+  }
   if (status === 'limited') {
     const from = retryAt ? `từ ${seconds.format(new Date(retryAt))}` : 'sau ít phút'
     return `Bạn gửi quá nhanh. Gửi lại được ${from}.`
@@ -114,9 +118,13 @@ interface RowActions {
   reply: (seq: number) => void
   recall: (seq: number) => void
   jump: (seq: number) => void
+  cancel: (message: PendingMessage) => void
+  view: (seq: number, id: string, opener: HTMLElement) => void
 }
 
 interface RowProps {
+  conversationId: string
+  attachments?: Attachment[]
   mine: boolean
   recalled: boolean
   quote?: ChatQuote
@@ -153,15 +161,21 @@ const samePerson = (a?: ChatMember, b?: ChatMember) =>
   a?.avatar.url128 === b?.avatar.url128 &&
   a?.avatar.url512 === b?.avatar.url512
 
+/** Cái được vẽ của các file, gồm cả link. */
+const drawn = (files?: Attachment[]) =>
+  files?.map((it) => [it.id, it.status, it.error, it.small, it.large].join()).join(';') ?? ''
+
 function sameRow(a: RowProps, b: RowProps) {
   return (Object.keys({ ...a, ...b }) as (keyof RowProps)[]).every((key) => {
     if (key === 'other') return samePerson(a.other, b.other)
+    if (key === 'attachments') return drawn(a.attachments) === drawn(b.attachments)
     // Mỗi trang lấy lại là một đối tượng mới: so theo cái được vẽ.
     if (key === 'quote') {
       return (
         a.quote?.seq === b.quote?.seq &&
         a.quote?.text === b.quote?.text &&
-        a.quote?.recalled === b.quote?.recalled
+        a.quote?.recalled === b.quote?.recalled &&
+        a.quote?.attachment === b.quote?.attachment
       )
     }
     if (key !== 'seen') return Object.is(a[key], b[key])
@@ -172,6 +186,8 @@ function sameRow(a: RowProps, b: RowProps) {
 
 /** Một dòng tin; chỉ vẽ lại khi cái nó hiện thật sự đổi. */
 const MessageRow = memo(function MessageRow({
+  conversationId,
+  attachments,
   mine,
   recalled,
   quote,
@@ -201,7 +217,12 @@ const MessageRow = memo(function MessageRow({
   const state = waiting && waiting.status !== 'sent' ? waiting.status : undefined
   const line = state ? problem(waiting!) : status
   const time = messageTime(at, now)
-  const quoted = quote && (quote.recalled ? RECALLED : quote.text)
+  const quoted = quote && quoteWords(quote)
+  const sending = waiting?.pictures
+  const count = recalled ? 0 : attachments?.length || sending?.length || 0
+  // Tin chỉ có ảnh không có bong bóng rỗng: điểm đứng của tin phủ lên các ảnh.
+  const bare = count > 0 && !text
+  const cancellable = !!sending && !!state && !(state === 'sending' && waiting.posting)
   return (
     <li data-row={seq} className={cn(last && 'mb-2')}>
       {separated && (
@@ -230,7 +251,14 @@ const MessageRow = memo(function MessageRow({
           </span>
           {/* Khung định vị cho nút nổi, và để bong bóng đè lên mép trích dẫn. Chỉ ở dòng cần nó:
               mỗi khung là một lớp vẽ, 2.000 khung làm từng phím gõ chậm hẳn. */}
-          <div className={cn('flex max-w-full', (active || quote) && 'relative')}>
+          <div
+            className={cn(
+              'flex max-w-full',
+              count > 0 && 'flex-col gap-1',
+              count > 0 && (mine ? 'items-end' : 'items-start'),
+              (active || quote || count > 0) && 'relative',
+            )}
+          >
             <p
               data-anchor
               data-seq={seq}
@@ -239,14 +267,29 @@ const MessageRow = memo(function MessageRow({
               dir="auto"
               title={time}
               className={cn(
-                'max-w-full min-w-0 rounded-3xl px-4 py-2 wrap-anywhere whitespace-pre-wrap focus-visible:shadow-focus focus-visible:outline-none motion-safe:transition-shadow',
-                recalled
-                  ? 'border border-dashed border-control bg-white text-ink-2 italic'
-                  : cn('shadow-soft', mine ? 'bg-primary text-white' : 'bg-canvas text-ink'),
+                'rounded-3xl focus-visible:shadow-focus focus-visible:outline-none motion-safe:transition-shadow',
+                bare
+                  ? 'pointer-events-none absolute inset-0 z-[1]'
+                  : cn(
+                      'max-w-full min-w-0 px-4 py-2 wrap-anywhere whitespace-pre-wrap',
+                      recalled
+                        ? 'border border-dashed border-control bg-white text-ink-2 italic'
+                        : cn('shadow-soft', mine ? 'bg-primary text-white' : 'bg-canvas text-ink'),
+                    ),
                 marked && 'ring-4 ring-primary/50',
               )}
             >
-              {recalled ? (mine ? RECALLED_MINE : RECALLED) : text}
+              {bare ? (
+                <span className="sr-only">{count} ảnh</span>
+              ) : recalled ? (
+                mine ? (
+                  RECALLED_MINE
+                ) : (
+                  RECALLED
+                )
+              ) : (
+                text
+              )}
             </p>
             {active && !recalled && (canReply || mine) && (
               <Actions
@@ -254,6 +297,16 @@ const MessageRow = memo(function MessageRow({
                 canReply={canReply}
                 onReply={() => on.reply(seq!)}
                 onRecall={() => on.recall(seq!)}
+              />
+            )}
+            {count > 0 && (
+              <MessagePictures
+                conversationId={conversationId}
+                seq={seq}
+                attachments={attachments}
+                sending={sending}
+                tabIndex={current ? 0 : -1}
+                onOpen={on.view}
               />
             )}
           </div>
@@ -287,6 +340,21 @@ const MessageRow = memo(function MessageRow({
               )}
             >
               <span>{line}</span>
+              {state === 'sending' && sending && !waiting!.posting && (
+                <span
+                  role="progressbar"
+                  aria-label="Tải ảnh lên"
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={waiting!.progress}
+                  className="h-1.5 w-20 overflow-hidden rounded-full bg-line"
+                >
+                  <span
+                    className="block h-full bg-primary"
+                    style={{ width: `${waiting!.progress}%` }}
+                  />
+                </span>
+              )}
               {state && state !== 'sending' && (
                 <button
                   type="button"
@@ -294,6 +362,15 @@ const MessageRow = memo(function MessageRow({
                   className="cursor-pointer rounded-full px-3 py-1 font-display font-bold text-primary hover:bg-pc focus-visible:shadow-focus focus-visible:outline-none"
                 >
                   Gửi lại
+                </button>
+              )}
+              {cancellable && (
+                <button
+                  type="button"
+                  onClick={() => on.cancel(waiting!)}
+                  className="cursor-pointer rounded-full px-3 py-1 font-display font-bold text-ink-2 hover:bg-canvas focus-visible:shadow-focus focus-visible:outline-none"
+                >
+                  Huỷ
                 </button>
               )}
             </div>
@@ -306,6 +383,7 @@ const MessageRow = memo(function MessageRow({
 }, sameRow)
 
 export function MessageList({
+  conversationId,
   myId,
   other,
   members,
@@ -319,7 +397,10 @@ export function MessageList({
   onReply,
   onRecall,
   onJump,
+  onCancel,
+  onView,
 }: {
+  conversationId: string
   myId: string
   other?: ChatMember
   members: ChatMember[]
@@ -336,11 +417,13 @@ export function MessageList({
   onReply: (seq: number) => void
   onRecall: (seq: number) => void
   onJump: (seq: number) => void
+  onCancel: (message: PendingMessage) => void
+  onView: (seq: number, id: string, opener: HTMLElement) => void
 }) {
   // Một đối tượng cố định cho mọi dòng, luôn gọi hàm mới nhất.
-  const latest = useRef({ onResend, onReply, onRecall, onJump })
+  const latest = useRef({ onResend, onReply, onRecall, onJump, onCancel, onView })
   useLayoutEffect(() => {
-    latest.current = { onResend, onReply, onRecall, onJump }
+    latest.current = { onResend, onReply, onRecall, onJump, onCancel, onView }
   })
   const activeRow = useActiveRow()
   const [on] = useState<RowActions>(() => ({
@@ -352,6 +435,8 @@ export function MessageList({
     },
     recall: (seq) => latest.current.onRecall(seq),
     jump: (seq) => latest.current.onJump(seq),
+    cancel: (message) => latest.current.onCancel(message),
+    view: (seq, id, opener) => latest.current.onView(seq, id, opener),
   }))
   useLayoutEffect(() => activeRow.keep(messages), [activeRow, messages])
 
@@ -390,6 +475,7 @@ export function MessageList({
       text: it.text,
       at: it.sentAt,
       recalled: it.recalled,
+      attachments: it.attachments as Attachment[] | undefined,
       canReply: canReply && it.kind !== 'SYSTEM',
       // Dòng hệ thống không thu hồi được.
       system: it.kind === 'SYSTEM',
@@ -403,6 +489,7 @@ export function MessageList({
       text: it.text,
       at: it.createdAt,
       recalled: false,
+      attachments: undefined,
       canReply: false,
       system: false,
       reply: who(myId, it.replyTo),
@@ -423,6 +510,7 @@ export function MessageList({
         return (
           <MessageRow
             key={key}
+            conversationId={conversationId}
             {...row}
             {...reply}
             now={now}

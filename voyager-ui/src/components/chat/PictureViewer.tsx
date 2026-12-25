@@ -1,0 +1,148 @@
+import { useLayoutEffect, useRef, type KeyboardEvent } from 'react'
+import { RemoteImage } from '@/components/chat/RemoteImage'
+import type { Attachment } from '@/types/api'
+import { messageTime } from '@/utils/chat'
+
+const BUTTON =
+  'grid size-10 shrink-0 cursor-pointer place-items-center rounded-full text-white hover:bg-white/15 focus-visible:shadow-focus focus-visible:outline-none aria-disabled:cursor-default aria-disabled:opacity-30'
+
+/** Xem ảnh lớn, phủ cả trang. Có mặt là mở. */
+export function PictureViewer({
+  items,
+  id,
+  sender,
+  sentAt,
+  renew,
+  onShow,
+  onClose,
+  onJump,
+  opener,
+  fallback,
+}: {
+  items: Attachment[]
+  /** Ảnh đang xem, phải có trong `items`. */
+  id: string
+  sender?: string
+  sentAt?: string
+  renew: () => Promise<unknown>
+  onShow: (id: string) => void
+  onClose: () => void
+  onJump?: () => void
+  /** Ảnh đã bấm: đóng thì tiêu điểm về đó. */
+  opener: HTMLElement
+  /** Khi ảnh đã bấm không còn. */
+  fallback: () => HTMLElement | null | undefined
+}) {
+  const box = useRef<HTMLDialogElement>(null)
+  const at = items.findIndex((it) => it.id === id)
+  const shown = items[at]
+  const back = useRef({ opener, fallback })
+
+  useLayoutEffect(() => {
+    const dialog = box.current!
+    const { opener, fallback } = back.current
+    dialog.showModal()
+    dialog.querySelector<HTMLElement>('[data-safe]')?.focus()
+    return () => {
+      dialog.close()
+      opener.focus()
+      // Tin vừa thu hồi: ảnh đã bấm bị gỡ cùng lượt vẽ, có khi sau hộp này.
+      queueMicrotask(() => {
+        if (document.activeElement === document.body) fallback()?.focus()
+      })
+    }
+  }, [])
+
+  const move = (step: number) => {
+    const next = items[at + step]
+    if (next) onShow(next.id)
+  }
+  const key = (event: KeyboardEvent) => {
+    if (event.key === 'ArrowLeft') move(-1)
+    else if (event.key === 'ArrowRight') move(1)
+    else return
+    event.preventDefault()
+  }
+
+  const arrow = (step: number, label: string, icon: string) =>
+    items.length > 1 && (
+      <button
+        type="button"
+        aria-label={label}
+        title={label}
+        aria-disabled={!items[at + step]}
+        onClick={() => move(step)}
+        className={BUTTON}
+      >
+        <span aria-hidden className="material-symbols-outlined">
+          {icon}
+        </span>
+      </button>
+    )
+
+  return (
+    <dialog
+      ref={box}
+      aria-label="Xem ảnh"
+      onKeyDown={key}
+      onCancel={(event) => {
+        event.preventDefault()
+        onClose()
+      }}
+      // Trình duyệt tự đóng (Esc lần hai). Sự kiện của lần đóng rồi mở lại thì bỏ qua.
+      onClose={(event) => !event.currentTarget.open && onClose()}
+      className="m-0 h-dvh max-h-none w-dvw max-w-none bg-ink p-0 text-white backdrop:bg-ink"
+    >
+      <div className="flex h-full flex-col gap-2 p-2 md:p-4">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <p className="min-w-0 flex-1 text-sm">
+            <span className="font-bold">
+              {at + 1} trên {items.length}
+            </span>
+            {sender && sentAt && (
+              <span className="block truncate">
+                <bdi>{sender}</bdi> · <time dateTime={sentAt}>{messageTime(sentAt)}</time>
+              </span>
+            )}
+          </p>
+          {onJump && (
+            <button
+              type="button"
+              onClick={onJump}
+              className="cursor-pointer rounded-full px-3 py-2 text-sm font-bold hover:bg-white/15 focus-visible:shadow-focus focus-visible:outline-none"
+            >
+              Tới tin nhắn
+            </button>
+          )}
+          <button
+            type="button"
+            data-safe
+            aria-label="Đóng"
+            title="Đóng"
+            onClick={onClose}
+            className={BUTTON}
+          >
+            <span aria-hidden className="material-symbols-outlined">
+              close
+            </span>
+          </button>
+        </div>
+        <div className="flex min-h-0 flex-1 items-center gap-1">
+          {arrow(-1, 'Ảnh trước', 'chevron_left')}
+          <div className="relative h-full min-w-0 flex-1">
+            {shown?.large && (
+              <RemoteImage
+                key={shown.id}
+                url={shown.large}
+                renew={renew}
+                alt={`Ảnh ${at + 1} trên ${items.length}`}
+                className="size-full object-contain"
+              />
+            )}
+          </div>
+          {arrow(1, 'Ảnh sau', 'chevron_right')}
+        </div>
+      </div>
+    </dialog>
+  )
+}
