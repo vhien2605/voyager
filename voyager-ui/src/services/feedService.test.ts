@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { feedService } from '@/services/feedService'
 import { http } from '@/services/http'
 
-vi.mock('@/services/http', () => ({ http: { get: vi.fn() } }))
+vi.mock('@/services/http', () => ({ http: { get: vi.fn(), post: vi.fn() } }))
 
 describe('feedService', () => {
   beforeEach(() => vi.mocked(http.get).mockResolvedValue({ data: { items: [] } }))
@@ -16,5 +16,11 @@ describe('feedService', () => {
     expect(http.get).toHaveBeenLastCalledWith('/posts', {
       params: { authorId: 'u1', cursor: 'c3' },
     })
+  })
+
+  it('asks for the posts of a hashtag with the tag in the body', async () => {
+    vi.mocked(http.post).mockResolvedValue({ data: { items: [] } })
+    await feedService.byTag('biển', 'c4')
+    expect(http.post).toHaveBeenLastCalledWith('/hashtags/posts', { tag: 'biển', cursor: 'c4' })
   })
 })

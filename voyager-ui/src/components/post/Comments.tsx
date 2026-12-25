@@ -7,6 +7,7 @@ import { DeleteCommentDialog } from '@/components/post/DeleteCommentDialog'
 import { useAuth } from '@/hooks/useAuth'
 import { useComments } from '@/hooks/useComments'
 import { commentService } from '@/services/commentService'
+import type { MentionRequest } from '@/services/postService'
 import type { ApiError } from '@/types/api'
 import type { Post, PostComment } from '@/types/post'
 import { personName } from '@/utils/chat'
@@ -51,12 +52,13 @@ function Thread({ post, onChange, onGone, focusId }: Props) {
     if (replyTo?.id === comment.id || replyTo?.rootId === comment.id) setReplyTo(undefined)
   }
 
-  const send = async (text: string, clientCommentId: string) => {
+  const send = async (text: string, clientCommentId: string, mentions?: MentionRequest[]) => {
     try {
       const saved = await commentService.create(post.id, {
         clientCommentId,
         replyToId: replyTo?.id,
         text,
+        mentions,
       })
       list.add(saved)
       count(1)
@@ -72,12 +74,13 @@ function Thread({ post, onChange, onGone, focusId }: Props) {
     }
   }
 
-  const edit = async (comment: PostComment, text: string) => {
+  const edit = async (comment: PostComment, text: string, mentions?: MentionRequest[]) => {
     try {
       const saved = await commentService.update(comment.id, {
         version: comment.version,
         text,
         attachmentId: comment.attachment?.id,
+        mentions,
       })
       list.update(comment.id, saved)
     } catch (error) {
@@ -122,7 +125,7 @@ function Thread({ post, onChange, onGone, focusId }: Props) {
             }
           : undefined
       }
-      onEdit={(text) => edit(comment, text)}
+      onEdit={(text, mentions) => edit(comment, text, mentions)}
       onDelete={() => setDeleting(comment)}
       onReactions={(reactions) => list.update(comment.id, { reactions })}
       onGone={() => forget(comment)}
@@ -222,7 +225,16 @@ function Thread({ post, onChange, onGone, focusId }: Props) {
         <div className="sticky bottom-0 z-10 mt-auto border-t border-line bg-white py-3">
           <CommentForm
             label={replyTo ? 'Viết câu trả lời' : 'Viết bình luận'}
-            replyTo={replyTo && { id: replyTo.id, name: personName(replyTo.author) }}
+            replyTo={
+              replyTo && {
+                id: replyTo.id,
+                name: personName(replyTo.author),
+                // Trả lời một câu trả lời: nhắc sẵn tên người đó.
+                mention:
+                  replyTo.rootId && replyTo.author.userId !== me ? replyTo.author : undefined,
+              }
+            }
+            postId={post.id}
             onDropReply={() => setReplyTo(undefined)}
             onSubmit={send}
             inputRef={field}

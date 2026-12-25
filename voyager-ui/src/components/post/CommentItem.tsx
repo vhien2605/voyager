@@ -6,6 +6,7 @@ import { CommentText } from '@/components/post/CommentText'
 import { ReactionButton } from '@/components/post/ReactionButton'
 import { ReactionSummary } from '@/components/post/ReactionSummary'
 import { publicProfilePath } from '@/constants/paths'
+import type { MentionRequest } from '@/services/postService'
 import type { PostComment, Reactions } from '@/types/post'
 import { personName } from '@/utils/chat'
 import { cn } from '@/utils/cn'
@@ -38,7 +39,7 @@ export function CommentItem({
   canReact: boolean
   /** Vắng mặt khi không ai được viết. */
   onReply?: () => void
-  onEdit: (text: string) => Promise<void>
+  onEdit: (text: string, mentions?: MentionRequest[]) => Promise<void>
   onDelete: () => void
   onReactions: (reactions: Reactions) => void
   onGone: () => void
@@ -109,10 +110,12 @@ export function CommentItem({
             label="Sửa bình luận"
             initial={comment.text}
             saved={comment.text}
+            savedMentions={comment.mentions}
+            postId={comment.postId}
             inputRef={field}
             onCancel={() => setEditing(false)}
-            onSubmit={async (text) => {
-              if (text !== comment.text) await onEdit(text)
+            onSubmit={async (text, _, mentions) => {
+              if (text !== comment.text) await onEdit(text, mentions)
               setEditing(false)
             }}
           />
@@ -134,7 +137,7 @@ export function CommentItem({
                     <bdi>{name}</bdi>
                   )}
                 </p>
-                <CommentText text={comment.text} />
+                <CommentText text={comment.text} mentions={comment.mentions} />
                 {/* Ảnh của bình luận (comment.attachment): story 3 đặt ở đây. */}
               </div>
               {(canEdit || canDelete) && (

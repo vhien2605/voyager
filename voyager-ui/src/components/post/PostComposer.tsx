@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Button } from '@/components/common/Button'
 import { Dialog } from '@/components/common/Dialog'
 import { PersonAvatar } from '@/components/common/PersonAvatar'
+import { MentionField } from '@/components/post/MentionField'
 import { VisibilityMenu } from '@/components/post/VisibilityMenu'
 import { postService } from '@/services/postService'
 import { userService } from '@/services/userService'
@@ -9,6 +10,7 @@ import type { ApiError, UserProfile } from '@/types/api'
 import type { Post, PostVisibility } from '@/types/post'
 import { checkText, messageTime } from '@/utils/chat'
 import { cn } from '@/utils/cn'
+import { countedText, draftOf, limitOf, toRequest, viewOf } from '@/utils/mentions'
 
 const MAX_POST = 5000
 /** Từ mức này thì báo còn gõ được bao nhiêu. */
@@ -31,7 +33,10 @@ export function PostComposer({
   /** Bản đang sửa; đổi khi máy chủ báo đã có bản mới hơn. */
   const [base, setBase] = useState(post)
   const [newer, setNewer] = useState<Post>()
-  const [text, setText] = useState(post?.text ?? '')
+  const [draft, setDraft] = useState(() => draftOf(post?.text ?? '', post?.mentions))
+  const text = draft.text
+  /** Các nội dung đã gửi tạo bài trong lần mở này. */
+  const tried = useRef(new Set<string>())
   const [picked, setPicked] = useState<PostVisibility | undefined>(post?.visibility)
   const [busy, setBusy] = useState(false)
   const [asking, setAsking] = useState(false)
@@ -40,9 +45,11 @@ export function PostComposer({
 
   // Chưa biết mức hồ sơ thì chưa có mức để sẵn: không đoán, để không đăng rộng hơn ý người viết.
   const visibility = picked ?? (me && FROM_PROFILE[me.visibility])
-  const { length, visible, valid } = checkText(text, MAX_POST)
+  const { length, visible, valid } = checkText(countedText(draft), MAX_POST)
+  const limit = limitOf(draft, true)
   const hasOther = Boolean(base?.attachments.length || base?.sharedPost)
-  const ready = Boolean(visibility) && (valid || (hasOther && !visible && length <= MAX_POST))
+  const ready =
+    Boolean(visibility) && !limit && (valid || (hasOther && !visible && length <= MAX_POST))
   const changed = base ? text !== base.text || visibility !== base.visibility : text !== ''
   const note =
     (length > MAX_POST && `Vượt quá ${length - MAX_POST} ký tự`) ||
@@ -77,7 +84,7 @@ export function PostComposer({
     const update = (from: Post) =>
       postService.update(from.id, {
         version: from.version,
-        text,
+        ...toRequest(draft, from.mentions),
         visibility,
         attachmentIds: from.attachments.map((it) => it.id),
       })
@@ -85,9 +92,13 @@ export function PostComposer({
       let saved: Post
       if (base) saved = await update(base)
       else {
-        saved = await postService.create({ clientPostId, text, visibility })
-        // Lần gửi trước đã lưu bản cũ: đưa bài về đúng chữ và mức đang chọn.
-        if (saved.text !== text || saved.visibility !== visibility) saved = await update(saved)
+        const request = toRequest(draft)
+        tried.current.add(JSON.stringify(request))
+        saved = await postService.create({ clientPostId, ...request, visibility })
+        // Lần gửi trước đã lưu bản cũ: đưa bài về đúng chữ và mức đang chọn. Mới gửi một nội dung
+        // mà chữ về khác là do máy chủ đổi chỗ nhắc không hợp lệ thành chữ thường: không sửa.
+        const stale = tried.current.size > 1 && saved.text !== toRequest(draft, saved.mentions).text
+        if (stale || saved.visibility !== visibility) saved = await update(saved)
       }
       onSaved(saved)
       onClose()
@@ -158,17 +169,25 @@ export function PostComposer({
           />
           <p className="min-w-0 font-display font-bold wrap-anywhere">{name}</p>
         </div>
-        <textarea
+        <MentionField
           data-safe
           dir="auto"
           aria-label="Nội dung bài viết"
           aria-invalid={length > MAX_POST}
           placeholder={`${name} ơi, chuyến đi của bạn thế nào?`}
-          value={text}
+          value={draft}
           readOnly={busy}
-          onChange={(event) => setText(event.target.value)}
-          className="mt-3 field-sizing-content max-h-[40dvh] min-h-32 w-full resize-none rounded-2xl border border-line px-4 py-3 wrap-anywhere focus-visible:shadow-focus focus-visible:outline-none"
+          onChange={setDraft}
+          postId={post?.id}
+          wrapperClassName="mt-3"
+          boxClassName="rounded-2xl border px-4 py-3 wrap-anywhere"
+          className="block field-sizing-content max-h-[40dvh] min-h-32 w-full resize-none border-line focus-visible:shadow-focus focus-visible:outline-none"
         />
+        {limit && (
+          <p role="status" className="mt-1 text-xs text-danger">
+            {limit}
+          </p>
+        )}
         {note && (
           <p className={cn('text-right text-xs', length > MAX_POST ? 'text-danger' : 'text-ink-2')}>
             {note}
@@ -183,7 +202,7 @@ export function PostComposer({
           <div className="mt-2 max-h-[20dvh] overflow-y-auto rounded-2xl bg-canvas p-3 text-sm">
             <p className="font-semibold">Bản mới trên máy chủ</p>
             <p dir="auto" className="whitespace-pre-wrap wrap-anywhere">
-              {newer.text}
+              {viewOf(draftOf(newer.text, newer.mentions)).text}
             </p>
           </div>
         )}
