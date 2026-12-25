@@ -30,7 +30,13 @@ export function PostDialog({
     if (gone) onRemove()
     onClose()
   }
-  const close = () => (unsent() ? setAsking(++asks.current) : leave())
+  const close = () => {
+    if (!unsent()) return leave()
+    box.current!.querySelectorAll('[data-unsent]').forEach((it) => {
+      it.dispatchEvent(new Event('close-asked'))
+    })
+    setAsking(++asks.current)
+  }
 
   useLayoutEffect(() => {
     const dialog = box.current!
