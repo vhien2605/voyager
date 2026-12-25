@@ -21,6 +21,7 @@ import vt.voyager.place_service.domain.repository.IngestCandidateRepository;
 import vt.voyager.place_service.domain.repository.IngestRunRepository;
 import vt.voyager.place_service.domain.repository.PlaceWriteRepository;
 import vt.voyager.place_service.domain.repository.RegionRepository;
+import vt.voyager.place_service.domain.repository.WikidataEnrichmentRepository;
 import vt.voyager.place_service.domain.value.CandidateOutcome;
 import vt.voyager.place_service.domain.value.CandidatePair;
 import vt.voyager.place_service.domain.value.DataSource;
@@ -61,6 +62,7 @@ public class IngestRunWorker implements IngestWorkerPort {
   private final IngestCandidateRepository candidates;
   private final PlaceWriteRepository places;
   private final RegionRepository regions;
+  private final WikidataEnrichmentRepository enrichment;
   private final PbfSource source;
   private final PbfReader reader;
   private final TransactionRunner tx;
@@ -74,6 +76,7 @@ public class IngestRunWorker implements IngestWorkerPort {
       IngestCandidateRepository candidates,
       PlaceWriteRepository places,
       RegionRepository regions,
+      WikidataEnrichmentRepository enrichment,
       PbfSource source,
       PbfReader reader,
       TransactionRunner tx,
@@ -84,6 +87,7 @@ public class IngestRunWorker implements IngestWorkerPort {
     this.candidates = candidates;
     this.places = places;
     this.regions = regions;
+    this.enrichment = enrichment;
     this.source = source;
     this.reader = reader;
     this.tx = tx;
@@ -239,6 +243,7 @@ public class IngestRunWorker implements IngestWorkerPort {
         PlaceId id = PlaceIdV5.of(candidate.osmRef());
         places.insertPlace(id, candidate.name(), province, candidate.destinationCode(), dataDate);
         write(id, candidate, hours, offered, Set.of(), true);
+        enrichment.enqueueIfNeeded(id, clock.instant());
         candidates.markOutcome(runId, ref, CandidateOutcome.CREATED, null, id, List.of(), null);
       }
       case MERGED -> {
@@ -247,6 +252,7 @@ public class IngestRunWorker implements IngestWorkerPort {
             FieldMerge.fieldsToWrite(existing.filled(), existing.sources(), offered);
         write(match.target(), candidate, hours, fields, existing.providers(), false);
         places.touch(match.target());
+        enrichment.enqueueIfNeeded(match.target(), clock.instant());
         candidates.markOutcome(
             runId, ref, CandidateOutcome.MERGED, null, match.target(), match.matches(), null);
       }

@@ -270,6 +270,8 @@ function prepareIngest(childEnv) {
     VOYAGER_INGEST_ENABLED: 'true',
     VOYAGER_INGEST_SOURCE_FILE: INGEST_FIXTURE,
     VOYAGER_INGEST_POLL_INTERVAL: '2s',
+    // Wikidata Enrichment gọi query.wikidata.org: tắt trong e2e (C-18, như job ảnh).
+    VOYAGER_WIKIDATA_ENABLED: 'false',
     INGEST_ADMIN_TOKEN: token,
   }
 }

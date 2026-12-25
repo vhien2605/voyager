@@ -5,3 +5,6 @@ voyager:
     enabled: false
     download-url: http://127.0.0.1:9/vietnam-latest.osm.pbf
     work-dir: target/ingest-work
+  wikidata:
+    enabled: false
+    endpoint: http://127.0.0.1:9/sparql

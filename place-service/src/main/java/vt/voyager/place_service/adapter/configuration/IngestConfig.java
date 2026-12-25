@@ -10,17 +10,22 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 import vt.voyager.place_service.adapter.outbound.client.GeofabrikPbfSource;
+import vt.voyager.place_service.adapter.outbound.client.WdqsWikidataClient;
 import vt.voyager.place_service.application.port.inbound.IngestAdminPort;
 import vt.voyager.place_service.application.port.inbound.IngestWorkerPort;
+import vt.voyager.place_service.application.port.inbound.WikidataEnrichmentPort;
 import vt.voyager.place_service.application.usecase.IngestAdminUseCase;
 import vt.voyager.place_service.application.usecase.IngestRunWorker;
+import vt.voyager.place_service.application.usecase.WikidataEnrichmentUseCase;
 import vt.voyager.place_service.domain.port.PbfReader;
 import vt.voyager.place_service.domain.port.PbfSource;
 import vt.voyager.place_service.domain.port.TransactionRunner;
+import vt.voyager.place_service.domain.port.WikidataClient;
 import vt.voyager.place_service.domain.repository.IngestCandidateRepository;
 import vt.voyager.place_service.domain.repository.IngestRunRepository;
 import vt.voyager.place_service.domain.repository.PlaceWriteRepository;
 import vt.voyager.place_service.domain.repository.RegionRepository;
+import vt.voyager.place_service.domain.repository.WikidataEnrichmentRepository;
 import vt.voyager.place_service.domain.value.MatchPolicy;
 
 /**
@@ -29,7 +34,7 @@ import vt.voyager.place_service.domain.value.MatchPolicy;
  * bất kỳ sẽ làm Spring Boot không tạo scheduler mặc định nữa.
  */
 @Configuration
-@EnableConfigurationProperties(IngestProperties.class)
+@EnableConfigurationProperties({IngestProperties.class, WikidataProperties.class})
 public class IngestConfig {
   private static final Logger log = LoggerFactory.getLogger(IngestConfig.class);
 
@@ -71,6 +76,7 @@ public class IngestConfig {
       IngestCandidateRepository candidates,
       PlaceWriteRepository places,
       RegionRepository regions,
+      WikidataEnrichmentRepository enrichment,
       PbfSource source,
       PbfReader reader,
       TransactionRunner tx,
@@ -78,7 +84,7 @@ public class IngestConfig {
       MatchPolicy policy,
       IngestProperties ingest) {
     return new IngestRunWorker(
-        runs, candidates, places, regions, source, reader, tx, clock, policy, ingest.staleAfter());
+        runs, candidates, places, regions, enrichment, source, reader, tx, clock, policy, ingest.staleAfter());
   }
 
   @Bean
@@ -94,5 +100,16 @@ public class IngestConfig {
           IngestProperties.MIN_TOKEN_LENGTH);
     }
     return new IngestAdminUseCase(runs, candidates, regions, clock, UUID::randomUUID);
+  }
+
+  @Bean
+  WikidataClient wikidataClient(WikidataProperties wikidata, IngestProperties ingest) {
+    return new WdqsWikidataClient(wikidata.endpoint(), ingest.userAgent(), wikidata.timeout());
+  }
+
+  @Bean
+  WikidataEnrichmentPort wikidataEnrichmentPort(
+      WikidataEnrichmentRepository queue, WikidataClient client, TransactionRunner tx, Clock clock) {
+    return new WikidataEnrichmentUseCase(queue, client, tx, clock);
   }
 }

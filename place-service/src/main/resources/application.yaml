@@ -50,6 +50,12 @@ voyager:
     match-distance-m: 150
     similar-name-threshold: 0.6
     contact: ${PHOTO_IMPORT_CONTACT:}
+  # Wikidata Enrichment (ADR-016): nhãn và mô tả tiếng Việt cho Place có mã Q.
+  wikidata:
+    enabled: ${VOYAGER_WIKIDATA_ENABLED:true}
+    endpoint: ${VOYAGER_WIKIDATA_ENDPOINT:https://query.wikidata.org/sparql}
+    poll-interval: 5s
+    timeout: 30s
 server:
   port: ${PORT:8084}
   # Chỉ nghe trên máy này, giống các service khác: chỉ gateway gọi vào.

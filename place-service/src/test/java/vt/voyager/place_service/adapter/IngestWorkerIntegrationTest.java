@@ -27,6 +27,7 @@ import vt.voyager.place_service.domain.repository.IngestCandidateRepository;
 import vt.voyager.place_service.domain.repository.IngestRunRepository;
 import vt.voyager.place_service.domain.repository.PlaceWriteRepository;
 import vt.voyager.place_service.domain.repository.RegionRepository;
+import vt.voyager.place_service.domain.repository.WikidataEnrichmentRepository;
 import vt.voyager.place_service.domain.value.MatchPolicy;
 import vt.voyager.place_service.domain.value.PbfFile;
 import vt.voyager.place_service.domain.value.PlaceCategory;
@@ -41,12 +42,13 @@ class IngestWorkerIntegrationTest extends IngestTestSupport {
   @Autowired IngestCandidateRepository candidates;
   @Autowired PlaceWriteRepository places;
   @Autowired RegionRepository regions;
+  @Autowired WikidataEnrichmentRepository enrichment;
   @Autowired TransactionRunner tx;
   @Autowired PbfSource source;
 
   private IngestRunWorker worker(PbfSource source, PbfReader reader, PlaceWriteRepository places) {
     return new IngestRunWorker(
-        runs, candidates, places, regions, source, reader, tx, Clock.systemUTC(),
+        runs, candidates, places, regions, enrichment, source, reader, tx, Clock.systemUTC(),
         new MatchPolicy(150, 0.6), Duration.ofMinutes(10));
   }
 

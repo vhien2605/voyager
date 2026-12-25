@@ -3,6 +3,7 @@ package vt.voyager.place_service.adapter.inbound.facade;
 import org.springframework.stereotype.Component;
 import vt.voyager.place_service.application.port.inbound.IngestAdminPort;
 import vt.voyager.place_service.application.port.inbound.IngestWorkerPort;
+import vt.voyager.place_service.application.port.inbound.WikidataEnrichmentPort;
 import vt.voyager.place_service.domain.value.CandidatePage;
 import vt.voyager.place_service.domain.value.IngestRun;
 
@@ -11,10 +12,13 @@ import vt.voyager.place_service.domain.value.IngestRun;
 public class IngestFacade {
   private final IngestAdminPort admin;
   private final IngestWorkerPort worker;
+  private final WikidataEnrichmentPort enrichment;
 
-  public IngestFacade(IngestAdminPort admin, IngestWorkerPort worker) {
+  public IngestFacade(
+      IngestAdminPort admin, IngestWorkerPort worker, WikidataEnrichmentPort enrichment) {
     this.admin = admin;
     this.worker = worker;
+    this.enrichment = enrichment;
   }
 
   public IngestRun start(String province) {
@@ -31,5 +35,9 @@ public class IngestFacade {
 
   public boolean runOnce() {
     return worker.runOnce();
+  }
+
+  public boolean enrichOnce() {
+    return enrichment.runOnce();
   }
 }
