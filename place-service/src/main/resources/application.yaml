@@ -16,6 +16,9 @@ spring:
   mvc:
     problemdetails:
       enabled: true
+    async:
+      # ODbL Export ghi NDJSON theo luồng; cả nước có thể vượt 30 giây mặc định.
+      request-timeout: 10m
 voyager:
   # Bucket ảnh Place (ADR-005). Local là rustfs trong infra/compose.yaml.
   storage:

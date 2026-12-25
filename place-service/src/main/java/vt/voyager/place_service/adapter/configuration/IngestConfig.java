@@ -13,9 +13,11 @@ import vt.voyager.place_service.adapter.outbound.client.GeofabrikPbfSource;
 import vt.voyager.place_service.adapter.outbound.client.WdqsWikidataClient;
 import vt.voyager.place_service.application.port.inbound.IngestAdminPort;
 import vt.voyager.place_service.application.port.inbound.IngestWorkerPort;
+import vt.voyager.place_service.application.port.inbound.OdblExportPort;
 import vt.voyager.place_service.application.port.inbound.WikidataEnrichmentPort;
 import vt.voyager.place_service.application.usecase.IngestAdminUseCase;
 import vt.voyager.place_service.application.usecase.IngestRunWorker;
+import vt.voyager.place_service.application.usecase.OdblExportUseCase;
 import vt.voyager.place_service.application.usecase.WikidataEnrichmentUseCase;
 import vt.voyager.place_service.domain.port.PbfReader;
 import vt.voyager.place_service.domain.port.PbfSource;
@@ -23,6 +25,7 @@ import vt.voyager.place_service.domain.port.TransactionRunner;
 import vt.voyager.place_service.domain.port.WikidataClient;
 import vt.voyager.place_service.domain.repository.IngestCandidateRepository;
 import vt.voyager.place_service.domain.repository.IngestRunRepository;
+import vt.voyager.place_service.domain.repository.OdblExportRepository;
 import vt.voyager.place_service.domain.repository.PlaceWriteRepository;
 import vt.voyager.place_service.domain.repository.RegionRepository;
 import vt.voyager.place_service.domain.repository.WikidataEnrichmentRepository;
@@ -111,5 +114,10 @@ public class IngestConfig {
   WikidataEnrichmentPort wikidataEnrichmentPort(
       WikidataEnrichmentRepository queue, WikidataClient client, TransactionRunner tx, Clock clock) {
     return new WikidataEnrichmentUseCase(queue, client, tx, clock);
+  }
+
+  @Bean
+  OdblExportPort odblExportPort(OdblExportRepository repository, TransactionRunner tx) {
+    return new OdblExportUseCase(repository, tx);
   }
 }
