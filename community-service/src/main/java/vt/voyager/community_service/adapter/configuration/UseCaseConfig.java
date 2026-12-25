@@ -25,6 +25,10 @@ import vt.voyager.community_service.application.port.inbound.CommentPort;
 import vt.voyager.community_service.application.usecase.CommentUseCase;
 import vt.voyager.community_service.application.usecase.CommentAccessUseCase;
 import vt.voyager.community_service.application.port.outbound.CommentQueryPort;
+import vt.voyager.community_service.domain.repository.ReactionRepository;
+import vt.voyager.community_service.application.port.outbound.ReactionQueryPort;
+import vt.voyager.community_service.application.port.inbound.ReactionPort;
+import vt.voyager.community_service.application.usecase.ReactionUseCase;
 import vt.voyager.community_service.domain.port.CirclePort;
 import vt.voyager.community_service.application.usecase.PostViewUseCase;
 import vt.voyager.community_service.application.usecase.PostUseCase;
@@ -174,8 +178,11 @@ public class UseCaseConfig {
 
   @Bean
   PostViewUseCase postViews(
-      UserDirectoryPort directory, PostQueryPort queries, MentionUseCase mentions) {
-    return new PostViewUseCase(directory, queries, mentions);
+      UserDirectoryPort directory,
+      PostQueryPort queries,
+      MentionUseCase mentions,
+      ReactionQueryPort reactions) {
+    return new PostViewUseCase(directory, queries, mentions, reactions);
   }
 
   @Bean
@@ -215,8 +222,25 @@ public class UseCaseConfig {
 
   @Bean
   PostRemovalUseCase postRemoval(
-      PostRepository posts, CommentRepository comments, PostShareUseCase shares) {
-    return new PostRemovalUseCase(posts, comments, shares);
+      PostRepository posts,
+      ReactionRepository reactions,
+      CommentRepository comments,
+      PostShareUseCase shares) {
+    return new PostRemovalUseCase(posts, reactions, comments, shares);
+  }
+
+  @Bean
+  ReactionPort reactionPort(
+      PostAccessUseCase access,
+      PostRepository posts,
+      ReactionRepository reactions,
+      ReactionQueryPort reactionReads,
+      ActionQuotaPort quota,
+      EventPublisherPort events,
+      UserDirectoryPort directory,
+      Clock clock) {
+    return new ReactionUseCase(
+        access, posts, reactions, reactionReads, quota, events, directory, clock);
   }
 
   @Bean

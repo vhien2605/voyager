@@ -4,6 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static vt.voyager.community_service.domain.value.PostVisibility.FRIENDS;
 import static vt.voyager.community_service.domain.value.PostVisibility.PUBLIC;
+import static vt.voyager.community_service.domain.value.ReactionKind.LIKE;
+import static vt.voyager.community_service.domain.value.ReactionKind.LOVE;
+import static vt.voyager.community_service.domain.value.ReactionKind.SAD;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -119,6 +122,23 @@ class PostTest {
   }
 
   @Test
+  void reactionsMoveTheCountersByExactlyTheDifferenceAndRaiseTheRevisionOnlyOnAChange() {
+    var post = published();
+
+    assertThat(post.countReaction(null, LIKE)).isEqualTo(1);
+    assertThat(post.countReaction(null, LIKE)).isEqualTo(2);
+    assertThat(post.countReaction(LIKE, LOVE)).isEqualTo(3);
+    assertThat(post.reactions().of(LIKE)).isEqualTo(1);
+    assertThat(post.reactions().of(LOVE)).isEqualTo(1);
+    assertThat(post.countReaction(LOVE, LOVE)).isEqualTo(3);
+    assertThat(post.countReaction(null, null)).isEqualTo(3);
+    assertThat(post.countReaction(LOVE, null)).isEqualTo(4);
+    assertThat(post.reactions().total()).isEqualTo(1);
+    assertThat(post.version()).isEqualTo(1);
+    assertThat(post.editedAt()).isNull();
+  }
+
+  @Test
   void commentsAreCountedAndNeverBelowZero() {
     var post = published();
 
@@ -160,5 +180,15 @@ class PostTest {
     assertThat(post.editedAt()).isNull();
     post.countShares(-5);
     assertThat(post.shareCount()).isZero();
+  }
+
+  @Test
+  void aCounterNeverGoesBelowZero() {
+    var post = published();
+
+    assertThatThrownBy(() -> post.countReaction(SAD, null))
+        .isInstanceOf(IllegalStateException.class);
+    assertThat(post.reactions().of(SAD)).isZero();
+    assertThat(post.revision()).isZero();
   }
 }

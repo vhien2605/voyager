@@ -10,4 +10,5 @@ public sealed interface DomainEvent
         ContentRemoved,
         CommentCreated,
         CommentsDeleted,
-        PostMentioned {}
+        PostMentioned,
+        PostReactionChanged {}

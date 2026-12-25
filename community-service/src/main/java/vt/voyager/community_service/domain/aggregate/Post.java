@@ -2,12 +2,14 @@ package vt.voyager.community_service.domain.aggregate;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.EnumMap;
 import java.util.UUID;
 import vt.voyager.community_service.domain.exception.NotPostAuthorException;
 import vt.voyager.community_service.domain.exception.VersionConflictException;
 import vt.voyager.community_service.domain.value.PostId;
 import vt.voyager.community_service.domain.value.PostVisibility;
 import vt.voyager.community_service.domain.value.ReactionCounts;
+import vt.voyager.community_service.domain.value.ReactionKind;
 import vt.voyager.community_service.domain.value.UserId;
 
 /**
@@ -185,6 +187,30 @@ public class Post implements Aggregate<PostId> {
   /** Thêm hay bớt lượt chia sẻ, không xuống dưới không; nội dung và revision giữ nguyên. */
   public void countShares(int change) {
     shareCount = Math.max(0, shareCount + change);
+  }
+
+  /**
+   * Một người bắt đầu, đổi hoặc thôi bày tỏ; {@code null} là không có. Chỉ gọi khi đang giữ khoá
+   * dòng bài.
+   *
+   * @return revision mới, cho bên nhận event biết việc nào xảy ra sau
+   */
+  public long countReaction(ReactionKind before, ReactionKind after) {
+    if (before == after) {
+      return revision;
+    }
+    var counts = new EnumMap<ReactionKind, Integer>(reactions.counts());
+    if (before != null) {
+      // Số âm nghĩa là cột đếm đã lệch khỏi số dòng: dừng, không che đi.
+      if (counts.merge(before, -1, Integer::sum) < 0) {
+        throw new IllegalStateException("Số cảm xúc không được âm");
+      }
+    }
+    if (after != null) {
+      counts.merge(after, 1, Integer::sum);
+    }
+    reactions = new ReactionCounts(counts);
+    return ++revision;
   }
 
   @Override

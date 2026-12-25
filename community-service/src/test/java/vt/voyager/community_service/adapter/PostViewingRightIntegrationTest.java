@@ -18,6 +18,7 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.support.TransactionTemplate;
+import vt.voyager.community_service.application.port.outbound.ReactionQueryPort;
 import vt.voyager.community_service.application.port.outbound.PostQueryPort;
 import vt.voyager.community_service.application.usecase.PostAccessUseCase;
 import vt.voyager.community_service.application.usecase.PostViewUseCase;
@@ -185,7 +186,8 @@ class PostViewingRightIntegrationTest extends PostTestSupport {
             new PostViewUseCase(
                 directoryWithout(present ? Set.of() : Set.of(new UserId(author))),
                 query,
-                new MentionUseCase(directoryWithout(Set.of())));
+                new MentionUseCase(directoryWithout(Set.of())),
+                reactions);
         var listed =
             views
                 .of(viewer, query.findVisible(
@@ -258,6 +260,7 @@ class PostViewingRightIntegrationTest extends PostTestSupport {
   }
 
   @Autowired TransactionTemplate transactions;
+  @Autowired ReactionQueryPort reactions;
   @Autowired PostQueryPort query;
   @Autowired PostQuotaRepository quotas;
 

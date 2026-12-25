@@ -14,6 +14,7 @@ import vt.voyager.community_service.application.dto.PostView;
 import vt.voyager.community_service.domain.aggregate.Post;
 import vt.voyager.community_service.domain.port.UserDirectoryPort;
 import vt.voyager.community_service.application.port.outbound.PostQueryPort;
+import vt.voyager.community_service.application.port.outbound.ReactionQueryPort;
 import vt.voyager.community_service.domain.value.Access;
 import vt.voyager.community_service.domain.value.Person;
 import vt.voyager.community_service.domain.value.ReactionKind;
@@ -28,6 +29,7 @@ public class PostViewUseCase {
   private final UserDirectoryPort directory;
   private final PostQueryPort queries;
   private final MentionUseCase mentionRules;
+  private final ReactionQueryPort reactionStore;
 
   /** Giữ thứ tự; bỏ bài của người đăng đang bị khoá. */
   public List<PostView> of(Viewer viewer, List<Post> posts) {
@@ -65,7 +67,8 @@ public class PostViewUseCase {
   }
 
   private Map<UUID, ReactionKind> myReactions(Viewer viewer, List<Post> posts) {
-    return Map.of();
+    return reactionStore.kindsOf(
+        viewer.user(), posts.stream().map(it -> it.id().value()).toList());
   }
 
   private Map<UUID, List<PostView.Mention>> mentions(Viewer viewer, List<Post> posts) {

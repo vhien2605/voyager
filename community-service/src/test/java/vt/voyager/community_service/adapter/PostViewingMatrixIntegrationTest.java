@@ -39,7 +39,20 @@ class PostViewingMatrixIntegrationTest extends PostTestSupport {
         new Path("GET bài", false, this::view),
         new Path("GET bình luận", false, this::rootComments),
         new Path("viết bình luận", true, this::writeComment),
-        new Path("chia sẻ", true, (me, id) -> publish(me, sharing(id))));
+        new Path("chia sẻ", true, (me, id) -> publish(me, sharing(id))),
+        new Path(
+            "PUT cảm xúc",
+            true,
+            (me, id) ->
+                send("PUT", POSTS + "/" + id + "/reaction", me.token(), "{\"kind\":\"LIKE\"}")),
+        new Path(
+            "DELETE cảm xúc",
+            true,
+            (me, id) -> call("DELETE", POSTS + "/" + id + "/reaction", me.token())),
+        new Path(
+            "GET người bày tỏ",
+            false,
+            (me, id) -> call("GET", POSTS + "/" + id + "/reactions", me.token())));
   }
 
   private HttpResponse<String> rootComments(Member me, UUID post) {
