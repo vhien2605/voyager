@@ -1,5 +1,6 @@
-// Phần dùng chung của load-social.cjs và load-chat.cjs: đăng nhập, gọi API, mở WebSocket, đo thời gian. Không tự chạy.
+// Phần dùng chung của load-social.cjs, load-chat.cjs và load-post.cjs: đăng nhập, gọi API, mở WebSocket, đo thời gian. Không tự chạy.
 const { execFileSync } = require('node:child_process')
+const { readFileSync } = require('node:fs')
 const { loadavg } = require('node:os')
 const { monitorEventLoopDelay } = require('node:perf_hooks')
 const { ADMIN_PASSWORD, USER_DB_CONTAINER } = process.env
@@ -156,4 +157,11 @@ async function watched(work, limitMs = LOOP_LIMIT_MS) {
   return { ...result, reliable: late <= limitMs }
 }
 
+// Ghi ở đầu và cuối mỗi lần đo: máy đo còn bao nhiêu RAM, đang chạy chế độ nguồn nào.
+const freeMB = () => Number(/MemAvailable:\s+(\d+)/.exec(readFileSync('/proc/meminfo', 'utf8'))[1]) / 1024
+const powerProfile = () => {
+  try { return readFileSync('/sys/firmware/acpi/platform_profile', 'utf8').trim() } catch { return 'không đọc được' }
+}
+
 module.exports = { sleep, sql, pool, tokens, call, accounts, measure, watched, openSocket, quantiles, p95 }
+Object.assign(module.exports, { API, PASSWORD, kc, tokenCall, freeMB, powerProfile })
