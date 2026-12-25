@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { http } from '@/services/http'
+import { messageService } from '@/services/messageService'
 import { postService } from '@/services/postService'
 
 vi.mock('@/services/http', () => ({
@@ -30,5 +31,20 @@ describe('postService', () => {
     vi.mocked(http.post).mockResolvedValue({ data: { items: ['an'] } })
     await expect(postService.people('p1', 'an')).resolves.toEqual(['an'])
     expect(http.post).toHaveBeenLastCalledWith('/posts/p1/people', { q: 'an' })
+  })
+
+  it('asks cards in one call and sends a card into a conversation', async () => {
+    vi.mocked(http.get).mockResolvedValue({ data: { items: ['card'] } })
+    vi.mocked(http.post).mockResolvedValue({ data: {} })
+
+    await expect(postService.cards(['a', 'b'])).resolves.toEqual(['card'])
+    await messageService.sharePost('c/1', 'k', '', 'p1')
+
+    expect(http.get).toHaveBeenLastCalledWith('/posts/cards', { params: { ids: 'a,b' } })
+    expect(http.post).toHaveBeenLastCalledWith('/conversations/c%2F1/messages', {
+      clientMessageId: 'k',
+      text: '',
+      sharedPostId: 'p1',
+    })
   })
 })

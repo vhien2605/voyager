@@ -7,6 +7,13 @@ export interface MentionRequest {
   userId: string
 }
 
+/** Không xem được thì `post` trống. */
+export interface PostCardAnswer {
+  id: string
+  available: boolean
+  post: Post | null
+}
+
 const at = (id: string) => `/posts/${encodeURIComponent(id)}`
 
 export const postService = {
@@ -16,7 +23,15 @@ export const postService = {
     text: string
     visibility: PostVisibility
     mentions?: MentionRequest[]
+    sharedPostId?: string
   }) => (await http.post<Post>('/posts', body)).data,
+  /** Thẻ bài trong chat, tối đa 20 mã một lần. */
+  cards: async (ids: string[]) =>
+    (
+      await http.get<{ items: PostCardAnswer[] }>('/posts/cards', {
+        params: { ids: ids.join(',') },
+      })
+    ).data.items,
   get: async (id: string) => (await http.get<Post>(at(id))).data,
   /** `version` là bản đang sửa; bài đã đổi ở nơi khác thì 409. */
   update: async (

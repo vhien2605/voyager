@@ -3,6 +3,7 @@ import { Button } from '@/components/common/Button'
 import { Dialog } from '@/components/common/Dialog'
 import { PersonAvatar } from '@/components/common/PersonAvatar'
 import { MentionField } from '@/components/post/MentionField'
+import { SharedPostBox } from '@/components/post/SharedPostBox'
 import { VisibilityMenu } from '@/components/post/VisibilityMenu'
 import { postService } from '@/services/postService'
 import { userService } from '@/services/userService'
@@ -20,10 +21,16 @@ const FROM_PROFILE = { MEMBERS: 'PUBLIC', FRIENDS: 'FRIENDS', ONLY_ME: 'ONLY_ME'
 /** Hộp soạn: viết bài mới, hoặc sửa khi có `post`. */
 export function PostComposer({
   post,
+  shared,
+  onGone,
   onClose,
   onSaved,
 }: {
   post?: Post
+  /** Bài gốc đang được chia sẻ lên trang; không kèm file. */
+  shared?: Post
+  /** Chia sẻ mà bài không còn xem được. */
+  onGone?: () => void
   onClose: () => void
   onSaved: (post: Post) => void
 }) {
@@ -47,7 +54,8 @@ export function PostComposer({
   const visibility = picked ?? (me && FROM_PROFILE[me.visibility])
   const { length, visible, valid } = checkText(countedText(draft), MAX_POST)
   const limit = limitOf(draft, true)
-  const hasOther = Boolean(base?.attachments.length || base?.sharedPost)
+  const inside = shared ? { available: true, post: shared } : base?.sharedPost
+  const hasOther = Boolean(base?.attachments.length || inside)
   const ready =
     Boolean(visibility) && !limit && (valid || (hasOther && !visible && length <= MAX_POST))
   const changed = base ? text !== base.text || visibility !== base.visibility : text !== ''
@@ -94,7 +102,12 @@ export function PostComposer({
       else {
         const request = toRequest(draft)
         tried.current.add(JSON.stringify(request))
-        saved = await postService.create({ clientPostId, ...request, visibility })
+        saved = await postService.create({
+          clientPostId,
+          ...request,
+          visibility,
+          ...(shared && { sharedPostId: shared.id }),
+        })
         // Lần gửi trước đã lưu bản cũ: đưa bài về đúng chữ và mức đang chọn. Mới gửi một nội dung
         // mà chữ về khác là do máy chủ đổi chỗ nhắc không hợp lệ thành chữ thường: không sửa.
         const stale = tried.current.size > 1 && saved.text !== toRequest(draft, saved.mentions).text
@@ -121,7 +134,8 @@ export function PostComposer({
       } else if (code === 'POST_LIMIT') {
         const when = retryAt ? `lúc ${messageTime(retryAt)}` : 'sau'
         setError(`Bạn đã đăng 50 bài trong 24 giờ. Đăng tiếp được ${when}.`)
-      } else if (status === 404) setError('Bài viết không còn xem được.')
+      } else if (status === 404 && onGone) return onGone()
+      else if (status === 404) setError('Bài viết không còn xem được.')
       else if (status === 400) setError('Bài viết chưa hợp lệ. Xem lại nội dung rồi thử lại.')
       else {
         const action = base ? 'Lưu' : 'Đăng'
@@ -150,7 +164,11 @@ export function PostComposer({
   const author = post?.author ?? me
   const name = author?.displayName ?? 'Bạn'
   return (
-    <Dialog title={post ? 'Sửa bài viết' : 'Tạo bài viết'} busy={busy} onClose={close}>
+    <Dialog
+      title={post ? 'Sửa bài viết' : shared ? 'Chia sẻ bài viết' : 'Tạo bài viết'}
+      busy={busy}
+      onClose={close}
+    >
       <button
         type="button"
         aria-label="Đóng"
@@ -187,6 +205,12 @@ export function PostComposer({
           <p role="status" className="mt-1 text-xs text-danger">
             {limit}
           </p>
+        )}
+        {inside && (
+          // Chỉ để nhìn: bấm link ở đây là rời trang, mất chữ đang viết.
+          <div inert className="max-h-[25dvh] overflow-hidden">
+            <SharedPostBox shared={inside} />
+          </div>
         )}
         {note && (
           <p className={cn('text-right text-xs', length > MAX_POST ? 'text-danger' : 'text-ink-2')}>

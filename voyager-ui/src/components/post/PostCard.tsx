@@ -5,6 +5,8 @@ import { PersonAvatar } from '@/components/common/PersonAvatar'
 import { PostComposer } from '@/components/post/PostComposer'
 import { PostMenu } from '@/components/post/PostMenu'
 import { PostText } from '@/components/post/PostText'
+import { ShareButton } from '@/components/post/ShareButton'
+import { SharedPostBox } from '@/components/post/SharedPostBox'
 import { VISIBILITIES } from '@/constants/post'
 import { postPath, publicProfilePath } from '@/constants/paths'
 import { useAuth } from '@/hooks/useAuth'
@@ -84,9 +86,9 @@ export function PostCard({
       </header>
       <PostText text={post.text} mentions={post.mentions} />
       {/* Chỗ của ảnh, video. */}
-      {/* Chỗ của bài gốc được chia sẻ. */}
+      {post.sharedPost && <SharedPostBox shared={post.sharedPost} />}
       {/* Chỗ của dòng số cảm xúc, bình luận, chia sẻ. */}
-      {/* Chỗ của hàng nút Thích, Bình luận, Chia sẻ. */}
+      <ShareButton post={post} onChange={onChange} onRemove={onRemove} />
       {onComment && !post.readOnly && (
         <button
           type="button"
