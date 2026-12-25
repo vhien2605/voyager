@@ -4,7 +4,6 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Base64;
-import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -13,6 +12,7 @@ import vt.voyager.community_service.application.dto.ConversationList;
 import vt.voyager.community_service.application.port.inbound.SearchPort;
 import vt.voyager.community_service.domain.exception.InvalidFieldException;
 import vt.voyager.community_service.domain.value.SearchCursor;
+import vt.voyager.community_service.domain.value.UserId;
 
 /** Không mở giao dịch: chỉ đọc, và có hỏi user-service. */
 @Component
@@ -48,8 +48,7 @@ public class SearchFacade {
         it.kind().name(),
         it.name(),
         item.peer() == null ? null : MessageFacade.person(item.peer()),
-        // faces do nhánh story 6 thêm vào câu truy vấn danh sách; gộp xong thì lấy từ đó.
-        List.of());
+        it.faces().stream().map(UserId::value).toList());
   }
 
   // Con trỏ trang: base64 của "micro giây:id cuộc:seq". Chỉ nhận đúng chuỗi mà encode sinh ra.

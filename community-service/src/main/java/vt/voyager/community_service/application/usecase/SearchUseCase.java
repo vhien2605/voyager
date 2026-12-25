@@ -53,16 +53,17 @@ public class SearchUseCase implements SearchPort {
     if (titles.isEmpty()) {
       load(user, hitIds, summaries);
     }
-    var names =
-        directory.find(
-            Stream.of(
-                    titles.stream().map(ConversationTitle::peer),
-                    summaries.values().stream().map(ConversationSummary::peer),
-                    senders.stream())
-                .flatMap(Function.identity())
-                .filter(Objects::nonNull)
-                .distinct()
-                .toList());
+    var asked =
+        Stream.of(
+                titles.stream().map(ConversationTitle::peer),
+                summaries.values().stream().map(ConversationSummary::peer),
+                summaries.values().stream().flatMap(it -> it.faces().stream()),
+                senders.stream())
+            .flatMap(Function.identity())
+            .filter(Objects::nonNull)
+            .distinct()
+            .toList();
+    var names = new HashMap<>(directory.find(asked));
     var named =
         titles.stream()
             .filter(it -> matches(term, it, names))
@@ -70,6 +71,13 @@ public class SearchUseCase implements SearchPort {
             .map(ConversationTitle::id)
             .toList();
     load(user, Stream.concat(named.stream(), hitIds.stream()).distinct().toList(), summaries);
+    var faces = summaries.values().stream().flatMap(it -> it.faces().stream()).distinct().toList();
+    // Trang đầu chỉ biết faces sau khi đọc dòng tóm tắt. Ai đã hỏi mà không có tên thì không hỏi
+    // lại, để user-service treo không bị chờ thêm vì họ.
+    var unasked = faces.stream().filter(it -> !asked.contains(it)).toList();
+    if (!unasked.isEmpty()) {
+      names.putAll(directory.find(unasked));
+    }
     Function<ConversationSummary, ConversationList.Item> item =
         it ->
             new ConversationList.Item(
@@ -89,7 +97,10 @@ public class SearchUseCase implements SearchPort {
                         it,
                         term.snippet(it.text())))
             .toList(),
-        senders.stream().map(it -> names.getOrDefault(it, Person.unknown(it))).toList(),
+        Stream.concat(senders.stream(), faces.stream())
+            .distinct()
+            .map(it -> names.getOrDefault(it, Person.unknown(it)))
+            .toList(),
         found.size() > PAGE ? hits.getLast().cursor() : null);
   }
 

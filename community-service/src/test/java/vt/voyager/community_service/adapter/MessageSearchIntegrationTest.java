@@ -329,4 +329,55 @@ class MessageSearchIntegrationTest extends GroupTestSupport {
     assertThat(jdbc.queryForObject("select count(*) from outbox_events", Long.class))
         .isEqualTo(events);
   }
+
+  @Test
+  void aFoundGroupCarriesItsFirstTwoFacesAndTheirNamesComeWithTheSenders() {
+    var me = member();
+    var binh = friendOf(me, "Bình");
+    var chi = friendOf(me, "Chi");
+    var dung = friendOf(me, "Dung");
+    var group = newGroup(me, binh, chi, dung);
+    var direct = body(open(me, dung.id())).path("id").asString();
+    sent(me, direct, "kem riêng");
+
+    // Theo tên nhóm: chưa ai trong faces gửi gì.
+    var named = found(me, "da nang");
+    assertThat(faces(named.path("conversations").get(0)))
+        .containsExactlyElementsOf(names(binh, chi));
+    assertThat(people(named)).containsExactlyInAnyOrder("Bình", "Chi");
+
+    var alone = found(me, "kem");
+    var hit = alone.path("messages").get(0).path("conversation");
+    assertThat(hit.path("faces").isArray()).isTrue();
+    assertThat(hit.path("faces")).isEmpty();
+
+    // Theo tin: người gửi vừa là face chỉ có một lần.
+    for (int i = 0; i < 20; i++) {
+      sent(dung, group, "dừa " + i);
+    }
+    sent(binh, group, "dừa cuối");
+    var first = found(me, "dua");
+    var second = found(me, "dua", null, first.path("nextCursor").asString());
+    var inside = found(me, "dua", group, null);
+    for (var answer : List.of(first, second, inside)) {
+      assertThat(faces(answer.path("messages").get(0).path("conversation")))
+          .containsExactlyElementsOf(names(binh, chi));
+    }
+    assertThat(people(first)).containsExactlyInAnyOrder("Bình", "Chi", "Dung");
+    assertThat(people(inside)).containsExactlyInAnyOrder("Bình", "Chi", "Dung");
+    assertThat(people(second)).containsExactlyInAnyOrder("Bình", "Chi", "Dung");
+    var face = named.path("people").get(0);
+    assertThat(face.path("username").asString()).startsWith("u_");
+    assertThat(face.path("avatar").path("url128").asString()).isNotEmpty();
+  }
+
+  private static List<String> faces(JsonNode conversation) {
+    return strings(conversation.path("faces"));
+  }
+
+  private static List<String> people(JsonNode answer) {
+    var values = new ArrayList<String>();
+    answer.path("people").forEach(it -> values.add(it.path("displayName").asString()));
+    return values;
+  }
 }
