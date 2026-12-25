@@ -7,12 +7,14 @@ import vt.voyager.community_service.application.port.inbound.AttachmentPort;
 import vt.voyager.community_service.application.port.inbound.ConversationPort;
 import vt.voyager.community_service.application.port.inbound.GroupPort;
 import vt.voyager.community_service.application.port.inbound.MessagePort;
+import vt.voyager.community_service.application.port.inbound.SearchPort;
 import vt.voyager.community_service.application.port.inbound.SessionPort;
 import vt.voyager.community_service.application.port.inbound.SocialEventPort;
 import vt.voyager.community_service.application.usecase.AttachmentUseCase;
 import vt.voyager.community_service.application.usecase.ConversationUseCase;
 import vt.voyager.community_service.application.usecase.GroupUseCase;
 import vt.voyager.community_service.application.usecase.MessageUseCase;
+import vt.voyager.community_service.application.usecase.SearchUseCase;
 import vt.voyager.community_service.application.usecase.SessionUseCase;
 import vt.voyager.community_service.application.usecase.SocialEventUseCase;
 import vt.voyager.community_service.domain.port.EventPublisherPort;
@@ -25,6 +27,7 @@ import vt.voyager.community_service.domain.port.UserDirectoryPort;
 import vt.voyager.community_service.domain.repository.AttachmentRepository;
 import vt.voyager.community_service.domain.repository.ConversationRepository;
 import vt.voyager.community_service.domain.repository.MessageRepository;
+import vt.voyager.community_service.domain.repository.SearchRepository;
 import vt.voyager.community_service.domain.repository.VideoSendRepository;
 
 @Configuration
@@ -96,6 +99,14 @@ public class UseCaseConfig {
       Clock clock) {
     return new AttachmentUseCase(
         conversations, attachments, storage, messageable, events, videos, clock);
+  }
+
+  @Bean
+  SearchPort searchPort(
+      ConversationRepository conversations,
+      SearchRepository search,
+      UserDirectoryPort directory) {
+    return new SearchUseCase(conversations, search, directory);
   }
 
   @Bean

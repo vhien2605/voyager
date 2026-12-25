@@ -330,10 +330,7 @@ test('TC-020 video quá nặng, quá dài bị từ chối trước khi tải; v
   expect(await binh.page.evaluate(() => 'notReloaded' in window), 'trang bị tải lại').toBe(true)
 })
 
-test('TC-026 phát, tua, chiều dọc, có tiếng và link hết hạn khi đang dừng', async ({
-  page,
-  browser,
-}) => {
+test('TC-026 phát, tua, chiều dọc, có tiếng', async ({ page, browser }) => {
   test.setTimeout(900_000)
   const [an, binh] = await chatting(page, browser)
   const clips = [
@@ -393,10 +390,18 @@ test('TC-026 phát, tua, chiều dọc, có tiếng và link hết hạn khi đa
       await player.evaluate((it: HTMLVideoElement) => it.pause())
     }
   }
+})
 
-  // Link bị từ chối khi đang dừng: app lấy lại tin rồi đi tiếp đúng chỗ.
-  await binh.page.reload()
-  const row = rows(binh.page).nth(2)
+// Video chưa phát lần nào: cache của trình duyệt trống nên tua tới chỗ chưa tải là phải hỏi lại link.
+test('TC-026 link hết hạn khi đang dừng: tự lấy link mới, đi tiếp đúng chỗ', async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(300_000)
+  const [an, binh] = await chatting(page, browser)
+  await sendVideo(an.page, clip(179, 640, 360))
+  await expect(playButton(binh.page)).toHaveCount(1, video(179))
+  const row = rows(binh.page).first()
   const player = row.locator('video')
   await row.getByRole('button', { name: /^Phát video/ }).click()
   await moving(player, 1)

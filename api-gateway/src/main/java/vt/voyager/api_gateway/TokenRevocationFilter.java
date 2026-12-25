@@ -1,5 +1,6 @@
 package vt.voyager.api_gateway;
 
+import java.io.IOException;
 import java.time.Instant;
 import java.util.List;
 import java.util.stream.Stream;
@@ -39,7 +40,10 @@ class TokenRevocationFilter implements WebFilter {
         .filter(context -> context.getAuthentication() instanceof JwtAuthenticationToken)
         .map(context -> ((JwtAuthenticationToken) context.getAuthentication()).getToken())
         .flatMap(jwt -> isRevoked(jwt).map(revoked -> revoked ? 401 : 200))
-        .onErrorResume(DataAccessException.class, e -> Mono.just(whenUnavailable(exchange)))
+        // Kết nối đang dùng bị cắt thì Lettuce trả IOException thô, Spring Data không đổi kiểu này.
+        .onErrorResume(
+            e -> e instanceof DataAccessException || e instanceof IOException,
+            e -> Mono.just(whenUnavailable(exchange)))
         .defaultIfEmpty(200)
         .flatMap(status -> status == 200 ? chain.filter(exchange) : reject(exchange, status));
   }

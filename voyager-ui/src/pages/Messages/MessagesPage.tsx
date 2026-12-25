@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState } from 'react'
+import { useCallback, useLayoutEffect, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router'
 import { ConversationList } from '@/components/chat/ConversationList'
 import { Farewell } from '@/components/chat/Farewell'
@@ -8,6 +8,7 @@ import { EmptyState } from '@/components/social/EmptyState'
 import { useAuth } from '@/hooks/useAuth'
 import { useChatSelector, useChatStore } from '@/hooks/useChatStore'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
+import type { SearchScope } from '@/hooks/useMessageSearch'
 import { Chat } from '@/pages/Messages/Chat'
 import { conversationPath } from '@/constants/paths'
 import { Notice } from '@/pages/Messages/Notice'
@@ -51,7 +52,19 @@ export function MessagesPage() {
 
   const store = useChatStore()
   const navigate = useNavigate()
-  const gone: string | undefined = useLocation().state?.gone
+  const location = useLocation()
+  const gone: string | undefined = location.state?.gone
+  const [scope, setScope] = useState<SearchScope>()
+  // Màn hẹp: cột trái ra trước khi xin tìm trong cuộc, tới lúc đi nơi khác (`location.key` đổi).
+  const [asked, setAsked] = useState<{ n: number; at: string }>()
+  const front = asked?.at === location.key
+  const search = useCallback(
+    (next: SearchScope) => {
+      setScope(next)
+      setAsked((old) => ({ n: (old?.n ?? 0) + 1, at: location.key }))
+    },
+    [location.key],
+  )
   const [creating, setCreating] = useState(false)
   const [made, setMade] = useState(0)
   // Hộp thoại đóng thì tiêu điểm về nút đã mở; vừa lập nhóm thì bỏ, để ô soạn của nhóm nhận lấy.
@@ -77,19 +90,25 @@ export function MessagesPage() {
       <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] gap-3 md:grid-cols-[minmax(15rem,20rem)_minmax(0,1fr)] md:p-3">
         {/* Màn hẹp hiện từng phần một; ẩn bằng visibility để danh sách giữ chỗ đang cuộn. */}
         <ConversationList
+          key={myId}
+          scope={scope}
+          focusSearch={asked?.n}
+          onWiden={() => setScope(undefined)}
+          onCloseSearch={() => setAsked(undefined)}
           activeId={conversationId}
           gone={gone}
           onCreate={() => setCreating(true)}
-          className={cn('col-start-1 row-start-1', conversationId && 'max-md:invisible')}
+          className={cn('col-start-1 row-start-1', conversationId && !front && 'max-md:invisible')}
         />
         <div
           className={cn(
             'col-start-1 row-start-1 flex min-h-0 min-w-0 flex-col md:col-start-2',
             !conversationId && 'max-md:hidden',
+            front && 'max-md:invisible',
           )}
         >
           {conversationId ? (
-            <Chat key={`${myId} ${conversationId}`} id={conversationId} />
+            <Chat key={`${myId} ${conversationId}`} id={conversationId} onSearch={search} />
           ) : (
             <Invite />
           )}

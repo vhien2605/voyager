@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -331,6 +332,15 @@ public class ConversationRepositoryImpl implements ConversationRepository {
               .param("after", after.id());
     }
     return query.query(ConversationRepositoryImpl::summary).list();
+  }
+
+  @Override
+  public List<ConversationSummary> summaries(UserId user, Collection<UUID> ids) {
+    return jdbc.sql(SUMMARIES + " and c.id = any(:ids::uuid[])")
+        .param("user", user.value())
+        .param("ids", ids.stream().map(UUID::toString).toArray(String[]::new))
+        .query(ConversationRepositoryImpl::summary)
+        .list();
   }
 
   private static ConversationSummary summary(ResultSet rs, int row) throws SQLException {

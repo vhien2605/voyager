@@ -84,7 +84,8 @@ export class ScrollArea extends Component<Props> {
   }
 
   componentDidMount() {
-    this.toBottom()
+    // StrictMode gắn lại sau khi `reveal` đã đưa tới một tin: giữ chỗ đó.
+    if (this.atBottom) this.toBottom()
     this.seen = new IntersectionObserver(
       (entries) => {
         for (const { target, isIntersecting } of entries) {

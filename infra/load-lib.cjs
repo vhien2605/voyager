@@ -57,8 +57,11 @@ async function call(i, method, path, payload) {
       body: payload && JSON.stringify(payload),
       signal: AbortSignal.timeout(15_000),
     })
+    // Không có thân (204) hoặc thân không phải JSON thì data trống; thân bị cắt giữa chừng thì cả lời gọi là lỗi.
+    data = await r.json().catch((e) => {
+      if (!(e instanceof SyntaxError)) throw e
+    })
     status = r.status
-    data = await r.json().catch(() => undefined)
   } catch { /* status 0: mất kết nối hoặc quá 15 giây */ }
   return { ms: performance.now() - start, status, data }
 }

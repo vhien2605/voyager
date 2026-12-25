@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { ChatAvatar, GroupAvatar } from '@/components/chat/ChatAvatar'
 import { DropZone } from '@/components/chat/DropZone'
@@ -14,6 +14,7 @@ import { useAuth } from '@/hooks/useAuth'
 import type { PendingMessage } from '@/contexts/chatStore'
 import { useChat } from '@/hooks/useChat'
 import { useChatSelector, useChatStore } from '@/hooks/useChatStore'
+import type { SearchScope } from '@/hooks/useMessageSearch'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { Notice } from '@/pages/Messages/Notice'
 import { head, isolate, personName, RECALLED, fileWord } from '@/utils/chat'
@@ -23,7 +24,7 @@ const ICON_BUTTON =
   'grid size-10 shrink-0 cursor-pointer place-items-center rounded-full text-primary hover:bg-pc focus-visible:shadow-focus focus-visible:outline-none'
 
 /** Một cuộc trò chuyện; đổi cuộc thì nơi dùng phải đổi `key`. */
-export function Chat({ id }: { id: string }) {
+export function Chat({ id, onSearch }: { id: string; onSearch: (scope: SearchScope) => void }) {
   const myId = useAuth().user?.profile.sub ?? ''
   const area = useRef<ScrollArea>(null)
   const chat = useChat(id, area)
@@ -74,6 +75,24 @@ export function Chat({ id }: { id: string }) {
     if (left) panel.current?.focus()
   }, [left])
 
+  const { state, key } = useLocation()
+  /** Tin được chọn trong kết quả tìm; đi cùng địa chỉ nên tải lại hay lùi lại vẫn đúng. */
+  const hit = typeof state?.jump === 'number' ? (state.jump as number) : undefined
+  // Bảng thông tin đang che thì đóng, để thấy tin được chọn.
+  const [closedFor, setClosedFor] = useState<string>()
+  if (hit !== undefined && closedFor !== key) {
+    setClosedFor(key)
+    setInfo(false)
+  }
+  const jumpTo = useEffectEvent((seq: number) => chat.jump(seq))
+  // Theo `key`: chọn lại đúng kết quả đó vẫn tới.
+  useEffect(() => {
+    // Tin tới ở lần vẽ sau, nên nó nhận tiêu điểm sau nút mở bảng.
+    if (hit !== undefined) jumpTo(hit)
+  }, [key, hit])
+  // Tin có thể về trước cuộc trò chuyện; lúc đó chưa có dòng nào để đưa vào khung.
+  const ready = !!conversation && !!messages
+
   // Tin gốc vừa tới: đưa vào giữa khung, đứng tiêu điểm ở đó và đánh dấu một lúc.
   const [marked, setMarked] = useState<number>()
   useLayoutEffect(() => {
@@ -85,7 +104,7 @@ export function Chat({ id }: { id: string }) {
     setMarked(arrived.seq)
     const timer = setTimeout(() => setMarked(undefined), 2_000)
     return () => clearTimeout(timer)
-  }, [arrived])
+  }, [arrived, ready])
 
   const [recalling, setRecalling] = useState<number>()
   // Tin đang hỏi vừa bị thu hồi (từ đây hay tab khác) thì hộp thoại đóng.
@@ -143,7 +162,7 @@ export function Chat({ id }: { id: string }) {
 
   // Vào từ danh sách thì lùi lại đúng chỗ đó; không thì thay trang này bằng danh sách, để nút Quay
   // lại của điện thoại không nhảy qua lại, và link chat sau đăng nhập không lùi về Keycloak.
-  const fromList = useLocation().state?.fromList === true
+  const fromList = state?.fromList === true
   const back = () => void (fromList ? navigate(-1) : navigate(PATHS.messages, { replace: true }))
 
   if (chat.missing) {
@@ -151,7 +170,11 @@ export function Chat({ id }: { id: string }) {
     return (
       <Notice
         title="Không có cuộc trò chuyện này"
-        text="Đường dẫn sai, hoặc bạn không ở trong cuộc trò chuyện."
+        text={
+          hit === undefined
+            ? 'Đường dẫn sai, hoặc bạn không ở trong cuộc trò chuyện.'
+            : 'Bạn không còn xem được cuộc trò chuyện này.'
+        }
       />
     )
   }
@@ -367,6 +390,11 @@ export function Chat({ id }: { id: string }) {
           open={info}
           onClose={closeInfo}
           onJump={jumpFromInfo}
+          onSearch={() => {
+            wasOpen.current = false
+            setInfo(false)
+            onSearch({ id, name })
+          }}
           onChanged={chat.changed}
           onLeaving={(value) => (leaving.current = value)}
           onLeft={() => toList('Bạn đã rời nhóm')}
