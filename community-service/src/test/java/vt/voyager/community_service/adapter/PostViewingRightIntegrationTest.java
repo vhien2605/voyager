@@ -17,6 +17,7 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.support.TransactionTemplate;
+import vt.voyager.community_service.application.port.outbound.ReactionQueryPort;
 import vt.voyager.community_service.application.port.outbound.PostQueryPort;
 import vt.voyager.community_service.application.usecase.PostAccessUseCase;
 import vt.voyager.community_service.application.usecase.PostViewUseCase;
@@ -204,7 +205,7 @@ class PostViewingRightIntegrationTest extends PostTestSupport {
   }
 
   @Autowired TransactionTemplate transactions;
-  @Autowired vt.voyager.community_service.application.port.outbound.ReactionQueryPort reactions;
+  @Autowired ReactionQueryPort reactions;
   @Autowired PostQueryPort query;
   @Autowired PostQuotaRepository quotas;
 

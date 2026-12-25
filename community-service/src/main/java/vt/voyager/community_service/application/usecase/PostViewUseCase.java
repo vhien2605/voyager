@@ -61,7 +61,8 @@ public class PostViewUseCase {
   }
 
   private Map<UUID, ReactionKind> myReactions(Viewer viewer, List<Post> posts) {
-    return reactionStore.kindsOf(viewer.id(), posts.stream().map(Post::id).toList());
+    return reactionStore.kindsOf(
+        viewer.user(), posts.stream().map(it -> it.id().value()).toList());
   }
 
   private Map<UUID, List<PostView.Mention>> mentions(Viewer viewer, List<Post> posts) {

@@ -2,8 +2,6 @@ package vt.voyager.community_service.adapter.outbound.persistence.repository;
 
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
-import java.util.EnumMap;
-import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -11,10 +9,9 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import vt.voyager.community_service.domain.aggregate.Reaction;
 import vt.voyager.community_service.domain.repository.ReactionRepository;
-import vt.voyager.community_service.domain.value.ReactionCounts;
+import vt.voyager.community_service.domain.value.PostId;
 import vt.voyager.community_service.domain.value.ReactionId;
 import vt.voyager.community_service.domain.value.ReactionKind;
-import vt.voyager.community_service.domain.value.ReactionTally;
 
 @Repository
 @RequiredArgsConstructor
@@ -32,7 +29,7 @@ public class ReactionRepositoryImpl implements ReactionRepository {
             (rs, row) ->
                 Reaction.reconstitute(
                     id,
-                    rs.getObject("post_id", UUID.class),
+                    new PostId(rs.getObject("post_id", UUID.class)),
                     ReactionKind.valueOf(rs.getString("kind")),
                     rs.getObject("created_at", OffsetDateTime.class).toInstant()))
         .optional();
@@ -45,7 +42,7 @@ public class ReactionRepositoryImpl implements ReactionRepository {
                 + " values (:target, :user, :post, :kind, :at)")
         .param("target", reaction.id().target())
         .param("user", reaction.id().user().value())
-        .param("post", reaction.postId())
+        .param("post", reaction.postId().value())
         .param("kind", reaction.kind().name())
         .param("at", reaction.at().atOffset(ZoneOffset.UTC))
         .update();
@@ -69,36 +66,7 @@ public class ReactionRepositoryImpl implements ReactionRepository {
   }
 
   @Override
-  public ReactionTally countOnPost(UUID postId, ReactionKind before, ReactionKind after) {
-    // Cộng tại chỗ, không đọc rồi ghi lại, nên không mất lượt cộng nào (lost update).
-    var statement =
-        jdbc.sql(
-                "update posts set like_count = like_count + :like,"
-                    + " love_count = love_count + :love, haha_count = haha_count + :haha,"
-                    + " wow_count = wow_count + :wow, sad_count = sad_count + :sad,"
-                    + " angry_count = angry_count + :angry, revision = revision + 1"
-                    + " where id = :id returning like_count, love_count, haha_count, wow_count,"
-                    + " sad_count, angry_count, revision")
-            .param("id", postId);
-    for (var kind : ReactionKind.values()) {
-      statement.param(
-          kind.name().toLowerCase(Locale.ROOT),
-          (kind == after ? 1 : 0) - (kind == before ? 1 : 0));
-    }
-    return statement
-        .query(
-            (rs, row) -> {
-              var counts = new EnumMap<ReactionKind, Integer>(ReactionKind.class);
-              for (var kind : ReactionKind.values()) {
-                counts.put(kind, rs.getInt(kind.name().toLowerCase(Locale.ROOT) + "_count"));
-              }
-              return new ReactionTally(new ReactionCounts(counts), rs.getLong("revision"));
-            })
-        .single();
-  }
-
-  @Override
-  public void removeAllOfPost(UUID postId) {
-    jdbc.sql("delete from reactions where post_id = :post").param("post", postId).update();
+  public void removeAllOfPost(PostId post) {
+    jdbc.sql("delete from reactions where post_id = :post").param("post", post.value()).update();
   }
 }

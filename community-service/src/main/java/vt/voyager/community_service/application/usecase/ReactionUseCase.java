@@ -16,6 +16,7 @@ import vt.voyager.community_service.domain.exception.ReactionLimitException;
 import vt.voyager.community_service.domain.port.ActionQuotaPort;
 import vt.voyager.community_service.domain.port.EventPublisherPort;
 import vt.voyager.community_service.domain.port.UserDirectoryPort;
+import vt.voyager.community_service.domain.repository.PostRepository;
 import vt.voyager.community_service.domain.repository.ReactionRepository;
 import vt.voyager.community_service.domain.value.ActionLimit;
 import vt.voyager.community_service.domain.value.ReactionId;
@@ -33,6 +34,7 @@ public class ReactionUseCase implements ReactionPort {
   private static final int READS = 3;
 
   private final PostAccessUseCase access;
+  private final PostRepository posts;
   private final ReactionRepository reactions;
   private final ReactionQueryPort queries;
   private final ActionQuotaPort quota;
@@ -63,7 +65,7 @@ public class ReactionUseCase implements ReactionPort {
 
   private void take(Viewer viewer) {
     quota
-        .take(ActionLimit.REACTION, viewer.id(), clock.instant())
+        .take(ActionLimit.REACTION, viewer.user(), clock.instant())
         .ifPresent(
             retryAt -> {
               throw new ReactionLimitException(retryAt);
@@ -72,11 +74,11 @@ public class ReactionUseCase implements ReactionPort {
 
   @Override
   public ReactionState apply(ReactionDraft draft) {
-    var me = draft.viewer().id();
+    var me = draft.viewer().user();
     // Hai cảm xúc của một người, đếm sai (lost update), ghi vào bài vừa thu hẹp mức xem: khoá
     // dòng bài, kiểm lại quyền rồi mới đọc loại cũ (ADR-004).
     var post = access.lock(draft.viewer(), draft.postId());
-    var id = new ReactionId(post.id(), me);
+    var id = new ReactionId(post.id().value(), me);
     var mine = reactions.find(id).orElse(null);
     var before = mine == null ? null : mine.kind();
     var after = draft.kind();
@@ -92,20 +94,21 @@ public class ReactionUseCase implements ReactionPort {
       mine.change(after);
       reactions.save(mine);
     }
-    var tally = reactions.countOnPost(post.id(), before, after);
+    var revision = post.countReaction(before, after);
+    posts.saveCounts(post);
     // Chuông không hiện loại: chỉ báo khi bắt đầu hoặc thôi bày tỏ. Người đăng luôn xem được
     // bài mình; chặn nhau thì đã không qua được khoá ở trên.
     if ((before == null || after == null) && !post.authorId().equals(me)) {
       events.publish(
           new PostReactionChanged(
-              post.id(),
+              post.id().value(),
               null,
               post.authorId().value(),
               me.value(),
               after != null,
-              tally.revision()));
+              revision));
     }
-    return new ReactionState(tally.counts(), after);
+    return new ReactionState(post.reactions(), after);
   }
 
   @Override
@@ -125,7 +128,7 @@ public class ReactionUseCase implements ReactionPort {
     for (int read = 0; read < READS; read++) {
       var rows =
           queries.newest(
-              post.id(), only, viewer.circle().blocked(), last, window.size() + 1);
+              post.id().value(), only, viewer.circle().blocked(), last, window.size() + 1);
       var people =
           directory.require(rows.stream().map(Reactor::user).collect(Collectors.toSet()));
       for (var row : rows) {

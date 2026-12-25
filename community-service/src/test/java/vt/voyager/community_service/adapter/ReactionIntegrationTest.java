@@ -16,10 +16,12 @@ import java.util.concurrent.TimeoutException;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import vt.voyager.community_service.application.port.outbound.PostQueryPort;
 import vt.voyager.community_service.application.usecase.PostAccessUseCase;
 import vt.voyager.community_service.application.usecase.PostViewUseCase;
 import vt.voyager.community_service.domain.port.ActionQuotaPort;
 import vt.voyager.community_service.domain.repository.ReactionRepository;
+import vt.voyager.community_service.domain.value.PostId;
 import vt.voyager.community_service.domain.value.ActionLimit;
 import vt.voyager.community_service.domain.value.PostVisibility;
 import vt.voyager.community_service.domain.value.UserId;
@@ -31,6 +33,7 @@ class ReactionIntegrationTest extends ReactionTestSupport {
   @Autowired PostAccessUseCase access;
   @Autowired PostViewUseCase views;
   @Autowired ReactionRepository reactions;
+  @Autowired PostQueryPort postQueries;
 
   private static List<Integer> statuses(List<HttpResponse<String>> answers) {
     return answers.stream().map(HttpResponse::statusCode).toList();
@@ -93,16 +96,31 @@ class ReactionIntegrationTest extends ReactionTestSupport {
     react(a, loved, "WOW");
     var viewer = access.viewer(new UserId(b.id()), false);
 
-    var seen = views.of(viewer, posts.findVisible(viewer, List.of(liked, loved, none)));
+    var seen = views.of(viewer, postQueries.findVisible(viewer, List.of(liked, loved, none)));
 
     assertThat(seen)
-        .extracting(it -> it.post().id() + " " + it.myReaction())
+        .extracting(it -> it.post().id().value() + " " + it.myReaction())
         .containsExactlyInAnyOrder(liked + " LIKE", loved + " LOVE", none + " null");
 
-    reactions.removeAllOfPost(loved);
+    reactions.removeAllOfPost(new PostId(loved));
 
     assertThat(rows(loved)).isZero();
     assertThat(rows(liked)).isEqualTo(1);
+  }
+
+  @Test
+  void deletingAPostThroughTheApiLeavesNoReactionOfIt() {
+    var a = named("An");
+    var gone = stored(a, PostVisibility.PUBLIC);
+    var kept = stored(a, PostVisibility.PUBLIC);
+    react(named("Bình"), gone, "LIKE");
+    react(a, gone, "LOVE");
+    react(a, kept, "WOW");
+
+    assertThat(call("DELETE", POSTS + "/" + gone, a.token()).statusCode()).isEqualTo(204);
+
+    assertThat(rows(gone)).isZero();
+    assertThat(rows(kept)).isEqualTo(1);
   }
 
   @Test

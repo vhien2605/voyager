@@ -164,6 +164,7 @@ public class UseCaseConfig {
   @Bean
   ReactionPort reactionPort(
       PostAccessUseCase access,
+      PostRepository posts,
       ReactionRepository reactions,
       ReactionQueryPort reactionReads,
       ActionQuotaPort quota,
@@ -171,12 +172,12 @@ public class UseCaseConfig {
       UserDirectoryPort directory,
       Clock clock) {
     return new ReactionUseCase(
-        access, reactions, reactionReads, quota, events, directory, clock);
+        access, posts, reactions, reactionReads, quota, events, directory, clock);
   }
 
   @Bean
-  PostRemovalUseCase postRemoval(PostRepository posts) {
-    return new PostRemovalUseCase(posts);
+  PostRemovalUseCase postRemoval(PostRepository posts, ReactionRepository reactions) {
+    return new PostRemovalUseCase(posts, reactions);
   }
 
   @Bean

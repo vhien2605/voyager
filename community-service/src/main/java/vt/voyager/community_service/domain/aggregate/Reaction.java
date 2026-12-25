@@ -1,7 +1,7 @@
 package vt.voyager.community_service.domain.aggregate;
 
 import java.time.Instant;
-import java.util.UUID;
+import vt.voyager.community_service.domain.value.PostId;
 import vt.voyager.community_service.domain.value.ReactionId;
 import vt.voyager.community_service.domain.value.ReactionKind;
 
@@ -11,23 +11,23 @@ import vt.voyager.community_service.domain.value.ReactionKind;
  */
 public class Reaction implements Aggregate<ReactionId> {
   private final ReactionId id;
-  private final UUID postId;
+  private final PostId postId;
   private final Instant at;
   private ReactionKind kind;
 
-  private Reaction(ReactionId id, UUID postId, ReactionKind kind, Instant at) {
+  private Reaction(ReactionId id, PostId postId, ReactionKind kind, Instant at) {
     this.id = id;
     this.postId = postId;
     this.kind = kind;
     this.at = at;
   }
 
-  public static Reaction first(ReactionId id, UUID postId, ReactionKind kind, Instant at) {
+  public static Reaction first(ReactionId id, PostId postId, ReactionKind kind, Instant at) {
     return new Reaction(id, postId, kind, at);
   }
 
   /** Cho repository đọc lại từ kho. */
-  public static Reaction reconstitute(ReactionId id, UUID postId, ReactionKind kind, Instant at) {
+  public static Reaction reconstitute(ReactionId id, PostId postId, ReactionKind kind, Instant at) {
     return new Reaction(id, postId, kind, at);
   }
 
@@ -41,7 +41,7 @@ public class Reaction implements Aggregate<ReactionId> {
     return id;
   }
 
-  public UUID postId() {
+  public PostId postId() {
     return postId;
   }
 
