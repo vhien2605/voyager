@@ -329,6 +329,13 @@ describe('a picture in a comment', () => {
     expect(card('c1')).toBeNull()
   })
 
+  it('says so when the only picture of somebody else’s comment is missing', async () => {
+    await open(comment('c1', { text: '' }), comment('c2', { text: 'có chữ' }))
+
+    expect(within(card('c1')).queryByText('Ảnh không hiển thị được')).not.toBeNull()
+    expect(within(card('c2')).queryByText('Ảnh không hiển thị được')).toBeNull()
+  })
+
   it('lets the writer drop a failed picture', async () => {
     service.update.mockResolvedValue(comment('c1', { version: 2 }))
     await open(withPicture({ attachment: failed }))

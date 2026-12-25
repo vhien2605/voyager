@@ -12,7 +12,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import vt.voyager.community_service.adapter.configuration.MediaLinkProperties;
 import vt.voyager.community_service.adapter.inbound.restful.dto.response.AttachmentResponse;
-import vt.voyager.community_service.domain.value.Attachment;
+import vt.voyager.community_service.application.dto.AttachmentView;
 import vt.voyager.community_service.domain.value.AttachmentKind;
 import vt.voyager.community_service.domain.value.AttachmentStatus;
 
@@ -30,11 +30,11 @@ public class MediaLinks {
   private final MediaLinkProperties properties;
   private final Clock clock;
 
-  public List<AttachmentResponse> attachments(List<Attachment> files) {
+  public List<AttachmentResponse> attachments(List<AttachmentView> files) {
     return files.stream().map(this::attachment).toList();
   }
 
-  public AttachmentResponse attachment(Attachment it) {
+  public AttachmentResponse attachment(AttachmentView it) {
     boolean ready = it.status() == AttachmentStatus.READY;
     boolean video = it.kind() == AttachmentKind.VIDEO;
     return new AttachmentResponse(

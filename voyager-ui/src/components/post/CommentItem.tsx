@@ -159,6 +159,10 @@ export function CommentItem({
                   )}
                 </p>
                 <CommentText text={comment.text} mentions={comment.mentions} />
+                {/* Ảnh hỏng chỉ người viết nhận được; người khác thấy câu này. */}
+                {!comment.text && !picture && (
+                  <p className="text-sm text-ink-2">Ảnh không hiển thị được</p>
+                )}
                 {picture && (
                   <PostMedia
                     size="comment"
