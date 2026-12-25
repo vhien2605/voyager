@@ -13,10 +13,13 @@ public class SessionUseCase implements SessionPort {
   private final TokenRevocationPort revocations;
 
   @Override
-  public boolean isRevoked(UUID userId, String sessionId, Instant issuedAt) {
+  public boolean isRevoked(UUID userId, String sessionId, Instant issuedAt, boolean strict) {
     try {
       return revocations.isRevoked(sessionId, new UserId(userId), issuedAt);
     } catch (RevocationUnavailableException e) {
+      if (strict) {
+        throw e;
+      }
       return false;
     }
   }

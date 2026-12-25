@@ -203,6 +203,25 @@ class OutageIntegrationTest extends HttpTestSupport {
   }
 
   @Test
+  void redisDownClosesModerationButKeepsEveryOtherPathOpen() {
+    var id = UUID.randomUUID();
+    var moderator = new Member(id, token(id, KEY, List.of("USER", "MODERATOR"), 3600));
+    var path = "/api/moderation/posts/" + UUID.randomUUID();
+    assertThat(call("DELETE", path, moderator.token()).statusCode()).isNotIn(401, 403, 503);
+
+    stop(CACHE);
+    try {
+      var response = call("DELETE", path, moderator.token());
+      assertThat(response.statusCode()).isEqualTo(503);
+      assertThat(code(response)).isEqualTo("DEPENDENCY_UNAVAILABLE");
+      assertThat(call("GET", BASE, moderator.token()).statusCode()).isEqualTo(200);
+    } finally {
+      start(CACHE);
+    }
+    await(Duration.ofSeconds(30), this::reachable);
+  }
+
+  @Test
   void rabbitDownDoesNotSlowSendingAndTheEventLeavesOnceWhenItIsBack(CapturedOutput output)
       throws Exception {
     var members = IntStream.range(0, 50).mapToObj(i -> member()).toList();
