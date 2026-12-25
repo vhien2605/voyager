@@ -1,0 +1,199 @@
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { Button } from '@/components/common/Button'
+import { Dialog } from '@/components/common/Dialog'
+import { PersonAvatar } from '@/components/common/PersonAvatar'
+import { VisibilityMenu } from '@/components/post/VisibilityMenu'
+import { postService } from '@/services/postService'
+import { userService } from '@/services/userService'
+import type { ApiError, UserProfile } from '@/types/api'
+import type { Post, PostVisibility } from '@/types/post'
+import { checkText, messageTime } from '@/utils/chat'
+import { cn } from '@/utils/cn'
+
+const MAX_POST = 5000
+/** Từ mức này thì báo còn gõ được bao nhiêu. */
+const NEAR = MAX_POST - 200
+const FROM_PROFILE = { MEMBERS: 'PUBLIC', FRIENDS: 'FRIENDS', ONLY_ME: 'ONLY_ME' } as const
+
+/** Hộp soạn: viết bài mới, hoặc sửa khi có `post`. */
+export function PostComposer({
+  post,
+  onClose,
+  onSaved,
+}: {
+  post?: Post
+  onClose: () => void
+  onSaved: (post: Post) => void
+}) {
+  // Một mã cho cả lần mở: gửi lại sau lỗi không ra hai bài.
+  const [clientPostId] = useState(() => crypto.randomUUID())
+  const [me, setMe] = useState<UserProfile>()
+  /** Bản đang sửa; đổi khi máy chủ báo đã có bản mới hơn. */
+  const [base, setBase] = useState(post)
+  const [newer, setNewer] = useState<Post>()
+  const [text, setText] = useState(post?.text ?? '')
+  const [picked, setPicked] = useState<PostVisibility | undefined>(post?.visibility)
+  const [busy, setBusy] = useState(false)
+  const [asking, setAsking] = useState(false)
+  const [error, setError] = useState<string>()
+  const sending = useRef(false)
+
+  // Chưa biết mức hồ sơ thì chưa có mức để sẵn: không đoán, để không đăng rộng hơn ý người viết.
+  const visibility = picked ?? (me && FROM_PROFILE[me.visibility])
+  const { length, visible, valid } = checkText(text, MAX_POST)
+  const hasOther = Boolean(base?.attachments.length || base?.sharedPost)
+  const ready = Boolean(visibility) && (valid || (hasOther && !visible && length <= MAX_POST))
+  const changed = base ? text !== base.text || visibility !== base.visibility : text !== ''
+  const note =
+    (length > MAX_POST && `Vượt quá ${length - MAX_POST} ký tự`) ||
+    (length >= NEAR && `Còn ${MAX_POST - length} ký tự`)
+
+  useEffect(() => {
+    let active = true
+    // Không lấy được thì chỉ thiếu tên, ảnh và mức để sẵn: người viết tự chọn mức.
+    userService.getMe().then(
+      (found) => active && setMe(found),
+      () => {},
+    )
+    return () => {
+      active = false
+    }
+  }, [])
+
+  const close = () => {
+    if (busy) return
+    if (changed) setAsking(true)
+    else onClose()
+  }
+
+  const send = async (event: FormEvent) => {
+    event.preventDefault()
+    // ref chứ không phải state: bấm đúp tới trước khi vẽ lại.
+    if (sending.current || !ready || !visibility) return
+    sending.current = true
+    setBusy(true)
+    setError(undefined)
+    // Sửa đè được chặn bằng `version`: bản đã đổi thì máy chủ trả 409.
+    const update = (from: Post) =>
+      postService.update(from.id, {
+        version: from.version,
+        text,
+        visibility,
+        attachmentIds: from.attachments.map((it) => it.id),
+      })
+    try {
+      let saved: Post
+      if (base) saved = await update(base)
+      else {
+        saved = await postService.create({ clientPostId, text, visibility })
+        // Lần gửi trước đã lưu bản cũ: đưa bài về đúng chữ và mức đang chọn.
+        if (saved.text !== text || saved.visibility !== visibility) saved = await update(saved)
+      }
+      onSaved(saved)
+      onClose()
+      return
+    } catch (failure) {
+      const { status, code, retryAt } = failure as ApiError
+      const found =
+        base && code === 'VERSION_CONFLICT'
+          ? await postService.get(base.id).catch(() => undefined)
+          : undefined
+      if (base && found) {
+        setNewer(found)
+        setBase(found)
+        // Mức xem chưa đụng tới thì theo bản mới, để không mở rộng lại bài vừa được thu hẹp.
+        if (visibility === base.visibility) setPicked(found.visibility)
+        onSaved(found)
+        setError(
+          'Bài này vừa được sửa trên thiết bị khác. Xem bản mới bên dưới, rồi bấm Lưu nếu vẫn muốn ghi đè.',
+        )
+      } else if (code === 'POST_LIMIT') {
+        const when = retryAt ? `lúc ${messageTime(retryAt)}` : 'sau'
+        setError(`Bạn đã đăng 50 bài trong 24 giờ. Đăng tiếp được ${when}.`)
+      } else if (status === 404) setError('Bài viết không còn xem được.')
+      else if (status === 400) setError('Bài viết chưa hợp lệ. Xem lại nội dung rồi thử lại.')
+      else {
+        const action = base ? 'Lưu' : 'Đăng'
+        setError(`Chưa ${action.toLowerCase()} được. Kiểm tra kết nối rồi bấm ${action} lại.`)
+      }
+    }
+    sending.current = false
+    setBusy(false)
+  }
+
+  // Chỉ một hộp tại một thời điểm; chữ đang viết nằm ở đây nên không mất.
+  if (asking) {
+    return (
+      <Dialog title={post ? 'Bỏ thay đổi?' : 'Bỏ bài đang viết?'} onClose={() => setAsking(false)}>
+        <p className="mt-2 text-sm text-ink-2">Những gì bạn vừa viết sẽ mất.</p>
+        <div className="mt-4 flex justify-end gap-2">
+          <Button data-safe variant="ghost" onClick={() => setAsking(false)}>
+            Viết tiếp
+          </Button>
+          <Button onClick={onClose}>{post ? 'Bỏ thay đổi' : 'Bỏ bài'}</Button>
+        </div>
+      </Dialog>
+    )
+  }
+
+  const author = post?.author ?? me
+  const name = author?.displayName ?? 'Bạn'
+  return (
+    <Dialog title={post ? 'Sửa bài viết' : 'Tạo bài viết'} busy={busy} onClose={close}>
+      <button
+        type="button"
+        aria-label="Đóng"
+        onClick={close}
+        className="absolute top-3 right-3 grid size-10 cursor-pointer place-items-center rounded-full bg-canvas text-ink-2 hover:bg-line focus-visible:shadow-focus focus-visible:outline-none"
+      >
+        <span aria-hidden className="material-symbols-outlined">
+          close
+        </span>
+      </button>
+      <form onSubmit={(event) => void send(event)}>
+        <div className="mt-4 flex items-center gap-3">
+          <PersonAvatar
+            person={{ displayName: name, avatar: author?.avatar ?? { url128: null, url512: null } }}
+            size={10}
+          />
+          <p className="min-w-0 font-display font-bold wrap-anywhere">{name}</p>
+        </div>
+        <textarea
+          data-safe
+          dir="auto"
+          aria-label="Nội dung bài viết"
+          aria-invalid={length > MAX_POST}
+          placeholder={`${name} ơi, chuyến đi của bạn thế nào?`}
+          value={text}
+          readOnly={busy}
+          onChange={(event) => setText(event.target.value)}
+          className="mt-3 field-sizing-content max-h-[40dvh] min-h-32 w-full resize-none rounded-2xl border border-line px-4 py-3 wrap-anywhere focus-visible:shadow-focus focus-visible:outline-none"
+        />
+        {note && (
+          <p className={cn('text-right text-xs', length > MAX_POST ? 'text-danger' : 'text-ink-2')}>
+            {note}
+          </p>
+        )}
+        {error && (
+          <p role="alert" className="mt-2 text-sm text-danger">
+            {error}
+          </p>
+        )}
+        {newer && (
+          <div className="mt-2 max-h-[20dvh] overflow-y-auto rounded-2xl bg-canvas p-3 text-sm">
+            <p className="font-semibold">Bản mới trên máy chủ</p>
+            <p dir="auto" className="whitespace-pre-wrap wrap-anywhere">
+              {newer.text}
+            </p>
+          </div>
+        )}
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+          <VisibilityMenu value={visibility} onChange={setPicked} />
+          <Button type="submit" aria-disabled={busy || !ready} className="min-w-28">
+            {post ? 'Lưu' : 'Đăng'}
+          </Button>
+        </div>
+      </form>
+    </Dialog>
+  )
+}

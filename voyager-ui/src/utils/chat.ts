@@ -18,10 +18,10 @@ const VISIBLE = /[^\s\p{Z}\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{M}\u2800\p{Default_Ignorabl
 const BROKEN = /[\0\p{Surrogate}]/u
 
 /** Đếm theo điểm mã như máy chủ. */
-export function checkText(text: string) {
+export function checkText(text: string, max = MAX_TEXT) {
   const length = [...text].length
   const visible = VISIBLE.test(text)
-  return { length, visible, valid: visible && length <= MAX_TEXT && !BROKEN.test(text) }
+  return { length, visible, valid: visible && length <= max && !BROKEN.test(text) }
 }
 
 export const MAX_NAME = 50
