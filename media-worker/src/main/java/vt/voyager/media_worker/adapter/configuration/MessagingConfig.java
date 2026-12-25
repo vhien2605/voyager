@@ -42,6 +42,24 @@ public class MessagingConfig {
         requests, results, work, retry, workDead, reply, replyDead, upload, delete, ready, failed);
   }
 
+  /** File của tin nhắn: khai giống hệt community-service. */
+  @Bean
+  Declarables attachmentMessaging() {
+    var requests = new TopicExchange("voyager.community");
+    var results = new TopicExchange("voyager.media");
+    Queue work = durable(WORK_QUEUE);
+    Queue reply = durable("community.media-result.q");
+    Queue replyDead = QueueBuilder.durable("community.media-result.q.dlq").build();
+    return new Declarables(
+        requests,
+        reply,
+        replyDead,
+        BindingBuilder.bind(work).to(requests).with("media.attachment.image.requested"),
+        BindingBuilder.bind(work).to(requests).with("media.delete.requested"),
+        BindingBuilder.bind(reply).to(results).with("media.attachment.ready"),
+        BindingBuilder.bind(reply).to(results).with("media.attachment.failed"));
+  }
+
   private static Queue durable(String name) {
     return QueueBuilder.durable(name)
         .deadLetterExchange("")

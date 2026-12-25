@@ -9,4 +9,7 @@ public record StorageProperties(
     String accessKey,
     String secretKey,
     String uploadBucket,
-    String mediaBucket) {}
+    String mediaBucket) {
+  /** Cố định vì đường dẫn link ký (contract) chứa tên này. */
+  public static final String CHAT_BUCKET = "voyager-chat";
+}

@@ -20,6 +20,11 @@ spring:
     username: ${RABBITMQ_USER:voyager}
     password: ${RABBITMQ_PASSWORD:}
     publisher-confirm-type: simple
+    listener:
+      simple:
+        # Tối đa hai yêu cầu một lúc (ảnh đại diện vẫn lần lượt); prefetch 1 để không kẹt sau ảnh lớn.
+        concurrency: ${MEDIA_CONCURRENCY:2}
+        prefetch: 1
 
 eureka:
   client:

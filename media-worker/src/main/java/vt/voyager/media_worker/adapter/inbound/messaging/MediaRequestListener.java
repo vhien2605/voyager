@@ -35,6 +35,9 @@ public class MediaRequestListener {
   private final RetryProperties retry;
   private final Clock clock;
 
+  /** Ảnh đại diện vẫn làm lần lượt như khi chỉ có một consumer; consumer kia dành cho ảnh chat. */
+  private final Object avatarTurn = new Object();
+
   @RabbitListener(queues = MessagingConfig.WORK_QUEUE, ackMode = "MANUAL")
   public void onRequest(Message message, Channel channel) throws IOException {
     long tag = message.getMessageProperties().getDeliveryTag();
@@ -50,9 +53,14 @@ public class MediaRequestListener {
     try {
       if (request.assetId() != null) {
         media.delete(request.eventId(), request.assetId());
+      } else if (request.attachmentId() != null) {
+        media.processAttachment(
+            request.eventId(), request.attachmentId(), request.userId(), request.objectKey());
       } else {
-        media.process(
-            request.eventId(), request.userId(), request.requestSeq(), request.objectKey());
+        synchronized (avatarTurn) {
+          media.process(
+              request.eventId(), request.userId(), request.requestSeq(), request.objectKey());
+        }
       }
       channel.basicAck(tag, false);
     } catch (RuntimeException e) {
@@ -93,7 +101,10 @@ public class MediaRequestListener {
   /** false nếu chưa ghi được kết quả thất bại, khi đó phải thử tiếp chứ không bỏ. */
   private boolean giveUp(Request request) {
     try {
-      if (request.assetId() == null) {
+      if (request.attachmentId() != null) {
+        media.abandonAttachment(
+            request.eventId(), request.attachmentId(), request.userId(), request.objectKey());
+      } else if (request.assetId() == null) {
         media.abandon(
             request.eventId(), request.userId(), request.requestSeq(), request.objectKey());
       }
@@ -108,19 +119,38 @@ public class MediaRequestListener {
   private static Request parse(JsonNode envelope) {
     UUID eventId = UUID.fromString(envelope.required("eventId").asString());
     JsonNode payload = envelope.required("payload");
-    if ("media.delete.requested".equals(envelope.required("type").asString())) {
+    String type = envelope.required("type").asString();
+    if ("media.delete.requested".equals(type)) {
       UUID assetId = UUID.fromString(payload.required("assetId").asString());
-      return new Request(eventId, assetId, null, 0, null);
+      return new Request(eventId, assetId, null, null, 0, null);
+    }
+    if ("media.attachment.image.requested".equals(type)) {
+      return new Request(
+          eventId,
+          null,
+          UUID.fromString(payload.required("attachmentId").asString()),
+          UUID.fromString(payload.required("ownerId").asString()),
+          0,
+          payload.required("objectKey").asString());
     }
     return new Request(
         eventId,
+        null,
         null,
         UUID.fromString(payload.required("userId").asString()),
         payload.required("requestSeq").asLong(),
         payload.required("objectKey").asString());
   }
 
-  /** {@code assetId} khác null là yêu cầu xoá. */
+  /**
+   * {@code assetId} khác null là yêu cầu xoá; {@code attachmentId} khác null là ảnh của tin nhắn,
+   * khi đó {@code userId} là chủ file.
+   */
   private record Request(
-      UUID eventId, UUID assetId, UUID userId, long requestSeq, String objectKey) {}
+      UUID eventId,
+      UUID assetId,
+      UUID attachmentId,
+      UUID userId,
+      long requestSeq,
+      String objectKey) {}
 }
