@@ -17,6 +17,7 @@ import org.springframework.stereotype.Repository;
 import vt.voyager.community_service.domain.aggregate.Comment;
 import vt.voyager.community_service.domain.repository.CommentRepository;
 import vt.voyager.community_service.domain.value.CommentId;
+import vt.voyager.community_service.domain.value.PostId;
 import vt.voyager.community_service.domain.value.ReactionCounts;
 import vt.voyager.community_service.domain.value.ReactionKind;
 import vt.voyager.community_service.domain.value.UserId;
@@ -38,7 +39,7 @@ public class CommentRepositoryImpl implements CommentRepository {
                 + " version, created_at)"
                 + " values (:id, :post, :root::uuid, :author, :client, :body, :version, :created)")
         .param("id", comment.id().value())
-        .param("post", comment.postId())
+        .param("post", comment.postId().value())
         .param("root", comment.rootId() == null ? null : comment.rootId().value().toString())
         .param("author", comment.authorId().value())
         .param("client", comment.clientCommentId())
@@ -46,7 +47,6 @@ public class CommentRepositoryImpl implements CommentRepository {
         .param("version", comment.version())
         .param("created", at(comment.createdAt()))
         .update();
-    addToPost(comment.postId(), 1);
   }
 
   @Override
@@ -113,28 +113,13 @@ public class CommentRepositoryImpl implements CommentRepository {
             .param("id", comment.id().value())
             .query(UUID.class)
             .list();
-    addToPost(comment.postId(), -ids.size());
     return ids.stream().map(CommentId::new).toList();
   }
 
   @Override
-  public void deleteOfPost(UUID postId) {
-    jdbc.sql("delete from post_comments where post_id = :post").param("post", postId).update();
-  }
-
-  @Override
-  public void setCommenting(UUID postId, boolean open) {
-    // Bình luận lọt vào sau khi đã tắt: người gửi và người tắt cùng xếp hàng ở khoá dòng bài.
-    jdbc.sql("update posts set comments_open = :open where id = :id")
-        .param("open", open)
-        .param("id", postId)
-        .update();
-  }
-
-  private void addToPost(UUID postId, int delta) {
-    jdbc.sql("update posts set comment_count = comment_count + :delta where id = :id")
-        .param("delta", delta)
-        .param("id", postId)
+  public void deleteOfPost(PostId postId) {
+    jdbc.sql("delete from post_comments where post_id = :post")
+        .param("post", postId.value())
         .update();
   }
 
@@ -148,7 +133,7 @@ public class CommentRepositoryImpl implements CommentRepository {
     var root = rs.getObject("root_id", UUID.class);
     return Comment.reconstitute(
         new CommentId(rs.getObject("id", UUID.class)),
-        rs.getObject("post_id", UUID.class),
+        new PostId(rs.getObject("post_id", UUID.class)),
         root == null ? null : new CommentId(root),
         new UserId(rs.getObject("author_id", UUID.class)),
         rs.getObject("client_comment_id", UUID.class),

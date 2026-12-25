@@ -45,7 +45,7 @@ public class CommentAccessUseCase {
   /** Để đọc theo mã: kiểm duyệt viên đang chặn nhau cũng vào được. */
   public Readable requireReadable(Viewer viewer, UUID commentId) {
     var comment = find(commentId);
-    var post = post(() -> posts.requireReadable(viewer, comment.postId()));
+    var post = post(() -> posts.requireReadable(viewer, comment.postId().value()));
     var rule = visibility(viewer, post, true);
     var rows = visible(rule, comment);
     var people =
@@ -60,11 +60,11 @@ public class CommentAccessUseCase {
   /** Để sửa, xoá, bày tỏ: người này còn tương tác được với bài và đang thấy bình luận. */
   public Interactable requireFull(Viewer viewer, UUID commentId) {
     var comment = find(commentId);
-    var post = post(() -> posts.requireFull(viewer, comment.postId()));
+    var post = post(() -> posts.requireFull(viewer, comment.postId().value()));
     var writers =
         visible(visibility(viewer, post, false), comment).stream()
             .map(Comment::authorId)
-            .filter(it -> !it.equals(viewer.id()))
+            .filter(it -> !it.equals(viewer.user()))
             .distinct()
             .toList();
     if (!directory.require(writers).keySet().containsAll(writers)) {
@@ -83,7 +83,7 @@ public class CommentAccessUseCase {
   }
 
   public Circle authorCircle(Viewer viewer, Post post) {
-    return post.authorId().equals(viewer.id()) ? viewer.circle() : circles.of(post.authorId());
+    return post.authorId().equals(viewer.user()) ? viewer.circle() : circles.of(post.authorId());
   }
 
   private Comment find(UUID id) {

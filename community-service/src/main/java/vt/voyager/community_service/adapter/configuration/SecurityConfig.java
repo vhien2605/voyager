@@ -14,12 +14,14 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import vt.voyager.community_service.adapter.inbound.facade.SessionFacade;
 import vt.voyager.community_service.adapter.inbound.restful.ProblemWriter;
 import vt.voyager.community_service.adapter.inbound.restful.filter.TokenRevocationFilter;
 
 @Configuration
 public class SecurityConfig {
+  private static final String MODERATION = "/api/moderation/**";
 
   @Bean
   SecurityFilterChain apiSecurity(HttpSecurity http, SessionFacade sessions) throws Exception {
@@ -33,6 +35,9 @@ public class SecurityConfig {
             auth ->
                 auth.dispatcherTypeMatchers(DispatcherType.ERROR)
                     .permitAll()
+                    // Kiểm duyệt: MODERATOR trở lên.
+                    .requestMatchers(MODERATION)
+                    .hasAnyRole("MODERATOR", "ADMIN", "SUPER_ADMIN")
                     .requestMatchers("/api/**")
                     .hasRole("USER")
                     .anyRequest()
@@ -47,7 +52,9 @@ public class SecurityConfig {
                 rs.jwt(jwt -> jwt.jwtAuthenticationConverter(converter))
                     .authenticationEntryPoint(unauthenticated))
         .addFilterAfter(
-            new TokenRevocationFilter(sessions), BearerTokenAuthenticationFilter.class)
+            new TokenRevocationFilter(
+                sessions, PathPatternRequestMatcher.withDefaults().matcher(MODERATION)),
+            BearerTokenAuthenticationFilter.class)
         .build();
   }
 

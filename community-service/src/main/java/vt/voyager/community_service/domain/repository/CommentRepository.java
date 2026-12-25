@@ -5,11 +5,11 @@ import java.util.Optional;
 import java.util.UUID;
 import vt.voyager.community_service.domain.aggregate.Comment;
 import vt.voyager.community_service.domain.value.CommentId;
+import vt.voyager.community_service.domain.value.PostId;
 import vt.voyager.community_service.domain.value.UserId;
 
 /** Mọi thao tác ghi ở đây phải chạy sau khi đã khoá dòng bài (ADR-004). */
 public interface CommentRepository extends Repository<Comment> {
-  /** Lưu và cộng số bình luận của bài. */
   void add(Comment comment);
 
   /** Không xét quyền. */
@@ -24,15 +24,12 @@ public interface CommentRepository extends Repository<Comment> {
   void saveCounts(Comment comment);
 
   /**
-   * Xoá bình luận, gốc thì cả nhánh, và trừ đúng số dòng vừa xoá khỏi số bình luận của bài.
+   * Xoá bình luận, gốc thì cả nhánh.
    *
    * @return mã các dòng đã xoá
    */
   List<CommentId> remove(Comment comment);
 
   /** Xoá mọi bình luận khi xoá bài. */
-  void deleteOfPost(UUID postId);
-
-  /** Tắt hoặc bật bình luận; version của bài không đổi. */
-  void setCommenting(UUID postId, boolean open);
+  void deleteOfPost(PostId postId);
 }

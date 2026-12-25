@@ -4,13 +4,14 @@ import java.time.Instant;
 import java.util.UUID;
 import vt.voyager.community_service.domain.exception.CommentVersionConflictException;
 import vt.voyager.community_service.domain.value.CommentId;
+import vt.voyager.community_service.domain.value.PostId;
 import vt.voyager.community_service.domain.value.ReactionCounts;
 import vt.voyager.community_service.domain.value.UserId;
 
 /** Một bình luận. {@code rootId} trống là bình luận gốc; câu trả lời luôn trỏ thẳng tới gốc. */
 public class Comment implements Aggregate<CommentId> {
   private final CommentId id;
-  private final UUID postId;
+  private final PostId postId;
   private final CommentId rootId;
   private final UserId authorId;
   private final UUID clientCommentId;
@@ -24,7 +25,7 @@ public class Comment implements Aggregate<CommentId> {
 
   private Comment(
       CommentId id,
-      UUID postId,
+      PostId postId,
       CommentId rootId,
       UserId authorId,
       UUID clientCommentId,
@@ -51,7 +52,7 @@ public class Comment implements Aggregate<CommentId> {
 
   /** Bình luận gốc. */
   public static Comment root(
-      CommentId id, UUID postId, UserId author, UUID clientCommentId, String text, Instant at) {
+      CommentId id, PostId postId, UserId author, UUID clientCommentId, String text, Instant at) {
     return new Comment(
         id, postId, null, author, clientCommentId, text, 1, at, null, 0, ReactionCounts.NONE, 0);
   }
@@ -82,7 +83,7 @@ public class Comment implements Aggregate<CommentId> {
   /** Cho repository đọc lại từ kho. */
   public static Comment reconstitute(
       CommentId id,
-      UUID postId,
+      PostId postId,
       CommentId rootId,
       UserId authorId,
       UUID clientCommentId,
@@ -132,7 +133,7 @@ public class Comment implements Aggregate<CommentId> {
     return id;
   }
 
-  public UUID postId() {
+  public PostId postId() {
     return postId;
   }
 

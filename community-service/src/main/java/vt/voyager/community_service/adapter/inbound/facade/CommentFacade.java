@@ -105,7 +105,7 @@ public class CommentFacade {
     var mine = view.myReaction();
     return new CommentResponse(
         comment.id().value(),
-        comment.postId(),
+        comment.postId().value(),
         comment.rootId() == null ? null : comment.rootId().value(),
         MessageFacade.person(view.author()),
         comment.text(),

@@ -9,12 +9,13 @@ import org.junit.jupiter.api.Test;
 import vt.voyager.community_service.domain.aggregate.Comment;
 import vt.voyager.community_service.domain.exception.CommentVersionConflictException;
 import vt.voyager.community_service.domain.value.CommentId;
+import vt.voyager.community_service.domain.value.PostId;
 import vt.voyager.community_service.domain.value.ReactionCounts;
 import vt.voyager.community_service.domain.value.UserId;
 
 class CommentTest {
   private static final Instant AT = Instant.parse("2026-12-26T08:00:00Z");
-  private final UUID post = UUID.randomUUID();
+  private final PostId post = new PostId(UUID.randomUUID());
   private final UserId writer = new UserId(UUID.randomUUID());
 
   private static CommentId id() {

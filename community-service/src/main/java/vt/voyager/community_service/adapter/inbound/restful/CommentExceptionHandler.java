@@ -10,7 +10,6 @@ import vt.voyager.community_service.domain.exception.CommentUnavailableException
 import vt.voyager.community_service.domain.exception.CommentVersionConflictException;
 import vt.voyager.community_service.domain.exception.CommentsClosedException;
 import vt.voyager.community_service.domain.exception.NotCommentAuthorException;
-import vt.voyager.community_service.domain.exception.NotPostAuthorException;
 
 /** Lỗi của bình luận; phần chung ở {@link ApiExceptionHandler}. */
 @RestControllerAdvice
@@ -32,11 +31,6 @@ public class CommentExceptionHandler {
   @ExceptionHandler(NotCommentAuthorException.class)
   ProblemDetail notCommentAuthor(NotCommentAuthorException e) {
     return problem(HttpStatus.FORBIDDEN, "NOT_COMMENT_AUTHOR", e);
-  }
-
-  @ExceptionHandler(NotPostAuthorException.class)
-  ProblemDetail notPostAuthor(NotPostAuthorException e) {
-    return problem(HttpStatus.FORBIDDEN, "NOT_POST_AUTHOR", e);
   }
 
   @ExceptionHandler(CommentVersionConflictException.class)

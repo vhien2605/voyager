@@ -14,6 +14,7 @@ import vt.voyager.community_service.domain.aggregate.Post;
 import vt.voyager.community_service.domain.value.Circle;
 import vt.voyager.community_service.domain.value.CommentNotices;
 import vt.voyager.community_service.domain.value.NoticeReason;
+import vt.voyager.community_service.domain.value.PostId;
 import vt.voyager.community_service.domain.value.PostVisibility;
 import vt.voyager.community_service.domain.value.ReactionCounts;
 import vt.voyager.community_service.domain.value.UserId;
@@ -32,9 +33,9 @@ class CommentNoticesTest {
   }
 
   private Post post(PostVisibility visibility) {
-    return new Post(
-        UUID.randomUUID(), owner, UUID.randomUUID(), "x", visibility, null, true, false, 1,
-        Instant.EPOCH, null, ReactionCounts.NONE, 0, 0);
+    return Post.reconstitute(
+        new PostId(UUID.randomUUID()), owner, UUID.randomUUID(), "x", visibility, null, true, false,
+        1, Instant.EPOCH, null, ReactionCounts.NONE, 0, 0, 0);
   }
 
   private static Circle circle(Set<UserId> friends, Set<UserId> blocked) {

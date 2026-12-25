@@ -39,7 +39,7 @@ public final class CommentNotices {
         .keySet()
         .removeIf(
             it -> {
-              if (it.equals(actor.id())
+              if (it.equals(actor.user())
                   || actor.circle().blocked().contains(it)
                   || !present.contains(it)) {
                 return true;
@@ -47,7 +47,7 @@ public final class CommentNotices {
               var recipient = new Viewer(it, circles.get(it), false);
               return recipient.access(post, true, false) == Access.NONE
                   || !CommentVisibility.of(recipient, post, authorCircle, false)
-                      .shows(actor.id(), rootWriter);
+                      .shows(actor.user(), rootWriter);
             });
     return reasons;
   }

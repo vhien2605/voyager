@@ -24,6 +24,13 @@ class PostViewingMatrixIntegrationTest extends PostTestSupport {
   private record Path(
       String name, boolean writes, BiFunction<Member, UUID, HttpResponse<String>> call) {}
 
+  /** Việc chỉ người đăng làm được. */
+  private List<Path> authorPaths() {
+    return List.of(
+        new Path("sửa", true, (me, id) -> edit(me, id, change(1, "bị sửa", "PUBLIC"))),
+        new Path("xoá", true, this::delete));
+  }
+
   private List<Path> paths() {
     return List.of(
         new Path("GET bài", false, this::view),
@@ -110,6 +117,41 @@ class PostViewingMatrixIntegrationTest extends PostTestSupport {
     assertThat(wrong).isEmpty();
   }
 
+  /** 404 trước 403: ai đủ quyền tương tác mà không phải người đăng thì 403, còn lại 404. */
+  @Test
+  void editingAndDeletingAreRefusedToEveryoneButTheAuthorWithoutChangingAnything() {
+    var a = named("An");
+    var ids = new LinkedHashMap<PostVisibility, UUID>();
+    for (var visibility : PostVisibility.values()) {
+      ids.put(visibility, stored(a, visibility));
+    }
+    var rows = jdbc.queryForList("select * from posts where author_id = ? order by id", a.id());
+
+    var actors = actors(a).stream().filter(it -> !it.name().equals("chính mình")).toList();
+    var wrong = new ArrayList<String>();
+    for (var path : authorPaths()) {
+      for (var actor : actors) {
+        var unknown = path.call().apply(actor.member(), UUID.randomUUID());
+        assertThat(unknown.statusCode()).isEqualTo(404);
+        assertThat(code(unknown)).isEqualTo("POST_UNAVAILABLE");
+        for (var post : ids.entrySet()) {
+          boolean full = actor.expected().charAt(post.getKey().ordinal()) == 'F';
+          var response = path.call().apply(actor.member(), post.getValue());
+          if (full
+              ? response.statusCode() != 403 || !code(response).equals("NOT_POST_AUTHOR")
+              : !response.body().equals(unknown.body())) {
+            wrong.add(
+                path.name() + ", " + actor.name() + ", " + post.getKey() + ": " + response.body());
+          }
+        }
+      }
+    }
+
+    assertThat(wrong).isEmpty();
+    assertThat(jdbc.queryForList("select * from posts where author_id = ? order by id", a.id()))
+        .isEqualTo(rows);
+  }
+
   @Test
   void serviceTokensAnonymousAndRevokedSessionsAreRefused() {
     var a = named("An");
@@ -117,7 +159,7 @@ class PostViewingMatrixIntegrationTest extends PostTestSupport {
     var revoked = UUID.randomUUID();
     redis.opsForValue().set("revoked:sid:bai-viet", "1");
 
-    for (var path : paths()) {
+    for (var path : java.util.stream.Stream.concat(paths().stream(), authorPaths().stream()).toList()) {
       var service =
           path.call().apply(new Member(revoked, serviceToken("ai.tools.read")), id);
       var internal =

@@ -12,24 +12,34 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.support.TransactionTemplate;
-import vt.voyager.community_service.domain.repository.CommentRepository;
+import vt.voyager.community_service.application.usecase.PostRemovalUseCase;
+import vt.voyager.community_service.domain.value.PostId;
 
 /**
- * TC-007 (b, d), phần bình luận. Việc xoá bài thuộc phần khác; ở đây làm đúng thứ tự của nó: khoá
- * dòng bài, xoá bình luận, xoá bài.
+ * TC-007 (b, d), phần bình luận: xoá bài bằng {@code PostRemovalUseCase}, sau khi khoá dòng bài như
+ * người gọi của nó.
  */
 class CommentDeletionIntegrationTest extends CommentTestSupport {
 
-  @Autowired CommentRepository comments;
+  @Autowired PostRemovalUseCase removal;
   @Autowired TransactionTemplate transactions;
 
   private void deletePost(UUID post) {
     transactions.executeWithoutResult(
         status -> {
-          posts.lock(post);
-          comments.deleteOfPost(post);
-          jdbc.update("delete from posts where id = ?", post);
+          removal.remove(posts.lock(new PostId(post)).orElseThrow());
         });
+  }
+
+  @Test
+  void deletingThePostThroughTheApiTakesItsCommentsWithIt() {
+    var a = named("An");
+    var post = openPost(a);
+    said(a, post, said(a, post, null, "gốc"), "trả lời");
+
+    assertThat(call("DELETE", POSTS + "/" + post, a.token()).statusCode()).isEqualTo(204);
+
+    assertThat(rows(post)).isZero();
   }
 
   @Test

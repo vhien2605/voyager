@@ -3,6 +3,10 @@ package vt.voyager.community_service.adapter.configuration;
 import java.time.Clock;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import vt.voyager.community_service.application.usecase.PostWriteUseCase;
+import vt.voyager.community_service.application.usecase.PostRemovalUseCase;
+import vt.voyager.community_service.application.port.inbound.PostWritePort;
+import vt.voyager.community_service.domain.repository.PostQuotaRepository;
 import vt.voyager.community_service.domain.repository.PostRepository;
 import vt.voyager.community_service.domain.repository.CommentRepository;
 import vt.voyager.community_service.application.port.inbound.CommentPort;
@@ -173,6 +177,7 @@ public class UseCaseConfig {
       PostAccessUseCase access,
       CommentAccessUseCase commentAccess,
       CommentRepository comments,
+      PostRepository posts,
       CommentQueryPort queries,
       CirclePort circles,
       UserDirectoryPort directory,
@@ -180,7 +185,23 @@ public class UseCaseConfig {
       EventPublisherPort events,
       Clock clock) {
     return new CommentUseCase(
-        access, commentAccess, comments, queries, circles, directory, quota, events, clock);
+        access, commentAccess, comments, posts, queries, circles, directory, quota, events, clock);
+  }
+
+  @Bean
+  PostRemovalUseCase postRemoval(PostRepository posts, CommentRepository comments) {
+    return new PostRemovalUseCase(posts, comments);
+  }
+
+  @Bean
+  PostWritePort postWritePort(
+      PostRepository posts,
+      PostQuotaRepository quotas,
+      PostAccessUseCase access,
+      PostViewUseCase views,
+      PostRemovalUseCase removal,
+      Clock clock) {
+    return new PostWriteUseCase(posts, quotas, access, views, removal, clock);
   }
 
   @Bean
