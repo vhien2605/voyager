@@ -19,7 +19,8 @@ public record MessageView(
     boolean recalled,
     Quote replyTo,
     List<AttachmentView> attachments,
-    SystemLine system) {
+    SystemLine system,
+    UUID sharedPostId) {
 
   /** Tin vừa ghi, không trích dẫn và không file: trả ngay, không đọc lại. */
   public static MessageView of(Message message) {
@@ -33,6 +34,7 @@ public record MessageView(
         message.recalled(),
         null,
         List.of(),
-        message.line());
+        message.line(),
+        message.sharedPostId());
   }
 }

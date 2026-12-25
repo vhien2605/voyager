@@ -16,7 +16,8 @@ public interface MessagePort {
       UUID clientMessageId,
       String text,
       Long replyToSeq,
-      List<UUID> attachmentIds);
+      List<UUID> attachmentIds,
+      UUID sharedPostId);
 
   /** Gọi trong giao dịch. */
   SentMessage store(Draft draft);

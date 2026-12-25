@@ -22,6 +22,7 @@ public class Message implements Aggregate<MessageId> {
   private String text;
   private Long replyTo;
   private Instant recalledAt;
+  private UUID sharedPostId;
 
   private Message(
       MessageId id,
@@ -32,7 +33,8 @@ public class Message implements Aggregate<MessageId> {
       Long replyTo,
       Instant sentAt,
       Instant recalledAt,
-      SystemLine line) {
+      SystemLine line,
+      UUID sharedPostId) {
     this.id = id;
     this.sender = sender;
     this.clientMessageId = clientMessageId;
@@ -42,19 +44,41 @@ public class Message implements Aggregate<MessageId> {
     this.sentAt = sentAt;
     this.recalledAt = recalledAt;
     this.line = line;
+    this.sharedPostId = sharedPostId;
   }
 
   /** Tin của người dùng; {@code replyTo} là số của tin được trả lời. */
   public static Message text(
       MessageId id, UserId sender, UUID clientMessageId, String text, Long replyTo, Instant at) {
+    return text(id, sender, clientMessageId, text, replyTo, null, at);
+  }
+
+  /** Tin của người dùng mang một bài: chỉ giữ mã bài gốc, {@code text} được rỗng. */
+  public static Message text(
+      MessageId id,
+      UserId sender,
+      UUID clientMessageId,
+      String text,
+      Long replyTo,
+      UUID sharedPostId,
+      Instant at) {
     return new Message(
-        id, sender, clientMessageId, MessageKind.TEXT, text, replyTo, at, null, null);
+        id,
+        sender,
+        clientMessageId,
+        MessageKind.TEXT,
+        text,
+        replyTo,
+        at,
+        null,
+        null,
+        sharedPostId);
   }
 
   /** System line: người gửi là người làm, không có chữ. */
   public static Message line(MessageId id, UserId actor, SystemLine line, Instant at) {
     return new Message(
-        id, actor, UUID.randomUUID(), MessageKind.SYSTEM, "", null, at, null, line);
+        id, actor, UUID.randomUUID(), MessageKind.SYSTEM, "", null, at, null, line, null);
   }
 
   /** Cho repository đọc lại từ kho. */
@@ -67,9 +91,19 @@ public class Message implements Aggregate<MessageId> {
       Long replyTo,
       Instant sentAt,
       Instant recalledAt,
-      SystemLine line) {
+      SystemLine line,
+      UUID sharedPostId) {
     return new Message(
-        id, sender, clientMessageId, kind, text, replyTo, sentAt, recalledAt, line);
+        id,
+        sender,
+        clientMessageId,
+        kind,
+        text,
+        replyTo,
+        sentAt,
+        recalledAt,
+        line,
+        sharedPostId);
   }
 
   /** Dòng hệ thống không trả lời được. */
@@ -94,6 +128,7 @@ public class Message implements Aggregate<MessageId> {
     }
     text = "";
     replyTo = null;
+    sharedPostId = null;
     recalledAt = at;
     return true;
   }
@@ -133,6 +168,10 @@ public class Message implements Aggregate<MessageId> {
 
   public SystemLine line() {
     return line;
+  }
+
+  public UUID sharedPostId() {
+    return sharedPostId;
   }
 
   @Override

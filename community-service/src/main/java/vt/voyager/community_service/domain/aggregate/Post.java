@@ -2,13 +2,17 @@ package vt.voyager.community_service.domain.aggregate;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.EnumMap;
 import java.util.UUID;
 import vt.voyager.community_service.domain.exception.NotPostAuthorException;
 import vt.voyager.community_service.domain.exception.VersionConflictException;
 import vt.voyager.community_service.domain.value.PostId;
 import vt.voyager.community_service.domain.value.PostVisibility;
 import vt.voyager.community_service.domain.value.ReactionCounts;
+import vt.voyager.community_service.domain.value.ReactionKind;
 import vt.voyager.community_service.domain.value.UserId;
+import java.util.Collection;
+import vt.voyager.community_service.domain.value.AttachmentStatus;
 
 /**
  * Một bài viết. {@code broken}: bài không có chữ mà mọi file đều hỏng, chỉ người đăng thấy. {@code
@@ -85,6 +89,32 @@ public class Post implements Aggregate<PostId> {
         0);
   }
 
+  /** Bài chia sẻ: một bài mới như mọi bài, trỏ tới {@code original} (luôn là bài không chia sẻ). */
+  public static Post sharing(
+      UUID clientPostId,
+      UserId author,
+      String text,
+      PostVisibility visibility,
+      UUID original,
+      Instant now) {
+    return new Post(
+        new PostId(UUID.randomUUID()),
+        author,
+        clientPostId,
+        text,
+        visibility,
+        original,
+        true,
+        false,
+        1,
+        now.truncatedTo(ChronoUnit.MICROS),
+        null,
+        ReactionCounts.NONE,
+        0,
+        0,
+        0);
+  }
+
   /** Cho repository đọc lại từ kho. */
   public static Post reconstitute(
       PostId id,
@@ -126,17 +156,27 @@ public class Post implements Aggregate<PostId> {
     }
   }
 
-  /**
-   * Sửa bài. Chỉ chữ đổi mới tính là "đã chỉnh sửa" (P7), đổi mức xem thì không; giờ đăng giữ
-   * nguyên.
-   *
-   * @param seenVersion bản mà người sửa đã đọc
-   */
-  public void edit(long seenVersion, String text, PostVisibility visibility, Instant now) {
+  /** Người sửa đọc bản cũ thì từ chối, trước khi đụng tới bất cứ gì của bài. */
+  public void requireVersion(long seenVersion) {
     if (seenVersion != version) {
       throw new VersionConflictException();
     }
-    if (!text.equals(this.text)) {
+  }
+
+  /**
+   * Sửa bài. Chữ đổi, hay bộ file hoặc thứ tự file đổi, thì tính là "đã chỉnh sửa" (P7, FR-004);
+   * đổi mức xem thì không. Giờ đăng giữ nguyên.
+   *
+   * @param seenVersion bản mà người sửa đã đọc
+   */
+  public void edit(
+      long seenVersion,
+      String text,
+      PostVisibility visibility,
+      boolean filesChanged,
+      Instant now) {
+    requireVersion(seenVersion);
+    if (filesChanged || !text.equals(this.text)) {
       editedAt = now.truncatedTo(ChronoUnit.MICROS);
     }
     this.text = text;
@@ -154,6 +194,46 @@ public class Post implements Aggregate<PostId> {
       throw new IllegalStateException("Số bình luận không hợp lệ");
     }
     commentCount += change;
+  }
+
+  /** Thêm hay bớt lượt chia sẻ, không xuống dưới không; nội dung và revision giữ nguyên. */
+  public void countShares(int change) {
+    shareCount = Math.max(0, shareCount + change);
+  }
+
+  /**
+   * Một người bắt đầu, đổi hoặc thôi bày tỏ; {@code null} là không có. Chỉ gọi khi đang giữ khoá
+   * dòng bài.
+   *
+   * @return revision mới, cho bên nhận event biết việc nào xảy ra sau
+   */
+  public long countReaction(ReactionKind before, ReactionKind after) {
+    if (before == after) {
+      return revision;
+    }
+    var counts = new EnumMap<ReactionKind, Integer>(reactions.counts());
+    if (before != null) {
+      // Số âm nghĩa là cột đếm đã lệch khỏi số dòng: dừng, không che đi.
+      if (counts.merge(before, -1, Integer::sum) < 0) {
+        throw new IllegalStateException("Số cảm xúc không được âm");
+      }
+    }
+    if (after != null) {
+      counts.merge(after, 1, Integer::sum);
+    }
+    reactions = new ReactionCounts(counts);
+    return ++revision;
+  }
+
+  /**
+   * Xét lại bài hỏng từ trạng thái các file của bài: không có chữ mà mọi file đều hỏng. Gọi sau mỗi
+   * lần chữ hay file đổi; không phải một bản sửa nên version giữ nguyên.
+   */
+  public void refreshBroken(Collection<AttachmentStatus> files) {
+    broken =
+        text.isEmpty()
+            && !files.isEmpty()
+            && files.stream().allMatch(it -> it == AttachmentStatus.FAILED);
   }
 
   @Override

@@ -3,13 +3,16 @@ package vt.voyager.community_service.adapter;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.net.http.HttpResponse;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.BiFunction;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import vt.voyager.community_service.domain.value.PostId;
 import vt.voyager.community_service.domain.value.PostVisibility;
 
 /**
@@ -36,7 +39,21 @@ class PostViewingMatrixIntegrationTest extends PostTestSupport {
         new Path("GET bài", false, this::view),
         new Path("GET bình luận", false, this::rootComments),
         new Path("viết bình luận", true, this::writeComment),
-        new Path("gợi ý người", false, this::people));
+        new Path("gợi ý người", false, this::people),
+        new Path("chia sẻ", true, (me, id) -> publish(me, sharing(id))),
+        new Path(
+            "PUT cảm xúc",
+            true,
+            (me, id) ->
+                send("PUT", POSTS + "/" + id + "/reaction", me.token(), "{\"kind\":\"LIKE\"}")),
+        new Path(
+            "DELETE cảm xúc",
+            true,
+            (me, id) -> call("DELETE", POSTS + "/" + id + "/reaction", me.token())),
+        new Path(
+            "GET người bày tỏ",
+            false,
+            (me, id) -> call("GET", POSTS + "/" + id + "/reactions", me.token())));
   }
 
   private HttpResponse<String> people(Member me, UUID post) {
@@ -53,6 +70,21 @@ class PostViewingMatrixIntegrationTest extends PostTestSupport {
         POSTS + "/" + post + "/comments",
         me.token(),
         "{\"clientCommentId\":\"" + UUID.randomUUID() + "\",\"text\":\"x\"}");
+  }
+
+  /** Đường gỡ của kiểm duyệt viên. */
+  private List<Path> moderationPaths() {
+    return List.of(
+        new Path(
+            "gỡ",
+            true,
+            (me, id) -> call("DELETE", "/api/moderation/posts/" + id, me.token())));
+  }
+
+  private static Map<String, Object> sharing(UUID id) {
+    var body = draft(UUID.randomUUID(), "chia sẻ", "ONLY_ME");
+    body.put("sharedPostId", id);
+    return body;
   }
 
   private List<Actor> actors(Member a) {
@@ -122,6 +154,75 @@ class PostViewingMatrixIntegrationTest extends PostTestSupport {
     assertThat(wrong).isEmpty();
   }
 
+  /** Nửa danh sách của TC-004: bảng tin và trang cá nhân chỉ có đúng những bài được xem. */
+  @Test
+  void theListsHoldOnlyTheAllowedPosts() {
+    var a = named("An");
+    var ids = new LinkedHashMap<PostVisibility, UUID>();
+    for (var visibility : PostVisibility.values()) {
+      ids.put(visibility, stored(a, visibility));
+    }
+    var oldest = posts.find(new PostId(ids.get(PostVisibility.PUBLIC))).orElseThrow().createdAt();
+    var unknown = view(a, UUID.randomUUID());
+
+    var wrong = new ArrayList<String>();
+    for (var actor : actors(a)) {
+      var me = actor.member();
+      // Danh sách không bỏ qua việc chặn nhau cho kiểm duyệt viên.
+      var allowed = new ArrayList<UUID>();
+      for (var post : ids.entrySet()) {
+        if (actor.expected().charAt(post.getKey().ordinal()) == 'F') {
+          allowed.add(post.getValue());
+        }
+      }
+      var feed = listed("/api/feed?size=20", me, oldest).stream().filter(ids::containsValue);
+      var found = feed.toList();
+      if (found.size() != allowed.size() || !found.containsAll(allowed)) {
+        wrong.add("bảng tin, " + actor.name() + ": " + found);
+      }
+      var page = call("GET", POSTS + "?authorId=" + a.id(), me.token());
+      if (actor.expected().equals("---") || actor.expected().startsWith("R")) {
+        if (page.statusCode() != 404 || !page.body().equals(unknown.body())) {
+          wrong.add("trang cá nhân, " + actor.name() + ": " + page.statusCode());
+        }
+      } else {
+        var own = listed(POSTS + "?authorId=" + a.id(), me, oldest);
+        if (own.size() != allowed.size() || !own.containsAll(allowed)) {
+          wrong.add("trang cá nhân, " + actor.name() + ": " + own);
+        }
+      }
+    }
+    assertThat(wrong).isEmpty();
+  }
+
+  /** Mọi mã bài của một danh sách, đọc tới khi hết hoặc đã qua {@code until}. */
+  private List<UUID> listed(String path, Member me, Instant until) {
+    var found = new ArrayList<UUID>();
+    String cursor = null;
+    boolean older = false;
+    do {
+      var response =
+          call(
+              "GET",
+              cursor == null
+                  ? path
+                  : path + (path.contains("?") ? "&" : "?") + "cursor=" + cursor,
+              me.token());
+      assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+      var body = body(response);
+      for (var item : body.path("items")) {
+        found.add(UUID.fromString(item.path("id").asString()));
+        // Phần PUBLIC bắt đầu lại từ bài mới nhất, nên chỉ dừng sớm ở phần đó.
+        older =
+            body.path("section").asString("").equals("PUBLIC")
+                && Instant.parse(item.path("createdAt").asString()).isBefore(until);
+      }
+      var next = body.path("nextCursor");
+      cursor = next.isNull() || older ? null : next.asString();
+    } while (cursor != null);
+    return found;
+  }
+
   /** 404 trước 403: ai đủ quyền tương tác mà không phải người đăng thì 403, còn lại 404. */
   @Test
   void editingAndDeletingAreRefusedToEveryoneButTheAuthorWithoutChangingAnything() {
@@ -157,6 +258,37 @@ class PostViewingMatrixIntegrationTest extends PostTestSupport {
         .isEqualTo(rows);
   }
 
+  /** Kiểm duyệt viên gỡ được đúng những bài mình đọc được, kể cả bài chỉ đọc; còn lại như mã lạ. */
+  @Test
+  void moderatorsRemoveWhatTheyMayReadAndNothingElse() {
+    var a = named("An");
+    var actors = actors(a);
+    var moderators =
+        actors.stream()
+            .filter(it -> it.name().startsWith("kiểm duyệt viên") || it.name().startsWith("quản trị"))
+            .toList();
+    assertThat(moderators).hasSize(3);
+    var wrong = new ArrayList<String>();
+    for (var actor : moderators) {
+      var unknown =
+          moderationPaths().getFirst().call().apply(actor.member(), UUID.randomUUID());
+      assertThat(unknown.statusCode()).isEqualTo(404);
+      for (var visibility : PostVisibility.values()) {
+        var response =
+            moderationPaths().getFirst().call().apply(actor.member(), stored(a, visibility));
+        boolean allowed = actor.expected().charAt(visibility.ordinal()) != '-';
+        if (allowed
+            ? response.statusCode() != 204
+            : response.statusCode() != 404 || !response.body().equals(unknown.body())) {
+          wrong.add(actor.name() + ", " + visibility + ": " + response.statusCode());
+        }
+      }
+    }
+    assertThat(wrong).isEmpty();
+    // Ba người đều chỉ đọc được bài Công khai.
+    assertThat(postsOf(a)).isEqualTo(6);
+  }
+
   @Test
   void serviceTokensAnonymousAndRevokedSessionsAreRefused() {
     var a = named("An");
@@ -164,7 +296,15 @@ class PostViewingMatrixIntegrationTest extends PostTestSupport {
     var revoked = UUID.randomUUID();
     redis.opsForValue().set("revoked:sid:bai-viet", "1");
 
-    for (var path : java.util.stream.Stream.concat(paths().stream(), authorPaths().stream()).toList()) {
+    var lists =
+        List.of(
+            new Path("bảng tin", false, (me, post) -> call("GET", "/api/feed", me.token())),
+            new Path(
+                "trang cá nhân",
+                false,
+                (me, post) -> call("GET", POSTS + "?authorId=" + a.id(), me.token())));
+    for (var path :
+        Stream.of(paths(), authorPaths(), moderationPaths(), lists).flatMap(List::stream).toList()) {
       var service =
           path.call().apply(new Member(revoked, serviceToken("ai.tools.read")), id);
       var internal =

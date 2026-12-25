@@ -7,4 +7,9 @@ import vt.voyager.community_service.domain.value.Viewer;
 
 /** Kết quả bước ngoài giao dịch của việc sửa: chữ và mức xem đã kiểm, chờ ghi vào bài. */
 public record PostEdit(
-    Viewer viewer, UUID postId, String text, PostVisibility visibility, MarkedText marked) {}
+    Viewer viewer,
+    UUID postId,
+    String text,
+    PostVisibility visibility,
+    MarkedText marked,
+    FileChange files) {}

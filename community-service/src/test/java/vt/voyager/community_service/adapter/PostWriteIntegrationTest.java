@@ -76,7 +76,9 @@ class PostWriteIntegrationTest extends PostTestSupport {
     assertInvalid(publish(a, draft(null, "chữ", "PUBLIC")), "clientPostId");
     var shared = draft(UUID.randomUUID(), "chữ", "PUBLIC");
     shared.put("sharedPostId", UUID.randomUUID());
-    assertInvalid(publish(a, shared), "sharedPostId");
+    var gone = publish(a, shared);
+    assertThat(gone.statusCode()).isEqualTo(404);
+    assertThat(code(gone)).isEqualTo("POST_UNAVAILABLE");
     var files = draft(UUID.randomUUID(), "chữ", "PUBLIC");
     files.put("attachmentIds", List.of(UUID.randomUUID()));
     assertInvalid(publish(a, files), "attachmentIds");

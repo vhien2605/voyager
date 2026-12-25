@@ -1,9 +1,19 @@
 package vt.voyager.community_service.domain.value;
 
+import java.util.HashSet;
+import java.util.Set;
 import vt.voyager.community_service.domain.aggregate.Post;
 
 /** Người đang xem. Quyền xem bài chỉ viết ở đây; điều kiện SQL cho danh sách phải khớp luật này. */
 public record Viewer(UserId user, Circle circle, boolean moderator) {
+
+  /** Những người của phần đầu bảng tin: mình, bạn bè và người mình theo dõi. */
+  public Set<UserId> acquaintances() {
+    var people = new HashSet<>(circle.friends());
+    people.addAll(circle.following());
+    people.add(user);
+    return people;
+  }
 
   /**
    * @param authorPresent người đăng không bị khoá

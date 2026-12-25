@@ -4,13 +4,16 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import org.springframework.stereotype.Component;
 import vt.voyager.community_service.adapter.inbound.restful.dto.response.PostResponse;
-import vt.voyager.community_service.application.dto.AttachmentView;
 import vt.voyager.community_service.application.dto.PostView;
+import vt.voyager.community_service.domain.value.ReactionCounts;
 import vt.voyager.community_service.domain.value.ReactionKind;
+import lombok.RequiredArgsConstructor;
 
 /** Đổi {@link PostView} thành JSON; mọi facade trả bài đều đi qua đây. */
 @Component
+@RequiredArgsConstructor
 public class PostResponses {
+  private final MediaLinks links;
 
   public PostResponse of(PostView view) {
     var post = view.post();
@@ -27,7 +30,7 @@ public class PostResponses {
         post.commentCount(),
         post.shareCount(),
         reactions(view),
-        view.attachments().stream().map(PostResponses::file).toList(),
+        view.attachments().stream().map(links::postFile).toList(),
         view.mentions().stream()
             .map(
                 it ->
@@ -47,27 +50,14 @@ public class PostResponses {
   }
 
   private static PostResponse.Reactions reactions(PostView view) {
-    var counts = new LinkedHashMap<String, Integer>();
-    for (var kind : ReactionKind.values()) {
-      counts.put(kind.name(), view.post().reactions().of(kind));
-    }
-    var mine = view.myReaction();
-    return new PostResponse.Reactions(
-        view.post().reactions().total(), counts, mine == null ? null : mine.name());
+    return reactions(view.post().reactions(), view.myReaction());
   }
 
-  /** Link ký và cỡ ảnh do story ảnh, video điền. */
-  private static PostResponse.File file(AttachmentView it) {
-    return new PostResponse.File(
-        it.id(),
-        it.kind().name(),
-        it.status().name(),
-        it.width(),
-        it.height(),
-        it.durationMs(),
-        it.error() == null ? null : it.error().name(),
-        null,
-        null,
-        null);
+  static PostResponse.Reactions reactions(ReactionCounts totals, ReactionKind mine) {
+    var counts = new LinkedHashMap<String, Integer>();
+    for (var kind : ReactionKind.values()) {
+      counts.put(kind.name(), totals.of(kind));
+    }
+    return new PostResponse.Reactions(totals.total(), counts, mine == null ? null : mine.name());
   }
 }

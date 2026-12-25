@@ -66,6 +66,7 @@ public class MessageUseCase implements MessagePort {
   private final AttachmentRepository attachments;
   private final ObjectStoragePort storage;
   private final VideoQuotaRepository videos;
+  private final PostShareUseCase shares;
   private final Clock clock;
 
   @Override
@@ -75,11 +76,13 @@ public class MessageUseCase implements MessagePort {
       UUID clientMessageId,
       String text,
       Long replyToSeq,
-      List<UUID> attachmentIds) {
+      List<UUID> attachmentIds,
+      UUID sharedPostId) {
     var sender = new UserId(me);
     var files = attachmentIds == null ? List.<UUID>of() : attachmentIds;
     Attachment.requireSendable(files);
-    var content = MessageText.bodyOf(text, !files.isEmpty());
+    shares.refuseFiles(sharedPostId, files);
+    var content = MessageText.bodyOf(text, !files.isEmpty() || sharedPostId != null);
     var id = new ConversationId(conversationId);
     var conversation = conversationOf(sender, id);
     // Tin đã lưu thì trả lại, không kiểm gì thêm: người gửi chỉ mất câu trả lời.
@@ -96,11 +99,13 @@ public class MessageUseCase implements MessagePort {
         && !messageable.between(sender, conversation.peerOf(sender)).allowed()) {
       throw new NotMessageableException();
     }
+    // Sau quyền của chat: ai không gửi được vào đây thì không dò được bài.
+    var post = sharedPostId == null ? null : shares.originalToSend(sender, sharedPostId);
     var video = requireUploaded(id, sender, files);
     return new SendCheck(
         null,
         new Draft(
-            conversationId, sender, clientMessageId, content, replyToSeq, files, video));
+            conversationId, sender, clientMessageId, content, replyToSeq, files, video, post));
   }
 
   @Override
@@ -126,6 +131,7 @@ public class MessageUseCase implements MessagePort {
             draft.text(),
             draft.replyToSeq(),
             // Cắt về độ chính xác của database, để lần đọc sau trả đúng giờ này.
+            draft.sharedPostId(),
             clock.instant().truncatedTo(ChronoUnit.MICROS));
     attach(draft, message.id());
     if (draft.video()) {
