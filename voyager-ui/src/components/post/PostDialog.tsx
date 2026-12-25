@@ -15,7 +15,7 @@ export function PostDialog({
 }: {
   post: Post
   onChange: (update: (post: Post) => Post) => void
-  onRemove: () => void
+  onRemove: (why?: 'moderated') => void
   onClose: () => void
 }) {
   const box = useRef<HTMLDialogElement>(null)
@@ -101,8 +101,8 @@ export function PostDialog({
           <PostCard
             post={post}
             onChange={onChange}
-            onRemove={() => {
-              onRemove()
+            onRemove={(why) => {
+              onRemove(why)
               onClose()
             }}
             onComment={() => field()?.focus()}
