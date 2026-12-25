@@ -1,6 +1,7 @@
 package vt.voyager.community_service.domain.repository;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -63,6 +64,9 @@ public interface ConversationRepository {
 
   /** Các cuộc trò chuyện có tin, tin cuối mới nhất trước, tối đa {@code limit}. */
   List<ConversationSummary> summaries(UserId user, PageCursor after, int limit);
+
+  /** Cùng dòng đó cho đúng những cuộc này; cuộc người này không ở trong thì không có. */
+  List<ConversationSummary> summaries(UserId user, Collection<UUID> ids);
 
   /** Số cuộc trò chuyện của người này có tin sau Đã xem, trừ cuộc đã tắt thông báo. */
   int unreadCount(UserId user);

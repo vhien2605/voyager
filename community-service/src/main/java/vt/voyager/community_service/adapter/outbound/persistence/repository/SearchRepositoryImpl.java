@@ -1,0 +1,88 @@
+package vt.voyager.community_service.adapter.outbound.persistence.repository;
+
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+import vt.voyager.community_service.domain.repository.SearchRepository;
+import vt.voyager.community_service.domain.value.ConversationTitle;
+import vt.voyager.community_service.domain.value.SearchCursor;
+import vt.voyager.community_service.domain.value.SearchHit;
+import vt.voyager.community_service.domain.value.SearchTerm;
+import vt.voyager.community_service.domain.value.UserId;
+
+@Repository
+@RequiredArgsConstructor
+public class SearchRepositoryImpl implements SearchRepository {
+  // Quyền nằm ngay trong câu lệnh: chỉ nối từ dòng thành viên của người tìm.
+  private static final String HITS =
+      "select m.conversation_id, m.seq, m.sender_id, m.sent_at, m.body"
+          + " from conversation_members me"
+          + " join messages m on m.conversation_id = me.conversation_id"
+          + " where me.user_id = :user and m.kind = 'TEXT' and m.recalled_at is null"
+          + " and m.search_text like '%' || like_literal(fold_text(:q)) || '%'";
+
+  private final JdbcClient jdbc;
+
+  @Override
+  public List<SearchHit> messages(
+      UserId user, SearchTerm term, UUID conversationId, SearchCursor after, int limit) {
+    var sql = new StringBuilder(HITS);
+    if (conversationId != null) {
+      sql.append(" and me.conversation_id = :conversation");
+    }
+    if (after != null) {
+      sql.append(" and (m.sent_at, m.conversation_id, m.seq) < (:at, :after, :seq)");
+    }
+    sql.append(" order by m.sent_at desc, m.conversation_id desc, m.seq desc limit :limit");
+    var query =
+        jdbc.sql(sql.toString())
+            .param("user", user.value())
+            .param("q", term.value())
+            .param("limit", limit);
+    if (conversationId != null) {
+      query = query.param("conversation", conversationId);
+    }
+    if (after != null) {
+      query =
+          query
+              .param("at", after.sentAt().atOffset(ZoneOffset.UTC))
+              .param("after", after.conversationId())
+              .param("seq", after.seq());
+    }
+    return query
+        .query(
+            (rs, row) ->
+                new SearchHit(
+                    rs.getObject("conversation_id", UUID.class),
+                    rs.getLong("seq"),
+                    new UserId(rs.getObject("sender_id", UUID.class)),
+                    rs.getObject("sent_at", OffsetDateTime.class).toInstant(),
+                    rs.getString("body")))
+        .list();
+  }
+
+  @Override
+  public List<ConversationTitle> titles(UserId user) {
+    return jdbc.sql(
+            "select c.id, c.name, peer.user_id as peer_id from conversation_members me"
+                + " join conversations c on c.id = me.conversation_id"
+                + " left join conversation_members peer on c.kind = 'DIRECT'"
+                + " and peer.conversation_id = c.id and peer.user_id <> me.user_id"
+                + " where me.user_id = :user and c.last_seq > 0"
+                + " order by c.last_message_at desc, c.id desc")
+        .param("user", user.value())
+        .query(
+            (rs, row) -> {
+              var peer = rs.getObject("peer_id", UUID.class);
+              return new ConversationTitle(
+                  rs.getObject("id", UUID.class),
+                  rs.getString("name"),
+                  peer == null ? null : new UserId(peer));
+            })
+        .list();
+  }
+}

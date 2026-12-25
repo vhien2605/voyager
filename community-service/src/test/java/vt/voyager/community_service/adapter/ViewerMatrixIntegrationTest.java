@@ -59,7 +59,19 @@ class ViewerMatrixIntegrationTest extends ApiTestSupport {
                 BASE + "/" + id + "/members",
                 token,
                 "{\"userIds\":[\"%s\"]}".formatted(UUID.randomUUID())),
-        (token, id) -> call("DELETE", BASE + "/" + id + "/members/" + UUID.randomUUID(), token));
+        (token, id) -> call("DELETE", BASE + "/" + id + "/members/" + UUID.randomUUID(), token),
+        // Tìm trong một cuộc trò chuyện (STORY-008).
+        (token, id) ->
+            send(
+                "POST",
+                BASE + "/search",
+                token,
+                "{\"q\":\"bí mật\",\"conversationId\":\"%s\"}".formatted(id)));
+  }
+
+  /** Tìm ở mọi cuộc trò chuyện: người ngoài không nhận chữ hay tên nào của họ. */
+  private HttpResponse<String> search(String token, String q) {
+    return send("POST", BASE + "/search", token, "{\"q\":\"" + q + "\"}");
   }
 
   private HttpResponse<String> message(String token, String id, UUID clientId, String text) {
@@ -108,6 +120,9 @@ class ViewerMatrixIntegrationTest extends ApiTestSupport {
       assertThat(mine.body()).doesNotContain(chat.id(), "bí mật", chat.a().id().toString());
       assertThat(body(call("GET", BASE + "/unread-count", token)).path("count").asInt(-1))
           .isZero();
+      var found = search(token, "bí mật");
+      assertThat(found.statusCode()).as(found.body()).isEqualTo(200);
+      assertThat(found.body()).doesNotContain(chat.id(), "bí mật", chat.a().id().toString());
       for (var operation : operations(replayed)) {
         var real = operation.apply(token, chat.id());
         var unknown = operation.apply(token, UUID.randomUUID().toString());
@@ -169,6 +184,11 @@ class ViewerMatrixIntegrationTest extends ApiTestSupport {
     var before = snapshot(id);
 
     for (var token : List.of(removed.token(), creator.token())) {
+      for (var q : List.of("bí mật", "nhóm kín", "kèm ảnh")) {
+        var found = search(token, q);
+        assertThat(found.statusCode()).as(found.body()).isEqualTo(200);
+        assertThat(found.body()).doesNotContain(id, "bí mật", "nhóm kín", "kèm ảnh");
+      }
       for (var operation : operations(replayed)) {
         var real = operation.apply(token, id);
         var unknown = operation.apply(token, UUID.randomUUID().toString());
@@ -320,7 +340,8 @@ class ViewerMatrixIntegrationTest extends ApiTestSupport {
             "recalled_at",
             "action",
             "subjects",
-            "new_admin");
+            "new_admin",
+            "search_text");
   }
 
   @Test
