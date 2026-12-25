@@ -30,7 +30,7 @@ public class PostViewUseCase {
     var shown =
         posts.stream()
             .filter(
-                it -> it.authorId().equals(viewer.id()) || people.containsKey(it.authorId()))
+                it -> it.authorId().equals(viewer.user()) || people.containsKey(it.authorId()))
             .toList();
     var files = files(shown);
     var reactions = myReactions(viewer, shown);
@@ -44,10 +44,10 @@ public class PostViewUseCase {
               post,
               author,
               viewer.access(post, true, true) == Access.READ_ONLY,
-              reactions.get(post.id()),
-              files.getOrDefault(post.id(), List.of()),
-              mentions.getOrDefault(post.id(), List.of()),
-              originals.get(post.id())));
+              reactions.get(post.id().value()),
+              files.getOrDefault(post.id().value(), List.of()),
+              mentions.getOrDefault(post.id().value(), List.of()),
+              originals.get(post.id().value())));
     }
     return views;
   }

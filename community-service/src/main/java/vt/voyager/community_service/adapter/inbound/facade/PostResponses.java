@@ -16,7 +16,7 @@ public class PostResponses {
     var post = view.post();
     var shared = view.sharedPost();
     return new PostResponse(
-        post.id(),
+        post.id().value(),
         MessageFacade.person(view.author()),
         post.text(),
         post.visibility().name(),
