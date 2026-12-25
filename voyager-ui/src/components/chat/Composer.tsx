@@ -2,6 +2,7 @@ import { useEffect, useRef, type ClipboardEvent, type KeyboardEvent, type RefObj
 import { checkText, MAX_TEXT } from '@/utils/chat'
 import { cn } from '@/utils/cn'
 import { PICTURE_TYPES } from '@/utils/pictures'
+import { VIDEO_TYPES } from '@/utils/video'
 
 /** Từ mức này thì báo còn gõ được bao nhiêu. */
 const NEAR = MAX_TEXT - 200
@@ -77,8 +78,8 @@ export function Composer({
       >
         <button
           type="button"
-          aria-label="Thêm ảnh"
-          title="Thêm ảnh"
+          aria-label="Thêm ảnh hoặc video"
+          title="Thêm ảnh hoặc video"
           onClick={() => picker.current?.click()}
           className="grid size-10 shrink-0 cursor-pointer place-items-center rounded-full text-primary hover:bg-pc focus-visible:shadow-focus focus-visible:outline-none"
         >
@@ -91,7 +92,7 @@ export function Composer({
           type="file"
           hidden
           multiple
-          accept={PICTURE_TYPES.join(',')}
+          accept={[...PICTURE_TYPES, ...VIDEO_TYPES].join(',')}
           onChange={(event) => {
             onFiles([...(event.target.files ?? [])])
             // Cho phép chọn lại đúng file đó.

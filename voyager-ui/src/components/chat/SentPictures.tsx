@@ -1,11 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { PictureViewer } from '@/components/chat/PictureViewer'
 import { RemoteImage } from '@/components/chat/RemoteImage'
+import { DurationBadge, PlaySign } from '@/components/chat/VideoPlayer'
 import { Button } from '@/components/common/Button'
 import { useChatSelector, useChatStore } from '@/hooks/useChatStore'
 import { messageService } from '@/services/messageService'
 import type { ChatMember, ChatMessage, SentAttachment } from '@/types/api'
 import { personName } from '@/utils/chat'
+import { durationWords } from '@/utils/video'
+
+/** Tên của nút mở một ô, theo chỗ của nó trong cả cột. */
+function tileName({ kind, durationMs }: SentAttachment['attachment'], i: number, all: number) {
+  const video = kind === 'VIDEO'
+  const name = `Xem ${video ? 'video' : 'ảnh'}${all === 1 ? '' : ` ${i + 1} trên ${all}`}`
+  return video ? `${name}, ${durationWords(durationMs ?? 0)}` : name
+}
 
 /** Áp một tin vừa lấy được vào các ảnh đã tải: tin thu hồi thì bỏ, ảnh vừa xong thì thêm đúng chỗ.
  *  `more`: còn trang sau, nên tin cũ hơn đoạn đã tải không được chen vào. */
@@ -174,8 +183,8 @@ export function SentPictures({
   const sender = from && from.seq === seq ? from : undefined
 
   return (
-    <section aria-label="Ảnh đã gửi" className="mt-4 border-t border-line pt-3">
-      <h2 className="font-display text-lg font-bold">Ảnh đã gửi</h2>
+    <section aria-label="Ảnh và video đã gửi" className="mt-4 border-t border-line pt-3">
+      <h2 className="font-display text-lg font-bold">Ảnh và video đã gửi</h2>
       <ul className="mt-2 grid grid-cols-3 gap-1">
         {items.map(({ seq, attachment }, i) => (
           <li
@@ -191,9 +200,15 @@ export function SentPictures({
               height={attachment.height ?? undefined}
               className="size-full object-cover"
             />
+            {attachment.kind === 'VIDEO' && (
+              <>
+                <PlaySign className="pointer-events-none absolute inset-0 m-auto size-10" />
+                <DurationBadge ms={attachment.durationMs ?? 0} />
+              </>
+            )}
             <button
               type="button"
-              aria-label={items.length === 1 ? 'Xem ảnh' : `Xem ảnh ${i + 1} trên ${items.length}`}
+              aria-label={tileName(attachment, i, items.length)}
               onClick={(event) => setView({ id: attachment.id, opener: event.currentTarget })}
               className="absolute inset-0 cursor-pointer rounded-2xl focus-visible:shadow-[inset_0_0_0_3px_var(--color-primary),inset_0_0_0_5px_white] focus-visible:outline-none"
             />
@@ -201,12 +216,14 @@ export function SentPictures({
         ))}
       </ul>
       {!items.length && loaded.next === null && (
-        <p className="mt-2 text-sm text-ink-2">Chưa có ảnh nào trong cuộc trò chuyện này.</p>
+        <p className="mt-2 text-sm text-ink-2">
+          Chưa có ảnh hay video nào trong cuộc trò chuyện này.
+        </p>
       )}
       {busy && <p className="mt-2 text-sm text-ink-2">Đang tải…</p>}
       {failed && (
         <div className="mt-2 text-sm text-danger">
-          <p>Chưa tải được ảnh đã gửi.</p>
+          <p>Chưa tải được ảnh và video đã gửi.</p>
           <Button variant="outline" onClick={() => void load()} className="mt-1">
             Thử lại
           </Button>

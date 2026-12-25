@@ -1,7 +1,7 @@
 import { memo, useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { ChatAvatar } from '@/components/chat/ChatAvatar'
 import { MessagePictures } from '@/components/chat/MessagePictures'
-import type { PendingMessage } from '@/contexts/chatStore'
+import type { PendingMessage, LocalPicture } from '@/contexts/chatStore'
 import { useActiveRow, useRowState, type ActiveRow } from '@/hooks/useActiveRow'
 import type { Attachment, ChatMember, ChatMessage, ChatPerson, ChatQuote } from '@/types/api'
 import {
@@ -18,13 +18,21 @@ import {
   type Pointers,
 } from '@/utils/chat'
 import { cn } from '@/utils/cn'
+import { isVideo } from '@/utils/video'
 
 const seconds = new Intl.DateTimeFormat('vi-VN', { timeStyle: 'medium', hour12: false })
 
-function problem({ status, retryAt, pictures, posting, progress }: PendingMessage) {
+const uploaded = (files: LocalPicture[]) => (isVideo(files[0].file) ? 'video' : 'ảnh')
+
+function problem(waiting: PendingMessage) {
+  const { status, retryAt, videoLimit, pictures, posting, progress } = waiting
   if (status === 'sent') return ''
   if (status === 'sending') {
-    return pictures && !posting ? `Đang tải ảnh lên… ${progress}%` : 'Đang gửi…'
+    return pictures && !posting ? `Đang tải ${uploaded(pictures)} lên… ${progress}%` : 'Đang gửi…'
+  }
+  if (status === 'limited' && videoLimit) {
+    const from = retryAt ? `lúc ${messageTime(retryAt)}` : 'sau'
+    return `Bạn đã gửi 20 video trong 24 giờ. Gửi tiếp được ${from}.`
   }
   if (status === 'limited') {
     const from = retryAt ? `từ ${seconds.format(new Date(retryAt))}` : 'sau ít phút'
@@ -235,6 +243,9 @@ const MessageRow = memo(function MessageRow({
   const count = recalled ? 0 : attachments?.length || sending?.length || 0
   // Tin chỉ có ảnh không có bong bóng rỗng: điểm đứng của tin phủ lên các ảnh.
   const bare = count > 0 && !text
+  const holdsVideo = attachments?.length
+    ? attachments[0].kind === 'VIDEO'
+    : !!sending && uploaded(sending) === 'video'
   const cancellable = !!sending && !!state && !(state === 'sending' && waiting.posting)
   if (system !== undefined) {
     return (
@@ -324,7 +335,9 @@ const MessageRow = memo(function MessageRow({
               )}
             >
               {bare ? (
-                <span className="sr-only">{count} ảnh</span>
+                <span className="sr-only">
+                  {count} {holdsVideo ? 'video' : 'ảnh'}
+                </span>
               ) : recalled ? (
                 mine ? (
                   RECALLED_MINE
@@ -388,7 +401,7 @@ const MessageRow = memo(function MessageRow({
               {state === 'sending' && sending && !waiting!.posting && (
                 <span
                   role="progressbar"
-                  aria-label="Tải ảnh lên"
+                  aria-label={`Tải ${uploaded(sending)} lên`}
                   aria-valuemin={0}
                   aria-valuemax={100}
                   aria-valuenow={waiting!.progress}

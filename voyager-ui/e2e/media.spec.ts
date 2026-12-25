@@ -1,4 +1,4 @@
-import { expect, test, type Browser, type Page } from '@playwright/test'
+import { expect, test, type Browser, type Locator, type Page } from '@playwright/test'
 import { invite, register } from './people'
 import {
   bigPng,
@@ -12,10 +12,13 @@ import {
   tray,
   viewer,
 } from './pictures'
+import { clip, playButton, sendVideo, tooHeavy, videoTray } from './videos'
 
 /** Cần cả stack: community-service, media-worker, RustFS và CDN. */
 const WIDTHS = [390, 900, 1366, 1920, 2560]
 const READY = 30_000
+/** Xử lý video: thời lượng cộng 30 giây (NFR-006). */
+const video = (seconds: number) => ({ timeout: (seconds + 30) * 1000 })
 
 interface Person {
   page: Page
@@ -143,14 +146,16 @@ test('TC-024 ảnh hỏng báo lỗi kèm lý do, ảnh khác hiện, không t�
   expect(await binh.page.evaluate(() => 'notReloaded' in window), 'trang bị tải lại').toBe(true)
 })
 
-test('TC-040 cột Ảnh đã gửi: đủ, mới nhất trước, tới tin gốc, thu hồi thì biến', async ({
+test('TC-040 cột Ảnh và video đã gửi: đủ, mới nhất trước, tới tin gốc, thu hồi thì biến', async ({
   page,
   browser,
 }) => {
   test.setTimeout(600_000)
   const [an, binh] = await chatting(page, browser)
   await openInfo(binh.page)
-  await expect(column(binh.page)).toContainText('Chưa có ảnh nào trong cuộc trò chuyện này.')
+  await expect(column(binh.page)).toContainText(
+    'Chưa có ảnh hay video nào trong cuộc trò chuyện này.',
+  )
   await binh.page.getByRole('button', { name: 'Đóng thông tin' }).click()
 
   const ten = await numbered(an.page, 10, 320, 240)
@@ -159,9 +164,11 @@ test('TC-040 cột Ảnh đã gửi: đủ, mới nhất trước, tới tin g�
   await sendPictures(an.page, ten)
   await sendPictures(an.page, ten)
   await sendPictures(an.page, ten.slice(0, 8))
+  await sendVideo(an.page, clip(20, 640, 360))
   await expect(region(an.page).getByText('Ảnh đang được xử lý')).toHaveCount(0, {
     timeout: 120_000,
   })
+  await expect(region(an.page).getByText('Đang xử lý video')).toHaveCount(0, video(20))
   await region(an.page).getByText('sẽ thu hồi', { exact: true }).hover()
   await an.page.getByRole('button', { name: 'Thu hồi', exact: true }).click()
   await an.page.getByRole('dialog').getByRole('button', { name: 'Thu hồi', exact: true }).click()
@@ -173,12 +180,21 @@ test('TC-040 cột Ảnh đã gửi: đủ, mới nhất trước, tới tin g�
       await binh.page.locator('#chat-info').evaluate((box) => (box.scrollTop = box.scrollHeight))
       return cells.count()
     })
-    .toBe(33)
+    .toBe(34)
   const sources = await inColumn(binh.page)
   expect(new Set(sources).size).toBe(sources.length)
 
-  await column(binh.page).getByRole('button', { name: 'Xem ảnh 33 trên 33' }).click()
-  await expect(viewer(binh.page)).toContainText('33 trên 33')
+  // Video mới nhất nên đứng đầu; xem bằng đúng trình phát.
+  await column(binh.page)
+    .getByRole('button', { name: /^Xem video 1 trên 34/ })
+    .click()
+  const large = binh.page.getByRole('dialog', { name: 'Xem video' })
+  await large.getByRole('button', { name: /^Phát video/ }).click()
+  await moving(large.locator('video'), 0.2)
+  await large.getByRole('button', { name: 'Đóng' }).click()
+
+  await column(binh.page).getByRole('button', { name: 'Xem ảnh 34 trên 34' }).click()
+  await expect(viewer(binh.page)).toContainText('34 trên 34')
   await expect(viewer(binh.page)).toContainText(an.name)
   await viewer(binh.page).getByRole('button', { name: 'Tới tin nhắn' }).click()
   await expect(viewer(binh.page)).toHaveCount(0)
@@ -189,7 +205,7 @@ test('TC-040 cột Ảnh đã gửi: đủ, mới nhất trước, tới tin g�
   await region(an.page).getByText('năm ảnh', { exact: true }).hover()
   await an.page.getByRole('button', { name: 'Thu hồi', exact: true }).click()
   await an.page.getByRole('dialog').getByRole('button', { name: 'Thu hồi', exact: true }).click()
-  await expect(cells).toHaveCount(28, { timeout: 2_000 })
+  await expect(cells).toHaveCount(29, { timeout: 2_000 })
 })
 
 async function noSideScroll(page: Page, screen: string) {
@@ -270,5 +286,172 @@ test('TC-037 và TC-042 khay, ảnh lớn và cột ảnh ở năm bề rộng, 
     // Esc đóng ảnh lớn, cột vẫn còn.
     await expect(column(an.page).getByRole('button', { name: 'Xem ảnh 1 trên 10' })).toBeFocused()
     if (narrow) await an.page.keyboard.press('Escape')
+  }
+})
+
+/** Chờ tới khi hình chạy quá giây `past`. */
+async function moving(player: Locator, past: number) {
+  await expect
+    .poll(() => player.evaluate((it: HTMLVideoElement) => (it.seeking ? 0 : it.currentTime)), {
+      intervals: [50],
+      timeout: 15_000,
+    })
+    .toBeGreaterThan(past)
+}
+
+test('TC-020 video quá nặng, quá dài bị từ chối trước khi tải; video tốt phát được', async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(400_000)
+  const [an, binh] = await chatting(page, browser)
+  await binh.page.evaluate(() => Object.assign(window, { notReloaded: true }))
+  let asked = 0
+  an.page.on('request', (request) => {
+    if (request.url().endsWith('/attachments') && request.method() === 'POST') asked++
+  })
+
+  for (const [path, reason] of [
+    [tooHeavy(), 'Quá 100 MB'],
+    [clip(181, 320, 240), 'Dài hơn 3 phút'],
+  ]) {
+    await an.page.locator('input[type="file"]').setInputFiles(path)
+    await expect(an.page.getByText(reason)).toBeVisible()
+    await expect(videoTray(an.page).locator('video')).toHaveCount(0)
+    await an.page.getByRole('button', { name: /^Bỏ tệp/ }).click()
+  }
+  expect(asked, 'xin link cho file bị từ chối').toBe(0)
+
+  await sendVideo(an.page, clip(20, 640, 360))
+  await expect(rows(binh.page)).toContainText('Đang xử lý video')
+  await expect(playButton(binh.page)).toBeVisible(video(20))
+  await playButton(binh.page).click()
+  await moving(rows(binh.page).locator('video'), 0.2)
+  expect(await binh.page.evaluate(() => 'notReloaded' in window), 'trang bị tải lại').toBe(true)
+})
+
+test('TC-026 phát, tua, chiều dọc, có tiếng và link hết hạn khi đang dừng', async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(900_000)
+  const [an, binh] = await chatting(page, browser)
+  const clips = [
+    [20, 640, 360],
+    [20, 360, 640],
+    [179, 640, 360],
+    [179, 360, 640],
+  ] as const
+  for (const [seconds, width, height] of clips) {
+    await sendVideo(an.page, clip(seconds, width, height))
+  }
+  await expect(playButton(binh.page)).toHaveCount(4, video(2 * (20 + 179)))
+  await expect(binh.page.locator('video'), 'chưa bấm thì chưa tải').toHaveCount(0)
+
+  // Lượt đầu cache trống, lượt sau đã có.
+  for (const round of ['cache trống', 'đã có cache']) {
+    await binh.page.reload()
+    for (const [i, [seconds, width, height]] of clips.entries()) {
+      const what = `${seconds} giây ${width}x${height}, ${round}`
+      const row = rows(binh.page).nth(i)
+      const player = row.locator('video')
+      let from = Date.now()
+      await row.getByRole('button', { name: /^Phát video/ }).click()
+      await moving(player, 0.2)
+      const start = Date.now() - from
+      from = Date.now()
+      const middle = await player.evaluate((it: HTMLVideoElement) => {
+        it.currentTime = it.duration / 2
+        return it.duration / 2
+      })
+      await moving(player, middle + 0.2)
+      const jump = Date.now() - from
+      console.log(`TC-026 ${what}: phát ${start} ms, tua ${jump} ms`)
+      expect(start, `${what}: phát`).toBeLessThanOrEqual(2000)
+      expect(jump, `${what}: tua`).toBeLessThanOrEqual(2000)
+      const found = await player.evaluate((it: HTMLVideoElement) => {
+        let buffered = 0
+        for (let n = 0; n < it.buffered.length; n++) {
+          buffered += it.buffered.end(n) - it.buffered.start(n)
+        }
+        return {
+          buffered,
+          duration: it.duration,
+          portrait: it.videoHeight > it.videoWidth,
+          loud: !it.muted && it.volume > 0,
+          src: it.currentSrc,
+        }
+      })
+      if (seconds > 60) expect(found.buffered, `${what}: đã tải`).toBeLessThan(found.duration - 1)
+      expect(found.portrait, what).toBe(height > width)
+      expect(found.loud, what).toBe(true)
+      // `faststart`: mục lục nằm đầu file, có rãnh tiếng AAC.
+      const head = await binh.page.request.get(found.src, {
+        headers: { Range: 'bytes=0-1048575' },
+      })
+      expect((await head.body()).includes('mp4a'), `${what}: có tiếng`).toBe(true)
+      await player.evaluate((it: HTMLVideoElement) => it.pause())
+    }
+  }
+
+  // Link bị từ chối khi đang dừng: app lấy lại tin rồi đi tiếp đúng chỗ.
+  await binh.page.reload()
+  const row = rows(binh.page).nth(2)
+  const player = row.locator('video')
+  await row.getByRole('button', { name: /^Phát video/ }).click()
+  await moving(player, 1)
+  await player.evaluate((it: HTMLVideoElement) => it.pause())
+  await binh.page.evaluate(() => Object.assign(window, { notReloaded: true }))
+  let expired = true
+  binh.page.on('request', (request) => {
+    if (/\/messages\/\d+$/.test(request.url()) && request.method() === 'GET') expired = false
+  })
+  let refused = 0
+  await binh.page.route(/720\.mp4/, (route) => {
+    if (!expired) return route.continue()
+    refused++
+    return route.fulfill({ status: 403 })
+  })
+  const target = await player.evaluate((it: HTMLVideoElement) => {
+    it.currentTime = it.duration * 0.8
+    return it.duration * 0.8
+  })
+  await expect
+    .poll(
+      () =>
+        player.evaluate((it: HTMLVideoElement) =>
+          !it.error && !it.seeking && it.readyState >= 2 ? it.currentTime : 0,
+        ),
+      { timeout: 15_000 },
+    )
+    .toBeGreaterThan(target - 1)
+  expect(refused, 'link cũ phải bị từ chối ít nhất một lần').toBeGreaterThan(0)
+  expect(await player.evaluate((it: HTMLVideoElement) => it.paused)).toBe(true)
+  await expect(row).not.toContainText('Chưa phát được video')
+  expect(await binh.page.evaluate(() => 'notReloaded' in window), 'trang bị tải lại').toBe(true)
+})
+
+test('TC-042 bong bóng video ở năm bề rộng, phát bằng bàn phím', async ({ page, browser }) => {
+  test.setTimeout(300_000)
+  const [an, binh] = await chatting(page, browser)
+  await sendVideo(an.page, clip(20, 360, 640))
+  await expect(playButton(binh.page)).toBeVisible(video(20))
+
+  for (const width of WIDTHS) {
+    await binh.page.setViewportSize({ width, height: 600 })
+    await binh.page.reload()
+    await noSideScroll(binh.page, `video ở ${width}`)
+    await playButton(binh.page).focus()
+    await binh.page.keyboard.press('Enter')
+    const player = rows(binh.page).locator('video')
+    await expect(player).toBeFocused()
+    await moving(player, 0.2)
+    const box = (await player.boundingBox())!
+    expect(box.width).toBeLessThanOrEqual(width)
+    expect(box.height).toBeGreaterThan(box.width)
+    // Mũi tên lên, xuống thuộc về video khi nó giữ tiêu điểm.
+    await binh.page.keyboard.press('ArrowUp')
+    await expect(player).toBeFocused()
+    await noSideScroll(binh.page, `đang phát ở ${width}`)
   }
 })

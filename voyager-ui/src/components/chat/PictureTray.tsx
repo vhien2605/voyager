@@ -1,5 +1,8 @@
 import { memo, useLayoutEffect, useRef } from 'react'
+import { LocalVideo } from '@/components/chat/LocalVideo'
 import type { Tray } from '@/hooks/useTray'
+import { cn } from '@/utils/cn'
+import { isVideo } from '@/utils/video'
 
 const REMOVE =
   'grid cursor-pointer place-items-center rounded-full focus-visible:shadow-focus focus-visible:outline-none'
@@ -35,22 +38,30 @@ export const PictureTray = memo(function PictureTray({
   }
 
   if (!pictures.length && !refused.length && !full) return null
+  const video = pictures.some((it) => isVideo(it.file))
   return (
     <div
       ref={box}
       role="group"
-      aria-label="Ảnh sắp gửi"
+      aria-label={video ? 'Video sắp gửi' : 'Ảnh sắp gửi'}
       className="max-h-[30dvh] overflow-y-auto border-t border-line px-3 pt-3"
     >
       {pictures.length > 0 && (
         <ul className="flex flex-wrap gap-2">
           {pictures.map((it, i) => (
-            <li key={it.key} className="relative size-16 rounded-2xl bg-canvas">
-              <img src={it.url} alt={it.name} className="size-full rounded-2xl object-cover" />
+            <li
+              key={it.key}
+              className={cn('relative rounded-2xl bg-canvas', video ? 'h-24 w-40' : 'size-16')}
+            >
+              {video ? (
+                <LocalVideo file={it.file} url={it.url} width={it.size?.width} />
+              ) : (
+                <img src={it.url} alt={it.name} className="size-full rounded-2xl object-cover" />
+              )}
               <button
                 type="button"
-                aria-label={`Bỏ ảnh ${i + 1}`}
-                title={`Bỏ ảnh ${i + 1}`}
+                aria-label={video ? 'Bỏ video' : `Bỏ ảnh ${i + 1}`}
+                title={video ? 'Bỏ video' : `Bỏ ảnh ${i + 1}`}
                 onClick={() => remove(it.key, i)}
                 className={`${REMOVE} absolute -top-1.5 -right-1.5 size-6 bg-white text-ink shadow-card`}
               >

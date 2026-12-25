@@ -1,14 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { LocalPicture } from '@/contexts/chatStore'
 import { checkPicture, MAX_PICTURES, refuseByFile } from '@/utils/pictures'
+import { checkVideo, isVideo, refuseVideo } from '@/utils/video'
+
+const ONE_KIND = 'Mỗi tin chỉ có ảnh hoặc một video'
 
 export interface TrayPicture {
   key: number
   name: string
   file: File
   url: string
-  /** Có khi đã kiểm xong. */
-  size?: { width: number; height: number }
+  /** Có khi đã kiểm xong. Video không đọc được thì cỡ là 0. */
+  size?: { width: number; height: number; durationMs?: number }
 }
 
 export interface Tray {
@@ -35,7 +38,11 @@ export function useTray() {
       for (const file of files) {
         const key = ++keys
         const { name } = file
-        const reason = refuseByFile(file)
+        const video = isVideo(file)
+        const held = latest.current.pictures
+        // Một video đi một mình: không kèm ảnh, không kèm video thứ hai.
+        const mixed = held.length > 0 && (video || held.some((it) => isVideo(it.file)))
+        const reason = (video ? refuseVideo(file) : refuseByFile(file)) ?? (mixed && ONE_KIND)
         if (reason) {
           change((old) => ({ ...old, refused: [...old.refused, { key, name, reason }] }))
           continue
@@ -46,7 +53,7 @@ export function useTray() {
         }
         const url = URL.createObjectURL(file)
         change((old) => ({ ...old, pictures: [...old.pictures, { key, name, file, url }] }))
-        void checkPicture(file, url).then((found) => {
+        void (video ? checkVideo(url) : checkPicture(file, url)).then((found) => {
           // Đã bị bỏ hay đã gửi trong lúc chờ.
           if (!latest.current.pictures.some((it) => it.key === key)) return
           if ('reason' in found) {
