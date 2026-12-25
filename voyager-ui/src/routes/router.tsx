@@ -8,6 +8,7 @@ import { AdminUsersPage } from '@/pages/AdminUsers/AdminUsersPage'
 import { AiConsentPage } from '@/pages/AiConsent/AiConsentPage'
 import { BlockedPage } from '@/pages/Friends/BlockedPage'
 import { PeopleGridPage } from '@/pages/Friends/PeopleGridPage'
+import { HashtagPage } from '@/pages/Hashtag/HashtagPage'
 import { MessagesPage } from '@/pages/Messages/MessagesPage'
 import { NotificationsPage } from '@/pages/Notifications/NotificationsPage'
 import { PeoplePage } from '@/pages/People/PeoplePage'
@@ -48,6 +49,7 @@ export const router = createBrowserRouter([
           { path: PATHS.conversation, element: <MessagesPage /> },
           { path: PATHS.notifications, element: <NotificationsPage /> },
           { path: PATHS.post, element: <PostPage /> },
+          { path: PATHS.hashtag, element: <HashtagPage /> },
           { path: PATHS.publicProfile, element: <PublicProfilePage /> },
           { path: `${PATHS.publicProfile}/:tab`, element: <PublicProfilePage /> },
           { path: PATHS.adminUsers, element: <AdminUsersPage /> },

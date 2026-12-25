@@ -82,7 +82,7 @@ export function PostCard({
           <PostMenu onEdit={() => setAction('edit')} onDelete={() => setAction('delete')} />
         )}
       </header>
-      <PostText text={post.text} />
+      <PostText text={post.text} mentions={post.mentions} />
       {/* Chỗ của ảnh, video. */}
       {/* Chỗ của bài gốc được chia sẻ. */}
       {/* Chỗ của dòng số cảm xúc, bình luận, chia sẻ. */}

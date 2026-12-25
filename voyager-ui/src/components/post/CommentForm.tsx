@@ -1,7 +1,18 @@
-import { useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
-import type { ApiError } from '@/types/api'
+import {
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+  type RefObject,
+} from 'react'
+import { MentionField } from '@/components/post/MentionField'
+import type { MentionRequest } from '@/services/postService'
+import type { ApiError, ChatPerson } from '@/types/api'
+import type { Mention } from '@/types/post'
 import { checkText, MAX_TEXT } from '@/utils/chat'
 import { cn } from '@/utils/cn'
+import { countedText, draftOf, limitOf, mentionAt, toRequest, viewOf } from '@/utils/mentions'
 
 /** Từ mức này thì báo còn gõ được bao nhiêu. */
 const NEAR = MAX_TEXT - 200
@@ -33,6 +44,8 @@ const ROUND =
 export function CommentForm({
   label,
   initial = '',
+  savedMentions,
+  postId,
   replyTo,
   onDropReply,
   onSubmit,
@@ -43,11 +56,14 @@ export function CommentForm({
 }: {
   label: string
   initial?: string
-  /** Người đang được trả lời. */
-  replyTo?: { id: string; name: string }
+  /** Người đã lưu trong bình luận đang sửa. */
+  savedMentions?: Mention[]
+  postId?: string
+  /** Người đang được trả lời; `mention` thì tên đứng sẵn đầu ô. */
+  replyTo?: { id: string; name: string; mention?: ChatPerson }
   onDropReply?: () => void
   /** `clientCommentId` giữ nguyên cho mọi lần gửi lại của cùng một chữ. */
-  onSubmit: (text: string, clientCommentId: string) => Promise<void>
+  onSubmit: (text: string, clientCommentId: string, mentions?: MentionRequest[]) => Promise<void>
   onCancel?: () => void
   /** Có thì đứng thay ô viết; chữ đang gõ vẫn còn. */
   closed?: ReactNode
@@ -55,12 +71,16 @@ export function CommentForm({
   saved?: string
   inputRef: RefObject<HTMLTextAreaElement | null>
 }) {
-  const [value, setValue] = useState(initial)
+  const [value, setValue] = useState(() => draftOf(initial, savedMentions))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<ApiError>()
   const sending = useRef(false)
   const attempt = useRef({ of: '', id: '' })
-  const { length, valid } = checkText(value)
+  const counted = checkText(countedText(value))
+  const { length } = counted
+  const limit = limitOf(value, false)
+  const valid = counted.valid && !limit
+  const shown = viewOf(value).text
   const editing = !!onCancel
   // Ô mới đã tắt thì dòng báo nói thay.
   const problem =
@@ -69,17 +89,34 @@ export function CommentForm({
     (length > MAX_TEXT && `Vượt quá ${length - MAX_TEXT} ký tự`) ||
     (length >= NEAR && `Còn ${MAX_TEXT - length} ký tự`)
 
+  /** Tên đã nhắc sẵn: còn nguyên và chưa gõ gì sau nó thì bỏ theo khi đổi người được trả lời. */
+  const prefilled = useRef('')
+  useEffect(() => {
+    const person = replyTo?.mention
+    const untouched = prefilled.current !== '' && viewOf(value).text === prefilled.current
+    let next = untouched ? draftOf('') : value
+    prefilled.current = ''
+    if (person && !next.mentions.some((it) => it.userId === person.userId)) {
+      const empty = !next.text
+      next = mentionAt(next, 0, 0, person)
+      if (empty) prefilled.current = viewOf(next).text
+    }
+    if (next !== value) setValue(next)
+    // Chỉ khi đổi người được trả lời.
+  }, [replyTo?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+
   const submit = async () => {
     if (!valid || sending.current) return
     sending.current = true
     setBusy(true)
     setError(undefined)
-    const of = `${replyTo?.id ?? ''}\n${value}`
+    const { text, mentions } = toRequest(value, savedMentions)
+    const of = JSON.stringify([replyTo?.id, text, mentions])
     if (attempt.current.of !== of) attempt.current = { of, id: crypto.randomUUID() }
     try {
-      await onSubmit(value, attempt.current.id)
+      await onSubmit(text, attempt.current.id, mentions)
       attempt.current = { of: '', id: '' }
-      setValue('')
+      setValue(draftOf(''))
     } catch (failure) {
       setError(failure as ApiError)
     }
@@ -106,11 +143,11 @@ export function CommentForm({
     return (
       <div className="flex flex-col gap-2">
         {closed}
-        {value && (
+        {shown && (
           <div className="rounded-2xl bg-canvas px-4 py-2 text-sm">
             <p className="font-semibold text-ink-2">Chữ bạn chưa gửi:</p>
             <p className="max-h-[20dvh] overflow-y-auto whitespace-pre-wrap wrap-anywhere">
-              {value}
+              {shown}
             </p>
           </div>
         )}
@@ -148,25 +185,23 @@ export function CommentForm({
       {/* Ảnh kèm bình luận: story 3 đặt nút chọn ảnh và khay ở đây. */}
       <div className="flex items-end gap-2">
         {/* Ô tự cao theo chữ bằng CSS, như ô soạn tin nhắn. */}
-        <div
-          data-value={value}
-          className="grid min-w-0 flex-1 after:invisible after:max-h-[min(7lh,25dvh)] after:overflow-hidden after:rounded-2xl after:border after:px-4 after:py-2 after:wrap-anywhere after:whitespace-pre-wrap after:content-[attr(data-value)_'_'] after:[grid-area:1/1]"
-        >
-          <textarea
-            ref={inputRef}
-            rows={1}
-            dir="auto"
-            data-comment-field={editing ? undefined : true}
-            aria-label={label}
-            aria-invalid={length > MAX_TEXT}
-            placeholder={`${label}…`}
-            readOnly={busy}
-            value={value}
-            onChange={(event) => setValue(event.target.value)}
-            onKeyDown={key}
-            className="size-full max-h-[min(7lh,25dvh)] min-w-0 resize-none rounded-2xl border border-line bg-white px-4 py-2 wrap-anywhere focus-visible:shadow-focus focus-visible:outline-none [grid-area:1/1]"
-          />
-        </div>
+        <MentionField
+          wrapperClassName="grid min-w-0 flex-1 rounded-2xl bg-white after:invisible after:max-h-[min(7lh,25dvh)] after:overflow-hidden after:rounded-2xl after:border after:px-4 after:py-2 after:wrap-anywhere after:whitespace-pre-wrap after:content-[attr(data-value)_'_'] after:[grid-area:1/1]"
+          boxClassName="rounded-2xl border px-4 py-2 wrap-anywhere"
+          className="size-full max-h-[min(7lh,25dvh)] min-w-0 resize-none border-line focus-visible:shadow-focus focus-visible:outline-none [grid-area:1/1]"
+          inputRef={inputRef}
+          postId={postId}
+          rows={1}
+          dir="auto"
+          data-comment-field={editing ? undefined : true}
+          aria-label={label}
+          aria-invalid={length > MAX_TEXT}
+          placeholder={`${label}…`}
+          readOnly={busy}
+          value={value}
+          onChange={setValue}
+          onKeyDown={key}
+        />
         <button
           type="submit"
           aria-label={editing ? 'Lưu' : 'Gửi bình luận'}
@@ -195,6 +230,7 @@ export function CommentForm({
           </button>
         )}
       </div>
+      {limit && <p className="px-2 text-xs text-danger">{limit}</p>}
       {note && (
         <p className={cn('px-2 text-xs', length > MAX_TEXT ? 'text-danger' : 'text-ink-2')}>
           {note}
@@ -207,7 +243,9 @@ export function CommentForm({
             <span> Bỏ “Đang trả lời” để gửi thành bình luận mới.</span>
           )}
           {error?.code === 'VERSION_CONFLICT' && (
-            <p className="whitespace-pre-wrap wrap-anywhere text-ink">Bản mới: “{saved}”</p>
+            <p className="whitespace-pre-wrap wrap-anywhere text-ink">
+              Bản mới: “{viewOf(draftOf(saved ?? '', savedMentions)).text}”
+            </p>
           )}
           {problem.retry && (
             <button

@@ -25,4 +25,10 @@ describe('postService', () => {
     expect(http.put).toHaveBeenCalledWith('/posts/p1', update)
     expect(http.delete).toHaveBeenCalledWith('/posts/p1')
   })
+
+  it('asks for the people of a post', async () => {
+    vi.mocked(http.post).mockResolvedValue({ data: { items: ['an'] } })
+    await expect(postService.people('p1', 'an')).resolves.toEqual(['an'])
+    expect(http.post).toHaveBeenLastCalledWith('/posts/p1/people', { q: 'an' })
+  })
 })

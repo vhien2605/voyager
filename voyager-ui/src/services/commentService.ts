@@ -1,4 +1,5 @@
 import { http } from '@/services/http'
+import type { MentionRequest } from '@/services/postService'
 import type { PostComment } from '@/types/post'
 
 export interface CommentPage {
@@ -22,10 +23,17 @@ export const commentService = {
   /** Gửi lặp cùng clientCommentId trả lại đúng bình luận đã lưu. */
   create: async (
     postId: string,
-    body: { clientCommentId: string; replyToId?: string; text: string },
+    body: {
+      clientCommentId: string
+      replyToId?: string
+      text: string
+      mentions?: MentionRequest[]
+    },
   ) => (await http.post<PostComment>(`${post(postId)}/comments`, body)).data,
-  update: async (id: string, body: { version: number; text: string; attachmentId?: string }) =>
-    (await http.put<PostComment>(comment(id), body)).data,
+  update: async (
+    id: string,
+    body: { version: number; text: string; attachmentId?: string; mentions?: MentionRequest[] },
+  ) => (await http.put<PostComment>(comment(id), body)).data,
   remove: async (id: string) => {
     await http.delete(comment(id))
   },
