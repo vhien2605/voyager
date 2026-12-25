@@ -31,7 +31,8 @@ public class MessageRepositoryImpl implements MessageRepository {
   // Trích dẫn đọc từ tin gốc theo khoá chính trong cùng câu lệnh, nên luôn khớp với tin gốc. Đây là
   // chỗ duy nhất cắt chữ trích dẫn; left() của PostgreSQL đếm theo điểm mã.
   private static final String SELECT =
-      "select m.seq, m.sender_id, m.client_message_id, m.kind, m.sent_at,"
+      "select m.seq, m.sender_id, m.client_message_id, m.kind, m.sent_at, m.shared_post_id,"
+          + " q.shared_post_id is not null as quote_post,"
           // Body của System line là tên nhóm, không phải chữ của tin.
           + " case when m.kind = 'SYSTEM' then '' else m.body end as body,"
           + " case when m.kind = 'SYSTEM' then nullif(m.body, '') end as system_name,"
@@ -69,8 +70,10 @@ public class MessageRepositoryImpl implements MessageRepository {
     jdbc.sql(
             "insert into messages"
                 + " (conversation_id, seq, sender_id, client_message_id, kind, body, sent_at,"
-                + " reply_to_seq, action, subjects, new_admin) values (:conversation, :seq, :sender,"
-                + " :client, :kind, :body, :at, :replyTo, :action, :subjects::uuid[], :newAdmin)")
+                + " reply_to_seq, action, subjects, new_admin, shared_post_id) values"
+                + " (:conversation, :seq, :sender, :client, :kind, :body, :at, :replyTo, :action,"
+                + " :subjects::uuid[], :newAdmin, :post)")
+        .param("post", message.sharedPostId(), Types.OTHER)
         .param("conversation", conversation)
         .param("seq", message.seq())
         .param("sender", message.senderId().value())
@@ -96,7 +99,8 @@ public class MessageRepositoryImpl implements MessageRepository {
   public void recall(UUID conversation, long seq, Instant at) {
     // Thu hồi chồng lên trả lời hoặc thu hồi lần hai: người gọi đã khoá dòng conversations.
     jdbc.sql(
-            "update messages set body = '', reply_to_seq = null, recalled_at = :at"
+            "update messages set body = '', reply_to_seq = null, shared_post_id = null,"
+                + " recalled_at = :at"
                 + " where conversation_id = :conversation and seq = :seq")
         .param("conversation", conversation)
         .param("seq", seq)
@@ -175,7 +179,8 @@ public class MessageRepositoryImpl implements MessageRepository {
                 new UserId(rs.getObject("quote_sender_id", UUID.class)),
                 rs.getString("quote_body"),
                 rs.getBoolean("quote_recalled"),
-                kind == null ? null : AttachmentKind.valueOf(kind));
+                kind == null ? null : AttachmentKind.valueOf(kind),
+                rs.getBoolean("quote_post"));
     return new Message(
         rs.getLong("seq"),
         new UserId(rs.getObject("sender_id", UUID.class)),
@@ -186,7 +191,8 @@ public class MessageRepositoryImpl implements MessageRepository {
         rs.getBoolean("recalled"),
         quote,
         files,
-        systemLine(rs));
+        systemLine(rs),
+        rs.getObject("shared_post_id", UUID.class));
   }
 
   /** Đọc các cột action, subjects, system_name, new_admin; null cho tin của người dùng. */

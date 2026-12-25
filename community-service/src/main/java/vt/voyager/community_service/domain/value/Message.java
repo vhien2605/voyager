@@ -19,7 +19,34 @@ public record Message(
     boolean recalled,
     Quote replyTo,
     List<Attachment> attachments,
-    SystemLine system) {
+    SystemLine system,
+    UUID sharedPostId) {
+
+  /** Tin không mang bài. */
+  public Message(
+      long seq,
+      UserId senderId,
+      UUID clientMessageId,
+      MessageKind kind,
+      String text,
+      Instant sentAt,
+      boolean recalled,
+      Quote replyTo,
+      List<Attachment> attachments,
+      SystemLine system) {
+    this(
+        seq,
+        senderId,
+        clientMessageId,
+        kind,
+        text,
+        sentAt,
+        recalled,
+        replyTo,
+        attachments,
+        system,
+        null);
+  }
 
   /** Tin của người dùng: không có nội dung hệ thống. */
   public Message(
@@ -32,7 +59,9 @@ public record Message(
       boolean recalled,
       Quote replyTo,
       List<Attachment> attachments) {
-    this(seq, senderId, clientMessageId, kind, text, sentAt, recalled, replyTo, attachments, null);
+    this(
+        seq, senderId, clientMessageId, kind, text, sentAt, recalled, replyTo, attachments, null,
+        null);
   }
 
   /** Dòng hệ thống không trả lời được. */

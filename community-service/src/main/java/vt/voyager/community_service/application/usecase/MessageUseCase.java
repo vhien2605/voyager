@@ -60,6 +60,7 @@ public class MessageUseCase implements MessagePort {
   private final AttachmentRepository attachments;
   private final ObjectStoragePort storage;
   private final VideoSendRepository videos;
+  private final PostShareUseCase shares;
   private final Clock clock;
 
   @Override
@@ -69,11 +70,13 @@ public class MessageUseCase implements MessagePort {
       UUID clientMessageId,
       String text,
       Long replyToSeq,
-      List<UUID> attachmentIds) {
+      List<UUID> attachmentIds,
+      UUID sharedPostId) {
     var sender = new UserId(me);
     var files = attachmentIds == null ? List.<UUID>of() : attachmentIds;
     Attachment.requireSendable(files);
-    var content = MessageText.bodyOf(text, !files.isEmpty());
+    shares.refuseFiles(sharedPostId, files);
+    var content = MessageText.bodyOf(text, !files.isEmpty() || sharedPostId != null);
     var conversation = conversationOf(sender, conversationId);
     // Tin đã lưu thì trả lại, không kiểm gì thêm: người gửi chỉ mất câu trả lời.
     var stored = messages.findSent(conversationId, sender, clientMessageId);
@@ -89,11 +92,13 @@ public class MessageUseCase implements MessagePort {
         && !messageable.between(sender, conversation.peerOf(sender)).allowed()) {
       throw new NotMessageableException();
     }
+    // Sau quyền của chat: ai không gửi được vào đây thì không dò được bài.
+    var post = sharedPostId == null ? null : shares.originalToSend(sender, sharedPostId);
     var video = requireUploaded(conversationId, sender, files);
     return new SendCheck(
         null,
         new Draft(
-            conversationId, sender, clientMessageId, content, replyToSeq, files, video));
+            conversationId, sender, clientMessageId, content, replyToSeq, files, video, post));
   }
 
   @Override
@@ -126,7 +131,9 @@ public class MessageUseCase implements MessagePort {
             clock.instant().truncatedTo(ChronoUnit.MICROS),
             false,
             null,
-            List.of());
+            List.of(),
+            null,
+            draft.sharedPostId());
     attach(draft, message.seq());
     if (draft.video()) {
       videos.markSent(draft.attachmentIds().getFirst(), message.sentAt());

@@ -17,6 +17,9 @@ public interface PostRepository {
   /** Ghi chữ, mức xem, version và giờ sửa; số đếm không đụng tới. */
   void update(Post post);
 
+  /** Số lượt chia sẻ; người gọi đã khoá dòng và đọc số cũ. */
+  void setShareCount(UUID id, int count);
+
   /** Chỉ xoá dòng bài; xoá cả bài đi qua {@code PostRemovalUseCase}. */
   void remove(UUID id);
 

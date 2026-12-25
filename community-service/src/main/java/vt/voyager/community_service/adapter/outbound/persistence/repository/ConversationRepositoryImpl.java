@@ -40,7 +40,7 @@ public class ConversationRepositoryImpl implements ConversationRepository {
       "select c.id, c.kind, c.name, c.last_message_at, me.delivered_seq, me.read_seq, me.muted,"
           + " peer.user_id as peer_id, last.seq, last.sender_id, last.kind as message_kind,"
           + " case when last.kind = 'SYSTEM' then '' else left(last.body, 200) end as body,"
-          + " last.sent_at, last.action, last.subjects, last.new_admin,"
+          + " last.sent_at, last.action, last.subjects, last.new_admin, last.shared_post_id,"
           + " case when last.kind = 'SYSTEM' then nullif(last.body, '') end as system_name,"
           + " last.recalled_at is not null as recalled,"
           + " (select count(*) from message_attachments f"
@@ -361,7 +361,8 @@ public class ConversationRepositoryImpl implements ConversationRepository {
             rs.getBoolean("recalled"),
             null,
             List.of(),
-            MessageRepositoryImpl.systemLine(rs)),
+            MessageRepositoryImpl.systemLine(rs),
+            rs.getObject("shared_post_id", UUID.class)),
         rs.getObject("last_message_at", OffsetDateTime.class).toInstant(),
         rs.getLong("delivered_seq"),
         rs.getLong("read_seq"),

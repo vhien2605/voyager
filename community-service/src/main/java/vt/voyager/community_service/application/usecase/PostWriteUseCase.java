@@ -28,6 +28,7 @@ public class PostWriteUseCase implements PostWritePort {
   private final PostAccessUseCase access;
   private final PostViewUseCase views;
   private final PostRemovalUseCase removal;
+  private final PostShareUseCase shares;
   private final Clock clock;
 
   @Override
@@ -41,18 +42,19 @@ public class PostWriteUseCase implements PostWritePort {
     if (stored.isPresent()) {
       return new PostWrite(access.viewer(author, moderator), stored.get(), true);
     }
-    refuseShare(request.sharedPostId());
+    shares.refuseFiles(request.sharedPostId(), request.attachmentIds());
     refuseFiles(request.attachmentIds());
     refuseMentions(request.mentions());
     var draft =
         Post.published(
             request.clientPostId(),
             author,
-            PostText.bodyOf(request.text(), false),
+            PostText.bodyOf(request.text(), request.sharedPostId() != null),
             PostVisibility.of(request.visibility()),
             clock.instant());
     // Hỏi Circle trước khi ghi: user-service hỏng thì 503 mà chưa lưu gì.
-    return new PostWrite(access.viewer(author, moderator), draft, false);
+    var viewer = access.viewer(author, moderator);
+    return new PostWrite(viewer, shares.prepare(viewer, draft, request.sharedPostId()), false);
   }
 
   @Override
@@ -72,6 +74,7 @@ public class PostWriteUseCase implements PostWritePort {
             retryAt -> {
               throw new PostLimitException(retryAt);
             });
+    shares.count(write.viewer(), draft);
     posts.add(draft);
     posts.addSend(author, now);
     return write;
@@ -84,6 +87,7 @@ public class PostWriteUseCase implements PostWritePort {
     if (change.version() == null) {
       throw new InvalidFieldException("version");
     }
+    shares.refuseFiles(post.sharedPostId(), change.attachmentIds());
     refuseFiles(change.attachmentIds());
     refuseMentions(change.mentions());
     var proposal =
@@ -134,13 +138,7 @@ public class PostWriteUseCase implements PostWritePort {
     return post;
   }
 
-  // Ba loại dưới đây story sau thay bằng phần làm thật; danh sách rỗng là không có.
-
-  private static void refuseShare(UUID sharedPostId) {
-    if (sharedPostId != null) {
-      throw new InvalidFieldException("sharedPostId");
-    }
-  }
+  // Hai loại dưới đây story sau thay bằng phần làm thật; danh sách rỗng là không có.
 
   private static void refuseFiles(List<UUID> attachmentIds) {
     if (attachmentIds != null && !attachmentIds.isEmpty()) {

@@ -176,7 +176,7 @@ class PostViewingRightIntegrationTest extends PostTestSupport {
         var viewer = viewer(who, new UserId(author));
         var views =
             new PostViewUseCase(
-                directoryWithout(present ? Set.of() : Set.of(new UserId(author))));
+                directoryWithout(present ? Set.of() : Set.of(new UserId(author))), posts);
         var listed =
             views
                 .of(viewer, posts.findVisible(viewer, written.stream().map(Post::id).toList()))

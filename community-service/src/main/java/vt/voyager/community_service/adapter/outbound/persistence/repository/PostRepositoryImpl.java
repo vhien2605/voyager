@@ -86,6 +86,14 @@ public class PostRepositoryImpl implements PostRepository {
   }
 
   @Override
+  public void setShareCount(UUID id, int count) {
+    jdbc.sql("update posts set share_count = :count where id = :id")
+        .param("count", count)
+        .param("id", id)
+        .update();
+  }
+
+  @Override
   public void remove(UUID id) {
     jdbc.sql("delete from posts where id = :id").param("id", id).update();
   }

@@ -99,7 +99,7 @@ public class ConversationFacade {
             last.text(),
             last.sentAt(),
             last.recalled(),
-            it.attachment() == null ? null : it.attachment().name(),
+            MessageFacade.marker(it.attachment(), last.sharedPostId() != null),
             it.attachments(),
             MessageFacade.system(last.system())),
         it.unread(),

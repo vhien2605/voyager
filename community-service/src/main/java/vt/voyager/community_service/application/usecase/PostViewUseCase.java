@@ -3,12 +3,15 @@ package vt.voyager.community_service.application.usecase;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import vt.voyager.community_service.application.dto.PostView;
 import vt.voyager.community_service.domain.aggregate.Post;
 import vt.voyager.community_service.domain.port.UserDirectoryPort;
+import vt.voyager.community_service.domain.repository.PostRepository;
 import vt.voyager.community_service.domain.value.Access;
 import vt.voyager.community_service.domain.value.Attachment;
 import vt.voyager.community_service.domain.value.Person;
@@ -22,6 +25,7 @@ import vt.voyager.community_service.domain.value.Viewer;
 @RequiredArgsConstructor
 public class PostViewUseCase {
   private final UserDirectoryPort directory;
+  private final PostRepository repository;
 
   /** Giữ thứ tự; bỏ bài của người đăng đang bị khoá. */
   public List<PostView> of(Viewer viewer, List<Post> posts) {
@@ -66,7 +70,27 @@ public class PostViewUseCase {
     return Map.of();
   }
 
+  /**
+   * Bài gốc của cả trang trong một truy vấn, theo đúng luật của danh sách; rồi ghép như mọi bài (bài
+   * gốc không bao giờ là bài chia sẻ nên không đệ quy tiếp).
+   */
   private Map<UUID, PostView.SharedPost> originals(Viewer viewer, List<Post> posts) {
-    return Map.of();
+    var ids =
+        posts.stream().map(Post::sharedPostId).filter(Objects::nonNull).collect(Collectors.toSet());
+    if (ids.isEmpty()) {
+      return Map.of();
+    }
+    var found =
+        of(viewer, repository.findVisible(viewer, ids)).stream()
+            .collect(Collectors.toMap(it -> it.post().id(), Function.identity()));
+    return posts.stream()
+        .filter(it -> it.sharedPostId() != null)
+        .collect(
+            Collectors.toMap(
+                Post::id,
+                it -> {
+                  var original = found.get(it.sharedPostId());
+                  return new PostView.SharedPost(original != null, original);
+                }));
   }
 }

@@ -10,6 +10,7 @@ import vt.voyager.community_service.domain.repository.PostRepository;
 import vt.voyager.community_service.domain.port.CirclePort;
 import vt.voyager.community_service.application.usecase.PostViewUseCase;
 import vt.voyager.community_service.application.usecase.PostUseCase;
+import vt.voyager.community_service.application.usecase.PostShareUseCase;
 import vt.voyager.community_service.application.usecase.PostAccessUseCase;
 import vt.voyager.community_service.application.port.inbound.PostPort;
 import vt.voyager.community_service.application.port.inbound.AttachmentPort;
@@ -71,6 +72,7 @@ public class UseCaseConfig {
       AttachmentRepository attachments,
       ObjectStoragePort storage,
       VideoSendRepository videos,
+      PostShareUseCase shares,
       Clock clock) {
     return new MessageUseCase(
         conversations,
@@ -83,6 +85,7 @@ public class UseCaseConfig {
         attachments,
         storage,
         videos,
+        shares,
         clock);
   }
 
@@ -135,13 +138,19 @@ public class UseCaseConfig {
   }
 
   @Bean
-  PostViewUseCase postViews(UserDirectoryPort directory) {
-    return new PostViewUseCase(directory);
+  PostViewUseCase postViews(UserDirectoryPort directory, PostRepository posts) {
+    return new PostViewUseCase(directory, posts);
   }
 
   @Bean
-  PostRemovalUseCase postRemoval(PostRepository posts) {
-    return new PostRemovalUseCase(posts);
+  PostShareUseCase postShares(
+      PostRepository posts, PostAccessUseCase access, PostViewUseCase views) {
+    return new PostShareUseCase(posts, access, views);
+  }
+
+  @Bean
+  PostRemovalUseCase postRemoval(PostRepository posts, PostShareUseCase shares) {
+    return new PostRemovalUseCase(posts, shares);
   }
 
   @Bean
@@ -150,8 +159,9 @@ public class UseCaseConfig {
       PostAccessUseCase access,
       PostViewUseCase views,
       PostRemovalUseCase removal,
+      PostShareUseCase shares,
       Clock clock) {
-    return new PostWriteUseCase(posts, access, views, removal, clock);
+    return new PostWriteUseCase(posts, access, views, removal, shares, clock);
   }
 
   @Bean

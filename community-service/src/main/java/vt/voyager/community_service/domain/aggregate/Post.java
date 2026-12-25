@@ -48,6 +48,25 @@ public record Post(
         0);
   }
 
+  /** Bản nháp này thành bài chia sẻ trỏ tới {@code original}. */
+  public Post sharing(UUID original) {
+    return new Post(
+        id,
+        authorId,
+        clientPostId,
+        text,
+        visibility,
+        original,
+        commentsOpen,
+        broken,
+        version,
+        createdAt,
+        editedAt,
+        reactions,
+        commentCount,
+        shareCount);
+  }
+
   public void requireAuthor(UserId user) {
     if (!authorId.equals(user)) {
       throw new NotPostAuthorException();

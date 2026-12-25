@@ -32,7 +32,15 @@ class PostViewingMatrixIntegrationTest extends PostTestSupport {
   }
 
   private List<Path> paths() {
-    return List.of(new Path("GET bài", false, this::view));
+    return List.of(
+        new Path("GET bài", false, this::view),
+        new Path("chia sẻ", true, (me, id) -> publish(me, sharing(id))));
+  }
+
+  private static Map<String, Object> sharing(UUID id) {
+    var body = draft(UUID.randomUUID(), "chia sẻ", "ONLY_ME");
+    body.put("sharedPostId", id);
+    return body;
   }
 
   private List<Actor> actors(Member a) {
