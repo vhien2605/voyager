@@ -4,9 +4,11 @@ import java.time.format.DateTimeFormatter;
 import java.util.List;
 import org.springframework.stereotype.Component;
 import vt.voyager.place_service.adapter.inbound.restful.dto.response.PlaceDetailResponse;
+import vt.voyager.place_service.adapter.inbound.restful.dto.response.PlaceFiltersResponse;
 import vt.voyager.place_service.adapter.inbound.restful.dto.response.PlacePageResponse;
 import vt.voyager.place_service.domain.criteria.PlaceSearchCriteria;
 import vt.voyager.place_service.application.dto.PlaceDetailResult;
+import vt.voyager.place_service.application.port.inbound.PlaceFiltersPort;
 import vt.voyager.place_service.application.port.inbound.PlaceQueryPort;
 import vt.voyager.place_service.application.port.inbound.SearchPlacesPort;
 import vt.voyager.place_service.domain.value.DayHours;
@@ -20,10 +22,24 @@ public class PlaceQueryFacade {
 
   private final PlaceQueryPort port;
   private final SearchPlacesPort searchPort;
+  private final PlaceFiltersPort filtersPort;
 
-  public PlaceQueryFacade(PlaceQueryPort port, SearchPlacesPort searchPort) {
+  public PlaceQueryFacade(
+      PlaceQueryPort port, SearchPlacesPort searchPort, PlaceFiltersPort filtersPort) {
     this.port = port;
     this.searchPort = searchPort;
+    this.filtersPort = filtersPort;
+  }
+
+  public PlaceFiltersResponse filters() {
+    var result = filtersPort.filters();
+    return new PlaceFiltersResponse(
+        result.categories().stream()
+            .map(c -> new PlaceFiltersResponse.Option(c.name(), c.label()))
+            .toList(),
+        result.areas().stream()
+            .map(a -> new PlaceFiltersResponse.Option(a.name(), a.label()))
+            .toList());
   }
 
   public PlacePageResponse search(PlaceSearchCriteria criteria) {

@@ -1,13 +1,38 @@
 import { type FormEvent, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { PlaceCard } from '@/components/place/PlaceCard'
+import { type FilterValue, PlaceFilters } from '@/components/place/PlaceFilters'
+import { PLACE_AREAS, PLACE_CATEGORIES } from '@/constants/places'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { placeService } from '@/services/placeService'
-import type { PlacePage } from '@/types/place'
+import type { ApiError } from '@/types/api'
+import type {
+  PlaceArea,
+  PlaceCategory,
+  PlaceFilterOptions,
+  PlacePage,
+  PlaceSearch,
+} from '@/types/place'
 
 type State = { kind: 'loading' } | { kind: 'ready'; result: PlacePage } | { kind: 'failed' }
 
 const BUTTON = 'rounded-full px-4 py-2 font-semibold'
+
+/** Dùng khi chưa tải được `/places/filters`: cùng mã và nhãn của FR-005. */
+const FALLBACK_OPTIONS: PlaceFilterOptions = {
+  categories: Object.entries(PLACE_CATEGORIES).map(([code, label]) => ({
+    code: code as PlaceCategory,
+    label,
+  })),
+  areas: Object.entries(PLACE_AREAS).map(([code, label]) => ({ code: code as PlaceArea, label })),
+}
+
+/** Tham số bị API từ chối thì bỏ khỏi URL rồi tải lại (FR-013). */
+const DROP_ON: Record<string, string[]> = {
+  INVALID_FILTER: ['category', 'area', 'openNow', 'page'],
+  INVALID_PAGE: ['page'],
+  INVALID_QUERY: ['q', 'page'],
+}
 
 /** Đọc trang từ URL; giá trị lạ coi như trang đầu. */
 function pageFrom(raw: string | null) {
@@ -15,42 +40,93 @@ function pageFrom(raw: string | null) {
   return Number.isInteger(page) && page > 0 ? page : 0
 }
 
-/** Khám phá Place công khai, không cần đăng nhập (FR-001, FR-004, FR-013). */
+/** Đọc tiêu chí từ URL. Mã lạ vẫn gửi đi để API trả 400 và trang bỏ chúng đi. */
+function searchFrom(
+  params: URLSearchParams,
+): Required<Omit<PlaceSearch, 'q' | 'area'>> & Pick<PlaceSearch, 'q' | 'area'> {
+  return {
+    q: params.get('q') || undefined,
+    categories: params.getAll('category') as PlaceCategory[],
+    area: (params.get('area') || undefined) as PlaceArea | undefined,
+    openNow: params.get('openNow') === 'true',
+    page: pageFrom(params.get('page')),
+  }
+}
+
+/** Ghi tiêu chí vào URL theo thứ tự cố định, bỏ giá trị mặc định. */
+function paramsFrom({ q, categories = [], area, openNow, page }: PlaceSearch) {
+  const params = new URLSearchParams()
+  if (q) params.set('q', q)
+  for (const code of categories) params.append('category', code)
+  if (area) params.set('area', area)
+  if (openNow) params.set('openNow', 'true')
+  if (page) params.set('page', String(page))
+  return params
+}
+
+/** Khám phá Place công khai, không cần đăng nhập (FR-001…FR-005, FR-013). */
 export function ExplorePage() {
   useDocumentTitle('Khám phá địa điểm')
   const [params, setParams] = useSearchParams()
-  const q = params.get('q') ?? ''
-  const page = pageFrom(params.get('page'))
-  const [draft, setDraft] = useState(q)
+  const current = params.toString()
+  const search = searchFrom(params)
+  const [draft, setDraft] = useState(search.q ?? '')
+  const [options, setOptions] = useState(FALLBACK_OPTIONS)
   const [state, setState] = useState<State>({ kind: 'loading' })
   // Mỗi lần bấm "Thử lại" tăng attempt để effect tải lại.
   const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
-    let current = true
-    placeService.searchPlaces({ q: q || undefined, page }).then(
-      (result) => current && setState({ kind: 'ready', result }),
-      () => current && setState({ kind: 'failed' }),
+    let alive = true
+    // Không tải được thì giữ danh sách cố định: bộ lọc vẫn dùng được.
+    placeService.getPlaceFilters().then(
+      (loaded) => alive && setOptions(loaded),
+      () => {},
     )
     return () => {
-      current = false
+      alive = false
     }
-  }, [q, page, attempt])
+  }, [])
 
-  const go = (next: { q?: string; page?: number }) => {
-    const search = new URLSearchParams()
-    if (next.q) search.set('q', next.q)
-    if (next.page) search.set('page', String(next.page))
+  useEffect(() => {
+    let alive = true
+    const asked = new URLSearchParams(current)
+    placeService.searchPlaces(searchFrom(asked)).then(
+      (result) => alive && setState({ kind: 'ready', result }),
+      (error: ApiError) => {
+        if (!alive) return
+        const drop = error.status === 400 && error.code ? DROP_ON[error.code] : undefined
+        if (drop) {
+          drop.forEach((name) => asked.delete(name))
+          if (asked.toString() !== current) {
+            setParams(asked, { replace: true })
+            return
+          }
+        }
+        setState({ kind: 'failed' })
+      },
+    )
+    return () => {
+      alive = false
+    }
+  }, [current, attempt, setParams])
+
+  const go = (next: PlaceSearch) => {
+    const target = paramsFrom(next)
     // URL không đổi thì effect không chạy lại; giữ nguyên kết quả đang hiện.
-    if (search.toString() === params.toString()) return
+    if (target.toString() === current) return
     setState({ kind: 'loading' })
-    setParams(search)
+    // Ô chọn bộ lọc là controlled theo URL: cập nhật đồng bộ, không qua transition, để React
+    // không trả ô về trạng thái cũ trước khi URL kịp đổi (lỗi do TC-039 tìm ra).
+    setParams(target, { flushSync: true })
   }
 
   const submit = (event: FormEvent) => {
     event.preventDefault()
-    go({ q: draft.trim() })
+    go({ ...search, q: draft.trim(), page: 0 })
   }
+
+  const filter = (next: FilterValue) => go({ ...search, ...next, page: 0 })
 
   const clear = () => {
     setDraft('')
@@ -81,7 +157,21 @@ export function ExplorePage() {
           </button>
         </form>
       </header>
-      <Results state={state} onRetry={retry} onClear={clear} onPage={(p) => go({ q, page: p })} />
+      <div className="grid gap-6 md:grid-cols-[14rem_minmax(0,1fr)]">
+        <aside>
+          <PlaceFilters
+            options={options}
+            value={{ categories: search.categories, area: search.area, openNow: search.openNow }}
+            onChange={filter}
+          />
+        </aside>
+        <Results
+          state={state}
+          onRetry={retry}
+          onClear={clear}
+          onPage={(page) => go({ ...search, page })}
+        />
+      </div>
     </div>
   )
 }

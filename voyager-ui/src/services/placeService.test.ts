@@ -6,7 +6,7 @@ vi.mock('@/services/http', () => ({ http: { get: vi.fn() } }))
 
 const get = vi.mocked(http.get)
 
-/** TC-033, phần getPlace. Bộ lọc thuộc TASK-005. */
+/** TC-033, phần getPlace. */
 describe('placeService.getPlace', () => {
   beforeEach(() => vi.resetAllMocks())
 
@@ -29,7 +29,7 @@ describe('placeService.getPlace', () => {
   })
 })
 
-/** TC-033, phần tìm kiếm: q và page đi qua query string. */
+/** TC-033, phần tìm kiếm: mọi bộ lọc đi qua query string, category lặp lại. */
 describe('placeService.searchPlaces', () => {
   beforeEach(() => vi.resetAllMocks())
 
@@ -47,6 +47,27 @@ describe('placeService.searchPlaces', () => {
     expect(page.total).toBe(0)
   })
 
+  it('repeats category and sends area and openNow', async () => {
+    get.mockResolvedValue({ data: { items: [], page: 1, size: 20, total: 0 } })
+
+    await placeService.searchPlaces({
+      q: 'hoi an',
+      categories: ['CULTURE', 'BEACH'],
+      area: 'HOI_AN',
+      openNow: true,
+      page: 1,
+    })
+
+    const params = get.mock.calls[0][1]?.params as URLSearchParams
+    expect(params.getAll('category')).toEqual(['CULTURE', 'BEACH'])
+    expect(params.has('category[]')).toBe(false)
+    expect(params.get('area')).toBe('HOI_AN')
+    expect(params.get('openNow')).toBe('true')
+    expect(params.toString()).toBe(
+      'q=hoi+an&category=CULTURE&category=BEACH&area=HOI_AN&openNow=true&page=1',
+    )
+  })
+
   it('leaves out what was not given', async () => {
     get.mockResolvedValue({ data: { items: [], page: 0, size: 20, total: 0 } })
 
@@ -54,5 +75,20 @@ describe('placeService.searchPlaces', () => {
 
     const params = get.mock.calls[0][1]?.params as URLSearchParams
     expect([...params.keys()]).toEqual([])
+  })
+})
+
+describe('placeService.getPlaceFilters', () => {
+  beforeEach(() => vi.resetAllMocks())
+
+  it('reads the filter codes and labels', async () => {
+    const filters = {
+      categories: [{ code: 'CAFE', label: 'Cà phê' }],
+      areas: [{ code: 'HOI_AN', label: 'Hội An' }],
+    }
+    get.mockResolvedValue({ data: filters })
+
+    expect(await placeService.getPlaceFilters()).toEqual(filters)
+    expect(get).toHaveBeenCalledWith('/places/filters')
   })
 })

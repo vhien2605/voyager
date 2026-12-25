@@ -12,7 +12,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import vt.voyager.place_service.adapter.ApiTestSupport;
 
-/** TC-005, TC-006: tìm không phân biệt dấu, chữ hoa, và ký tự đại diện hiểu theo nghĩa đen. */
+/**
+ * TC-005, TC-006: tìm không phân biệt dấu, chữ hoa, và ký tự đại diện hiểu theo nghĩa đen. TC-007:
+ * lọc danh mục theo HOẶC, khu vực và từ khoá theo VÀ, trên seed thật.
+ */
 class PlaceSearchIntegrationTest extends ApiTestSupport {
 
   static final UUID PERCENT = UUID.fromString("7e570000-0000-4000-8000-0000000000d1");
@@ -66,6 +69,42 @@ class PlaceSearchIntegrationTest extends ApiTestSupport {
         .containsExactly("Cà phê 100%");
     assertThat(JsonPath.<List<String>>read(search("n_m"), "$.items[*].name"))
         .containsExactly("Quán_Một");
+  }
+
+  @Test
+  void eitherCategoryOfTheOldTownFindsIt() {
+    for (String category : List.of("CULTURE", "ATTRACTION")) {
+      assertThat(JsonPath.<List<String>>read(query("category=" + category), "$.items[*].name"))
+          .as(category)
+          .contains("Phố cổ Hội An");
+    }
+  }
+
+  @Test
+  void severalCategoriesMatchAnyOfThem() {
+    String body = query("category=CULTURE&category=BEACH");
+    List<List<String>> categories = JsonPath.read(body, "$.items[*].categories");
+    assertThat(categories)
+        .isNotEmpty()
+        .allSatisfy(c -> assertThat(c).containsAnyOf("CULTURE", "BEACH"))
+        .anySatisfy(c -> assertThat(c).contains("BEACH"));
+    assertThat(JsonPath.<Integer>read(body, "$.total")).isEqualTo(categories.size());
+  }
+
+  @Test
+  void keywordAreaAndCategoryCombineWithAnd() {
+    String body = query("q=hoi%20an&area=HOI_AN&category=CULTURE");
+    assertThat(JsonPath.<List<String>>read(body, "$.items[*].name")).contains("Phố cổ Hội An");
+    assertThat(JsonPath.<List<String>>read(body, "$.items[*].area")).containsOnly("HOI_AN");
+    assertThat(JsonPath.<List<List<String>>>read(body, "$.items[*].categories"))
+        .allSatisfy(c -> assertThat(c).contains("CULTURE"));
+    assertThat(body).doesNotContain("\"rating\"").doesNotContain("\"score\"");
+  }
+
+  private String query(String rawQuery) {
+    var response = get("/api/places?size=50&" + rawQuery);
+    assertThat(response.statusCode()).as(rawQuery).isEqualTo(200);
+    return response.body();
   }
 
   private String search(String q) {

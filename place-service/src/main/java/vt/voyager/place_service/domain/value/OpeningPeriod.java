@@ -19,6 +19,24 @@ public record OpeningPeriod(int dayOfWeek, LocalTime opens, LocalTime closes, bo
     }
   }
 
+  /** Khoảng qua nửa đêm: đóng ở ngày hôm sau. */
+  public boolean overnight() {
+    return !allDay && closes.isBefore(opens);
+  }
+
+  /** {@code t} thuộc khoảng này, xét trong chính ngày của khoảng. */
+  public boolean coversSameDay(LocalTime t) {
+    if (allDay) {
+      return true;
+    }
+    return overnight() ? !t.isBefore(opens) : !t.isBefore(opens) && t.isBefore(closes);
+  }
+
+  /** {@code t} của ngày hôm sau vẫn thuộc phần qua nửa đêm của khoảng này. */
+  public boolean coversNextDay(LocalTime t) {
+    return overnight() && t.isBefore(closes);
+  }
+
   public static OpeningPeriod allDay(int dayOfWeek) {
     return new OpeningPeriod(dayOfWeek, null, null, true);
   }

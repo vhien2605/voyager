@@ -64,5 +64,20 @@ export interface PlacePage {
 
 export interface PlaceSearch {
   q?: string
+  /** Lặp lại trong query string; Place chỉ cần thuộc một trong các danh mục (FR-002). */
+  categories?: PlaceCategory[]
+  area?: PlaceArea
+  openNow?: boolean
   page?: number
+}
+
+export interface FilterOption<Code extends string> {
+  code: Code
+  label: string
+}
+
+/** `GET /api/places/filters`. Mã lạ vẫn hiện được bằng `label`. */
+export interface PlaceFilterOptions {
+  categories: FilterOption<PlaceCategory>[]
+  areas: FilterOption<PlaceArea>[]
 }

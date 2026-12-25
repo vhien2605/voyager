@@ -1,10 +1,13 @@
 import { http } from './http'
-import type { PlaceDetail, PlacePage, PlaceSearch } from '@/types/place'
+import type { PlaceDetail, PlaceFilterOptions, PlacePage, PlaceSearch } from '@/types/place'
 
-/** Query string của tìm kiếm; dùng URLSearchParams để tham số lặp lại (category) giữ đúng dạng. */
-function searchParams({ q, page }: PlaceSearch) {
+/** Query string của tìm kiếm: `category` lặp lại, không dùng `category[]` (bảng operation). */
+function searchParams({ q, categories = [], area, openNow, page }: PlaceSearch) {
   const params = new URLSearchParams()
   if (q) params.set('q', q)
+  for (const code of categories) params.append('category', code)
+  if (area) params.set('area', area)
+  if (openNow) params.set('openNow', 'true')
   if (page) params.set('page', String(page))
   return params
 }
@@ -13,6 +16,7 @@ function searchParams({ q, page }: PlaceSearch) {
 export const placeService = {
   searchPlaces: async (search: PlaceSearch) =>
     (await http.get<PlacePage>('/places', { params: searchParams(search) })).data,
+  getPlaceFilters: async () => (await http.get<PlaceFilterOptions>('/places/filters')).data,
   getPlace: async (id: string) =>
     (await http.get<PlaceDetail>(`/places/${encodeURIComponent(id)}`)).data,
 }

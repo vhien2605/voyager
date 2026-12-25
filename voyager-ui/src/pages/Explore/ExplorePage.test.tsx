@@ -5,9 +5,33 @@ import { ExplorePage } from '@/pages/Explore/ExplorePage'
 import { placeService } from '@/services/placeService'
 import type { PlacePage, PlaceSummary } from '@/types/place'
 
-vi.mock('@/services/placeService', () => ({ placeService: { searchPlaces: vi.fn() } }))
+vi.mock('@/services/placeService', () => ({
+  placeService: { searchPlaces: vi.fn(), getPlaceFilters: vi.fn() },
+}))
 
 const searchPlaces = vi.mocked(placeService.searchPlaces)
+const getPlaceFilters = vi.mocked(placeService.getPlaceFilters)
+
+const FILTERS = {
+  categories: [
+    { code: 'ATTRACTION', label: 'Điểm tham quan' },
+    { code: 'RESTAURANT', label: 'Nhà hàng' },
+    { code: 'CAFE', label: 'Cà phê' },
+    { code: 'BEACH', label: 'Biển' },
+    { code: 'CULTURE', label: 'Văn hoá' },
+    { code: 'ENTERTAINMENT', label: 'Giải trí' },
+    { code: 'HOTEL', label: 'Khách sạn' },
+  ],
+  areas: [
+    { code: 'DA_NANG', label: 'Đà Nẵng' },
+    { code: 'HOI_AN', label: 'Hội An' },
+  ],
+} as const
+
+/** Tham số searchPlaces khi chỉ có các giá trị được nêu. */
+function search(over: Partial<Parameters<typeof placeService.searchPlaces>[0]> = {}) {
+  return { q: undefined, categories: [], area: undefined, openNow: false, page: 0, ...over }
+}
 
 const OLD_TOWN: PlaceSummary = {
   id: '7e570000-0000-4000-8000-0000000000a1',
@@ -41,12 +65,15 @@ function open(url = '/explore') {
 
 const url = () => screen.getByLabelText('url').textContent
 
-/** TC-034 (a), (b), (c), phần tìm kiếm. Bộ lọc và (d) thuộc TASK-005. */
+/** TC-034: URL, bộ lọc, trạng thái rỗng, lỗi, thử lại, và tham số sai trong URL. */
 describe('ExplorePage', () => {
-  beforeEach(() => vi.resetAllMocks())
+  beforeEach(() => {
+    vi.resetAllMocks()
+    getPlaceFilters.mockResolvedValue(structuredClone(FILTERS) as never)
+  })
   afterEach(cleanup)
 
-  it('(a) typing a keyword puts it in the URL and in the search', async () => {
+  it('(a) keyword, category and area go into the URL and into the search', async () => {
     searchPlaces.mockResolvedValue(page([OLD_TOWN]))
     open()
     await screen.findByText('Phố cổ Hội An')
@@ -55,10 +82,82 @@ describe('ExplorePage', () => {
       target: { value: 'hoi an' },
     })
     fireEvent.submit(screen.getByRole('search'))
-
     await screen.findByText('Phố cổ Hội An')
     expect(url()).toBe('/explore?q=hoi+an')
-    expect(searchPlaces).toHaveBeenLastCalledWith({ q: 'hoi an', page: 0 })
+
+    const filters = screen.getByRole('group', { name: 'Bộ lọc' })
+    fireEvent.click(await within(filters).findByRole('checkbox', { name: 'Văn hoá' }))
+    await screen.findByText('Phố cổ Hội An')
+    fireEvent.click(within(filters).getByRole('radio', { name: 'Hội An' }))
+    await screen.findByText('Phố cổ Hội An')
+
+    expect(url()).toBe('/explore?q=hoi+an&category=CULTURE&area=HOI_AN')
+    expect(searchPlaces).toHaveBeenLastCalledWith(
+      search({ q: 'hoi an', categories: ['CULTURE'], area: 'HOI_AN' }),
+    )
+  })
+
+  it('open now, a second category and unticking work through the URL', async () => {
+    searchPlaces.mockResolvedValue(page([OLD_TOWN]))
+    open('/explore?category=CULTURE&page=2')
+    const filters = screen.getByRole('group', { name: 'Bộ lọc' })
+    expect(await within(filters).findByRole('checkbox', { name: 'Văn hoá' })).toHaveProperty(
+      'checked',
+      true,
+    )
+    expect(within(filters).getByRole('checkbox', { name: 'Biển' })).toHaveProperty('checked', false)
+
+    fireEvent.click(within(filters).getByRole('checkbox', { name: 'Biển' }))
+    await screen.findByText('Phố cổ Hội An')
+    // Đổi bộ lọc thì về trang đầu.
+    expect(url()).toBe('/explore?category=CULTURE&category=BEACH')
+
+    fireEvent.click(within(filters).getByRole('checkbox', { name: 'Đang mở cửa' }))
+    await screen.findByText('Phố cổ Hội An')
+    expect(url()).toBe('/explore?category=CULTURE&category=BEACH&openNow=true')
+    expect(searchPlaces).toHaveBeenLastCalledWith(
+      search({ categories: ['CULTURE', 'BEACH'], openNow: true }),
+    )
+
+    fireEvent.click(within(filters).getByRole('checkbox', { name: 'Văn hoá' }))
+    await screen.findByText('Phố cổ Hội An')
+    fireEvent.click(within(filters).getByRole('radio', { name: 'Tất cả khu vực' }))
+    expect(url()).toBe('/explore?category=BEACH&openNow=true')
+  })
+
+  it('still offers the filters when their list cannot be loaded', async () => {
+    getPlaceFilters.mockRejectedValue({ status: 503, message: 'down' })
+    searchPlaces.mockResolvedValue(page([OLD_TOWN]))
+    open()
+
+    const filters = screen.getByRole('group', { name: 'Bộ lọc' })
+    expect(await within(filters).findByRole('checkbox', { name: 'Văn hoá' })).toBeTruthy()
+    expect(within(filters).getByRole('radio', { name: 'Đà Nẵng' })).toBeTruthy()
+  })
+
+  it('(d) a filter the API rejects is dropped and the keyword kept', async () => {
+    searchPlaces
+      .mockRejectedValueOnce({ status: 400, code: 'INVALID_FILTER', message: 'bad' })
+      .mockResolvedValue(page([OLD_TOWN]))
+    open('/explore?category=xyz&q=hue')
+
+    await screen.findByText('Phố cổ Hội An')
+    expect(searchPlaces).toHaveBeenCalledTimes(2)
+    expect(searchPlaces.mock.calls[1][0]).toEqual(search({ q: 'hue' }))
+    expect(url()).toBe('/explore?q=hue')
+  })
+
+  it('a bad page or keyword in the URL is dropped too', async () => {
+    searchPlaces
+      .mockRejectedValueOnce({ status: 400, code: 'INVALID_PAGE', message: 'bad' })
+      .mockRejectedValueOnce({ status: 400, code: 'INVALID_QUERY', message: 'bad' })
+      .mockResolvedValue(page([OLD_TOWN]))
+    open('/explore?q=hoi+an&area=HOI_AN&page=3')
+
+    await screen.findByText('Phố cổ Hội An')
+    expect(searchPlaces.mock.calls[1][0]).toEqual(search({ q: 'hoi an', area: 'HOI_AN' }))
+    expect(searchPlaces.mock.calls[2][0]).toEqual(search({ area: 'HOI_AN' }))
+    expect(url()).toBe('/explore?area=HOI_AN')
   })
 
   it('reads the keyword and page from the URL it was opened with', async () => {
@@ -66,7 +165,7 @@ describe('ExplorePage', () => {
     open('/explore?q=hoi%20an&page=1')
 
     await screen.findByText('Phố cổ Hội An')
-    expect(searchPlaces).toHaveBeenCalledWith({ q: 'hoi an', page: 1 })
+    expect(searchPlaces).toHaveBeenCalledWith(search({ q: 'hoi an', page: 1 }))
     expect(screen.getByRole('searchbox', { name: 'Tìm địa điểm' })).toHaveProperty(
       'value',
       'hoi an',
@@ -88,16 +187,21 @@ describe('ExplorePage', () => {
 
   it('(b) no match shows the empty state and clearing goes back to /explore', async () => {
     searchPlaces.mockResolvedValue(page([], 0))
-    open('/explore?q=zzz')
+    open('/explore?q=zzz&category=CAFE&openNow=true')
 
     await screen.findByText('Không tìm thấy địa điểm phù hợp')
     fireEvent.click(screen.getByRole('button', { name: 'Bỏ bộ lọc' }))
 
     expect(url()).toBe('/explore')
     expect(screen.getByRole('searchbox', { name: 'Tìm địa điểm' })).toHaveProperty('value', '')
+    expect(
+      within(screen.getByRole('group', { name: 'Bộ lọc' })).getByRole('checkbox', {
+        name: 'Đang mở cửa',
+      }),
+    ).toHaveProperty('checked', false)
   })
 
-  it('(c) a failed load offers retry while the search box stays', async () => {
+  it('(c) a failed load offers retry while the search box and filters stay', async () => {
     searchPlaces
       .mockRejectedValueOnce({ status: 503, message: 'down' })
       .mockResolvedValueOnce(page([OLD_TOWN]))
@@ -105,6 +209,7 @@ describe('ExplorePage', () => {
 
     await screen.findByText('Không tải được dữ liệu')
     expect(screen.getByRole('searchbox', { name: 'Tìm địa điểm' })).toBeTruthy()
+    expect(screen.getByRole('group', { name: 'Bộ lọc' })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Thử lại' }))
 
     await screen.findByText('Phố cổ Hội An')
@@ -148,10 +253,20 @@ describe('ExplorePage', () => {
   })
 
   it('never shows ratings in any state', async () => {
-    searchPlaces.mockResolvedValue(page([OLD_TOWN]))
+    searchPlaces
+      .mockResolvedValueOnce(page([OLD_TOWN]))
+      .mockResolvedValueOnce(page([], 0))
+      .mockRejectedValueOnce({ status: 503, message: 'down' })
     open()
     await screen.findByText('Phố cổ Hội An')
+    expect(document.body.textContent).not.toMatch(/đánh giá|rating|sao/i)
 
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Biển' }))
+    await screen.findByText('Không tìm thấy địa điểm phù hợp')
+    expect(document.body.textContent).not.toMatch(/đánh giá|rating|sao/i)
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Cà phê' }))
+    await screen.findByText('Không tải được dữ liệu')
     expect(document.body.textContent).not.toMatch(/đánh giá|rating|sao/i)
   })
 })

@@ -2,8 +2,7 @@ import { expect, test } from '@playwright/test'
 
 /**
  * M02 Khám phá địa điểm, khách chưa đăng nhập. Tên test theo TC của
- * docs/features/place-explore/06-testcases.md. Bước lọc của TC-039 thêm ở TASK-005, TC-041 ở
- * TASK-008.
+ * docs/features/place-explore/06-testcases.md. TC-041 thêm ở TASK-008.
  */
 test.describe('place-explore (khách)', () => {
   test('TC-039 khách tìm, lọc và mở chi tiết', async ({ page }) => {
@@ -22,6 +21,11 @@ test.describe('place-explore (khách)', () => {
     await box.press('Enter')
 
     await expect(page).toHaveURL(/[?&]q=hoi\+an/)
+    const filters = page.getByRole('group', { name: 'Bộ lọc' })
+    await filters.getByRole('checkbox', { name: 'Văn hoá' }).check()
+    await expect(page).toHaveURL(/[?&]category=CULTURE/)
+    await filters.getByRole('radio', { name: 'Hội An' }).check()
+    await expect(page).toHaveURL(/[?&]area=HOI_AN/)
     await page.getByRole('link', { name: /Phố cổ Hội An/ }).click()
 
     await expect(page.getByRole('heading', { name: 'Phố cổ Hội An' })).toBeVisible()

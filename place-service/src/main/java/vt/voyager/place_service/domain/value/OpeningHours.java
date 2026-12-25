@@ -1,5 +1,7 @@
 package vt.voyager.place_service.domain.value;
 
+import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.Comparator;
 import java.util.List;
 import java.util.stream.IntStream;
@@ -13,6 +15,19 @@ public record OpeningHours(List<OpeningPeriod> periods) {
 
   public OpeningHours {
     periods = List.copyOf(periods);
+  }
+
+  /**
+   * Open Now theo RULE-02, với {@code at} là giờ Asia/Ho_Chi_Minh: một khoảng của hôm nay chứa
+   * {@code at}, hoặc khoảng qua nửa đêm của hôm qua chưa tới giờ đóng. Mốc mở tính vào, mốc đóng
+   * không tính. Chưa biết giờ thì không bao giờ mở.
+   */
+  public boolean isOpenAt(LocalDateTime at) {
+    int today = at.getDayOfWeek().getValue();
+    int yesterday = today == 1 ? 7 : today - 1;
+    LocalTime t = at.toLocalTime();
+    return periods.stream()
+        .anyMatch(p -> p.dayOfWeek() == today ? p.coversSameDay(t) : p.dayOfWeek() == yesterday && p.coversNextDay(t));
   }
 
   public boolean known() {

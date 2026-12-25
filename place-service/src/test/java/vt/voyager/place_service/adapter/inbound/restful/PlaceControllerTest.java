@@ -25,12 +25,11 @@ import vt.voyager.place_service.adapter.inbound.restful.controller.PlaceControll
 import vt.voyager.place_service.adapter.inbound.restful.dto.response.PlacePageResponse;
 import vt.voyager.place_service.domain.criteria.PlaceSearchCriteria;
 import vt.voyager.place_service.domain.exception.PlaceNotFoundException;
+import vt.voyager.place_service.domain.value.Area;
+import vt.voyager.place_service.domain.value.PlaceCategory;
 import vt.voyager.place_service.domain.value.PlaceId;
 
-/**
- * TC-003: Place ID, phương thức ghi, {@code q}, {@code page} và {@code size}. Các hàng về
- * category, area, openNow thuộc TASK-005.
- */
+/** TC-003: kiểm tham số và mã lỗi ở API, kể cả tham số lặp lại (EC-008). */
 @WebMvcTest(PlaceController.class)
 class PlaceControllerTest {
 
@@ -138,6 +137,53 @@ class PlaceControllerTest {
           .andExpect(jsonPath("$.code").value("INVALID_PAGE"));
     }
     verify(facade, never()).search(any());
+  }
+
+  @Test
+  void badFiltersAreInvalidFilter() throws Exception {
+    String[][][] bad = {
+      {{"category", "culture"}},
+      {{"area", "HUE"}},
+      {{"area", "DA_NANG", "HOI_AN"}},
+      {{"openNow", "yes"}},
+      {{"openNow", "true", "false"}},
+    };
+    for (String[][] params : bad) {
+      var request = get("/api/places");
+      for (String[] param : params) {
+        request.param(param[0], java.util.Arrays.copyOfRange(param, 1, param.length));
+      }
+      mvc.perform(request)
+          .andExpect(status().isBadRequest())
+          .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+          .andExpect(jsonPath("$.code").value("INVALID_FILTER"))
+          .andExpect(jsonPath("$.items").doesNotExist());
+    }
+    verify(facade, never()).search(any());
+  }
+
+  @Test
+  void repeatedCategoryCountsOnceAndFiltersReachTheFacade() throws Exception {
+    given(facade.search(any())).willReturn(emptyPage());
+
+    mvc.perform(
+            get("/api/places")
+                .param("category", "CAFE", "CAFE")
+                .param("area", "HOI_AN")
+                .param("openNow", "true"))
+        .andExpect(status().isOk());
+
+    var criteria = captured();
+    assertThat(criteria.categories()).containsExactly(PlaceCategory.CAFE);
+    assertThat(criteria.area()).isEqualTo(Area.HOI_AN);
+    assertThat(criteria.openNow()).isTrue();
+  }
+
+  @Test
+  void commaIsNotASeparatorForCategories() throws Exception {
+    mvc.perform(get("/api/places").param("category", "CAFE,BEACH"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.code").value("INVALID_FILTER"));
   }
 
   private PlaceSearchCriteria captured() {

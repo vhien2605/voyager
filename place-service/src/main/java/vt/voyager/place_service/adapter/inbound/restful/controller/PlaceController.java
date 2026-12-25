@@ -2,6 +2,7 @@ package vt.voyager.place_service.adapter.inbound.restful.controller;
 
 import java.util.List;
 import org.springframework.http.HttpMethod;
+import org.springframework.util.MultiValueMap;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -11,6 +12,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import vt.voyager.place_service.adapter.inbound.facade.PlaceQueryFacade;
 import vt.voyager.place_service.adapter.inbound.restful.dto.response.PlaceDetailResponse;
+import vt.voyager.place_service.adapter.inbound.restful.dto.response.PlaceFiltersResponse;
 import vt.voyager.place_service.adapter.inbound.restful.dto.response.PlacePageResponse;
 import vt.voyager.place_service.domain.criteria.PlaceSearchCriteria;
 import vt.voyager.place_service.domain.value.PlaceId;
@@ -25,13 +27,25 @@ public class PlaceController {
     this.facade = facade;
   }
 
+  /**
+   * Đọc tham số thô (kể cả giá trị lặp lại, không tách theo dấu phẩy) và kiểm ở đây: request sai
+   * không chạm tới use case.
+   */
   @GetMapping
-  public PlacePageResponse search(
-      @RequestParam(required = false) String q,
-      @RequestParam(required = false) String page,
-      @RequestParam(required = false) String size) {
-    // Tham số thô được kiểm ở đây: request sai không chạm tới use case.
-    return facade.search(PlaceSearchCriteria.parse(q, page, size));
+  public PlacePageResponse search(@RequestParam MultiValueMap<String, String> params) {
+    return facade.search(
+        PlaceSearchCriteria.parse(
+            params.getFirst("q"),
+            params.get("category"),
+            params.get("area"),
+            params.get("openNow"),
+            params.getFirst("page"),
+            params.getFirst("size")));
+  }
+
+  @GetMapping("/filters")
+  public PlaceFiltersResponse filters() {
+    return facade.filters();
   }
 
   @GetMapping("/{placeId}")

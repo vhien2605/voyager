@@ -1,6 +1,7 @@
 package vt.voyager.place_service.adapter.outbound.persistence.repository;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.List;
@@ -57,7 +58,7 @@ public class JdbcPlaceRepository implements PlaceRepository {
   }
 
   @Override
-  public PlacePage search(PlaceSearchCriteria criteria) {
+  public PlacePage search(PlaceSearchCriteria criteria, LocalDateTime openAt) {
     // Điều kiện được ghép theo criteria; mọi giá trị đều là tham số bind (03-design.md).
     var where = new StringBuilder(" from places p where true");
     var params = new java.util.LinkedHashMap<String, Object>();
@@ -66,6 +67,32 @@ public class JdbcPlaceRepository implements PlaceRepository {
       where.append(" and p.name_key like '%' || like_literal(fold_text(:q)) || '%' escape '\\'");
       params.put("q", criteria.query());
       order = " order by similarity(p.name_key, fold_text(:q)) desc, p.name_key, p.id";
+    }
+    if (!criteria.categories().isEmpty()) {
+      // Danh mục theo HOẶC (FR-002).
+      where.append(
+          " and exists (select 1 from place_category_links c"
+              + " where c.place_id = p.id and c.category in (:categories))");
+      params.put("categories", criteria.categories().stream().map(Enum::name).toList());
+    }
+    if (criteria.area() != null) {
+      where.append(" and p.area = :area");
+      params.put("area", criteria.area().name());
+    }
+    if (openAt != null) {
+      // RULE-02, cùng nghĩa với OpeningHours.isOpenAt: khoảng của hôm nay chứa t, hoặc khoảng
+      // qua nửa đêm của hôm qua chưa tới giờ đóng. Mốc opens tính vào, mốc closes không tính.
+      where.append(
+          " and exists (select 1 from opening_periods o where o.place_id = p.id and ("
+              + "(o.day_of_week = :dow and (o.all_day"
+              + " or (o.opens < o.closes and :t >= o.opens and :t < o.closes)"
+              + " or (o.closes < o.opens and :t >= o.opens)))"
+              + " or (o.day_of_week = :prevDow and not o.all_day"
+              + " and o.closes < o.opens and :t < o.closes)))");
+      int dow = openAt.getDayOfWeek().getValue();
+      params.put("dow", dow);
+      params.put("prevDow", dow == 1 ? 7 : dow - 1);
+      params.put("t", openAt.toLocalTime());
     }
     var rows =
         jdbc.sql(
