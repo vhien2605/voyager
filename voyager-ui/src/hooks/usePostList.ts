@@ -115,7 +115,9 @@ export function usePostList(name: string, load: (cursor?: string) => Promise<Lis
       entries: [{ post, section: 'NEW' }, ...shown.entries.filter((it) => it.post.id !== post.id)],
     }))
   }, [])
+  // Danh sách đã rời cũng phải đổi theo, không thì bấm quay lại là thấy bài cũ.
   const change = useCallback((id: string, update: (post: Post) => Post) => {
+    changeKeptPost(id, update)
     setList((shown) => ({
       ...shown,
       entries: shown.entries.map((it) =>
@@ -124,6 +126,7 @@ export function usePostList(name: string, load: (cursor?: string) => Promise<Lis
     }))
   }, [])
   const remove = useCallback((id: string) => {
+    changeKeptPost(id)
     setList((shown) => ({ ...shown, entries: shown.entries.filter((it) => it.post.id !== id) }))
   }, [])
 
