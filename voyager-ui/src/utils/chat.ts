@@ -69,10 +69,6 @@ export function mergeMessages(old: ChatMessage[], incoming: ChatMessage[]) {
 
 export const personName = (person?: ChatPerson) => person?.displayName ?? 'Người dùng Voyager'
 
-/** Tên để ghi trước dòng cuối của nhóm: chữ đầu của tên hiển thị. */
-export const firstName = (person?: ChatPerson) =>
-  person?.displayName?.trim().split(/\s+/)[0] ?? personName(person)
-
 /** Tra một người theo mã; không biết thì không có. */
 export type FindPerson = (userId: string) => ChatPerson | undefined
 
@@ -118,7 +114,7 @@ export function preview(
   if (last.system)
     return { prefix: '', text: systemSentence(last.senderId, last.system, myId, find) }
   if (last.recalled) return { prefix: '', text: mine ? RECALLED_MINE : RECALLED }
-  const prefix = mine ? 'Bạn: ' : group ? `${isolate(firstName(find(last.senderId)))}: ` : ''
+  const prefix = mine ? 'Bạn: ' : group ? `${isolate(personName(find(last.senderId)))}: ` : ''
   return { prefix, text: last.text || (last.attachments ? sentPictures(last.attachments) : '') }
 }
 

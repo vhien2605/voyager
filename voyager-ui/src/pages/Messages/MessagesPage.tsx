@@ -52,7 +52,6 @@ export function MessagesPage() {
   const store = useChatStore()
   const navigate = useNavigate()
   const gone: string | undefined = useLocation().state?.gone
-  // Hộp thoại đặt ở đây: trang trống đổi thành trang có danh sách không làm mất chữ đang gõ.
   const [creating, setCreating] = useState(false)
   const [made, setMade] = useState(0)
   // Hộp thoại đóng thì tiêu điểm về nút đã mở; vừa lập nhóm thì bỏ, để ô soạn của nhóm nhận lấy.
@@ -71,37 +70,38 @@ export function MessagesPage() {
     />
   )
 
-  if (!conversationId && empty) {
-    return (
-      <>
-        <Welcome gone={gone} onCreate={() => setCreating(true)} />
-        {dialog}
-      </>
-    )
-  }
-
-  return (
-    <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] gap-3 md:grid-cols-[minmax(15rem,20rem)_minmax(0,1fr)] md:p-3">
-      {/* Màn hẹp hiện từng phần một; ẩn bằng visibility để danh sách giữ chỗ đang cuộn. */}
-      <ConversationList
-        activeId={conversationId}
-        gone={gone}
-        onCreate={() => setCreating(true)}
-        className={cn('col-start-1 row-start-1', conversationId && 'max-md:invisible')}
-      />
-      <div
-        className={cn(
-          'col-start-1 row-start-1 flex min-h-0 min-w-0 flex-col md:col-start-2',
-          !conversationId && 'max-md:hidden',
-        )}
-      >
-        {conversationId ? (
-          <Chat key={`${myId} ${conversationId}`} id={conversationId} />
-        ) : (
-          <Invite />
-        )}
+  const page =
+    !conversationId && empty ? (
+      <Welcome gone={gone} onCreate={() => setCreating(true)} />
+    ) : (
+      <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] gap-3 md:grid-cols-[minmax(15rem,20rem)_minmax(0,1fr)] md:p-3">
+        {/* Màn hẹp hiện từng phần một; ẩn bằng visibility để danh sách giữ chỗ đang cuộn. */}
+        <ConversationList
+          activeId={conversationId}
+          gone={gone}
+          onCreate={() => setCreating(true)}
+          className={cn('col-start-1 row-start-1', conversationId && 'max-md:invisible')}
+        />
+        <div
+          className={cn(
+            'col-start-1 row-start-1 flex min-h-0 min-w-0 flex-col md:col-start-2',
+            !conversationId && 'max-md:hidden',
+          )}
+        >
+          {conversationId ? (
+            <Chat key={`${myId} ${conversationId}`} id={conversationId} />
+          ) : (
+            <Invite />
+          )}
+        </div>
       </div>
+    )
+
+  // Trang và hộp luôn ở hai chỗ cố định: danh sách về tới, trang đổi dạng, hộp đang mở vẫn còn.
+  return (
+    <>
+      {page}
       {dialog}
-    </div>
+    </>
   )
 }
