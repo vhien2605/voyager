@@ -4,13 +4,16 @@ import vt.voyager.community_service.application.port.outbound.PostQueryPort;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import vt.voyager.community_service.application.dto.AttachmentView;
 import vt.voyager.community_service.application.dto.PostView;
 import vt.voyager.community_service.domain.aggregate.Post;
 import vt.voyager.community_service.domain.port.UserDirectoryPort;
+import vt.voyager.community_service.application.port.outbound.PostQueryPort;
 import vt.voyager.community_service.domain.value.Access;
 import vt.voyager.community_service.domain.value.Person;
 import vt.voyager.community_service.domain.value.ReactionKind;
@@ -70,7 +73,27 @@ public class PostViewUseCase {
         viewer, queries.mentions(posts.stream().map(it -> it.id().value()).toList()));
   }
 
+  /**
+   * Bài gốc của cả trang trong một truy vấn, theo đúng luật của danh sách; rồi ghép như mọi bài (bài
+   * gốc không bao giờ là bài chia sẻ nên không đệ quy tiếp).
+   */
   private Map<UUID, PostView.SharedPost> originals(Viewer viewer, List<Post> posts) {
-    return Map.of();
+    var ids =
+        posts.stream().map(Post::sharedPostId).filter(Objects::nonNull).collect(Collectors.toSet());
+    if (ids.isEmpty()) {
+      return Map.of();
+    }
+    var found =
+        of(viewer, queries.findVisible(viewer, ids)).stream()
+            .collect(Collectors.toMap(it -> it.post().id().value(), Function.identity()));
+    return posts.stream()
+        .filter(it -> it.sharedPostId() != null)
+        .collect(
+            Collectors.toMap(
+                it -> it.id().value(),
+                it -> {
+                  var original = found.get(it.sharedPostId());
+                  return new PostView.SharedPost(original != null, original);
+                }));
   }
 }

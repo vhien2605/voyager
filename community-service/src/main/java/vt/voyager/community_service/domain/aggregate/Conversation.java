@@ -216,9 +216,26 @@ public class Conversation implements Aggregate<ConversationId> {
   /** Tin của người dùng: cấp số kế tiếp. Chỉ đúng khi dòng conversations đang bị khoá. */
   public Message write(
       UserId sender, UUID clientMessageId, String text, Long replyTo, Instant at) {
+    return write(sender, clientMessageId, text, replyTo, null, at);
+  }
+
+  /** Như trên, tin mang một bài. */
+  public Message write(
+      UserId sender,
+      UUID clientMessageId,
+      String text,
+      Long replyTo,
+      UUID sharedPostId,
+      Instant at) {
     var message =
         Message.text(
-            new MessageId(id, nextSeq()), sender, clientMessageId, text, replyTo, at);
+            new MessageId(id, nextSeq()),
+            sender,
+            clientMessageId,
+            text,
+            replyTo,
+            sharedPostId,
+            at);
     record(message);
     return message;
   }

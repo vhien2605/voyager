@@ -14,11 +14,13 @@ import vt.voyager.community_service.domain.repository.PostRepository;
 public class PostRemovalUseCase {
   private final PostRepository posts;
   private final CommentRepository comments;
+  private final PostShareUseCase shares;
 
   public void remove(Post locked) {
     // Chỗ duy nhất xoá theo bài: cảm xúc, bình luận, file, hashtag, người được nhắc, lượt chia sẻ
     // của story sau gọi thêm ở đây, trước khi xoá dòng bài.
     comments.deleteOfPost(locked.id());
+    shares.release(locked);
     posts.remove(locked.id());
   }
 }

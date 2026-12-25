@@ -85,6 +85,32 @@ public class Post implements Aggregate<PostId> {
         0);
   }
 
+  /** Bài chia sẻ: một bài mới như mọi bài, trỏ tới {@code original} (luôn là bài không chia sẻ). */
+  public static Post sharing(
+      UUID clientPostId,
+      UserId author,
+      String text,
+      PostVisibility visibility,
+      UUID original,
+      Instant now) {
+    return new Post(
+        new PostId(UUID.randomUUID()),
+        author,
+        clientPostId,
+        text,
+        visibility,
+        original,
+        true,
+        false,
+        1,
+        now.truncatedTo(ChronoUnit.MICROS),
+        null,
+        ReactionCounts.NONE,
+        0,
+        0,
+        0);
+  }
+
   /** Cho repository đọc lại từ kho. */
   public static Post reconstitute(
       PostId id,
@@ -154,6 +180,11 @@ public class Post implements Aggregate<PostId> {
       throw new IllegalStateException("Số bình luận không hợp lệ");
     }
     commentCount += change;
+  }
+
+  /** Thêm hay bớt lượt chia sẻ, không xuống dưới không; nội dung và revision giữ nguyên. */
+  public void countShares(int change) {
+    shareCount = Math.max(0, shareCount + change);
   }
 
   @Override

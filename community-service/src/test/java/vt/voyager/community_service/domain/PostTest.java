@@ -130,4 +130,35 @@ class PostTest {
     assertThat(post.commentCount()).isEqualTo(2);
     assertThat(post.version()).isEqualTo(1);
   }
+
+  @Test
+  void aSharedPostPointsAtItsOriginalAndIsANewPost() {
+    var original = UUID.randomUUID();
+    var client = UUID.randomUUID();
+
+    var post = Post.sharing(client, author, "", FRIENDS, original, NOW);
+
+    assertThat(post.sharedPostId()).isEqualTo(original);
+    assertThat(post.clientPostId()).isEqualTo(client);
+    assertThat(post.version()).isEqualTo(1);
+    assertThat(post.createdAt()).isEqualTo(Instant.parse("2026-12-25T10:00:00.123456Z"));
+    assertThat(post.shareCount()).isZero();
+    assertThat(published().sharedPostId()).isNull();
+  }
+
+  @Test
+  void sharesAreCountedWithoutTouchingTheContentAndNeverGoBelowZero() {
+    var post = published();
+
+    post.countShares(1);
+    post.countShares(1);
+    post.countShares(-1);
+
+    assertThat(post.shareCount()).isEqualTo(1);
+    assertThat(post.version()).isEqualTo(1);
+    assertThat(post.revision()).isZero();
+    assertThat(post.editedAt()).isNull();
+    post.countShares(-5);
+    assertThat(post.shareCount()).isZero();
+  }
 }

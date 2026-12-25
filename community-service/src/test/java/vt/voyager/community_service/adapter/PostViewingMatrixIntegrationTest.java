@@ -38,7 +38,8 @@ class PostViewingMatrixIntegrationTest extends PostTestSupport {
     return List.of(
         new Path("GET bài", false, this::view),
         new Path("GET bình luận", false, this::rootComments),
-        new Path("viết bình luận", true, this::writeComment));
+        new Path("viết bình luận", true, this::writeComment),
+        new Path("chia sẻ", true, (me, id) -> publish(me, sharing(id))));
   }
 
   private HttpResponse<String> rootComments(Member me, UUID post) {
@@ -60,6 +61,12 @@ class PostViewingMatrixIntegrationTest extends PostTestSupport {
             "gỡ",
             true,
             (me, id) -> call("DELETE", "/api/moderation/posts/" + id, me.token())));
+  }
+
+  private static Map<String, Object> sharing(UUID id) {
+    var body = draft(UUID.randomUUID(), "chia sẻ", "ONLY_ME");
+    body.put("sharedPostId", id);
+    return body;
   }
 
   private List<Actor> actors(Member a) {

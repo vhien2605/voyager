@@ -32,8 +32,10 @@ public class MessageRepositoryImpl implements MessageRepository {
     jdbc.sql(
             "insert into messages"
                 + " (conversation_id, seq, sender_id, client_message_id, kind, body, sent_at,"
-                + " reply_to_seq, action, subjects, new_admin) values (:conversation, :seq, :sender,"
-                + " :client, :kind, :body, :at, :replyTo, :action, :subjects::uuid[], :newAdmin)")
+                + " reply_to_seq, action, subjects, new_admin, shared_post_id) values"
+                + " (:conversation, :seq, :sender, :client, :kind, :body, :at, :replyTo, :action,"
+                + " :subjects::uuid[], :newAdmin, :post)")
+        .param("post", message.sharedPostId(), Types.OTHER)
         .param("conversation", message.id().conversation().value())
         .param("seq", message.id().seq())
         .param("sender", message.sender().value())
@@ -59,12 +61,14 @@ public class MessageRepositoryImpl implements MessageRepository {
   public void save(Message message) {
     // Thu hồi chồng lên trả lời hoặc thu hồi lần hai: người gọi đã khoá dòng conversations.
     jdbc.sql(
-            "update messages set body = :body, reply_to_seq = :replyTo, recalled_at = :at"
+            "update messages set body = :body, reply_to_seq = :replyTo, recalled_at = :at,"
+                + " shared_post_id = :post"
                 + " where conversation_id = :conversation and seq = :seq")
         .param("conversation", message.id().conversation().value())
         .param("seq", message.id().seq())
         .param("body", message.text())
         .param("replyTo", message.replyTo(), Types.BIGINT)
+        .param("post", message.sharedPostId(), Types.OTHER)
         .param(
             "at",
             message.recalledAt() == null ? null : message.recalledAt().atOffset(ZoneOffset.UTC),
@@ -76,6 +80,7 @@ public class MessageRepositoryImpl implements MessageRepository {
   public Optional<Message> find(MessageId id) {
     return jdbc.sql(
             "select sender_id, client_message_id, kind, sent_at, reply_to_seq, recalled_at,"
+                + " shared_post_id,"
                 // Body của System line là tên nhóm, không phải chữ của tin.
                 + " case when kind = 'SYSTEM' then '' else body end as body,"
                 + " case when kind = 'SYSTEM' then nullif(body, '') end as system_name,"
@@ -98,7 +103,8 @@ public class MessageRepositoryImpl implements MessageRepository {
         rs.getObject("reply_to_seq", Long.class),
         rs.getObject("sent_at", OffsetDateTime.class).toInstant(),
         recalled == null ? null : recalled.toInstant(),
-        systemLine(rs));
+        systemLine(rs),
+        rs.getObject("shared_post_id", UUID.class));
   }
 
   @Override

@@ -31,6 +31,7 @@ public class PostWriteUseCase implements PostWritePort {
   private final PostViewUseCase views;
   private final PostRemovalUseCase removal;
   private final PostTagsUseCase tags;
+  private final PostShareUseCase shares;
   private final Clock clock;
 
   @Override
@@ -44,18 +45,23 @@ public class PostWriteUseCase implements PostWritePort {
     if (stored.isPresent()) {
       return new PostWrite(access.viewer(author, moderator), stored.get(), true);
     }
-    refuseShare(request.sharedPostId());
+    shares.refuseFiles(request.sharedPostId(), request.attachmentIds());
     refuseFiles(request.attachmentIds());
     // Hỏi Circle trước khi ghi: user-service hỏng thì 503 mà chưa lưu gì.
     var viewer = access.viewer(author, moderator);
     var marked = tags.prepare(viewer, List.of(), request.text(), request.mentions());
+    var text = marked.body(PostText.bodyOf(marked.counted(), request.sharedPostId() != null));
+    var visibility = PostVisibility.of(request.visibility());
     var draft =
-        Post.published(
-            request.clientPostId(),
-            author,
-            marked.body(PostText.bodyOf(marked.counted(), false)),
-            PostVisibility.of(request.visibility()),
-            clock.instant());
+        request.sharedPostId() == null
+            ? Post.published(request.clientPostId(), author, text, visibility, clock.instant())
+            : Post.sharing(
+                request.clientPostId(),
+                author,
+                text,
+                visibility,
+                shares.originalOf(viewer, request.sharedPostId()),
+                clock.instant());
     return new PostWrite(viewer, draft, false, marked);
   }
 
@@ -71,6 +77,7 @@ public class PostWriteUseCase implements PostWritePort {
       return new PostWrite(write.viewer(), stored.get(), true);
     }
     quota.take(clock.instant());
+    shares.count(write.viewer(), draft);
     posts.add(draft);
     posts.saveMarks(draft, write.marked().mentions());
     tags.announce(write.viewer(), draft, write.marked().added());
@@ -85,6 +92,7 @@ public class PostWriteUseCase implements PostWritePort {
     if (change.version() == null) {
       throw new InvalidFieldException("version");
     }
+    shares.refuseFiles(post.sharedPostId(), change.attachmentIds());
     refuseFiles(change.attachmentIds());
     var marked =
         tags.prepare(viewer, posts.mentionsOf(post.id()), change.text(), change.mentions());
@@ -138,12 +146,6 @@ public class PostWriteUseCase implements PostWritePort {
   }
 
   // Hai loại dưới đây story sau thay bằng phần làm thật; danh sách rỗng là không có.
-
-  private static void refuseShare(UUID sharedPostId) {
-    if (sharedPostId != null) {
-      throw new InvalidFieldException("sharedPostId");
-    }
-  }
 
   private static void refuseFiles(List<UUID> attachmentIds) {
     if (attachmentIds != null && !attachmentIds.isEmpty()) {

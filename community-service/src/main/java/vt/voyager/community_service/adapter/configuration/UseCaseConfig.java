@@ -28,6 +28,7 @@ import vt.voyager.community_service.application.port.outbound.CommentQueryPort;
 import vt.voyager.community_service.domain.port.CirclePort;
 import vt.voyager.community_service.application.usecase.PostViewUseCase;
 import vt.voyager.community_service.application.usecase.PostUseCase;
+import vt.voyager.community_service.application.usecase.PostShareUseCase;
 import vt.voyager.community_service.application.usecase.PostAccessUseCase;
 import vt.voyager.community_service.application.port.inbound.PostPort;
 import vt.voyager.community_service.application.port.inbound.AttachmentPort;
@@ -95,6 +96,7 @@ public class UseCaseConfig {
       AttachmentRepository attachments,
       ObjectStoragePort storage,
       VideoQuotaRepository videos,
+      PostShareUseCase shares,
       Clock clock) {
     return new MessageUseCase(
         conversations,
@@ -109,6 +111,7 @@ public class UseCaseConfig {
         attachments,
         storage,
         videos,
+        shares,
         clock);
   }
 
@@ -202,8 +205,18 @@ public class UseCaseConfig {
   }
 
   @Bean
-  PostRemovalUseCase postRemoval(PostRepository posts, CommentRepository comments) {
-    return new PostRemovalUseCase(posts, comments);
+  PostShareUseCase postShares(
+      PostRepository posts,
+      PostQueryPort query,
+      PostAccessUseCase access,
+      PostViewUseCase views) {
+    return new PostShareUseCase(posts, query, access, views);
+  }
+
+  @Bean
+  PostRemovalUseCase postRemoval(
+      PostRepository posts, CommentRepository comments, PostShareUseCase shares) {
+    return new PostRemovalUseCase(posts, comments, shares);
   }
 
   @Bean
@@ -214,8 +227,9 @@ public class UseCaseConfig {
       PostViewUseCase views,
       PostRemovalUseCase removal,
       PostTagsUseCase tags,
+      PostShareUseCase shares,
       Clock clock) {
-    return new PostWriteUseCase(posts, quotas, access, views, removal, tags, clock);
+    return new PostWriteUseCase(posts, quotas, access, views, removal, tags, shares, clock);
   }
 
   @Bean
