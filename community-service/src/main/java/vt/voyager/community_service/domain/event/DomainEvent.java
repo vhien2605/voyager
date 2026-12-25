@@ -7,4 +7,6 @@ public sealed interface DomainEvent
         ImageRequested,
         VideoRequested,
         MediaDeleteRequested,
+        CommentCreated,
+        CommentsDeleted,
         PostMentioned {}

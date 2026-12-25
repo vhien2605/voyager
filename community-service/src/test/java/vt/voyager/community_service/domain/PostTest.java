@@ -105,4 +105,29 @@ class PostTest {
     assertThat(post.text()).isEqualTo("chữ khác");
     assertThat(post.version()).isEqualTo(4);
   }
+
+  @Test
+  void closingAndOpeningCommentsLeavesTheContentVersionAlone() {
+    var post = published();
+
+    post.setCommenting(false);
+    assertThat(post.commentsOpen()).isFalse();
+    post.setCommenting(true);
+    assertThat(post.commentsOpen()).isTrue();
+    assertThat(post.version()).isEqualTo(1);
+    assertThat(post.editedAt()).isNull();
+  }
+
+  @Test
+  void commentsAreCountedAndNeverBelowZero() {
+    var post = published();
+
+    post.countComments(3);
+    post.countComments(-1);
+
+    assertThat(post.commentCount()).isEqualTo(2);
+    assertThatThrownBy(() -> post.countComments(-3)).isInstanceOf(IllegalStateException.class);
+    assertThat(post.commentCount()).isEqualTo(2);
+    assertThat(post.version()).isEqualTo(1);
+  }
 }
