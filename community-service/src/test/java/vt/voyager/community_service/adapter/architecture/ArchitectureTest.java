@@ -68,6 +68,7 @@ class ArchitectureTest {
               "..domain.value",
               "..domain.repository",
               "..domain.port",
+              "..domain.event",
               "..domain.exception");
 
   /** Chỉ các thư mục đã duyệt của adapter; đặt sai chỗ là build fail. */
@@ -87,6 +88,7 @@ class ArchitectureTest {
               "vt.voyager.community_service.adapter.inbound.restful.dto.response",
               "vt.voyager.community_service.adapter.inbound.restful.filter",
               "vt.voyager.community_service.adapter.outbound.client",
+              "vt.voyager.community_service.adapter.outbound.messaging",
               "vt.voyager.community_service.adapter.outbound.persistence.repository");
 
   /** Spring AMQP chỉ nằm ở messaging và cấu hình. */
@@ -96,6 +98,7 @@ class ArchitectureTest {
           .that()
           .resideOutsideOfPackages(
               "vt.voyager.community_service.adapter.inbound.messaging",
+              "vt.voyager.community_service.adapter.outbound.messaging",
               "vt.voyager.community_service.adapter.configuration")
           .should()
           .dependOnClassesThat()

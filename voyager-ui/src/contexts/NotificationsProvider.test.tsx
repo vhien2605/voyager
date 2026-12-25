@@ -194,6 +194,16 @@ describe('realtime notifications', () => {
     expect(screen.queryByRole('status')).toBeNull()
   })
 
+  it('does not take another kind of event for a withdrawn notification', async () => {
+    render(tree('1'))
+    await flush()
+    await created('m1')
+
+    await emit({ id: 'm2', type: 'chat.message', data: { conversationId: 'c1', id: 9 } })
+
+    expect(screen.queryByRole('status')).not.toBeNull()
+  })
+
   it('does not carry a notice over to another account', async () => {
     const view = render(tree('1'))
     await flush()

@@ -68,7 +68,8 @@ abstract class HttpTestSupport {
   }
 
   @LocalServerPort int port;
-  @Autowired JsonMapper json;
+  // Mapper riêng: mapper của service giới hạn thân request 64 KB, câu trả lời dài hơn thế.
+  final JsonMapper json = JsonMapper.builder().build();
   @Autowired JdbcTemplate jdbc;
   final HttpClient http = HttpClient.newHttpClient();
 
@@ -135,6 +136,54 @@ abstract class HttpTestSupport {
 
   HttpResponse<String> read(Member me, String conversation, String query) {
     return call("GET", BASE + "/" + conversation + "/messages" + query, me.token());
+  }
+
+  HttpResponse<String> list(Member me, String query) {
+    return call("GET", BASE + query, me.token());
+  }
+
+  HttpResponse<String> markRead(Member me, String conversation, long seq) {
+    return send("PUT", BASE + "/" + conversation + "/read", me.token(), "{\"seq\":" + seq + "}");
+  }
+
+  HttpResponse<String> mute(Member me, String conversation, boolean muted) {
+    return send(
+        "PUT", BASE + "/" + conversation + "/mute", me.token(), "{\"muted\":" + muted + "}");
+  }
+
+  int unread(Member me) {
+    var response = call("GET", BASE + "/unread-count", me.token());
+    if (response.statusCode() != 200) {
+      throw new AssertionError("unread-count trả " + response.statusCode());
+    }
+    return body(response).path("count").asInt(-1);
+  }
+
+  /** Nhóm tạo thẳng bằng SQL: API tạo nhóm thuộc story sau. */
+  String group(List<Member> members) {
+    var id = UUID.randomUUID().toString();
+    jdbc.update(
+        "insert into conversations (id, kind, name, created_at)"
+            + " values (?::uuid, 'GROUP', 'Nhóm', now())",
+        id);
+    for (var member : members) {
+      jdbc.update(
+          "insert into conversation_members (conversation_id, user_id, role, joined_at)"
+              + " values (?::uuid, ?, 'MEMBER', now())",
+          id,
+          member.id());
+    }
+    return id;
+  }
+
+  /** Con trỏ của một thành viên trong database: [deliveredSeq, readSeq]. */
+  List<Long> pointers(Member member, String conversation) {
+    return jdbc.queryForObject(
+        "select delivered_seq, read_seq from conversation_members"
+            + " where conversation_id = ?::uuid and user_id = ?",
+        (rs, row) -> List.of(rs.getLong(1), rs.getLong(2)),
+        conversation,
+        member.id());
   }
 
   static List<Long> seqs(JsonNode page) {

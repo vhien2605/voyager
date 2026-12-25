@@ -22,7 +22,9 @@ class ViewerMatrixIntegrationTest extends ApiTestSupport {
         (token, id) -> call("GET", BASE + "/" + id + "/messages/99", token),
         (token, id) -> message(token, id, UUID.randomUUID(), "chen vào"),
         // Gửi lại đúng yêu cầu đã thành công của một thành viên.
-        (token, id) -> message(token, id, replayed, "bí mật"));
+        (token, id) -> message(token, id, replayed, "bí mật"),
+        (token, id) -> send("PUT", BASE + "/" + id + "/read", token, "{\"seq\":1}"),
+        (token, id) -> send("PUT", BASE + "/" + id + "/mute", token, "{\"muted\":true}"));
   }
 
   private HttpResponse<String> message(String token, String id, UUID clientId, String text) {
@@ -61,6 +63,11 @@ class ViewerMatrixIntegrationTest extends ApiTestSupport {
     var before = snapshot(chat.id());
 
     for (var token : List.of(friend.token(), member().token(), admin, superAdmin)) {
+      var mine = call("GET", BASE, token);
+      assertThat(mine.statusCode()).isEqualTo(200);
+      assertThat(mine.body()).doesNotContain(chat.id(), "bí mật", chat.a().id().toString());
+      assertThat(body(call("GET", BASE + "/unread-count", token)).path("count").asInt(-1))
+          .isZero();
       for (var operation : operations(replayed)) {
         var real = operation.apply(token, chat.id());
         var unknown = operation.apply(token, UUID.randomUUID().toString());
@@ -86,6 +93,18 @@ class ViewerMatrixIntegrationTest extends ApiTestSupport {
       assertThat(read(outsider, id, "?size=0").statusCode()).isEqualTo(400);
       assertThat(call("GET", BASE + "/" + id + "/messages/0", outsider.token()).statusCode())
           .isEqualTo(400);
+      for (var body :
+          List.of("{}", "{\"seq\":0}", "{\"seq\":1.5}", "{\"seq\":\"1\"}", "{\"seq\":null}")) {
+        var refused = send("PUT", BASE + "/" + id + "/read", outsider.token(), body);
+        assertThat(refused.statusCode()).as(body).isEqualTo(400);
+        assertThat(code(refused)).as(body).isEqualTo("VALIDATION_FAILED");
+      }
+      for (var body :
+          List.of("{}", "{\"muted\":\"true\"}", "{\"muted\":1}", "{\"muted\":null}")) {
+        var refused = send("PUT", BASE + "/" + id + "/mute", outsider.token(), body);
+        assertThat(refused.statusCode()).as(body).isEqualTo(400);
+        assertThat(code(refused)).as(body).isEqualTo("VALIDATION_FAILED");
+      }
     }
   }
 
@@ -126,6 +145,13 @@ class ViewerMatrixIntegrationTest extends ApiTestSupport {
           assertThat(code(response)).isEqualTo("FORBIDDEN");
         }
       }
+    }
+    for (var path : List.of(BASE, BASE + "/unread-count")) {
+      for (var token : new String[] {null, expired, forged, session, lockedOut.token()}) {
+        assertThat(call("GET", path, token).statusCode()).isEqualTo(401);
+      }
+      assertThat(call("GET", path, serviceToken("social.internal.read")).statusCode())
+          .isEqualTo(403);
     }
     var open = "{\"userId\":\"" + chat.b().id() + "\"}";
     assertThat(send("POST", BASE + "/direct", null, open).statusCode()).isEqualTo(401);

@@ -13,7 +13,7 @@
 //   NOTIFICATION_DB_CONTAINER=<container postgres của notification-service> node infra/load-social.cjs <lệnh>
 const { spawn } = require('node:child_process')
 const { appendFileSync } = require('node:fs')
-const { sleep, sql, pool, tokens, call, accounts, measure: measureLoad, watched } = require('./load-lib.cjs')
+const { sleep, sql, pool, tokens, call, accounts, measure: measureLoad, watched, openSocket, quantiles, p95 } = require('./load-lib.cjs')
 const { ADMIN_PASSWORD, USER_DB_CONTAINER, NOTIFICATION_DB_CONTAINER, LOADTEST_DISPOSABLE } = process.env
 const { NOTIFICATION_RESTART, SCAN_VALUES } = process.env
 const MODE = process.argv[2]
@@ -162,13 +162,6 @@ async function burst(round) {
 
 // ---- Kết nối WebSocket ----
 
-function quantiles(times) {
-  if (!times.length) return 'không có số đo'
-  const sorted = [...times].sort((a, b) => a - b)
-  const at = (p) => sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))].toFixed(0)
-  return `p50=${at(0.5)}ms p95=${at(0.95)}ms p99=${at(0.99)}ms max=${at(1)}ms min=${sorted[0].toFixed(0)}ms`
-}
-const p95 = (times) => [...times].sort((a, b) => a - b)[Math.min(times.length - 1, Math.floor(times.length * 0.95))]
 const verdict = (ok) => (ok ? 'ĐẠT ' : 'KHÔNG ĐẠT')
 
 const connections = []
@@ -192,21 +185,14 @@ function tab(user, reconnect) {
       throw new Error(`xin vé ${status}`)
     }
     note('ticket', data.ticket)
-    await new Promise((done, fail) => {
-      const socket = new WebSocket(`ws://localhost:8080/ws?ticket=${encodeURIComponent(data.ticket)}`, { headers: { Origin: 'http://localhost:5173' } })
-      it.socket = socket
-      const slow = setTimeout(() => socket.close(), 15_000)
-      socket.onopen = () => {
-        clearTimeout(slow)
+    const { socket, opened } = openSocket(data.ticket, {
+      open() {
         it.open = true
         it.retried = false
         const lost = it.losses.at(-1)
         if (lost && lost.back === undefined) lost.back = performance.now()
-        done()
-      }
-      socket.onmessage = ({ data }) => {
-        const at = performance.now()
-        const message = JSON.parse(data)
+      },
+      message(message, at) {
         if (it.ids.has(message.id)) it.repeated++
         it.ids.add(message.id)
         if (message.type !== 'notification.created') return
@@ -214,19 +200,19 @@ function tab(user, reconnect) {
         const times = it.created.get(actor) ?? []
         times.push(at)
         it.created.set(actor, times)
-      }
-      socket.onclose = ({ code }) => {
-        clearTimeout(slow)
+      },
+      close(code) {
         if (it.open) {
           it.open = false
           it.losses.push({ at: performance.now(), code })
         } else {
           it.failed[`bắt tay ${code}`] = (it.failed[`bắt tay ${code}`] ?? 0) + 1
-          fail(new Error(`bắt tay ${code}`))
         }
         retry(code === 4429 ? 30_000 : undefined)
-      }
+      },
     })
+    it.socket = socket
+    await opened
   }
   connections.push(it)
   return it

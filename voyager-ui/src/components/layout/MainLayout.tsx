@@ -2,12 +2,14 @@ import { useState } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router'
 import { Button } from '@/components/common/Button'
 import { HeroScene } from '@/components/common/HeroScene'
+import { ChatNotice } from '@/components/chat/ChatNotice'
 import { CountBadge } from '@/components/social/CountBadge'
 import { NotificationBell } from '@/components/social/NotificationBell'
 import { NotificationNotice } from '@/components/social/NotificationNotice'
 import { SearchBox } from '@/components/social/SearchBox'
 import { PATHS } from '@/constants/paths'
 import { useAuth } from '@/hooks/useAuth'
+import { useChatSelector } from '@/hooks/useChatStore'
 import { useNotifications } from '@/hooks/useNotifications'
 import { useRoleLevel } from '@/hooks/useRoleLevel'
 import { authService } from '@/services/authService'
@@ -29,6 +31,24 @@ const COMMUNITY = /^\/(friends|people|u|notifications)(\/|$)/
 
 /** Khung chat cao đúng bằng cửa sổ: tin cuộn bên trong, ô soạn luôn thấy được. */
 const CHAT = /^\/messages(\/|$)/
+
+/** Tách riêng để số đổi không vẽ lại cả thanh đầu trang và chuông. */
+function MessagesTab() {
+  const unread = useChatSelector((it) => it.count())
+  return (
+    <NavLink
+      to={PATHS.messages}
+      aria-label={unread ? `Tin nhắn, ${unread} cuộc chưa đọc` : 'Tin nhắn'}
+      title="Tin nhắn"
+      className={tab}
+    >
+      <span aria-hidden className="relative flex">
+        <span className="material-symbols-outlined">chat</span>
+        <CountBadge count={unread} />
+      </span>
+    </NavLink>
+  )
+}
 
 /** Màn hẹp chỉ hiện biểu tượng; nơi gọi đặt aria-label nên tên nút không đổi. */
 function Compact({ icon, text }: { icon: string; text: string }) {
@@ -129,6 +149,7 @@ export function MainLayout() {
                     </span>
                   </NavLink>
                 ))}
+                <MessagesTab />
               </nav>
             </>
           )}
@@ -188,7 +209,16 @@ export function MainLayout() {
         )}
         <Outlet />
       </main>
-      <NotificationNotice />
+      {/* Hai loại thông báo ngắn xếp chồng ở góc dưới trái; ở trang tin nhắn thì nằm trên ô soạn. */}
+      <div
+        className={cn(
+          'pointer-events-none fixed right-4 left-4 z-50 flex flex-col gap-2 sm:right-auto sm:w-90',
+          chat ? 'bottom-24' : 'bottom-4',
+        )}
+      >
+        <NotificationNotice />
+        <ChatNotice />
+      </div>
     </div>
   )
 }

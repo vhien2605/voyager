@@ -1,8 +1,12 @@
 package vt.voyager.community_service.adapter.outbound.persistence.repository;
 
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -11,8 +15,12 @@ import org.springframework.stereotype.Repository;
 import vt.voyager.community_service.domain.aggregate.Conversation;
 import vt.voyager.community_service.domain.repository.ConversationRepository;
 import vt.voyager.community_service.domain.value.ConversationKind;
+import vt.voyager.community_service.domain.value.ConversationSummary;
 import vt.voyager.community_service.domain.value.Member;
 import vt.voyager.community_service.domain.value.MemberRole;
+import vt.voyager.community_service.domain.value.Message;
+import vt.voyager.community_service.domain.value.MessageKind;
+import vt.voyager.community_service.domain.value.PageCursor;
 import vt.voyager.community_service.domain.value.UserId;
 
 /** Thứ tự của một cặp UUID luôn tính bằng least/greatest của PostgreSQL; Java xếp UUID khác. */
@@ -24,38 +32,48 @@ public class ConversationRepositoryImpl implements ConversationRepository {
 
   private record Header(String kind, String name, long version, long lastSeq) {}
 
+  // Một câu lệnh, tin cuối lấy theo khoá chính; không có tin thì không nối được nên không hiện.
+  private static final String SUMMARIES =
+      "select c.id, c.kind, c.name, c.last_message_at, me.delivered_seq, me.read_seq, me.muted,"
+          + " peer.user_id as peer_id, last.seq, last.sender_id, last.kind as message_kind,"
+          + " left(last.body, 200) as body, last.sent_at"
+          + " from conversation_members me"
+          + " join conversations c on c.id = me.conversation_id"
+          + " join messages last on last.conversation_id = c.id and last.seq = c.last_seq"
+          + " left join conversation_members peer on c.kind = 'DIRECT'"
+          + " and peer.conversation_id = c.id and peer.user_id <> me.user_id"
+          + " where me.user_id = :user";
+  private static final String NEWEST_FIRST =
+      " order by c.last_message_at desc, c.id desc limit :limit";
+
   private final JdbcClient jdbc;
 
   @Override
   public Optional<Conversation> find(UUID id) {
-    return load(id, SELECT);
+    // Thành viên đọc trước last_seq: tin tới giữa hai câu chỉ làm lastSeq lớn hơn con trỏ, không
+    // bao giờ ngược lại.
+    var members = members(id);
+    return header(id, SELECT).map(it -> conversation(id, it, members));
   }
 
   @Override
   public Optional<Conversation> lock(UUID id) {
-    return load(id, SELECT + " for update");
+    // Khoá dòng conversations rồi mới đọc thành viên, để thấy đúng trạng thái sau khi chờ khoá.
+    return header(id, SELECT + " for update").map(it -> conversation(id, it, members(id)));
   }
 
-  /** Đọc dòng conversations trước (và khoá nếu cần), rồi mới đọc thành viên. */
-  private Optional<Conversation> load(UUID id, String sql) {
-    return jdbc.sql(sql)
-        .param("id", id)
-        .query(Header.class)
-        .optional()
-        .map(
-            it ->
-                new Conversation(
-                    id,
-                    ConversationKind.valueOf(it.kind()),
-                    it.name(),
-                    it.version(),
-                    it.lastSeq(),
-                    members(id)));
+  private Optional<Header> header(UUID id, String sql) {
+    return jdbc.sql(sql).param("id", id).query(Header.class).optional();
+  }
+
+  private static Conversation conversation(UUID id, Header it, List<Member> members) {
+    return new Conversation(
+        id, ConversationKind.valueOf(it.kind()), it.name(), it.version(), it.lastSeq(), members);
   }
 
   private List<Member> members(UUID id) {
     return jdbc.sql(
-            "select user_id, role, delivered_seq, read_seq from conversation_members"
+            "select user_id, role, delivered_seq, read_seq, muted from conversation_members"
                 + " where conversation_id = :id order by user_id")
         .param("id", id)
         .query(
@@ -64,7 +82,8 @@ public class ConversationRepositoryImpl implements ConversationRepository {
                     new UserId(rs.getObject("user_id", UUID.class)),
                     MemberRole.valueOf(rs.getString("role")),
                     rs.getLong("delivered_seq"),
-                    rs.getLong("read_seq")))
+                    rs.getLong("read_seq"),
+                    rs.getBoolean("muted")))
         .list();
   }
 
@@ -130,15 +149,116 @@ public class ConversationRepositoryImpl implements ConversationRepository {
   }
 
   @Override
-  public void markDelivered(UUID id, UserId member, long seq) {
+  public boolean markDelivered(UUID id, UserId member, long seq) {
     // Hai tab đọc hai trang cùng lúc (lost update): một UPDATE có điều kiện, chỉ tiến.
-    jdbc.sql(
-            "update conversation_members set delivered_seq = :seq"
-                + " where conversation_id = :id and user_id = :user and delivered_seq < :seq")
-        .param("id", id)
+    return jdbc.sql(
+                "update conversation_members set delivered_seq = :seq"
+                    + " where conversation_id = :id and user_id = :user and delivered_seq < :seq")
+            .param("id", id)
+            .param("user", member.value())
+            .param("seq", seq)
+            .update()
+        > 0;
+  }
+
+  @Override
+  public List<UUID> markDelivered(UserId member, Map<UUID, Long> seqs) {
+    var ids = List.copyOf(seqs.keySet());
+    // Hai tab cùng tải danh sách (deadlock, lost update): một câu lệnh, khoá các dòng theo thứ tự
+    // id cuộc trò chuyện, chỉ tiến.
+    return jdbc.sql(
+            "with target as (select * from unnest(:ids::uuid[], :seqs::bigint[]) as t(id, seq)),"
+                + " locked as (select m.conversation_id, t.seq from conversation_members m"
+                + " join target t on t.id = m.conversation_id"
+                + " where m.user_id = :user and m.delivered_seq < t.seq"
+                + " order by m.conversation_id for update of m)"
+                + " update conversation_members m set delivered_seq = l.seq from locked l"
+                + " where m.conversation_id = l.conversation_id and m.user_id = :user"
+                + " returning m.conversation_id")
+        .param("ids", ids.stream().map(UUID::toString).toArray(String[]::new))
+        .param("seqs", ids.stream().map(seqs::get).toArray(Long[]::new))
         .param("user", member.value())
-        .param("seq", seq)
-        .update();
+        .query(UUID.class)
+        .list();
+  }
+
+  @Override
+  public boolean markRead(UUID id, UserId member, long seq) {
+    // Hai thiết bị cùng báo Đã xem (lost update): một UPDATE có điều kiện, chỉ tiến. greatest giữ
+    // read_seq <= delivered_seq.
+    return jdbc.sql(
+                "update conversation_members m set read_seq = least(:seq, c.last_seq),"
+                    + " delivered_seq = greatest(m.delivered_seq, least(:seq, c.last_seq))"
+                    + " from conversations c where c.id = m.conversation_id"
+                    + " and m.conversation_id = :id and m.user_id = :user"
+                    + " and m.read_seq < least(:seq, c.last_seq)")
+            .param("id", id)
+            .param("user", member.value())
+            .param("seq", seq)
+            .update()
+        > 0;
+  }
+
+  @Override
+  public boolean mute(UUID id, UserId member, boolean muted) {
+    // Hai tab cùng bấm: điều kiện muted <> :muted nên chỉ một lần được tính là đổi.
+    return jdbc.sql(
+                "update conversation_members set muted = :muted"
+                    + " where conversation_id = :id and user_id = :user and muted <> :muted")
+            .param("id", id)
+            .param("user", member.value())
+            .param("muted", muted)
+            .update()
+        > 0;
+  }
+
+  @Override
+  public boolean isMember(UUID id, UserId user) {
+    return jdbc.sql(
+            "select exists(select 1 from conversation_members"
+                + " where conversation_id = :id and user_id = :user)")
+        .param("id", id)
+        .param("user", user.value())
+        .query(Boolean.class)
+        .single();
+  }
+
+  @Override
+  public List<ConversationSummary> summaries(UserId user, PageCursor after, int limit) {
+    var query =
+        jdbc.sql(
+                SUMMARIES
+                    + (after == null ? "" : " and (c.last_message_at, c.id) < (:at, :after)")
+                    + NEWEST_FIRST)
+            .param("user", user.value())
+            .param("limit", limit);
+    if (after != null) {
+      query =
+          query
+              .param("at", after.lastMessageAt().atOffset(ZoneOffset.UTC))
+              .param("after", after.id());
+    }
+    return query.query(ConversationRepositoryImpl::summary).list();
+  }
+
+  private static ConversationSummary summary(ResultSet rs, int row) throws SQLException {
+    var peer = rs.getObject("peer_id", UUID.class);
+    return new ConversationSummary(
+        rs.getObject("id", UUID.class),
+        ConversationKind.valueOf(rs.getString("kind")),
+        rs.getString("name"),
+        peer == null ? null : new UserId(peer),
+        new Message(
+            rs.getLong("seq"),
+            new UserId(rs.getObject("sender_id", UUID.class)),
+            null,
+            MessageKind.valueOf(rs.getString("message_kind")),
+            rs.getString("body"),
+            rs.getObject("sent_at", OffsetDateTime.class).toInstant()),
+        rs.getObject("last_message_at", OffsetDateTime.class).toInstant(),
+        rs.getLong("delivered_seq"),
+        rs.getLong("read_seq"),
+        rs.getBoolean("muted"));
   }
 
   @Override
@@ -146,7 +266,7 @@ public class ConversationRepositoryImpl implements ConversationRepository {
     return jdbc.sql(
             "select count(*) from conversation_members m"
                 + " join conversations c on c.id = m.conversation_id"
-                + " where m.user_id = :user and c.last_seq > m.read_seq")
+                + " where m.user_id = :user and c.last_seq > m.read_seq and not m.muted")
         .param("user", user.value())
         .query(Integer.class)
         .single();

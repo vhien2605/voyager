@@ -21,4 +21,22 @@ describe('messageService', () => {
       text: ' chào ',
     })
   })
+
+  it('calls the list, number, mute, read and single message as agreed', async () => {
+    const get = vi.spyOn(http, 'get').mockResolvedValue({ data: { count: 3 } })
+    const put = vi.spyOn(http, 'put').mockResolvedValue({ data: '' })
+
+    await messageService.getConversations()
+    expect(get).toHaveBeenLastCalledWith('/conversations', { params: { cursor: undefined } })
+    await messageService.getConversations('abc')
+    expect(get).toHaveBeenLastCalledWith('/conversations', { params: { cursor: 'abc' } })
+    expect(await messageService.getUnreadCount()).toBe(3)
+    expect(get).toHaveBeenLastCalledWith('/conversations/unread-count')
+    await messageService.getMessage('c1', 7)
+    expect(get).toHaveBeenLastCalledWith('/conversations/c1/messages/7')
+    await messageService.setMuted('c1', true)
+    expect(put).toHaveBeenLastCalledWith('/conversations/c1/mute', { muted: true })
+    await messageService.markRead('c1', 9)
+    expect(put).toHaveBeenLastCalledWith('/conversations/c1/read', { seq: 9 })
+  })
 })

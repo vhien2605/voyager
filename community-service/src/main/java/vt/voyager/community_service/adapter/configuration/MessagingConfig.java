@@ -8,8 +8,10 @@ import org.springframework.amqp.core.TopicExchange;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.scheduling.annotation.EnableScheduling;
 
 @Configuration
+@EnableScheduling
 @EnableConfigurationProperties(RetryProperties.class)
 public class MessagingConfig {
   public static final String QUEUE = "community.social.q";
@@ -37,5 +39,15 @@ public class MessagingConfig {
         retry,
         BindingBuilder.bind(queue).to(exchange).with("social.friend.removed"),
         BindingBuilder.bind(queue).to(exchange).with("social.user.blocked"));
+  }
+
+  /** Khai cả queue của notification-service, để tín hiệu không bị bỏ khi bên đó chưa từng chạy. */
+  @Bean
+  Declarables chatMessaging() {
+    var exchange = new TopicExchange("voyager.community");
+    // Tín hiệu cũ quá 60 giây là vô ích (client nối lại thì tự lấy), nên không có DLQ.
+    Queue queue = QueueBuilder.durable("notification.chat.q").ttl(60_000).build();
+    return new Declarables(
+        exchange, queue, BindingBuilder.bind(queue).to(exchange).with("chat.#"));
   }
 }

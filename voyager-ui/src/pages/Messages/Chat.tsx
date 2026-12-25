@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router'
+import { useLocation, useNavigate } from 'react-router'
 import { ChatAvatar } from '@/components/chat/ChatAvatar'
 import { InfoPanel } from '@/components/chat/InfoPanel'
 import { MessageList } from '@/components/chat/MessageList'
@@ -8,7 +8,8 @@ import { ScrollArea } from '@/components/chat/ScrollArea'
 import { Button } from '@/components/common/Button'
 import { PATHS } from '@/constants/paths'
 import { useAuth } from '@/hooks/useAuth'
-import { useChat, type PendingMessage } from '@/hooks/useChat'
+import type { PendingMessage } from '@/contexts/chatStore'
+import { useChat } from '@/hooks/useChat'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { Notice } from '@/pages/Messages/Notice'
 import { personName } from '@/utils/chat'
@@ -20,7 +21,8 @@ const ICON_BUTTON =
 /** Một cuộc trò chuyện; đổi cuộc thì nơi dùng phải đổi `key`. */
 export function Chat({ id }: { id: string }) {
   const myId = useAuth().user?.profile.sub ?? ''
-  const chat = useChat(id)
+  const area = useRef<ScrollArea>(null)
+  const chat = useChat(id, area)
   const { conversation, messages, pending, older } = chat
   const other = conversation?.members.find((it) => it.userId !== myId)
   const name = conversation ? personName(other) : 'Tin nhắn'
@@ -35,7 +37,11 @@ export function Chat({ id }: { id: string }) {
   // Trả tiêu điểm sau khi vẽ lại: lúc bảng còn mở, nút đang ẩn nên trình duyệt không focus được.
   const wasOpen = useRef(false)
   useEffect(() => {
-    if (wasOpen.current && !info) infoButton.current?.focus()
+    if (wasOpen.current && !info) {
+      infoButton.current?.focus()
+      // Khung tin vừa hết bị che.
+      area.current?.report()
+    }
     wasOpen.current = info
   }, [info])
 
@@ -46,10 +52,10 @@ export function Chat({ id }: { id: string }) {
     hold()
   }
 
-  // Chỉ lùi khi trước đó là một trang của ứng dụng (idx của React Router): sau khi đăng nhập
-  // từ link chat, trang trước trong lịch sử trình duyệt là trang Keycloak.
-  const back = () =>
-    void (window.history.state?.idx > 0 ? navigate(-1) : navigate(PATHS.allFriends))
+  // Vào từ danh sách thì lùi lại đúng chỗ đó; không thì thay trang này bằng danh sách, để nút Quay
+  // lại của điện thoại không nhảy qua lại, và link chat sau đăng nhập không lùi về Keycloak.
+  const fromList = useLocation().state?.fromList === true
+  const back = () => void (fromList ? navigate(-1) : navigate(PATHS.messages, { replace: true }))
 
   if (chat.missing) {
     return (
@@ -63,7 +69,7 @@ export function Chat({ id }: { id: string }) {
   const loaded = conversation && messages
 
   return (
-    <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] gap-3 md:p-3 min-[85rem]:grid-cols-[minmax(0,1fr)_20rem]">
+    <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] gap-3 min-[85rem]:grid-cols-[minmax(0,1fr)_20rem]">
       <section
         ref={panel}
         tabIndex={-1}
@@ -74,7 +80,12 @@ export function Chat({ id }: { id: string }) {
         )}
       >
         <header className="flex items-center gap-2 border-b border-line p-2">
-          <button type="button" aria-label="Quay lại" onClick={back} className={ICON_BUTTON}>
+          <button
+            type="button"
+            aria-label="Quay lại"
+            onClick={back}
+            className={cn(ICON_BUTTON, 'md:hidden')}
+          >
             <span aria-hidden className="material-symbols-outlined">
               arrow_back
             </span>
@@ -127,44 +138,60 @@ export function Chat({ id }: { id: string }) {
           </div>
         )}
         {loaded && (
-          <ScrollArea
-            sent={chat.sent}
-            onNearTop={() => older !== 'failed' && void chat.loadOlder()}
-          >
-            {messages.length > 0 && messages[0].seq > 1 && (
+          <div className="relative flex min-h-0 flex-1 flex-col">
+            {chat.hasNew && (
               <Button
-                variant="soft"
-                aria-disabled={older === 'loading'}
-                onClick={() => void chat.loadOlder()}
-                className="mx-auto mb-3 shrink-0"
+                onClick={() => {
+                  void chat.goNewest()
+                  hold()
+                }}
+                className="absolute bottom-2 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap"
               >
-                {older === 'loading' && 'Đang tải…'}
-                {older === 'failed' && 'Thử tải lại tin cũ'}
-                {older === 'idle' && 'Tải tin cũ hơn'}
+                Tin nhắn mới
               </Button>
             )}
-            {messages[0]?.seq === 1 && (
-              <p className="mb-3 text-center text-sm wrap-anywhere text-ink-2">
-                Đầu cuộc trò chuyện với <bdi>{name}</bdi>
-              </p>
-            )}
-            {messages.length + pending.length === 0 && (
-              <div className="m-auto flex max-w-full flex-col items-center gap-2 text-center">
-                <ChatAvatar person={other} size={16} />
-                <p className="max-w-full font-display text-lg font-bold wrap-anywhere">
-                  <bdi>{name}</bdi>
+            <ScrollArea
+              ref={area}
+              sent={chat.sent}
+              onNearTop={() => older !== 'failed' && void chat.loadOlder()}
+              onBottom={chat.bottomed}
+              onSeen={chat.seen}
+            >
+              {messages.length > 0 && messages[0].seq > 1 && (
+                <Button
+                  variant="soft"
+                  aria-disabled={older === 'loading'}
+                  onClick={() => void chat.loadOlder()}
+                  className="mx-auto mb-3 shrink-0"
+                >
+                  {older === 'loading' && 'Đang tải…'}
+                  {older === 'failed' && 'Thử tải lại tin cũ'}
+                  {older === 'idle' && 'Tải tin cũ hơn'}
+                </Button>
+              )}
+              {messages[0]?.seq === 1 && (
+                <p className="mb-3 text-center text-sm wrap-anywhere text-ink-2">
+                  Đầu cuộc trò chuyện với <bdi>{name}</bdi>
                 </p>
-                <p className="text-ink-2">Hãy gửi lời chào đầu tiên.</p>
-              </div>
-            )}
-            <MessageList
-              myId={myId}
-              other={other}
-              messages={messages}
-              pending={pending}
-              onResend={resend}
-            />
-          </ScrollArea>
+              )}
+              {messages.length + pending.length === 0 && (
+                <div className="m-auto flex max-w-full flex-col items-center gap-2 text-center">
+                  <ChatAvatar person={other} size={16} />
+                  <p className="max-w-full font-display text-lg font-bold wrap-anywhere">
+                    <bdi>{name}</bdi>
+                  </p>
+                  <p className="text-ink-2">Hãy gửi lời chào đầu tiên.</p>
+                </div>
+              )}
+              <MessageList
+                myId={myId}
+                other={other}
+                messages={messages}
+                pending={pending}
+                onResend={resend}
+              />
+            </ScrollArea>
+          </div>
         )}
 
         {loaded && (
@@ -177,7 +204,13 @@ export function Chat({ id }: { id: string }) {
         )}
       </section>
       {conversation && (
-        <InfoPanel myId={myId} members={conversation.members} open={info} onClose={closeInfo} />
+        <InfoPanel
+          conversationId={id}
+          myId={myId}
+          members={conversation.members}
+          open={info}
+          onClose={closeInfo}
+        />
       )}
     </div>
   )

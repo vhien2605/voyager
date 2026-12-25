@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { checkText, gapAfter, mergeMessages } from '@/utils/chat'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { checkText, listTime, mergeMessages } from '@/utils/chat'
 
 const message = (seq: number) => ({
   seq,
@@ -46,11 +46,18 @@ describe('message list', () => {
     const merged = mergeMessages([message(3), message(4)], [message(1), message(4), message(2)])
     expect(merged.map((it) => it.seq)).toEqual([1, 2, 3, 4])
   })
+})
 
-  it('finds the first hole, then what is missing at the end', () => {
-    expect(gapAfter([message(1), message(2), message(5)], 5)).toBe(2)
-    expect(gapAfter([message(1), message(2)], 4)).toBe(2)
-    expect(gapAfter([message(3), message(4)], 4)).toBeUndefined()
-    expect(gapAfter([], 4)).toBeUndefined()
+describe('time in the list', () => {
+  beforeEach(() => vi.useFakeTimers({ now: new Date(2026, 11, 25, 9, 0) }))
+  afterEach(() => vi.useRealTimers())
+
+  it.each([
+    [new Date(2026, 11, 25, 0, 5), '00:05'],
+    [new Date(2026, 11, 24, 23, 59), '24/12'],
+    [new Date(2026, 0, 3, 8, 0), '03/01'],
+    [new Date(2025, 11, 31, 23, 59), '31/12/2025'],
+  ])('%s reads %s', (at, text) => {
+    expect(listTime(at.toISOString())).toBe(text)
   })
 })
