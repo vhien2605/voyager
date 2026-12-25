@@ -51,6 +51,14 @@ import org.testcontainers.containers.GenericContainer;
 @Import(ApiGatewayApplicationTests.TestKeys.class)
 class ApiGatewayApplicationTests {
 
+  static final List<String> POST_PATHS =
+      List.of(
+          "/api/feed",
+          "/api/posts",
+          "/api/posts/cards?ids=a",
+          "/api/comments/1",
+          "/api/hashtags/posts",
+          "/api/moderation/posts/1");
   static final RSAKey KEY = key();
   static final HttpServer DOWNSTREAM = downstream();
   static final HttpServer NOTIFICATIONS = downstream();
@@ -148,6 +156,16 @@ class ApiGatewayApplicationTests {
       assertThat(get(path, token()).headers().firstValue("X-Port"))
           .as(path)
           .contains(String.valueOf(COMMUNITY.getAddress().getPort()));
+    }
+  }
+
+  @Test
+  void sendsPostRequestsToCommunityService() throws Exception {
+    for (String path : POST_PATHS) {
+      assertThat(get(path, token()).headers().firstValue("X-Port"))
+          .as(path)
+          .contains(String.valueOf(COMMUNITY.getAddress().getPort()));
+      assertThat(get(path, null).statusCode()).as(path).isEqualTo(401);
     }
   }
 
