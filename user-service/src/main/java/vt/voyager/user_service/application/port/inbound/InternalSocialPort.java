@@ -3,7 +3,7 @@ package vt.voyager.user_service.application.port.inbound;
 import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
-import vt.voyager.user_service.domain.value.Circle;
+import vt.voyager.user_service.application.dto.Circle;
 import vt.voyager.user_service.domain.value.Messageable;
 import vt.voyager.user_service.application.dto.UserSummary;
 
