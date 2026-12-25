@@ -4,7 +4,6 @@ import java.time.Clock;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
-import vt.voyager.community_service.application.dto.MentionInput;
 import vt.voyager.community_service.application.dto.NewPost;
 import vt.voyager.community_service.application.dto.PostChange;
 import vt.voyager.community_service.application.dto.PostEdit;
@@ -31,6 +30,7 @@ public class PostWriteUseCase implements PostWritePort {
   private final PostAccessUseCase access;
   private final PostViewUseCase views;
   private final PostRemovalUseCase removal;
+  private final PostTagsUseCase tags;
   private final Clock clock;
 
   @Override
@@ -46,16 +46,17 @@ public class PostWriteUseCase implements PostWritePort {
     }
     refuseShare(request.sharedPostId());
     refuseFiles(request.attachmentIds());
-    refuseMentions(request.mentions());
+    // Hỏi Circle trước khi ghi: user-service hỏng thì 503 mà chưa lưu gì.
+    var viewer = access.viewer(author, moderator);
+    var marked = tags.prepare(viewer, List.of(), request.text(), request.mentions());
     var draft =
         Post.published(
             request.clientPostId(),
             author,
-            PostText.bodyOf(request.text(), false),
+            marked.body(PostText.bodyOf(marked.counted(), false)),
             PostVisibility.of(request.visibility()),
             clock.instant());
-    // Hỏi Circle trước khi ghi: user-service hỏng thì 503 mà chưa lưu gì.
-    return new PostWrite(access.viewer(author, moderator), draft, false);
+    return new PostWrite(viewer, draft, false, marked);
   }
 
   @Override
@@ -71,6 +72,8 @@ public class PostWriteUseCase implements PostWritePort {
     }
     quota.take(clock.instant());
     posts.add(draft);
+    posts.saveMarks(draft, write.marked().mentions());
+    tags.announce(write.viewer(), draft, write.marked().added());
     quotas.save(quota);
     return write;
   }
@@ -83,12 +86,14 @@ public class PostWriteUseCase implements PostWritePort {
       throw new InvalidFieldException("version");
     }
     refuseFiles(change.attachmentIds());
-    refuseMentions(change.mentions());
+    var marked =
+        tags.prepare(viewer, posts.mentionsOf(post.id()), change.text(), change.mentions());
     return new PostEdit(
         viewer,
         postId,
-        PostText.bodyOf(change.text(), post.sharedPostId() != null),
-        PostVisibility.of(change.visibility()));
+        marked.body(PostText.bodyOf(marked.counted(), post.sharedPostId() != null)),
+        PostVisibility.of(change.visibility()),
+        marked);
   }
 
   @Override
@@ -97,6 +102,8 @@ public class PostWriteUseCase implements PostWritePort {
     var post = posts.lock(new PostId(edit.postId())).orElseThrow(PostUnavailableException::new);
     post.edit(seenVersion, edit.text(), edit.visibility(), clock.instant());
     posts.save(post);
+    posts.saveMarks(post, edit.marked().mentions());
+    tags.announce(edit.viewer(), post, edit.marked().added());
     return new PostWrite(edit.viewer(), post, false);
   }
 
@@ -130,7 +137,7 @@ public class PostWriteUseCase implements PostWritePort {
     return post;
   }
 
-  // Ba loại dưới đây story sau thay bằng phần làm thật; danh sách rỗng là không có.
+  // Hai loại dưới đây story sau thay bằng phần làm thật; danh sách rỗng là không có.
 
   private static void refuseShare(UUID sharedPostId) {
     if (sharedPostId != null) {
@@ -141,12 +148,6 @@ public class PostWriteUseCase implements PostWritePort {
   private static void refuseFiles(List<UUID> attachmentIds) {
     if (attachmentIds != null && !attachmentIds.isEmpty()) {
       throw new InvalidFieldException("attachmentIds");
-    }
-  }
-
-  private static void refuseMentions(List<MentionInput> mentions) {
-    if (mentions != null && !mentions.isEmpty()) {
-      throw new InvalidFieldException("mentions");
     }
   }
 }
