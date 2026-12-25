@@ -113,8 +113,10 @@ class WikidataEnrichmentIntegrationTest extends IngestTestSupport {
   void theWorkerQueuesAMergedPlaceThatLacksADescription_andNotOneThatHasEverything() {
     jdbc.update("update places set description = null where id = ?::uuid", seed("0106"));
 
-    ingestDaNang();
+    UUID run = ingestDaNang();
 
+    // counters.enriched: số Place của run có trong hàng Wikidata Enrichment.
+    assertThat(get("/internal/ingest-runs/" + run, TOKEN).body()).contains("\"enriched\":1");
     assertThat(row(seed("0106"))).containsEntry("qid", "Q5305270").containsEntry("status", "PENDING");
     Integer rows = jdbc.queryForObject("select count(*) from wikidata_enrichment", Integer.class);
     assertThat(rows).isEqualTo(1);

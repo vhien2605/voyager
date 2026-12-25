@@ -238,6 +238,11 @@ class WikidataEnrichmentUseCaseTest {
     public void enqueueIfNeeded(PlaceId id, Instant now) {}
 
     @Override
+    public long countForRun(UUID runId) {
+      return 0;
+    }
+
+    @Override
     public List<EnrichmentItem> claimBatch(int limit, Instant now) {
       return items.values().stream()
           .filter(i -> status.get(i.placeId()).equals("PENDING"))

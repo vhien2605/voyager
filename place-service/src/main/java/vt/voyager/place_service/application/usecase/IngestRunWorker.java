@@ -126,7 +126,7 @@ public class IngestRunWorker implements IngestWorkerPort {
         runs.updateStage(id, stage, counters, clock.instant());
       }
       merge(id, run.province(), dataDate == null ? LocalDate.now(clock.withZone(VIETNAM)) : dataDate);
-      counters = counters.withOutcomes(candidates.countOutcomes(id));
+      counters = counters.withOutcomes(candidates.countOutcomes(id)).withEnriched(enrichment.countForRun(id));
       runs.finish(id, IngestStatus.SUCCEEDED, null, counters, clock.instant());
     } catch (IngestFailedException e) {
       runs.finish(

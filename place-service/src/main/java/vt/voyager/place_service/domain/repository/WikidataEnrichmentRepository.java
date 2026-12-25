@@ -2,6 +2,7 @@ package vt.voyager.place_service.domain.repository;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.UUID;
 import vt.voyager.place_service.domain.value.EnrichmentItem;
 import vt.voyager.place_service.domain.value.PlaceId;
 
@@ -12,6 +13,9 @@ public interface WikidataEnrichmentRepository {
    * Dòng đã có (kể cả {@code DONE}) thì giữ nguyên.
    */
   void enqueueIfNeeded(PlaceId id, Instant now);
+
+  /** Số Place do Ingest Run {@code runId} tạo hoặc gộp đang có dòng trong hàng (counter {@code enriched}). */
+  long countForRun(UUID runId);
 
   /** Tối đa {@code limit} dòng {@code PENDING} có {@code next_attempt_at <= now}, cũ nhất trước. */
   List<EnrichmentItem> claimBatch(int limit, Instant now);

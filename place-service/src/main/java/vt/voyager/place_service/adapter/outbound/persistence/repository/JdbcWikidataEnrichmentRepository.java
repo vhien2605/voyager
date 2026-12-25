@@ -40,6 +40,16 @@ public class JdbcWikidataEnrichmentRepository implements WikidataEnrichmentRepos
   }
 
   @Override
+  public long countForRun(UUID runId) {
+    return jdbc.sql(
+            "select count(*) from ingest_candidates c join wikidata_enrichment w on w.place_id = c.place_id"
+                + " where c.run_id = ? and c.outcome in ('CREATED', 'MERGED')")
+        .param(runId)
+        .query(Long.class)
+        .single();
+  }
+
+  @Override
   public List<EnrichmentItem> claimBatch(int limit, Instant now) {
     return jdbc.sql(
             """
