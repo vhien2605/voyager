@@ -32,6 +32,12 @@ public interface SocialGraphRepository {
   /** Bạn bè không bị khoá. */
   List<UserId> friendsOf(UserId user);
 
+  /** Người {@code user} theo dõi, không bị khoá, theo dõi gần nhất trước. */
+  List<UserId> followedBy(UserId user, int limit);
+
+  /** Mọi người đang chặn {@code user} hoặc bị {@code user} chặn, kể cả tài khoản bị khoá. */
+  List<UserId> blockedEitherWay(UserId user);
+
   /** Một câu trả lời cho mỗi id khác nhau, id lạ cũng có; đọc trong một snapshot. */
   List<Messageable> messageable(UserId user, Collection<UserId> others);
 

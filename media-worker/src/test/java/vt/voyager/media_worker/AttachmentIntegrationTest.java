@@ -135,7 +135,7 @@ class AttachmentIntegrationTest {
 
   @ParameterizedTest
   @CsvSource({"jpg, image/jpeg", "png, image/png", "webp, image/webp"})
-  void storesTwoPrivatePicturesReportsTheirSizeAndRemovesTheOriginal(String format, String type) {
+  void storesThreePrivatePicturesReportsTheirSizeAndRemovesTheOriginal(String format, String type) {
     String key = upload(photo(format, 600, 400, 6), type);
     UUID attachment = UUID.randomUUID();
 
@@ -148,7 +148,7 @@ class AttachmentIntegrationTest {
         .contains("\"width\":400", "\"height\":600", "\"durationMs\":null");
     UUID asset = UUID.fromString(field(result, "assetId"));
     await(() -> !uploaded(key));
-    for (String variant : new String[] {"2048", "480"}) {
+    for (String variant : new String[] {"2048", "1080", "480"}) {
       String path = asset + "/" + variant + ".jpg";
       var object = storage.getObjectAsBytes(b -> b.bucket("voyager-chat").key(path));
       assertThat(object.response().contentType()).isEqualTo("image/jpeg");
@@ -205,7 +205,7 @@ class AttachmentIntegrationTest {
 
     assertThat(rabbit.receive(RESULTS, 2000)).isNull();
     assertThat(rabbit.receive("media.q.dlq")).isNull();
-    assertThat(chatObjects()).isEqualTo(before + 2);
+    assertThat(chatObjects()).isEqualTo(before + 3);
     assertThat(uploaded(key)).isFalse();
   }
 
@@ -288,7 +288,7 @@ class AttachmentIntegrationTest {
                 "select asset_id from media_assets where attachment_id = ?",
                 UUID.class,
                 attachment);
-        assertThat(chatObjects()).isEqualTo(before + 2);
+        assertThat(chatObjects()).isEqualTo(before + 3);
         assertThat(exists("voyager-chat", asset + "/2048.jpg")).isTrue();
         assertThat(uploaded(key)).isFalse();
         facade.delete(UUID.randomUUID(), asset);
@@ -328,7 +328,7 @@ class AttachmentIntegrationTest {
                 "select asset_id from media_assets where attachment_id = ?",
                 UUID.class,
                 attachment);
-        assertThat(chatObjects()).isEqualTo(before + 2 * assets.size());
+        assertThat(chatObjects()).isEqualTo(before + 3 * assets.size());
         assets.forEach(asset -> facade.delete(UUID.randomUUID(), asset));
       }
     }
@@ -370,7 +370,7 @@ class AttachmentIntegrationTest {
   }
 
   @Test
-  void deletesBothPicturesAndIgnoresARepeatedOrUnknownDelete() {
+  void deletesEveryPictureSizeAndIgnoresARepeatedOrUnknownDelete() {
     String key = upload(photo("jpg", 600, 400, 1), "image/jpeg");
     request(UUID.randomUUID(), UUID.randomUUID(), key);
     UUID asset = UUID.fromString(field(result(), "assetId"));
@@ -381,13 +381,29 @@ class AttachmentIntegrationTest {
     delete(UUID.randomUUID(), asset);
     delete(UUID.randomUUID(), UUID.randomUUID());
 
-    await(() -> !exists("voyager-chat", asset + "/2048.jpg"));
-    await(() -> !exists("voyager-chat", asset + "/480.jpg"));
+    await(() -> filesOf(asset) == 0);
     await(
         () ->
             jdbc.queryForObject(
                     "select count(*) from media_assets where asset_id = ?", Integer.class, asset)
                 == 0);
+    await(this::idle);
+    assertThat(rabbit.receive("media.q.dlq")).isNull();
+  }
+
+  /** Ảnh của tin nhắn gửi trước M17 không có 1080.jpg. */
+  @Test
+  void deletesAnOlderPictureThatHasNoMiddleSize() {
+    UUID asset = UUID.randomUUID();
+    for (String size : new String[] {"2048", "480"}) {
+      storage.putObject(
+          b -> b.bucket("voyager-chat").key(asset + "/" + size + ".jpg"),
+          RequestBody.fromBytes(new byte[] {1}));
+    }
+
+    delete(UUID.randomUUID(), asset);
+
+    await(() -> filesOf(asset) == 0);
     await(this::idle);
     assertThat(rabbit.receive("media.q.dlq")).isNull();
   }
@@ -489,6 +505,13 @@ class AttachmentIntegrationTest {
   private boolean exists(String bucket, String key) {
     return storage.listObjectsV2(b -> b.bucket(bucket).prefix(key)).contents().stream()
         .anyMatch(o -> o.key().equals(key));
+  }
+
+  private int filesOf(UUID asset) {
+    return storage
+        .listObjectsV2(b -> b.bucket("voyager-chat").prefix(asset + "/"))
+        .contents()
+        .size();
   }
 
   private int chatObjects() {

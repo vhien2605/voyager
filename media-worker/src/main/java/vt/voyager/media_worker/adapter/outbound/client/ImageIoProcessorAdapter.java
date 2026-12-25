@@ -83,10 +83,10 @@ public class ImageIoProcessorAdapter implements ImageProcessorPort {
           BufferedImage large =
               upright(
                   scale(greyWithAlpha(image), target.width, target.height), orientation(original));
-          Dimension thumb = fit(large.getWidth(), large.getHeight(), PictureImages.SMALL_EDGE);
           return new PictureImages(
               jpeg(large),
-              jpeg(scale(large, thumb.width, thumb.height)),
+              jpeg(within(large, PictureImages.MEDIUM_EDGE)),
+              jpeg(within(large, PictureImages.SMALL_EDGE)),
               large.getWidth(),
               large.getHeight());
         });
@@ -200,6 +200,11 @@ public class ImageIoProcessorAdapter implements ImageProcessorPort {
     return new Dimension(
         (int) Math.max(1, Math.round(width * ratio)),
         (int) Math.max(1, Math.round(height * ratio)));
+  }
+
+  private static BufferedImage within(BufferedImage image, int edge) {
+    Dimension target = fit(image.getWidth(), image.getHeight(), edge);
+    return scale(image, target.width, target.height);
   }
 
   /** Thu bằng cách chia đôi dần rồi mới tới đúng cỡ; nền trắng cho phần trong suốt. */

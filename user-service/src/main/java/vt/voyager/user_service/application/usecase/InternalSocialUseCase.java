@@ -10,6 +10,7 @@ import vt.voyager.user_service.application.port.inbound.InternalSocialPort;
 import vt.voyager.user_service.domain.exception.InvalidFieldException;
 import vt.voyager.user_service.domain.repository.PublicProfileRepository;
 import vt.voyager.user_service.domain.repository.SocialGraphRepository;
+import vt.voyager.user_service.domain.value.Circle;
 import vt.voyager.user_service.domain.value.InvitationQuota;
 import vt.voyager.user_service.domain.value.Messageable;
 import vt.voyager.user_service.domain.value.UserId;
@@ -31,6 +32,15 @@ public class InternalSocialUseCase implements InternalSocialPort {
   @Override
   public List<UUID> friendIds(UUID user) {
     return graph.friendsOf(new UserId(user)).stream().map(UserId::value).toList();
+  }
+
+  @Override
+  public Circle circle(UUID user) {
+    var id = new UserId(user);
+    var friends = graph.friendsOf(id);
+    var following = graph.followedBy(id, Circle.MAX_FOLLOWING);
+    // Đọc chặn sau cùng: lệnh chặn xen giữa các câu đọc vẫn có mặt, mà chặn thì thắng mọi quan hệ.
+    return new Circle(friends, following, graph.blockedEitherWay(id));
   }
 
   @Override

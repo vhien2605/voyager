@@ -3,6 +3,7 @@ package vt.voyager.user_service.application.port.inbound;
 import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
+import vt.voyager.user_service.domain.value.Circle;
 import vt.voyager.user_service.domain.value.Messageable;
 import vt.voyager.user_service.domain.value.UserSummary;
 
@@ -11,6 +12,8 @@ public interface InternalSocialPort {
   List<UserSummary> summaries(Collection<UUID> users);
 
   List<UUID> friendIds(UUID user);
+
+  Circle circle(UUID user);
 
   /** {@code user} nhắn riêng được cho những ai trong {@code others}. */
   List<Messageable> messageable(UUID user, Collection<UUID> others);

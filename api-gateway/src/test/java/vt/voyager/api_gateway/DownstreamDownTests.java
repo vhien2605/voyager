@@ -104,6 +104,17 @@ class DownstreamDownTests {
   }
 
   @Test
+  void answers503ForPostsWhenCommunityServiceIsDown(CapturedOutput output) throws Exception {
+    String token = ApiGatewayApplicationTests.token();
+
+    for (String path : ApiGatewayApplicationTests.POST_PATHS) {
+      assertUnavailable(get(path, token));
+    }
+
+    assertThat(output).contains(WARNING + "community-service").doesNotContain("\tat ");
+  }
+
+  @Test
   void answers503WhenTheConnectionIsClosedOrResetBeforeAResponse(CapturedOutput output)
       throws Exception {
     String token = ApiGatewayApplicationTests.token();
