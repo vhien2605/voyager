@@ -170,7 +170,7 @@ export function ReactionButton(props: ReactionProps) {
           FOCUS,
           small
             ? 'rounded-full px-2 py-1 text-xs font-bold hover:bg-canvas'
-            : 'flex h-10 grow items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold hover:bg-canvas',
+            : 'flex h-10 grow items-center justify-center gap-2 rounded-full px-2 text-sm font-semibold hover:bg-canvas',
           chosen?.colour ?? 'text-ink-2',
         )}
       >

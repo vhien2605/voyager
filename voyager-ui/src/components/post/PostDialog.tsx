@@ -15,7 +15,7 @@ export function PostDialog({
 }: {
   post: Post
   onChange: (update: (post: Post) => Post) => void
-  onRemove: () => void
+  onRemove: (why?: 'moderated') => void
   onClose: () => void
 }) {
   const box = useRef<HTMLDialogElement>(null)
@@ -30,7 +30,13 @@ export function PostDialog({
     if (gone) onRemove()
     onClose()
   }
-  const close = () => (unsent() ? setAsking(++asks.current) : leave())
+  const close = () => {
+    if (!unsent()) return leave()
+    box.current!.querySelectorAll('[data-unsent]').forEach((it) => {
+      it.dispatchEvent(new Event('close-asked'))
+    })
+    setAsking(++asks.current)
+  }
 
   useLayoutEffect(() => {
     const dialog = box.current!
@@ -101,8 +107,8 @@ export function PostDialog({
           <PostCard
             post={post}
             onChange={onChange}
-            onRemove={() => {
-              onRemove()
+            onRemove={(why) => {
+              onRemove(why)
               onClose()
             }}
             onComment={() => field()?.focus()}

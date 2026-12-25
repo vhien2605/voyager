@@ -83,7 +83,7 @@ class BellIntegrationTest extends NotificationTestSupport {
     for (int i = 0; i < 3; i++) {
       deliver(invitation(member("Người " + i), i));
     }
-    long seen = items(bell(binh, "")).getFirst().get("id").asLong();
+    long seen = items(bell(binh, "")).getFirst().get("position").asLong();
     deliver(invitation(member("Đến sau"), 9));
 
     assertThat(readAll(binh, seen).statusCode()).isEqualTo(204);
@@ -95,13 +95,13 @@ class BellIntegrationTest extends NotificationTestSupport {
   @Test
   void aFollowerWhoComesAfterTheGroupWasSeenStaysUnread() {
     deliver(followed(member("Trước"), binh, now));
-    long seen = items(bell(binh, "")).getFirst().get("id").asLong();
+    long seen = items(bell(binh, "")).getFirst().get("position").asLong();
     deliver(followed(member("Sau"), binh, now.plusSeconds(1)));
 
     readAll(binh, seen);
     assertThat(unread(binh)).isEqualTo(1);
 
-    long latest = items(bell(binh, "")).getFirst().get("id").asLong();
+    long latest = items(bell(binh, "")).getFirst().get("position").asLong();
     readAll(binh, latest);
     deliver(followed(member("Sau nữa"), binh, now.plusSeconds(2)));
     assertThat(items(bell(binh, ""))).extracting(it -> it.get("peopleCount").asInt())
@@ -114,12 +114,13 @@ class BellIntegrationTest extends NotificationTestSupport {
       emptyDatabase();
       deliver(followed(member("Đầu"), binh, now));
       long id = items(bell(binh, "")).getFirst().get("id").asLong();
+      long position = items(bell(binh, "")).getFirst().get("position").asLong();
       var late = followed(member("Sau"), binh, now.plusSeconds(1));
 
       var answers =
           together(
               List.<Callable<HttpResponse<String>>>of(
-                  () -> readAll(binh, id),
+                  () -> readAll(binh, position),
                   () -> read(binh, id),
                   () -> {
                     deliver(late);
