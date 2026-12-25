@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import vt.voyager.community_service.domain.aggregate.Post;
+import vt.voyager.community_service.domain.value.PostId;
 import vt.voyager.community_service.domain.value.PostVisibility;
 import vt.voyager.community_service.domain.value.ReactionCounts;
 import vt.voyager.community_service.domain.value.UserId;
@@ -34,8 +35,8 @@ abstract class FeedTestSupport extends PostTestSupport {
 
   UUID written(Member author, PostVisibility visibility, int secondsAgo, boolean broken) {
     var post =
-        new Post(
-            UUID.randomUUID(),
+        Post.reconstitute(
+            new PostId(UUID.randomUUID()),
             new UserId(author.id()),
             UUID.randomUUID(),
             "bài " + visibility,
@@ -48,9 +49,10 @@ abstract class FeedTestSupport extends PostTestSupport {
             null,
             ReactionCounts.NONE,
             0,
+            0,
             0);
     posts.add(post);
-    return post.id();
+    return post.id().value();
   }
 
   HttpResponse<String> feed(Member me, String cursor, int size) {

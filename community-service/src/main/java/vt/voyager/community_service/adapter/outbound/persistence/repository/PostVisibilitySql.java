@@ -24,7 +24,7 @@ final class PostVisibilitySql {
   /** Gắn ba tham số của {@link #VISIBLE}. */
   static StatementSpec bind(StatementSpec statement, Viewer viewer) {
     return statement
-        .param("me", viewer.id().value())
+        .param("me", viewer.user().value())
         .param("friends", array(viewer.circle().friends()))
         .param("blocked", array(viewer.circle().blocked()));
   }

@@ -1,6 +1,5 @@
 package vt.voyager.community_service.application.usecase;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -8,7 +7,6 @@ import java.util.function.BiFunction;
 import lombok.RequiredArgsConstructor;
 import vt.voyager.community_service.application.dto.FeedPage;
 import vt.voyager.community_service.application.dto.PostPage;
-import vt.voyager.community_service.application.dto.PostView;
 import vt.voyager.community_service.application.port.inbound.FeedPort;
 import vt.voyager.community_service.application.port.outbound.FeedQueryPort;
 import vt.voyager.community_service.domain.aggregate.Post;
@@ -24,9 +22,6 @@ import vt.voyager.community_service.domain.value.Viewer;
 /** Bảng tin (ADR-001) và bài của một người. Chỉ đọc, không mở giao dịch. */
 @RequiredArgsConstructor
 public class FeedUseCase implements FeedPort {
-  /** Bù cho bài bị bỏ vì người đăng bị khoá: nhiều nhất từng này lượt đọc cho một trang. */
-  private static final int MAX_ROUNDS = 5;
-
   /**
    * Từ số người này trở xuống thì hỏi thẳng từng người, không lọc trong các bài mới nhất trước. Đo
    * 2026-12-25 trên 200.000 bài của 10.000 người, trang 10 bài, trung vị (bước 1 / bước 2): 10 người
@@ -36,7 +31,7 @@ public class FeedUseCase implements FeedPort {
   private static final int FEW_AUTHORS = 50;
 
   private final PostAccessUseCase access;
-  private final PostViewUseCase views;
+  private final PostListUseCase pages;
   private final FeedQueryPort lists;
   private final UserDirectoryPort directory;
 
@@ -70,12 +65,12 @@ public class FeedUseCase implements FeedPort {
     var viewer = access.viewer(new UserId(me), false);
     var author = new UserId(authorId);
     // Đang chặn nhau, bị khoá, không tồn tại: trả lời như nhau.
-    if (!author.equals(viewer.id())
+    if (!author.equals(viewer.user())
         && (viewer.circle().blocked().contains(author)
             || !directory.require(List.of(author)).containsKey(author))) {
       throw new PostUnavailableException();
     }
-    return fill(
+    return pages.page(
         viewer,
         after,
         count,
@@ -94,7 +89,7 @@ public class FeedUseCase implements FeedPort {
           case PUBLIC ->
               (position, limit) -> lists.fromOthers(viewer, acquaintances, position, limit);
         };
-    return fill(viewer, after, count, read);
+    return pages.page(viewer, after, count, read);
   }
 
   private List<Post> circle(Viewer viewer, Set<UserId> authors, PostPosition after, int limit) {
@@ -105,26 +100,5 @@ public class FeedUseCase implements FeedPort {
       }
     }
     return lists.byAuthors(viewer, authors, after, limit);
-  }
-
-  /** Đọc tiếp cho đủ trang; mỗi lượt hỏi dư một bài để biết còn nữa không. */
-  private PostPage fill(
-      Viewer viewer,
-      PostPosition after,
-      int count,
-      BiFunction<PostPosition, Integer, List<Post>> read) {
-    var items = new ArrayList<PostView>();
-    var position = after;
-    for (int round = 0; round < MAX_ROUNDS && items.size() < count; round++) {
-      int wanted = count - items.size();
-      var found = read.apply(position, wanted + 1);
-      var batch = found.subList(0, Math.min(wanted, found.size()));
-      items.addAll(views.of(viewer, batch));
-      if (found.size() <= wanted) {
-        return new PostPage(items, null);
-      }
-      position = new PostPosition(batch.getLast().createdAt(), batch.getLast().id());
-    }
-    return new PostPage(items, position);
   }
 }

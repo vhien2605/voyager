@@ -5,13 +5,13 @@ import java.util.Set;
 import vt.voyager.community_service.domain.aggregate.Post;
 
 /** Người đang xem. Quyền xem bài chỉ viết ở đây; điều kiện SQL cho danh sách phải khớp luật này. */
-public record Viewer(UserId id, Circle circle, boolean moderator) {
+public record Viewer(UserId user, Circle circle, boolean moderator) {
 
   /** Những người của phần đầu bảng tin: mình, bạn bè và người mình theo dõi. */
   public Set<UserId> acquaintances() {
     var people = new HashSet<>(circle.friends());
     people.addAll(circle.following());
-    people.add(id);
+    people.add(user);
     return people;
   }
 
@@ -21,7 +21,7 @@ public record Viewer(UserId id, Circle circle, boolean moderator) {
    */
   public Access access(Post post, boolean authorPresent, boolean byLink) {
     var author = post.authorId();
-    if (author.equals(id)) {
+    if (author.equals(user)) {
       return Access.FULL;
     }
     if (!authorPresent || post.broken()) {

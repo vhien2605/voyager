@@ -1,25 +1,39 @@
 package vt.voyager.community_service.domain.repository;
 
-import java.util.Collection;
 import java.util.List;
+import vt.voyager.community_service.domain.value.Mention;
 import java.util.Optional;
 import java.util.UUID;
 import vt.voyager.community_service.domain.aggregate.Post;
+import vt.voyager.community_service.domain.value.PostId;
 import vt.voyager.community_service.domain.value.UserId;
-import vt.voyager.community_service.domain.value.Viewer;
 
-public interface PostRepository {
+public interface PostRepository extends Repository<Post> {
   void add(Post post);
 
-  /** Không xét quyền; người gọi phải hỏi {@link Viewer}. */
-  Optional<Post> find(UUID id);
+  /** Không xét quyền; người gọi phải hỏi {@code Viewer}. */
+  Optional<Post> find(PostId id);
 
-  /** Trong các mã này, những bài người xem thấy được ở danh sách, mới nhất trước. */
-  List<Post> findVisible(Viewer viewer, Collection<UUID> ids);
+  Optional<Post> findByClient(UserId author, UUID clientPostId);
 
   /** Khoá dòng bài tới hết giao dịch. */
-  Optional<Post> lock(UUID id);
+  Optional<Post> lock(PostId id);
 
-  /** Khoá theo người đăng tới hết giao dịch; lấy trước khoá video của người đó. */
-  void lockAuthor(UserId author);
+  /** Ghi chữ, mức xem, bình luận đóng mở, bài hỏng, version và giờ sửa; số đếm không đụng tới. */
+  void save(Post post);
+
+  /** Ghi các số đếm và revision; chữ không đụng tới. */
+  void saveCounts(Post post);
+
+  /**
+   * Thay thẻ (tách từ chữ) và người được nhắc của bài. Gọi ngay sau {@link #add} hoặc {@link #save}
+   * khi chữ được ghi, trong cùng giao dịch.
+   */
+  void saveMarks(Post post, List<Mention> mentions);
+
+  /** Người được nhắc đã lưu của bài, để sửa. */
+  List<Mention> mentionsOf(PostId id);
+
+  /** Xoá dòng bài cùng thẻ và người được nhắc; xoá cả bài đi qua {@code PostRemovalUseCase}. */
+  void remove(PostId id);
 }

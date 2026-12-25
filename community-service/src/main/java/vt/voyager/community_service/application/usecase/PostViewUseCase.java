@@ -1,5 +1,6 @@
 package vt.voyager.community_service.application.usecase;
 
+import vt.voyager.community_service.application.port.outbound.PostQueryPort;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -22,6 +23,8 @@ import vt.voyager.community_service.domain.value.Viewer;
 @RequiredArgsConstructor
 public class PostViewUseCase {
   private final UserDirectoryPort directory;
+  private final PostQueryPort queries;
+  private final MentionUseCase mentionRules;
 
   /** Giữ thứ tự; bỏ bài của người đăng đang bị khoá. */
   public List<PostView> of(Viewer viewer, List<Post> posts) {
@@ -30,7 +33,7 @@ public class PostViewUseCase {
     var shown =
         posts.stream()
             .filter(
-                it -> it.authorId().equals(viewer.id()) || people.containsKey(it.authorId()))
+                it -> it.authorId().equals(viewer.user()) || people.containsKey(it.authorId()))
             .toList();
     var files = files(shown);
     var reactions = myReactions(viewer, shown);
@@ -44,10 +47,10 @@ public class PostViewUseCase {
               post,
               author,
               viewer.access(post, true, true) == Access.READ_ONLY,
-              reactions.get(post.id()),
-              files.getOrDefault(post.id(), List.of()),
-              mentions.getOrDefault(post.id(), List.of()),
-              originals.get(post.id())));
+              reactions.get(post.id().value()),
+              files.getOrDefault(post.id().value(), List.of()),
+              mentions.getOrDefault(post.id().value(), List.of()),
+              originals.get(post.id().value())));
     }
     return views;
   }
@@ -63,7 +66,8 @@ public class PostViewUseCase {
   }
 
   private Map<UUID, List<PostView.Mention>> mentions(Viewer viewer, List<Post> posts) {
-    return Map.of();
+    return mentionRules.views(
+        viewer, queries.mentions(posts.stream().map(it -> it.id().value()).toList()));
   }
 
   private Map<UUID, PostView.SharedPost> originals(Viewer viewer, List<Post> posts) {
