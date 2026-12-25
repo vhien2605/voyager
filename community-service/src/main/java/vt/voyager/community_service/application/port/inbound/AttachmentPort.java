@@ -3,14 +3,17 @@ package vt.voyager.community_service.application.port.inbound;
 import java.util.List;
 import java.util.UUID;
 import vt.voyager.community_service.application.dto.Gallery;
-import vt.voyager.community_service.application.dto.UploadSlot;
+import vt.voyager.community_service.application.dto.UploadBatch;
 import vt.voyager.community_service.domain.value.AttachmentError;
 import vt.voyager.community_service.domain.value.GalleryCursor;
 import vt.voyager.community_service.domain.value.NewFile;
 
 public interface AttachmentPort {
-  /** Gọi ngoài giao dịch: hỏi user-service và kho rồi mới ghi bằng một câu lệnh. */
-  List<UploadSlot> requestUploads(UUID me, UUID conversation, List<NewFile> files);
+  /** Gọi ngoài giao dịch: mọi phép kiểm và link đã ký, chưa ghi gì. */
+  UploadBatch prepareUploads(UUID me, UUID conversation, List<NewFile> files);
+
+  /** Gọi trong giao dịch: xét giới hạn video rồi ghi. */
+  void storeUploads(UploadBatch batch);
 
   Gallery list(UUID me, UUID conversation, GalleryCursor after, Integer size);
 

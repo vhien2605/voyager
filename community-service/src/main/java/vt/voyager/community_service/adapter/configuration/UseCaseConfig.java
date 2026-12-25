@@ -25,6 +25,7 @@ import vt.voyager.community_service.domain.port.UserDirectoryPort;
 import vt.voyager.community_service.domain.repository.AttachmentRepository;
 import vt.voyager.community_service.domain.repository.ConversationRepository;
 import vt.voyager.community_service.domain.repository.MessageRepository;
+import vt.voyager.community_service.domain.repository.VideoSendRepository;
 
 @Configuration
 public class UseCaseConfig {
@@ -57,6 +58,7 @@ public class UseCaseConfig {
       ReceiptSignalPort receipts,
       AttachmentRepository attachments,
       ObjectStoragePort storage,
+      VideoSendRepository videos,
       Clock clock) {
     return new MessageUseCase(
         conversations,
@@ -68,6 +70,7 @@ public class UseCaseConfig {
         receipts,
         attachments,
         storage,
+        videos,
         clock);
   }
 
@@ -89,9 +92,10 @@ public class UseCaseConfig {
       ObjectStoragePort storage,
       MessageablePort messageable,
       EventPublisherPort events,
+      VideoSendRepository videos,
       Clock clock) {
     return new AttachmentUseCase(
-        conversations, attachments, storage, messageable, events, clock);
+        conversations, attachments, storage, messageable, events, videos, clock);
   }
 
   @Bean
