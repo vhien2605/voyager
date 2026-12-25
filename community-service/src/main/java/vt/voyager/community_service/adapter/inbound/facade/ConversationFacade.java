@@ -39,7 +39,7 @@ public class ConversationFacade {
     var view = conversations.view(me, id);
     var it = view.conversation();
     return new ConversationResponse(
-        it.id(),
+        it.id().value(),
         it.kind().name(),
         it.name(),
         it.version(),
@@ -112,7 +112,7 @@ public class ConversationFacade {
     long micros = ChronoUnit.MICROS.between(Instant.EPOCH, cursor.lastMessageAt());
     return Base64.getUrlEncoder()
         .withoutPadding()
-        .encodeToString((micros + ":" + cursor.id()).getBytes(StandardCharsets.US_ASCII));
+        .encodeToString((micros + ":" + cursor.conversationId()).getBytes(StandardCharsets.US_ASCII));
   }
 
   private static PageCursor decode(String text) {

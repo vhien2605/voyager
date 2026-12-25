@@ -9,6 +9,7 @@ import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.bind.Bindable;
@@ -29,6 +30,8 @@ class ServiceTokenIntegrationTest extends ApiTestSupport {
   @Autowired FriendsPort friends;
   @Autowired UserDirectoryPort directory;
 
+  /** USERS dùng chung mọi lớp: độ trễ lớp trước để lại không được lọt vào đây. */
+  @BeforeEach
   @AfterEach
   void recover() {
     USERS.rejections.set(0);
@@ -128,6 +131,11 @@ class ServiceTokenIntegrationTest extends ApiTestSupport {
 
   @Test
   void atMostEightSummaryCallsRunAtOnce() throws Exception {
+    // Lời gọi bị treo từ lớp trước còn nằm ở máy chủ giả thì chờ chúng xong rồi mới đếm.
+    var limit = System.nanoTime() + Duration.ofSeconds(40).toNanos();
+    while (USERS.summaryInFlight.get() > 0 && System.nanoTime() < limit) {
+      Thread.sleep(100);
+    }
     ask();
     USERS.maxSummaryInFlight.set(0);
     USERS.summaryDelayMillis = 100;

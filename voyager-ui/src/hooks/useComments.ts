@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { usePostSignal } from '@/hooks/usePostSignal'
 import { commentService } from '@/services/commentService'
 import type { ApiError } from '@/types/api'
 import type { PostComment } from '@/types/post'
@@ -148,16 +149,55 @@ export function useComments(postId: string, focusId: string | undefined, onGone:
     if (!branches[rootId]?.loaded) void loadReplies(rootId)
   }
 
-  const update = (id: string, change: Partial<PostComment>) => {
-    const apply = (list: PostComment[]) =>
-      list.map((it) => (it.id === id ? { ...it, ...change } : it))
+  const revise = useCallback((id: string, make: (old: PostComment) => PostComment) => {
+    const apply = (list: PostComment[]) => list.map((it) => (it.id === id ? make(it) : it))
     setRoots(apply)
     setBranches((all) =>
       Object.fromEntries(
         Object.entries(all).map(([key, it]) => [key, { ...it, items: apply(it.items) }]),
       ),
     )
-  }
+  }, [])
+  const update = (id: string, change: Partial<PostComment>) =>
+    revise(id, (it) => ({ ...it, ...change }))
+
+  /** Đang đọc lại bình luận nào: nhiều nơi cùng hỏi thì chỉ gửi một lần. */
+  const reading = useRef(new Map<string, Promise<PostComment>>())
+  const reread = useCallback(
+    (id: string) => {
+      let asked = reading.current.get(id)
+      if (!asked) {
+        asked = commentService
+          .get(id)
+          .then(
+            ({ comment }) => {
+              // Câu trả lời chậm không được đè bản sửa mới hơn.
+              revise(id, (shown) => (comment.version >= shown.version ? comment : shown))
+              return comment
+            },
+            (error) => {
+              lost(error)
+              throw error
+            },
+          )
+          .finally(() => reading.current.delete(id))
+        reading.current.set(id, asked)
+      }
+      return asked
+    },
+    [revise, lost],
+  )
+
+  // Ảnh của bình luận đã xử lý xong hoặc hỏng. Câu trả lời đang bay có thể cũ hơn tín hiệu: chờ nó
+  // xong rồi hỏi lại.
+  usePostSignal(postId, (commentId) => {
+    if (!commentId) return
+    void Promise.resolve(reading.current.get(commentId))
+      .catch(() => {})
+      .then(() => reread(commentId))
+      // Lỗi thì lần tải sau sẽ thấy.
+      .catch(() => {})
+  })
 
   const remove = ({ id, rootId }: PostComment) => {
     if (!rootId) return dropRoot(id)
@@ -180,6 +220,7 @@ export function useComments(postId: string, focusId: string | undefined, onGone:
     loadReplies,
     add,
     update,
+    reread,
     remove,
   }
 }

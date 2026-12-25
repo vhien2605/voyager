@@ -2,9 +2,11 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { PostCard } from '@/components/post/PostCard'
+import { tokenOf } from '@/components/post/testComments'
 import { testPost } from '@/components/post/testPost'
 import { AuthContext } from '@/contexts/authContext'
 import { commentService } from '@/services/commentService'
+import { moderationService } from '@/services/moderationService'
 import { postService } from '@/services/postService'
 import { reactionService } from '@/services/reactionService'
 import { userService } from '@/services/userService'
@@ -24,6 +26,9 @@ vi.mock('@/components/post/PostDialog', () => ({
       hộp bài
     </button>
   ),
+}))
+vi.mock('@/services/moderationService', () => ({
+  moderationService: { removePost: vi.fn(), removeComment: vi.fn() },
 }))
 const posts = vi.mocked(postService)
 
@@ -297,5 +302,95 @@ describe('PostCard with its parts', () => {
     click('Đóng')
     click('Bỏ thay đổi')
     expect(onRemove).toHaveBeenCalled()
+  })
+})
+
+describe('PostCard for a moderator', () => {
+  const remove = vi.mocked(moderationService.removePost)
+  beforeEach(() => {
+    vi.resetAllMocks()
+    vi.mocked(userService.getMe).mockReturnValue(new Promise(() => {}))
+  })
+  afterEach(cleanup)
+
+  function as(role: string, post = testPost(), me = 'mod') {
+    const user = { profile: { sub: me }, access_token: tokenOf(role) } as never
+    render(
+      <AuthContext value={{ user, loading: false, refresh: async () => {} }}>
+        <MemoryRouter>
+          <PostCard post={post} onChange={onChange} onRemove={onRemove} />
+        </MemoryRouter>
+      </AuthContext>,
+    )
+  }
+  const items = () =>
+    ['Sửa bài viết', 'Xoá bài viết', 'Gỡ vì vi phạm'].filter((name) =>
+      screen.queryByRole('button', { name }),
+    )
+  const ask = () => {
+    click('Tuỳ chọn bài viết')
+    click('Gỡ vì vi phạm')
+  }
+
+  it('a user has no menu on the post of somebody else', () => {
+    as('USER')
+    expect(menu()).toBeNull()
+  })
+
+  it.each(['MODERATOR', 'ADMIN', 'SUPER_ADMIN'])(
+    '%s only removes the post of somebody else, also a read-only one',
+    (role) => {
+      as(role, testPost({ readOnly: true }))
+      click('Tuỳ chọn bài viết')
+      expect(items()).toEqual(['Gỡ vì vi phạm'])
+      expect(screen.queryByRole('button', { name: /Thích|Bình luận|Chia sẻ/ })).toBeNull()
+    },
+  )
+
+  it('a moderator has the usual menu on their own post', () => {
+    as('MODERATOR', testPost(), testPost().author.userId)
+    click('Tuỳ chọn bài viết')
+    expect(items()).toEqual(['Sửa bài viết', 'Xoá bài viết'])
+  })
+
+  it('asks first, then removes and says why the post left', async () => {
+    remove.mockResolvedValue()
+    as('MODERATOR')
+    ask()
+    expect(screen.getByRole('dialog', { name: 'Gỡ bài viết này?' }).textContent).toContain(
+      'Bài cùng bình luận, cảm xúc, ảnh sẽ mất hẳn và người đăng được báo. Không lấy lại được.',
+    )
+    expect(remove).not.toHaveBeenCalled()
+
+    click('Gỡ')
+
+    await waitFor(() => expect(onRemove).toHaveBeenCalledWith('moderated'))
+    expect(remove).toHaveBeenCalledWith('p1')
+    expect(posts.remove).not.toHaveBeenCalled()
+  })
+
+  it('a post already gone: the usual notice, not "removed"', async () => {
+    remove.mockRejectedValue({ status: 404 })
+    as('MODERATOR')
+    ask()
+    click('Gỡ')
+
+    expect((await screen.findByRole('status')).textContent).toContain('Bài viết không còn xem được')
+    expect(onRemove).not.toHaveBeenCalled()
+    click('Đóng thông báo')
+    expect(onRemove).toHaveBeenCalled()
+  })
+
+  it.each([
+    [403, 'Bạn không còn quyền gỡ nội dung'],
+    [503, 'Chưa gỡ được. Vui lòng thử lại.'],
+  ])('on %i says so and keeps the post', async (status, message) => {
+    remove.mockRejectedValue({ status })
+    as('MODERATOR')
+    ask()
+    click('Gỡ')
+
+    expect((await screen.findByRole('alert')).textContent).toContain(message)
+    expect(onRemove).not.toHaveBeenCalled()
   })
 })

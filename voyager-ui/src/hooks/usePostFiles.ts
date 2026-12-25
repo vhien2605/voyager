@@ -7,12 +7,13 @@ import type { PostFile } from '@/types/post'
 import { isVideo } from '@/utils/video'
 
 /** File của hộp soạn bài: những mục bài đã có (bỏ được) và những file mới sẽ tải lên. */
-export function usePostFiles(stored: PostFile[]) {
+export function usePostFiles(stored: PostFile[], single?: boolean) {
   const [removed, setRemoved] = useState<string[]>([])
   const kept = stored.filter((it) => !removed.includes(it.id))
   const { tray, checking, add, remove } = useTray({
     count: kept.length,
     video: kept.some((it) => it.kind === 'VIDEO'),
+    single,
   })
   /** File đã tải xong được nhớ ở đây: gửi lại sau lỗi không tải lần nữa. */
   const uploads = useRef(new Map<File, UploadFile>())
@@ -64,7 +65,14 @@ export function usePostFiles(stored: PostFile[]) {
     }
   }
 
+  /** Đã gửi xong: khay và những gì đã tải không còn dùng nữa. */
+  const clear = () => {
+    for (const { key } of [...tray.pictures, ...tray.refused]) remove(key)
+    uploads.current.clear()
+  }
+
   return {
+    clear,
     tray,
     checking,
     add,

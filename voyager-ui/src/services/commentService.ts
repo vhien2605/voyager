@@ -27,9 +27,11 @@ export const commentService = {
       clientCommentId: string
       replyToId?: string
       text: string
+      attachmentId?: string
       mentions?: MentionRequest[]
     },
   ) => (await http.post<PostComment>(`${post(postId)}/comments`, body)).data,
+  /** `attachmentId` là trạng thái cuối: thiếu là gỡ ảnh. */
   update: async (
     id: string,
     body: { version: number; text: string; attachmentId?: string; mentions?: MentionRequest[] },

@@ -37,3 +37,6 @@ export const post = (more: Partial<Post> = {}): Post =>
     createdAt: '2026-12-20T07:00:00Z',
     ...more,
   })
+
+/** Token giả chỉ để giao diện đọc vai trò. */
+export const tokenOf = (role: string) => `x.${btoa(`{"realm_access":{"roles":["${role}"]}}`)}.y`

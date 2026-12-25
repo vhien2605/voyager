@@ -57,14 +57,18 @@ const load = vi.fn<(cursor?: string) => Promise<FeedPage>>()
 function open({
   composer = false,
   strict = false,
+  second = false,
   onMissing = undefined as undefined | (() => void),
 } = {}) {
   function Other() {
     const navigate = useNavigate()
     return (
-      <button type="button" onClick={() => void navigate(-1)}>
-        về
-      </button>
+      <>
+        <button type="button" onClick={() => void navigate(-1)}>
+          về
+        </button>
+        {second && <PostList name="posts" load={load} empty={<p>chưa có gì</p>} />}
+      </>
     )
   }
   function List() {
@@ -286,6 +290,20 @@ describe('PostList', () => {
     })
     expect(texts()).toEqual(['bài đã sửa'])
     expect(load).toHaveBeenCalledTimes(1)
+  })
+
+  it('takes what one list changes or drops into the lists left before', async () => {
+    load.mockResolvedValue(page(['1', '2']))
+    open({ second: true })
+    await screen.findByText('bài 2')
+    fireEvent.click(screen.getByRole('button', { name: 'mở bài' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'đổi 1' }))
+    fireEvent.click(screen.getByRole('button', { name: 'gỡ 2' }))
+    fireEvent.click(screen.getByRole('button', { name: 'về' }))
+    await screen.findByRole('button', { name: 'mở bài' })
+
+    expect(texts()).toEqual(['bài 1 sửa'])
+    expect(load).toHaveBeenCalledTimes(2)
   })
 
   it('loads again after the lists were forgotten', async () => {

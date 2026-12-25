@@ -1,7 +1,5 @@
 package vt.voyager.community_service.adapter;
 
-import static org.assertj.core.api.Assertions.assertThat;
-
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -12,11 +10,18 @@ import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.testcontainers.postgresql.PostgreSQLContainer;
+import static org.assertj.core.api.Assertions.assertThat;
+import vt.voyager.community_service.adapter.outbound.persistence.repository.AttachmentQueryAdapter;
 import vt.voyager.community_service.adapter.outbound.persistence.repository.AttachmentRepositoryImpl;
-import vt.voyager.community_service.adapter.outbound.persistence.repository.ConversationRepositoryImpl;
-import vt.voyager.community_service.adapter.outbound.persistence.repository.MessageRepositoryImpl;
+import vt.voyager.community_service.adapter.outbound.persistence.repository.ConversationQueryAdapter;
+import vt.voyager.community_service.adapter.outbound.persistence.repository.MessageQueryAdapter;
+import vt.voyager.community_service.domain.aggregate.Attachment;
+import vt.voyager.community_service.domain.value.AttachmentId;
+import vt.voyager.community_service.domain.value.AttachmentKind;
+import vt.voyager.community_service.domain.value.ConversationId;
 import vt.voyager.community_service.domain.value.GalleryCursor;
 import vt.voyager.community_service.domain.value.GalleryWindow;
+import vt.voyager.community_service.domain.value.MessageId;
 import vt.voyager.community_service.domain.value.MessageWindow;
 import vt.voyager.community_service.domain.value.UserId;
 
@@ -76,25 +81,30 @@ class AttachmentQueryPlanTest {
       var conversation =
           jdbc.sql("select md5('c7')::uuid").query(UUID.class).single();
       var measured = JdbcClient.create(dataSource);
-      var messages = new MessageRepositoryImpl(measured);
+      var messages = new MessageQueryAdapter(measured);
       var files = new AttachmentRepositoryImpl(measured);
-      var conversations = new ConversationRepositoryImpl(measured);
+      var pictures = new AttachmentQueryAdapter(measured);
+      var conversations = new ConversationQueryAdapter(measured);
+      var talk = new ConversationId(conversation);
       var owner = new UserId(user);
 
-      assertThat(messages.find(conversation, MessageWindow.of(null, null, null, 50)))
-          .hasSize(50);
-      messages.find(conversation, MessageWindow.of(301L, null, null, 50));
-      messages.find(conversation, 300);
-      messages.findSent(conversation, owner, UUID.randomUUID());
+      assertThat(messages.find(talk, MessageWindow.of(null, null, null, 50))).hasSize(50);
+      messages.find(talk, MessageWindow.of(301L, null, null, 50));
+      messages.find(new MessageId(talk, 300));
+      messages.findSent(talk, owner, UUID.randomUUID());
       assertThat(conversations.summaries(owner, null, 21)).hasSize(21);
-      assertThat(files.gallery(conversation, GalleryWindow.of(null, 30), 31)).hasSize(31);
-      files.gallery(conversation, GalleryWindow.of(new GalleryCursor(300, 4), 30), 31);
-      files.sendable(conversation, owner, List.of(UUID.randomUUID()), Instant.now());
-      files.attach(
-          conversation, owner, List.of(UUID.randomUUID()), 501, Instant.now(), Instant.now());
-      files.removeOf(conversation, 200);
+      assertThat(pictures.gallery(talk, GalleryWindow.of(null, 30), 31)).hasSize(31);
+      pictures.gallery(talk, GalleryWindow.of(new GalleryCursor(300, 4), 30), 31);
+      var unknown = new AttachmentId(UUID.randomUUID());
+      files.find(owner, List.of(unknown));
+      files.lock(owner, List.of(unknown));
+      files.lock(unknown);
+      files.save(
+          List.of(
+              Attachment.request(unknown, talk, owner, AttachmentKind.IMAGE, Instant.now())));
+      files.removeOf(new MessageId(talk, 200));
       files.removeAbandoned(Instant.now(), 500);
-      files.failStuck(Instant.now(), 500);
+      files.lockStuck(Instant.now(), 500);
 
       var log = postgres.getLogs();
       System.out.println(log.substring(log.indexOf("duration:")));

@@ -4,8 +4,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import org.springframework.stereotype.Component;
 import vt.voyager.community_service.adapter.inbound.restful.dto.response.PostResponse;
+import vt.voyager.community_service.application.dto.AttachmentView;
 import vt.voyager.community_service.application.dto.PostView;
-import vt.voyager.community_service.domain.value.Attachment;
 import vt.voyager.community_service.domain.value.ReactionCounts;
 import vt.voyager.community_service.domain.value.ReactionKind;
 
@@ -60,7 +60,7 @@ public class PostResponses {
   }
 
   /** Link ký và cỡ ảnh do story ảnh, video điền. */
-  private static PostResponse.File file(Attachment it) {
+  private static PostResponse.File file(AttachmentView it) {
     return new PostResponse.File(
         it.id(),
         it.kind().name(),

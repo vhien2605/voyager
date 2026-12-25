@@ -3,10 +3,12 @@ import { Link } from 'react-router'
 import { ChatAvatar } from '@/components/chat/ChatAvatar'
 import { CommentForm } from '@/components/post/CommentForm'
 import { CommentText } from '@/components/post/CommentText'
+import { PostMedia } from '@/components/post/PostMedia'
 import { ReactionButton } from '@/components/post/ReactionButton'
 import { ReactionSummary } from '@/components/post/ReactionSummary'
 import { publicProfilePath } from '@/constants/paths'
 import type { MentionRequest } from '@/services/postService'
+import type { ApiError } from '@/types/api'
 import type { PostComment, Reactions } from '@/types/post'
 import { personName } from '@/utils/chat'
 import { cn } from '@/utils/cn'
@@ -25,23 +27,29 @@ export function CommentItem({
   highlighted,
   canEdit,
   canDelete,
+  takedown,
   canReact,
   onReply,
   onEdit,
   onDelete,
   onReactions,
+  onReread,
   onGone,
 }: {
   comment: PostComment
   highlighted: boolean
   canEdit: boolean
   canDelete: boolean
+  /** Mục xoá là "Gỡ vì vi phạm" của kiểm duyệt viên. */
+  takedown: boolean
   canReact: boolean
   /** Vắng mặt khi không ai được viết. */
   onReply?: () => void
-  onEdit: (text: string, mentions?: MentionRequest[]) => Promise<void>
+  onEdit: (text: string, mentions?: MentionRequest[], attachmentId?: string) => Promise<void>
   onDelete: () => void
   onReactions: (reactions: Reactions) => void
+  /** Đọc lại bình luận này từ máy chủ. */
+  onReread: () => Promise<PostComment>
   onGone: () => void
 }) {
   const { author, reactions } = comment
@@ -92,6 +100,16 @@ export function CommentItem({
   }
 
   const target = { type: 'comment' as const, id: comment.id }
+  const picture = comment.attachment
+  // Link ảnh hết hạn: đọc lại bình luận để có link mới.
+  const renew = () =>
+    onReread().then(
+      ({ attachment }) => ({ attachments: attachment ? [attachment] : [] }),
+      ({ status }: ApiError) => {
+        if (status === 404) onGone()
+        return undefined
+      },
+    )
 
   return (
     <article
@@ -111,11 +129,14 @@ export function CommentItem({
             initial={comment.text}
             saved={comment.text}
             savedMentions={comment.mentions}
+            attachment={picture}
             postId={comment.postId}
             inputRef={field}
             onCancel={() => setEditing(false)}
-            onSubmit={async (text, _, mentions) => {
-              if (text !== comment.text) await onEdit(text, mentions)
+            onSubmit={async (text, _, mentions, attachmentId) => {
+              if (text !== comment.text || attachmentId !== picture?.id) {
+                await onEdit(text, mentions, attachmentId)
+              }
               setEditing(false)
             }}
           />
@@ -138,7 +159,19 @@ export function CommentItem({
                   )}
                 </p>
                 <CommentText text={comment.text} mentions={comment.mentions} />
-                {/* Ảnh của bình luận (comment.attachment): story 3 đặt ở đây. */}
+                {/* Ảnh hỏng chỉ người viết nhận được; người khác thấy câu này. */}
+                {!comment.text && !picture && (
+                  <p className="text-sm text-ink-2">Ảnh không hiển thị được</p>
+                )}
+                {picture && (
+                  <PostMedia
+                    size="comment"
+                    items={[picture]}
+                    renew={renew}
+                    // Bỏ mục hỏng là sửa bình luận mà không kèm ảnh.
+                    onDrop={canEdit ? () => onEdit(comment.text) : undefined}
+                  />
+                )}
               </div>
               {(canEdit || canDelete) && (
                 <div
@@ -163,7 +196,7 @@ export function CommentItem({
                     </span>
                   </button>
                   {menu && (
-                    <div className="absolute top-full right-0 z-30 mt-1 w-44 rounded-3xl border border-line bg-white p-2 shadow-card">
+                    <div className="absolute top-full right-0 z-30 mt-1 w-52 rounded-3xl border border-line bg-white p-2 shadow-card">
                       {canEdit && (
                         <button
                           type="button"
@@ -185,9 +218,9 @@ export function CommentItem({
                           className={ITEM}
                         >
                           <span aria-hidden className="material-symbols-outlined">
-                            delete
+                            {takedown ? 'gavel' : 'delete'}
                           </span>
-                          Xoá
+                          {takedown ? 'Gỡ vì vi phạm' : 'Xoá'}
                         </button>
                       )}
                     </div>

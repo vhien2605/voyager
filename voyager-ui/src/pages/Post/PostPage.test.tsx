@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { createMemoryRouter, Link, MemoryRouter, Route, RouterProvider, Routes } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { tokenOf } from '@/components/post/testComments'
 import { testPost } from '@/components/post/testPost'
 import type { Post } from '@/types/post'
 import { changeKeptPost } from '@/hooks/usePostList'
@@ -10,6 +11,7 @@ import { PostPage } from '@/pages/Post/PostPage'
 import { RequireAuth } from '@/routes/RequireAuth'
 import { router } from '@/routes/router'
 import { authService } from '@/services/authService'
+import { moderationService } from '@/services/moderationService'
 import { postService } from '@/services/postService'
 
 vi.mock('@/services/postService', () => ({
@@ -17,6 +19,9 @@ vi.mock('@/services/postService', () => ({
 }))
 vi.mock('@/services/userService', () => ({ userService: { getMe: vi.fn() } }))
 vi.mock('@/services/authService', () => ({ authService: { login: vi.fn() } }))
+vi.mock('@/services/moderationService', () => ({
+  moderationService: { removePost: vi.fn(), removeComment: vi.fn() },
+}))
 const posts = vi.mocked(postService)
 vi.mock('@/hooks/usePostList', () => ({ changeKeptPost: vi.fn() }))
 vi.mock('@/components/post/Comments', () => ({
@@ -52,9 +57,9 @@ const value = (user: unknown) => ({
   refresh: async () => {},
 })
 
-function open(path = '/posts/p1') {
+function open(path = '/posts/p1', user: unknown = { profile: { sub: 'me' } }) {
   render(
-    <AuthContext value={value({ profile: { sub: 'me' } })}>
+    <AuthContext value={value(user)}>
       <MemoryRouter initialEntries={[path]}>
         <Link to="/posts/p1?comment=c2">dòng chuông khác</Link>
         <Routes>
@@ -131,6 +136,21 @@ describe('PostPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'mất bài' }))
 
     expect(screen.getByText('Bài viết không còn xem được')).toBeTruthy()
+    expect(changeKeptPost).toHaveBeenCalledWith('p1')
+  })
+
+  it('says that a moderator removed the post', async () => {
+    posts.get.mockResolvedValue(testPost())
+    vi.mocked(moderationService.removePost).mockResolvedValue()
+    open('/posts/p1', { profile: { sub: 'mod' }, access_token: tokenOf('MODERATOR') })
+    await shown()
+
+    for (const name of ['Tuỳ chọn bài viết', 'Gỡ vì vi phạm', 'Gỡ']) {
+      fireEvent.click(screen.getByRole('button', { name }))
+    }
+
+    expect(await screen.findByText('Đã gỡ bài viết')).toBeTruthy()
+    expect(screen.queryByText('Sáng nay lên Sơn Trà.')).toBeNull()
     expect(changeKeptPost).toHaveBeenCalledWith('p1')
   })
 
