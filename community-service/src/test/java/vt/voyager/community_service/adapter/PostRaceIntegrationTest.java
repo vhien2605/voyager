@@ -66,7 +66,7 @@ class PostRaceIntegrationTest extends PostTestSupport {
     for (int round = 0; round < ROUNDS; round++) {
       var post = post(a.id(), PostVisibility.PUBLIC, false);
       posts.add(post);
-      var id = post.id();
+      var id = post.id().value();
 
       var responses =
           together(

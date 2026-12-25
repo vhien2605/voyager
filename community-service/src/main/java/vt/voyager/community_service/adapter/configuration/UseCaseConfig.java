@@ -6,6 +6,7 @@ import org.springframework.context.annotation.Configuration;
 import vt.voyager.community_service.application.usecase.PostWriteUseCase;
 import vt.voyager.community_service.application.usecase.PostRemovalUseCase;
 import vt.voyager.community_service.application.port.inbound.PostWritePort;
+import vt.voyager.community_service.domain.repository.PostQuotaRepository;
 import vt.voyager.community_service.domain.repository.PostRepository;
 import vt.voyager.community_service.domain.port.CirclePort;
 import vt.voyager.community_service.application.usecase.PostViewUseCase;
@@ -164,11 +165,12 @@ public class UseCaseConfig {
   @Bean
   PostWritePort postWritePort(
       PostRepository posts,
+      PostQuotaRepository quotas,
       PostAccessUseCase access,
       PostViewUseCase views,
       PostRemovalUseCase removal,
       Clock clock) {
-    return new PostWriteUseCase(posts, access, views, removal, clock);
+    return new PostWriteUseCase(posts, quotas, access, views, removal, clock);
   }
 
   @Bean

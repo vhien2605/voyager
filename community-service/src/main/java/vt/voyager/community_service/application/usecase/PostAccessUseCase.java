@@ -9,6 +9,7 @@ import vt.voyager.community_service.domain.port.CirclePort;
 import vt.voyager.community_service.domain.port.UserDirectoryPort;
 import vt.voyager.community_service.domain.repository.PostRepository;
 import vt.voyager.community_service.domain.value.Access;
+import vt.voyager.community_service.domain.value.PostId;
 import vt.voyager.community_service.domain.value.UserId;
 import vt.voyager.community_service.domain.value.Viewer;
 
@@ -43,7 +44,7 @@ public class PostAccessUseCase {
    */
   public Post lock(Viewer viewer, UUID postId) {
     return posts
-        .lock(postId)
+        .lock(new PostId(postId))
         .filter(it -> viewer.access(it, true, false) == Access.FULL)
         .orElseThrow(PostUnavailableException::new);
   }
@@ -53,11 +54,11 @@ public class PostAccessUseCase {
     // tên đang hỏng.
     var post =
         posts
-            .find(postId)
+            .find(new PostId(postId))
             .filter(it -> viewer.access(it, true, true).compareTo(least) >= 0)
             .orElseThrow(PostUnavailableException::new);
     var author = post.authorId();
-    if (!author.equals(viewer.id())
+    if (!author.equals(viewer.user())
         && !directory.require(List.of(author)).containsKey(author)) {
       throw new PostUnavailableException();
     }

@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.support.TransactionTemplate;
 import vt.voyager.community_service.adapter.inbound.scheduler.PostCleanupJob;
+import vt.voyager.community_service.domain.value.PostId;
 import vt.voyager.community_service.domain.value.PostVisibility;
 
 /** TC-001, TC-006, TC-007: đăng, sửa, xoá bài chữ. */
@@ -237,7 +238,7 @@ class PostWriteIntegrationTest extends PostTestSupport {
 
     transactions.executeWithoutResult(
         status -> {
-          posts.lock(id);
+          posts.lock(new PostId(id));
           for (var response :
               List.of(edit(a, id, change(1, "x", "PUBLIC")), delete(a, id))) {
             assertThat(response.statusCode()).isEqualTo(409);
