@@ -12,13 +12,19 @@ public record MediaAsset(
     MediaKind kind,
     Long requestSeq,
     UUID attachmentId,
-    Instant createdAt) {
+    Instant createdAt)
+    implements Aggregate<UUID> {
 
   public MediaAsset {
     boolean avatar = kind == MediaKind.AVATAR;
     if (avatar != (requestSeq != null) || avatar == (attachmentId != null)) {
       throw new IllegalArgumentException("Trường không khớp loại file " + kind);
     }
+  }
+
+  @Override
+  public UUID id() {
+    return assetId;
   }
 
   public static MediaAsset avatar(UUID assetId, UUID ownerId, long requestSeq, Instant createdAt) {
