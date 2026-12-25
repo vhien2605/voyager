@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ReactionButton } from '@/components/post/ReactionButton'
 import { REACTIONS } from '@/constants/reactions'
-import type { ReactionTarget } from '@/hooks/useReaction'
+import type { ReactionTarget } from '@/types/post'
 import { reactionService } from '@/services/reactionService'
 import type { ReactionKind, Reactions } from '@/types/post'
 

@@ -1,10 +1,12 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { PostCard } from '@/components/post/PostCard'
 import { testPost } from '@/components/post/testPost'
 import { AuthContext } from '@/contexts/authContext'
+import { commentService } from '@/services/commentService'
 import { postService } from '@/services/postService'
+import { reactionService } from '@/services/reactionService'
 import { userService } from '@/services/userService'
 import type { Post } from '@/types/post'
 
@@ -12,17 +14,28 @@ vi.mock('@/services/postService', () => ({
   postService: { create: vi.fn(), get: vi.fn(), update: vi.fn(), remove: vi.fn() },
 }))
 vi.mock('@/services/userService', () => ({ userService: { getMe: vi.fn() } }))
+vi.mock('@/services/commentService', () => ({ commentService: { setCommenting: vi.fn() } }))
+vi.mock('@/services/reactionService', () => ({
+  reactionService: { put: vi.fn(), remove: vi.fn(), people: vi.fn() },
+}))
+vi.mock('@/components/post/PostDialog', () => ({
+  PostDialog: ({ onClose }: { onClose: () => void }) => (
+    <button type="button" onClick={onClose}>
+      hộp bài
+    </button>
+  ),
+}))
 const posts = vi.mocked(postService)
 
 const onChange = vi.fn()
 const onRemove = vi.fn()
 
-function show(post: Post, me = 'me') {
+function show(post: Post, me = 'me', onComment?: () => void) {
   const user = { profile: { sub: me } } as never
   return render(
     <AuthContext value={{ user, loading: false, refresh: async () => {} }}>
       <MemoryRouter>
-        <PostCard post={post} onChange={onChange} onRemove={onRemove} />
+        <PostCard post={post} onChange={onChange} onRemove={onRemove} onComment={onComment} />
       </MemoryRouter>
     </AuthContext>,
   )
@@ -143,5 +156,144 @@ describe('PostCard', () => {
     click('Tuỳ chọn bài viết')
     fireEvent.keyDown(screen.getByRole('button', { name: 'Sửa bài viết' }), { key: 'Escape' })
     expect(screen.queryByRole('button', { name: 'Sửa bài viết' })).toBeNull()
+  })
+})
+
+const busy = {
+  commentCount: 3,
+  shareCount: 2,
+  reactions: {
+    total: 1,
+    counts: { LIKE: 1, LOVE: 0, HAHA: 0, WOW: 0, SAD: 0, ANGRY: 0 },
+    mine: null,
+  },
+}
+/** Áp mọi lần `onChange` lên bài, như cha của thẻ làm. */
+const applied = (post: Post) => onChange.mock.calls.reduce((now, [update]) => update(now), post)
+
+describe('PostCard with its parts', () => {
+  beforeEach(() => {
+    vi.resetAllMocks()
+    vi.mocked(userService.getMe).mockReturnValue(new Promise(() => {}))
+  })
+  afterEach(() => {
+    cleanup()
+    vi.useRealTimers()
+  })
+
+  it('shows the counts and the row of buttons, with room for the menu of reactions', () => {
+    const { container } = show(testPost(busy))
+
+    expect(screen.getByRole('button', { name: /1 cảm xúc/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: '3 bình luận' })).toBeTruthy()
+    expect(screen.getByText('2 lượt chia sẻ')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Thích' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Bình luận' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /Chia sẻ/ })).toBeNull()
+    expect(container.querySelector('.overflow-hidden [aria-keyshortcuts]')).toBeNull()
+  })
+
+  it('says nothing about a number that is 0', () => {
+    show(testPost())
+    expect(screen.queryByText(/\d+ (bình luận|lượt chia sẻ|cảm xúc)/)).toBeNull()
+  })
+
+  it('leaves out only the number that is 0', () => {
+    show(testPost({ shareCount: 2 }))
+    expect(screen.queryByText('0 bình luận')).toBeNull()
+    cleanup()
+    show(testPost({ commentCount: 3 }))
+    expect(screen.queryByText('0 lượt chia sẻ')).toBeNull()
+  })
+
+  it('has neither line for a read-only post', () => {
+    show(testPost({ ...busy, readOnly: true }))
+    expect(screen.queryByRole('button', { name: /bình luận|Bình luận|Thích|cảm xúc/ })).toBeNull()
+    expect(screen.queryByText('2 lượt chia sẻ')).toBeNull()
+  })
+
+  it.each(['Bình luận', '3 bình luận'])('"%s" opens the box over the page', (name) => {
+    show(testPost(busy))
+    expect(screen.queryByText('hộp bài')).toBeNull()
+    click(name)
+    click('hộp bài')
+    expect(screen.queryByText('hộp bài')).toBeNull()
+  })
+
+  it.each(['Bình luận', '3 bình luận'])('"%s" calls onComment when given', (name) => {
+    const onComment = vi.fn()
+    show(testPost(busy), 'me', onComment)
+    click(name)
+    expect(onComment).toHaveBeenCalled()
+    expect(screen.queryByText('hộp bài')).toBeNull()
+  })
+
+  it.each([
+    [true, 'Tắt bình luận', false],
+    [false, 'Bật bình luận', true],
+  ])('turns commenting (open %s) with "%s"', async (commentsOpen, name, next) => {
+    vi.mocked(commentService.setCommenting).mockResolvedValue()
+    show(testPost({ commentsOpen }))
+    click('Tuỳ chọn bài viết')
+    click(name)
+
+    await waitFor(() => expect(onChange).toHaveBeenCalled())
+    expect(commentService.setCommenting).toHaveBeenCalledWith('p1', next)
+    expect(applied(testPost({ commentsOpen })).commentsOpen).toBe(next)
+  })
+
+  it('says when commenting could not be turned off, and changes nothing', async () => {
+    vi.mocked(commentService.setCommenting).mockRejectedValue({ status: 503 })
+    show(testPost())
+    click('Tuỳ chọn bài viết')
+    click('Tắt bình luận')
+
+    expect((await screen.findByRole('alert')).textContent).toContain('Chưa tắt được bình luận')
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  const gone = async () => {
+    expect((await screen.findByRole('status')).textContent).toContain('Bài viết không còn xem được')
+    expect(screen.queryByText('Sáng nay lên Sơn Trà.')).toBeNull()
+  }
+
+  it('a post gone while turning commenting off: a short notice, then it is removed', async () => {
+    vi.mocked(commentService.setCommenting).mockRejectedValue({ status: 404 })
+    show(testPost())
+    click('Tuỳ chọn bài viết')
+    click('Tắt bình luận')
+
+    await gone()
+    expect(onRemove).not.toHaveBeenCalled()
+    click('Đóng thông báo')
+    expect(onRemove).toHaveBeenCalled()
+  })
+
+  it('a post gone while reacting: the notice removes it by itself after a while', async () => {
+    vi.useFakeTimers()
+    vi.mocked(reactionService.put).mockRejectedValue({ status: 404 })
+    show(testPost())
+    click('Thích')
+    await act(() => vi.advanceTimersByTimeAsync(400))
+
+    expect(screen.getByRole('status').textContent).toContain('Bài viết không còn xem được')
+    await act(() => vi.advanceTimersByTimeAsync(6000))
+    expect(onRemove).toHaveBeenCalledTimes(1)
+  })
+
+  it('a post gone while editing: the text stays, closing the composer removes it', async () => {
+    posts.update.mockRejectedValue({ status: 404 })
+    show(testPost())
+    click('Tuỳ chọn bài viết')
+    click('Sửa bài viết')
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'của tôi' } })
+    click('Lưu')
+
+    await screen.findByRole('alert')
+    expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('của tôi')
+    expect(onRemove).not.toHaveBeenCalled()
+    click('Đóng')
+    click('Bỏ thay đổi')
+    expect(onRemove).toHaveBeenCalled()
   })
 })

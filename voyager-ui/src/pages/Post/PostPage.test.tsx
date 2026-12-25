@@ -1,7 +1,9 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { createMemoryRouter, MemoryRouter, Route, RouterProvider, Routes } from 'react-router'
+import { createMemoryRouter, Link, MemoryRouter, Route, RouterProvider, Routes } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { testPost } from '@/components/post/testPost'
+import type { Post } from '@/types/post'
+import { changeKeptPost } from '@/hooks/usePostList'
 import { PATHS } from '@/constants/paths'
 import { AuthContext } from '@/contexts/authContext'
 import { PostPage } from '@/pages/Post/PostPage'
@@ -16,6 +18,33 @@ vi.mock('@/services/postService', () => ({
 vi.mock('@/services/userService', () => ({ userService: { getMe: vi.fn() } }))
 vi.mock('@/services/authService', () => ({ authService: { login: vi.fn() } }))
 const posts = vi.mocked(postService)
+vi.mock('@/hooks/usePostList', () => ({ changeKeptPost: vi.fn() }))
+vi.mock('@/components/post/Comments', () => ({
+  Comments: ({
+    post,
+    focusId,
+    onChange,
+    onGone,
+  }: {
+    post: Post
+    focusId?: string
+    onChange: (update: (post: Post) => Post) => void
+    onGone: () => void
+  }) => (
+    <>
+      <p>
+        bình luận của {post.id}, mở {focusId ?? 'không'}
+      </p>
+      <textarea data-comment-field aria-label="Viết bình luận" />
+      <button type="button" onClick={() => onChange((it) => ({ ...it, text: 'đã đổi' }))}>
+        đổi bài
+      </button>
+      <button type="button" onClick={onGone}>
+        mất bài
+      </button>
+    </>
+  ),
+}))
 
 const value = (user: unknown) => ({
   user: user as never,
@@ -23,10 +52,11 @@ const value = (user: unknown) => ({
   refresh: async () => {},
 })
 
-function open() {
+function open(path = '/posts/p1') {
   render(
     <AuthContext value={value({ profile: { sub: 'me' } })}>
-      <MemoryRouter initialEntries={['/posts/p1']}>
+      <MemoryRouter initialEntries={[path]}>
+        <Link to="/posts/p1?comment=c2">dòng chuông khác</Link>
         <Routes>
           <Route path="/posts/:postId" element={<PostPage />} />
           <Route path="/" element={<p>Trang chủ</p>} />
@@ -37,8 +67,80 @@ function open() {
 }
 
 describe('PostPage', () => {
-  beforeEach(() => vi.resetAllMocks())
+  beforeEach(() => {
+    vi.resetAllMocks()
+    window.scrollTo = vi.fn()
+  })
   afterEach(cleanup)
+
+  const shown = () => screen.findByText('Sáng nay lên Sơn Trà.')
+
+  it('has the comments below the card; the button of the card goes into the field', async () => {
+    posts.get.mockResolvedValue(testPost())
+    open()
+    await shown()
+
+    expect(screen.getByText('bình luận của p1, mở không')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Bình luận' }))
+    expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Viết bình luận' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('opens the comment of the address, and another one without loading again', async () => {
+    posts.get.mockResolvedValue(testPost())
+    open('/posts/p1?comment=c1')
+    await shown()
+    expect(screen.getByText('bình luận của p1, mở c1')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('link', { name: 'dòng chuông khác' }))
+
+    expect(screen.getByText('bình luận của p1, mở c2')).toBeTruthy()
+    expect(posts.get).toHaveBeenCalledTimes(1)
+  })
+
+  it('starts at the top, unless the address scrolls to a comment', async () => {
+    posts.get.mockResolvedValue(testPost())
+    open('/posts/p1?comment=c1')
+    await shown()
+    expect(window.scrollTo).not.toHaveBeenCalled()
+    cleanup()
+
+    open()
+    await shown()
+    expect(window.scrollTo).toHaveBeenCalledWith(0, 0)
+  })
+
+  it('tells the remembered lists what changed here', async () => {
+    posts.get.mockResolvedValue(testPost())
+    open()
+    await shown()
+
+    fireEvent.click(screen.getByRole('button', { name: 'đổi bài' }))
+
+    expect(await screen.findByText('đã đổi')).toBeTruthy()
+    const [id, update] = vi.mocked(changeKeptPost).mock.calls[0]
+    expect(id).toBe('p1')
+    expect(update!(testPost()).text).toBe('đã đổi')
+  })
+
+  it('gone while commenting: says so and drops it from the lists', async () => {
+    posts.get.mockResolvedValue(testPost())
+    open()
+    await shown()
+
+    fireEvent.click(screen.getByRole('button', { name: 'mất bài' }))
+
+    expect(screen.getByText('Bài viết không còn xem được')).toBeTruthy()
+    expect(changeKeptPost).toHaveBeenCalledWith('p1')
+  })
+
+  it('a post that cannot be read is dropped from the lists', async () => {
+    posts.get.mockRejectedValue({ status: 404 })
+    open()
+
+    await screen.findByText('Bài viết không còn xem được')
+    expect(changeKeptPost).toHaveBeenCalledWith('p1')
+  })
 
   it('is registered for signed-in people', () => {
     const signedIn = router.routes[0].children!.find((it) => it.children)!
@@ -48,7 +150,7 @@ describe('PostPage', () => {
   it('shows loading, then the post', async () => {
     posts.get.mockResolvedValue(testPost())
     open()
-    expect(screen.getByRole('status').textContent).toContain('Đang tải bài viết')
+    expect(screen.getByRole('status', { name: 'Đang tải bài viết' })).toBeTruthy()
 
     expect(await screen.findByText('Sáng nay lên Sơn Trà.')).toBeTruthy()
     expect(posts.get).toHaveBeenCalledWith('p1')

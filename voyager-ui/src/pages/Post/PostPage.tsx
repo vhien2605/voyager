@@ -1,10 +1,13 @@
-import { useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Link, useParams, useSearchParams } from 'react-router'
 import { Button } from '@/components/common/Button'
+import { Comments } from '@/components/post/Comments'
 import { PostCard } from '@/components/post/PostCard'
+import { PostSkeleton } from '@/components/post/PostSkeleton'
 import { EmptyState } from '@/components/social/EmptyState'
 import { PATHS } from '@/constants/paths'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
+import { changeKeptPost } from '@/hooks/usePostList'
 import { postService } from '@/services/postService'
 import type { ApiError } from '@/types/api'
 import type { Post } from '@/types/post'
@@ -21,15 +24,36 @@ export function PostPage() {
   }>()
   const [attempt, setAttempt] = useState(0)
   const current = answer?.asked === postId ? answer : undefined
+  const post = current?.post
+  const focusId = useSearchParams()[0].get('comment') ?? undefined
+  const thread = useRef<HTMLDivElement>(null)
+
+  // Tới từ bảng tin thì bắt đầu ở đầu trang; có `?comment=` thì bình luận đó tự cuộn tới.
+  // Chỉ xét lúc đổi bài: mở bình luận khác của cùng bài không được kéo về đầu.
+  useLayoutEffect(() => {
+    if (!focusId) window.scrollTo(0, 0)
+  }, [postId]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Câu trả lời muộn của bài trước không được ghi vào bài đang mở.
+  const change = (id: string, update: (post: Post) => Post) => {
+    changeKeptPost(id, update)
+    setAnswer((it) => (it?.asked === id && it.post ? { ...it, post: update(it.post) } : it))
+  }
+  const drop = (id: string) => {
+    changeKeptPost(id)
+    setAnswer((it) => (it?.asked === id ? { asked: id, failure: 'gone' } : it))
+  }
 
   useEffect(() => {
     let active = true
     postService.get(postId).then(
       (post) => active && setAnswer({ asked: postId, post }),
-      // 400: mã trong địa chỉ không phải mã bài.
-      ({ status }: ApiError) =>
-        active &&
-        setAnswer({ asked: postId, failure: status === 404 || status === 400 ? 'gone' : 'failed' }),
+      ({ status }: ApiError) => {
+        // 400: mã trong địa chỉ không phải mã bài.
+        const gone = status === 404 || status === 400
+        if (gone) changeKeptPost(postId)
+        if (active) setAnswer({ asked: postId, failure: gone ? 'gone' : 'failed' })
+      },
     )
     return () => {
       active = false
@@ -37,53 +61,51 @@ export function PostPage() {
   }, [postId, attempt])
 
   return (
-    <>
-      {/* Nền xám nhạt của các màn cộng đồng, phủ cả cửa sổ. */}
-      <div aria-hidden className="fixed inset-0 -z-10 bg-canvas" />
-      <div className="mx-auto max-w-2xl">
-        <h1 className="sr-only">Bài viết</h1>
-        {!current && (
-          <div role="status" className="min-h-40 rounded-3xl bg-white p-4 shadow-card">
-            <span className="sr-only">Đang tải bài viết…</span>
-            <div aria-hidden className="flex items-center gap-3">
-              <span className="size-10 rounded-full bg-canvas" />
-              <span className="h-4 w-40 rounded-full bg-canvas" />
-            </div>
-            <div aria-hidden className="mt-4 h-4 rounded-full bg-canvas" />
-            <div aria-hidden className="mt-2 h-4 w-2/3 rounded-full bg-canvas" />
-          </div>
-        )}
-        {current?.post && (
+    <div className="mx-auto max-w-2xl">
+      <h1 className="sr-only">Bài viết</h1>
+      {!current && <PostSkeleton count={1} />}
+      {post && (
+        <div key={post.id} ref={thread} className="flex flex-col gap-4">
           <PostCard
-            key={current.post.id}
-            post={current.post}
-            onChange={(update) => setAnswer((it) => it?.post && { ...it, post: update(it.post) })}
-            onRemove={() => setAnswer({ asked: postId, failure: 'gone' })}
+            post={post}
+            onChange={(update) => change(post.id, update)}
+            onRemove={() => drop(post.id)}
+            onComment={() =>
+              thread.current?.querySelector<HTMLElement>('[data-comment-field]')?.focus()
+            }
           />
-        )}
-        {current?.failure === 'gone' && (
-          <EmptyState icon="visibility_off" title="Bài viết không còn xem được">
-            <p>Bài đã bị xoá hoặc bạn không thuộc nhóm được xem.</p>
-            <Link to={PATHS.home} className="mt-3 inline-block font-semibold text-primary">
-              Về trang chủ
-            </Link>
-          </EmptyState>
-        )}
-        {current?.failure === 'failed' && (
-          <EmptyState icon="cloud_off" title="Không tải được bài viết">
-            <p role="alert">Kiểm tra kết nối rồi thử lại.</p>
-            <Button
-              className="mt-3"
-              onClick={() => {
-                setAnswer(undefined)
-                setAttempt((it) => it + 1)
-              }}
-            >
-              Thử lại
-            </Button>
-          </EmptyState>
-        )}
-      </div>
-    </>
+          <div className="flex flex-col rounded-3xl bg-white px-4 py-3 shadow-card">
+            <Comments
+              post={post}
+              focusId={focusId}
+              onChange={(update) => change(post.id, update)}
+              onGone={() => drop(post.id)}
+            />
+          </div>
+        </div>
+      )}
+      {current?.failure === 'gone' && (
+        <EmptyState icon="visibility_off" title="Bài viết không còn xem được">
+          <p>Bài đã bị xoá hoặc bạn không thuộc nhóm được xem.</p>
+          <Link to={PATHS.home} className="mt-3 inline-block font-semibold text-primary">
+            Về trang chủ
+          </Link>
+        </EmptyState>
+      )}
+      {current?.failure === 'failed' && (
+        <EmptyState icon="cloud_off" title="Không tải được bài viết">
+          <p role="alert">Kiểm tra kết nối rồi thử lại.</p>
+          <Button
+            className="mt-3"
+            onClick={() => {
+              setAnswer(undefined)
+              setAttempt((it) => it + 1)
+            }}
+          >
+            Thử lại
+          </Button>
+        </EmptyState>
+      )}
+    </div>
   )
 }

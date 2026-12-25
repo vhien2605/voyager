@@ -1,3 +1,4 @@
+import { testPost } from '@/components/post/testPost'
 import type { Post, PostComment, Reactions } from '@/types/post'
 
 const none = (): Reactions => ({
@@ -29,21 +30,10 @@ export const comment = (id: string, more: Partial<PostComment> = {}): PostCommen
   ...more,
 })
 
-export const post = (more: Partial<Post> = {}): Post => ({
-  id: 'p1',
-  author: someone('chu', 'Chủ Bài'),
-  text: 'Bài về Đà Lạt',
-  visibility: 'PUBLIC',
-  createdAt: '2026-12-20T07:00:00Z',
-  editedAt: null,
-  version: 1,
-  commentsOpen: true,
-  commentCount: 0,
-  shareCount: 0,
-  reactions: none(),
-  attachments: [],
-  mentions: [],
-  sharedPost: null,
-  readOnly: false,
-  ...more,
-})
+export const post = (more: Partial<Post> = {}): Post =>
+  testPost({
+    author: someone('chu', 'Chủ Bài'),
+    text: 'Bài về Đà Lạt',
+    createdAt: '2026-12-20T07:00:00Z',
+    ...more,
+  })

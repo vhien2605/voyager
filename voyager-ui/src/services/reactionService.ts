@@ -1,7 +1,6 @@
-import type { ReactionTarget } from '@/hooks/useReaction'
 import { http } from '@/services/http'
 import type { ChatPerson } from '@/types/api'
-import type { ReactionKind, Reactions } from '@/types/post'
+import type { ReactionKind, ReactionTarget, Reactions } from '@/types/post'
 
 export interface ReactionPeoplePage {
   total: number

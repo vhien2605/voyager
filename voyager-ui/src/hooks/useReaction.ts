@@ -1,12 +1,8 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { reactionService } from '@/services/reactionService'
 import type { ApiError } from '@/types/api'
-import type { ReactionKind, Reactions } from '@/types/post'
-
-export interface ReactionTarget {
-  type: 'post' | 'comment'
-  id: string
-}
+import type { ReactionKind, ReactionTarget, Reactions } from '@/types/post'
+import { clockTime } from '@/utils/timeAgo'
 
 export interface ReactionProps {
   target: ReactionTarget
@@ -37,12 +33,10 @@ interface Change {
 // Ngoài component: một chỗ hiện ở hai nơi, hay bị vẽ lại từ đầu, vẫn không có hai yêu cầu cùng lúc.
 const changes = new Map<string, Change>()
 
-const seconds = new Intl.DateTimeFormat('vi-VN', { timeStyle: 'medium', hour12: false })
-
 function problem({ status, retryAt }: ApiError) {
   if (status === 0) return 'Không có kết nối. Chưa lưu được cảm xúc.'
   if (status === 429) {
-    const from = retryAt ? `từ ${seconds.format(new Date(retryAt))}` : 'sau ít phút'
+    const from = retryAt ? `từ ${clockTime(retryAt)}` : 'sau ít phút'
     return `Bạn bày tỏ quá nhanh. Làm tiếp được ${from}.`
   }
   if (status === 503) return 'Máy chủ đang bận. Chưa lưu được cảm xúc, vui lòng thử lại sau.'

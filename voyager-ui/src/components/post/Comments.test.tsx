@@ -342,7 +342,7 @@ describe('Comments', () => {
     menu('c1', 'Chỉnh sửa')
     const box = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Sửa bình luận' })
     expect(box.value).toBe('chữ c1')
-    expect(document.activeElement).toBe(box)
+    await waitFor(() => expect(document.activeElement).toBe(box))
     type('đã sửa', box)
     enter(box)
 
@@ -507,8 +507,8 @@ describe('Comments', () => {
     expect(texts()).toEqual(['chữ c1', 'chữ r1', 'chữ r2', 'chữ c5'])
     const target = document.querySelector('[data-comment="r2"]')!
     await waitFor(() => expect(target.getAttribute('data-highlighted')).toBe('true'))
-    expect(scrolled).toContain(target)
-    expect(document.activeElement).toBe(target)
+    await waitFor(() => expect(scrolled).toContain(target))
+    await waitFor(() => expect(document.activeElement).toBe(target))
     delete (Element.prototype as Partial<Element>).scrollIntoView
   })
 
@@ -545,5 +545,22 @@ describe('Comments', () => {
     expect(texts()[1]!.length).toBeLessThan(600)
     press('Xem thêm')
     expect(texts()[1]).toBe('x'.repeat(600))
+  })
+
+  it('marks the form while something typed is not sent', async () => {
+    service.list.mockResolvedValue(page([comment('c1', { author: someone('toi', 'Tôi') })]))
+    open()
+    await screen.findByText('chữ c1')
+    const unsent = () => document.querySelectorAll('[data-unsent]').length
+    expect(unsent()).toBe(0)
+    type('dở', field())
+    expect(unsent()).toBe(1)
+    type('', field())
+    expect(unsent()).toBe(0)
+
+    menu('c1', 'Chỉnh sửa')
+    expect(unsent()).toBe(0)
+    type('chữ khác', screen.getByRole('textbox', { name: 'Sửa bình luận' }))
+    expect(unsent()).toBe(1)
   })
 })

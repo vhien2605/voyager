@@ -20,10 +20,13 @@ export function PostComposer({
   post,
   onClose,
   onSaved,
+  onGone,
 }: {
   post?: Post
   onClose: () => void
   onSaved: (post: Post) => void
+  /** Đang sửa mà bài đã mất: gọi lúc đóng hộp, để chữ còn đọc được tới lúc đó. */
+  onGone?: () => void
 }) {
   // Một mã cho cả lần mở: gửi lại sau lỗi không ra hai bài.
   const [clientPostId] = useState(() => crypto.randomUUID())
@@ -37,6 +40,7 @@ export function PostComposer({
   const [asking, setAsking] = useState(false)
   const [error, setError] = useState<string>()
   const sending = useRef(false)
+  const gone = useRef(false)
 
   // Chưa biết mức hồ sơ thì chưa có mức để sẵn: không đoán, để không đăng rộng hơn ý người viết.
   const visibility = picked ?? (me && FROM_PROFILE[me.visibility])
@@ -60,10 +64,14 @@ export function PostComposer({
     }
   }, [])
 
+  const leave = () => {
+    if (gone.current) onGone?.()
+    onClose()
+  }
   const close = () => {
     if (busy) return
     if (changed) setAsking(true)
-    else onClose()
+    else leave()
   }
 
   const send = async (event: FormEvent) => {
@@ -110,8 +118,10 @@ export function PostComposer({
       } else if (code === 'POST_LIMIT') {
         const when = retryAt ? `lúc ${messageTime(retryAt)}` : 'sau'
         setError(`Bạn đã đăng 50 bài trong 24 giờ. Đăng tiếp được ${when}.`)
-      } else if (status === 404) setError('Bài viết không còn xem được.')
-      else if (status === 400) setError('Bài viết chưa hợp lệ. Xem lại nội dung rồi thử lại.')
+      } else if (status === 404) {
+        gone.current = Boolean(base)
+        setError('Bài viết không còn xem được.')
+      } else if (status === 400) setError('Bài viết chưa hợp lệ. Xem lại nội dung rồi thử lại.')
       else {
         const action = base ? 'Lưu' : 'Đăng'
         setError(`Chưa ${action.toLowerCase()} được. Kiểm tra kết nối rồi bấm ${action} lại.`)
@@ -130,7 +140,7 @@ export function PostComposer({
           <Button data-safe variant="ghost" onClick={() => setAsking(false)}>
             Viết tiếp
           </Button>
-          <Button onClick={onClose}>{post ? 'Bỏ thay đổi' : 'Bỏ bài'}</Button>
+          <Button onClick={leave}>{post ? 'Bỏ thay đổi' : 'Bỏ bài'}</Button>
         </div>
       </Dialog>
     )
@@ -139,7 +149,12 @@ export function PostComposer({
   const author = post?.author ?? me
   const name = author?.displayName ?? 'Bạn'
   return (
-    <Dialog title={post ? 'Sửa bài viết' : 'Tạo bài viết'} busy={busy} onClose={close}>
+    <Dialog
+      title={post ? 'Sửa bài viết' : 'Tạo bài viết'}
+      busy={busy}
+
+      onClose={close}
+    >
       <button
         type="button"
         aria-label="Đóng"

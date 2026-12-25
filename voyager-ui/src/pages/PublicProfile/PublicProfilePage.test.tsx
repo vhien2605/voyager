@@ -188,6 +188,7 @@ describe('PublicProfilePage', () => {
     expect(screen.queryByRole('button', { name: 'Nhắn tin' })).toBeNull()
   })
 
+  const about = () => screen.getByRole('heading', { name: 'Giới thiệu' })
   const onePost = { items: [{ id: 'p1', text: 'bài của Bình' } as never], nextCursor: null }
   const before = (first: Element, second: Element) =>
     !!(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING)
@@ -205,8 +206,24 @@ describe('PublicProfilePage', () => {
       ),
     ).toBe(true)
     expect(screen.getByRole('link', { name: 'Bài viết' }).getAttribute('href')).toBe('/u/binh')
+    const tabs = [...screen.getByRole('navigation', { name: 'Mục hồ sơ' }).children]
+    expect(tabs.map((it) => it.textContent).slice(0, 2)).toEqual(['Bài viết', 'Giới thiệu'])
+    expect(tabs[1].getAttribute('href')).toBe('/u/binh/about')
+    // Màn hẹp: phần giới thiệu không nằm dưới danh sách bài cuộn mãi.
+    const about = screen.getByRole('heading', { name: 'Giới thiệu' })
+    expect(about.closest('.max-md\\:hidden')).toBeTruthy()
     expect(screen.queryByText('ô đăng')).toBeNull()
     expect(feedService.ofAuthor).toHaveBeenCalledWith('1', undefined)
+  })
+
+  it('has the introduction on its own tab, at every width', async () => {
+    users.getByUsername.mockResolvedValue({ ...summary, styles: [], interests: [] })
+    open('/u/binh/about')
+
+    const about = await screen.findByRole('heading', { name: 'Giới thiệu' })
+    expect(about.closest('.max-md\\:hidden')).toBeNull()
+    expect(screen.queryByRole('heading', { name: 'Bài viết' })).toBeNull()
+    expect(feedService.ofAuthor).not.toHaveBeenCalled()
   })
 
   it('shows the posts of a closed profile while the rest stays closed', async () => {
@@ -246,7 +263,8 @@ describe('PublicProfilePage', () => {
 
     await screen.findByRole('heading', { name: 'Giới thiệu' })
     await vi.waitFor(() => expect(screen.queryByRole('heading', { name: 'Bài viết' })).toBeNull())
-    expect(screen.getByRole('link', { name: 'Giới thiệu' })).toBeTruthy()
+    expect(screen.getAllByRole('link', { name: 'Giới thiệu' })).toHaveLength(1)
+    expect(about().closest('.max-md\\:hidden')).toBeNull()
     expect(screen.queryByRole('alert')).toBeNull()
   })
 

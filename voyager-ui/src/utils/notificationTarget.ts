@@ -1,4 +1,4 @@
-import { PATHS, publicProfilePath } from '@/constants/paths'
+import { PATHS, postPath, publicProfilePath } from '@/constants/paths'
 import type { NotificationItem, NotificationKind } from '@/types/api'
 
 const KNOWN: Record<NotificationKind, true> = {
@@ -27,7 +27,7 @@ export function notificationTarget({
   if (kind === 'CONTENT_REMOVED') return null
   if (postId) {
     const comment = commentId ? `?comment=${encodeURIComponent(commentId)}` : ''
-    return `/posts/${encodeURIComponent(postId)}${comment}`
+    return `${postPath(postId)}${comment}`
   }
   if (kind === 'FRIEND_REQUEST') return PATHS.friends
   const username = people[0]?.username
