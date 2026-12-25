@@ -12,7 +12,7 @@ import vt.voyager.notification_service.domain.value.Deed;
 import vt.voyager.notification_service.domain.value.NotificationKind;
 import vt.voyager.notification_service.domain.value.UserId;
 
-public interface NotificationRepository {
+public interface NotificationRepository extends Repository<Notification> {
   /** Event của cùng một bài xử lý lần lượt, giữ tới hết giao dịch. Lấy trước khoá chuông. */
   void lockPost(UUID postId);
 

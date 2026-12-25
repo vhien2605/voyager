@@ -14,7 +14,7 @@ import vt.voyager.notification_service.domain.value.UserId;
  * người; {@code position} là chỗ đứng trong chuông, tăng mỗi lần có việc gộp thêm.
  */
 public record Notification(
-    long id,
+    Long id,
     long position,
     NotificationKind kind,
     Instant createdAt,
@@ -24,7 +24,8 @@ public record Notification(
     UUID postId,
     UUID commentId,
     ContentKind contentKind,
-    Instant contentAt) {
+    Instant contentAt)
+    implements Aggregate<Long> {
 
   /** Người bị khoá không có trong danh bạ nên không hiện và không được đếm. */
   public List<Person> visibleIn(Map<UserId, Person> directory) {
