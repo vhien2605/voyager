@@ -57,6 +57,13 @@ class NoInstanceTests {
     assertThat(output).doesNotContain("\tat ");
   }
 
+  /** TC-032: place-service tắt thì GET Place công khai vẫn nhận 503 có mã, không phải 401. */
+  @Test
+  void placeReadsAnswer503WithoutAToken() throws Exception {
+    DownstreamDownTests.assertUnavailable(
+        ApiGatewayApplicationTests.send(port, "GET", "/api/places", null));
+  }
+
   /** Route /ws dùng dạng lb:ws://, khác các route HTTP. */
   @Test
   void answersAWebSocketHandshakeWith503AndOneShortLine(CapturedOutput output) {

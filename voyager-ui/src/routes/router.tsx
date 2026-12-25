@@ -10,6 +10,7 @@ import { BlockedPage } from '@/pages/Friends/BlockedPage'
 import { PeopleGridPage } from '@/pages/Friends/PeopleGridPage'
 import { NotificationsPage } from '@/pages/Notifications/NotificationsPage'
 import { PeoplePage } from '@/pages/People/PeoplePage'
+import { PlaceDetailPage } from '@/pages/PlaceDetail/PlaceDetailPage'
 import { PreferencesPage } from '@/pages/Preferences/PreferencesPage'
 import { ProfilePage } from '@/pages/Profile/ProfilePage'
 import { PublicProfilePage } from '@/pages/PublicProfile/PublicProfilePage'
@@ -23,6 +24,8 @@ export const router = createBrowserRouter([
     children: [
       { path: PATHS.home, element: <HomePage /> },
       { path: PATHS.authCallback, element: <AuthCallbackPage /> },
+      // Công khai: khách chưa đăng nhập vẫn xem được (FR-013).
+      { path: PATHS.placeDetail, element: <PlaceDetailPage /> },
       {
         element: <RequireAuth />,
         children: [

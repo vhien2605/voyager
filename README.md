@@ -28,6 +28,7 @@ Agent gọi nghiệp vụ qua MCP tool tới API của service sở hữu, khôn
 eureka-server/  Service registry
 api-gateway/    Spring Cloud Gateway: JWT, CORS, thu hồi phiên
 user-service/   Hồ sơ người dùng (domain, application, adapter)
+place-service/  Danh mục địa điểm công khai: tìm kiếm, chi tiết (domain, application, adapter)
 media-worker/   Xử lý ảnh đại diện (domain, application, adapter)
 notification-service/  Chuông thông báo (domain, application, adapter)
 voyager-ui/     Frontend React + TypeScript + Vite
@@ -39,16 +40,17 @@ infra/          PostgreSQL, Redis, Keycloak, RabbitMQ, RustFS cho development
 Cần JDK 25, Node 22, Docker.
 
 ```bash
-cd infra && cp .env.example .env    # điền tám mật khẩu/secret tuỳ chọn, mỗi cái ít nhất 8 ký tự
+cd infra && cp .env.example .env    # điền chín mật khẩu/secret tuỳ chọn, mỗi cái ít nhất 8 ký tự
 docker compose up -d && cd ..
 ```
 
-Sau đó mở năm terminal ở thư mục gốc của repo, mỗi terminal chạy một dòng:
+Sau đó mở sáu terminal ở thư mục gốc của repo, mỗi terminal chạy một dòng:
 
 ```bash
 cd eureka-server && ./mvnw spring-boot:run
 cd api-gateway && ./mvnw spring-boot:run
 cd user-service && set -a && . ../infra/.env && set +a && SPRING_PROFILES_ACTIVE=development ./mvnw spring-boot:run
+cd place-service && set -a && . ../infra/.env && set +a && ./mvnw spring-boot:run    # cổng 8084
 cd media-worker && set -a && . ../infra/.env && set +a && ./mvnw spring-boot:run
 cd notification-service && set -a && . ../infra/.env && set +a && ./mvnw spring-boot:run
 cd voyager-ui && npm install && npm run dev    # http://localhost:5173

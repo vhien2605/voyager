@@ -1,0 +1,29 @@
+spring:
+  application:
+    name: place-service
+  datasource:
+    url: ${PLACE_DB_URL:jdbc:postgresql://localhost:5436/voyager_place}
+    username: ${PLACE_DB_USER:voyager}
+    password: ${PLACE_DB_PASSWORD:}
+  # Lỗi trong seed (giấy phép, attribution, provider…) phải làm service không khởi động.
+  flyway:
+    url: ${spring.datasource.url}
+    user: ${spring.datasource.username}
+    password: ${spring.datasource.password}
+  mvc:
+    problemdetails:
+      enabled: true
+server:
+  port: ${PORT:8084}
+  # Chỉ nghe trên máy này, giống các service khác: chỉ gateway gọi vào.
+  address: 127.0.0.1
+  error:
+    include-stacktrace: never
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka}
+    registry-fetch-interval-seconds: 5
+  instance:
+    prefer-ip-address: true
+    ip-address: ${EUREKA_INSTANCE_IP:127.0.0.1}

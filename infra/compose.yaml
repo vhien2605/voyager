@@ -16,6 +16,21 @@ services:
       interval: 5s
       retries: 10
 
+  postgres-place:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: voyager_place
+      POSTGRES_USER: voyager
+      POSTGRES_PASSWORD: ${PLACE_DB_PASSWORD:?đặt PLACE_DB_PASSWORD trong infra/.env}
+    ports:
+      - "127.0.0.1:5436:5432"
+    volumes:
+      - postgres-place:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U voyager -d voyager_place"]
+      interval: 5s
+      retries: 10
+
   postgres-media:
     image: postgres:16-alpine
     environment:
@@ -119,6 +134,7 @@ services:
 
 volumes:
   postgres-user:
+  postgres-place:
   postgres-media:
   postgres-notification:
   rabbitmq:

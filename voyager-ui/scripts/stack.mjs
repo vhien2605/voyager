@@ -32,6 +32,7 @@ const SERVICES = [
     ready: 'http://localhost:8761/eureka/apps/USER-SERVICE',
     env: { SPRING_PROFILES_ACTIVE: 'development' }, // tài khoản mẫu, như README
   },
+  { name: 'place-service', ready: 'http://localhost:8761/eureka/apps/PLACE-SERVICE' },
   { name: 'media-worker', ready: 'http://localhost:8761/eureka/apps/MEDIA-WORKER' },
   {
     name: 'notification-service',
@@ -44,6 +45,7 @@ const KEYCLOAK_READY = 'http://localhost:8180/realms/voyager'
 /** Biến bắt buộc trong infra/.env: thiếu thì service hoặc container không lên được. */
 const REQUIRED_ENV = [
   'USER_DB_PASSWORD',
+  'PLACE_DB_PASSWORD',
   'MEDIA_DB_PASSWORD',
   'NOTIFICATION_DB_PASSWORD',
   'RABBITMQ_PASSWORD',

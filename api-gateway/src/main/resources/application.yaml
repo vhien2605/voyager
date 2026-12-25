@@ -40,6 +40,14 @@ spring:
               uri: lb://notification-service
               predicates:
                 - Path=/api/notifications/**,/api/presence/**
+            # Danh mục Place (đọc công khai ở SecurityConfig). Đứng trước /api/** của user-service.
+            # Bỏ Authorization ở mọi method: place-service không bao giờ cần token (NFR-002).
+            - id: place-service
+              uri: lb://place-service
+              predicates:
+                - Path=/api/places,/api/places/**
+              filters:
+                - RemoveRequestHeader=Authorization
             - id: user-service
               uri: lb://user-service
               predicates:

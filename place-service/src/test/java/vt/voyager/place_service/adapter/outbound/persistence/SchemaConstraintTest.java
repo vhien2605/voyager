@@ -1,0 +1,91 @@
+package vt.voyager.place_service.adapter.outbound.persistence;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.util.List;
+import java.util.UUID;
+import java.util.regex.Pattern;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.transaction.support.TransactionTemplate;
+import vt.voyager.place_service.adapter.ApiTestSupport;
+
+/** TC-015 (phần không liên quan tới ảnh), TC-016: ràng buộc DB chặn seed sai; schema không chứa dữ liệu bị cấm. */
+class SchemaConstraintTest extends ApiTestSupport {
+
+  static final String PLACE =
+      "insert into places(id, name, description, area, address, data_updated_on)"
+          + " values ('%s', 'Thử', 'Thử', 'DA_NANG', 'Thử', date '2026-12-25');";
+
+  @Autowired TransactionTemplate tx;
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "insert into places(id, name, description, area, address, data_updated_on)"
+            + " values ('%s', 'Thử', 'Thử', 'HUE', 'Thử', date '2026-12-25')",
+        PLACE + "insert into place_category_links(place_id, category) values ('%s', 'SPA')",
+        PLACE + "insert into place_provider_refs(place_id, provider, external_id) values ('%s', 'TRIPADVISOR', 'x')",
+        PLACE + "insert into place_provider_refs(place_id, provider, external_id) values ('%s', 'GOOGLE', 'a'), ('%s', 'GOOGLE', 'b')",
+        PLACE + "insert into opening_periods(place_id, day_of_week, opens, closes, all_day) values ('%s', 1, '08:00', null, true)",
+        PLACE + "insert into opening_periods(place_id, day_of_week, opens, closes, all_day) values ('%s', 1, null, null, false)",
+        PLACE + "insert into opening_periods(place_id, day_of_week, opens, closes, all_day) values ('%s', 1, '08:00', '08:00', false)",
+        PLACE + "insert into opening_periods(place_id, day_of_week, opens, closes, all_day) values ('%s', 8, '08:00', '09:00', false)",
+        "insert into places(id, name, description, area, address, latitude, longitude, data_updated_on)"
+            + " values ('%s', 'Thử', 'Thử', 'DA_NANG', 'Thử', 16.0, 108.2, date '2026-12-25')",
+        "insert into places(id, name, description, area, address, latitude, data_updated_on, coordinates_source)"
+            + " values ('%s', 'Thử', 'Thử', 'DA_NANG', 'Thử', 16.0, date '2026-12-25', 'OSM')",
+        "insert into places(id, name, description, area, address, latitude, longitude, coordinates_source, data_updated_on)"
+            + " values ('%s', 'Thử', 'Thử', 'DA_NANG', 'Thử', 16.0, 108.2, 'GOOGLE', date '2026-12-25')",
+        "insert into places(id, name, description, area, address, ticket_price_min_vnd, ticket_price_max_vnd, data_updated_on)"
+            + " values ('%s', 'Thử', 'Thử', 'DA_NANG', 'Thử', 200, 100, date '2026-12-25')",
+        "insert into places(id, name, description, area, address, ticket_price_min_vnd, ticket_price_max_vnd, data_updated_on)"
+            + " values ('%s', 'Thử', 'Thử', 'DA_NANG', 'Thử', -1, 100, date '2026-12-25')",
+        "insert into places(id, name, description, area, address, suggested_duration_minutes, data_updated_on)"
+            + " values ('%s', 'Thử', 'Thử', 'DA_NANG', 'Thử', 0, date '2026-12-25')",
+        "insert into places(id, name, description, area, address, data_updated_on)"
+            + " values ('%s', '', 'Thử', 'DA_NANG', 'Thử', date '2026-12-25')"
+      })
+  void rejectsInvalidSeedRows(String statement) {
+    String id = UUID.randomUUID().toString();
+    String sql = statement.replace("%s", id);
+    Integer before = jdbc.queryForObject("select count(*) from places", Integer.class);
+
+    assertThatThrownBy(() -> tx.executeWithoutResult(status -> jdbc.execute(sql)))
+        .isInstanceOf(DataIntegrityViolationException.class)
+        .hasMessageContaining("constraint");
+    assertThat(jdbc.queryForObject("select count(*) from places", Integer.class)).isEqualTo(before);
+  }
+
+  @Test
+  void oneGoogleIdCannotBelongToTwoPlaces() {
+    String a = UUID.randomUUID().toString();
+    String b = UUID.randomUUID().toString();
+    String sql =
+        PLACE.formatted(a)
+            + PLACE.formatted(b)
+            + "insert into place_provider_refs(place_id, provider, external_id) values"
+            + " ('%s', 'GOOGLE', 'same'), ('%s', 'GOOGLE', 'same')".formatted(a, b);
+
+    assertThatThrownBy(() -> tx.executeWithoutResult(status -> jdbc.execute(sql)))
+        .isInstanceOf(DataIntegrityViolationException.class)
+        .hasMessageContaining("place_provider_refs_provider_external_id_key");
+  }
+
+  @Test
+  void schemaHoldsNoIdentitySearchOrGoogleContent() {
+    List<String> columns =
+        jdbc.queryForList(
+            "select table_name || '.' || column_name from information_schema.columns"
+                + " where table_schema = 'public' and table_name <> 'flyway_schema_history'",
+            String.class);
+    Pattern forbidden = Pattern.compile("user|account|session|query|search|keyword|(^|[._])ip($|_)");
+
+    assertThat(columns).isNotEmpty().noneMatch(c -> forbidden.matcher(c).find());
+    assertThat(columns).filteredOn(c -> c.contains("google")).isEmpty();
+  }
+}

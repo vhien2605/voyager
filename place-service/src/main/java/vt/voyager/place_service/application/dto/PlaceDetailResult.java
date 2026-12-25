@@ -1,0 +1,26 @@
+package vt.voyager.place_service.application.dto;
+
+import java.time.LocalDate;
+import java.util.List;
+import vt.voyager.place_service.domain.value.Area;
+import vt.voyager.place_service.domain.value.Coordinates;
+import vt.voyager.place_service.domain.value.DayHours;
+import vt.voyager.place_service.domain.value.PlaceCategory;
+import vt.voyager.place_service.domain.value.PlaceId;
+import vt.voyager.place_service.domain.value.TicketPrice;
+
+/** Chi tiết một Place cho client. Ảnh và ảnh nhà cung cấp được thêm ở TASK-006, TASK-007. */
+public record PlaceDetailResult(
+    PlaceId id,
+    String name,
+    String description,
+    Area area,
+    String address,
+    List<PlaceCategory> categories,
+    Coordinates coordinates,
+    boolean openingHoursKnown,
+    List<DayHours> openingDays,
+    TicketPrice ticketPrice,
+    Integer suggestedDurationMinutes,
+    LocalDate dataUpdatedOn,
+    boolean providerPhotosAvailable) {}
