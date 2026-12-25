@@ -18,11 +18,14 @@ export function PostCard({
   post,
   onChange,
   onRemove,
+  onComment,
 }: {
   post: Post
   onChange: (update: (post: Post) => Post) => void
   /** Bài đã xoá hay không còn xem được. */
   onRemove: () => void
+  /** Đưa con trỏ vào ô bình luận đang ở cạnh thẻ. */
+  onComment?: () => void
 }) {
   const { user } = useAuth()
   const [action, setAction] = useState<'edit' | 'delete'>()
@@ -84,6 +87,18 @@ export function PostCard({
       {/* Chỗ của bài gốc được chia sẻ. */}
       {/* Chỗ của dòng số cảm xúc, bình luận, chia sẻ. */}
       {/* Chỗ của hàng nút Thích, Bình luận, Chia sẻ. */}
+      {onComment && !post.readOnly && (
+        <button
+          type="button"
+          onClick={onComment}
+          className="mt-2 flex h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-full font-display text-sm font-semibold text-ink-2 hover:bg-canvas focus-visible:shadow-focus focus-visible:outline-none"
+        >
+          <span aria-hidden className="material-symbols-outlined">
+            chat_bubble
+          </span>
+          Bình luận
+        </button>
+      )}
 
       {action === 'edit' && (
         <PostComposer
