@@ -18,6 +18,7 @@ import vt.voyager.community_service.domain.exception.DependencyUnavailableExcept
 import vt.voyager.community_service.domain.exception.InvalidFieldException;
 import vt.voyager.community_service.domain.exception.MessageLimitException;
 import vt.voyager.community_service.domain.exception.NotFoundException;
+import vt.voyager.community_service.domain.exception.NotMessageSenderException;
 import vt.voyager.community_service.domain.exception.NotMessageableException;
 
 @Slf4j
@@ -52,6 +53,11 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
   @ExceptionHandler(NotMessageableException.class)
   ProblemDetail notMessageable(NotMessageableException e) {
     return problem(HttpStatus.FORBIDDEN, "NOT_MESSAGEABLE", e.getMessage());
+  }
+
+  @ExceptionHandler(NotMessageSenderException.class)
+  ProblemDetail notMessageSender(NotMessageSenderException e) {
+    return problem(HttpStatus.FORBIDDEN, "NOT_MESSAGE_SENDER", e.getMessage());
   }
 
   @ExceptionHandler(MessageLimitException.class)

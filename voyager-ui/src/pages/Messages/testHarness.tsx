@@ -25,10 +25,11 @@ export const person = (userId: string, displayName: string | null): ChatPerson =
 })
 const NAMES: Record<string, string> = { binh: 'Bình Trần', chi: 'Chi Lê', dung: 'Dũng Phạm' }
 
+type Saved = Omit<ChatMessage, 'replyTo'> & { replyToSeq?: number }
 interface Stored {
   id: string
   peer: ChatPerson
-  messages: ChatMessage[]
+  messages: Saved[]
   read: number
   muted: boolean
 }
@@ -45,8 +46,25 @@ export function fakeServer(service: ReturnType<typeof vi.mocked<typeof messageSe
   const unreadCount = () =>
     [...all.values()].filter((it) => !it.muted && it.messages.length && last(it).seq > it.read)
       .length
+  /** Tin như máy chủ trả lúc này: trích dẫn đọc từ tin gốc, tin thu hồi không còn chữ. */
+  const view = (it: Stored, message: Saved): ChatMessage => {
+    const { replyToSeq, ...rest } = message
+    const original = it.messages.find((one) => one.seq === replyToSeq)
+    return {
+      ...rest,
+      replyTo:
+        message.recalled || !original
+          ? null
+          : {
+              seq: original.seq,
+              senderId: original.senderId,
+              text: [...original.text].slice(0, 100).join(''),
+              recalled: original.recalled,
+            },
+    }
+  }
   const summary = (it: Stored): ConversationSummary => {
-    const { clientMessageId: _, ...lastMessage } = last(it)
+    const { clientMessageId: _, replyToSeq: __, ...lastMessage } = last(it)
     return {
       id: it.id,
       kind: 'DIRECT',
@@ -74,19 +92,34 @@ export function fakeServer(service: ReturnType<typeof vi.mocked<typeof messageSe
       return of(id)
     },
     /** Người kia (hoặc `from`) viết thêm một tin; không phát tín hiệu. */
-    write(id: string, text?: string, from?: string): ChatMessage {
+    write(id: string, text?: string, from?: string, replyToSeq?: number): ChatMessage {
       const it = of(id)
       const seq = (it.messages.at(-1)?.seq ?? 0) + 1
-      const message: ChatMessage = {
+      const message: Saved = {
         seq,
         senderId: from ?? it.peer.userId,
         kind: 'TEXT',
         text: text ?? `${id} tin ${seq}`,
         sentAt: new Date((clock += 1000)).toISOString(),
+        recalled: false,
+        replyToSeq,
       }
       it.messages.push(message)
       if (from === 'me') it.read = seq
-      return message
+      return view(it, message)
+    },
+    /** Thu hồi ở "máy chủ"; không phát tín hiệu. */
+    recall(id: string, seq: number) {
+      const found = of(id).messages.find((it) => it.seq === seq)
+      if (!found) throw { status: 404 }
+      Object.assign(found, { text: '', recalled: true })
+    },
+    /** Một tin như máy chủ trả lúc này. */
+    message(id: string, seq: number) {
+      const it = of(id)
+      const found = it.messages.find((one) => one.seq === seq)
+      if (!found) throw { status: 404 }
+      return view(it, found)
     },
     conversation: (id: string) => {
       const it = of(id)
@@ -109,7 +142,8 @@ export function fakeServer(service: ReturnType<typeof vi.mocked<typeof messageSe
       }
     },
     page(id: string, params: Record<string, number> = {}) {
-      const { messages } = of(id)
+      const it = of(id)
+      const { messages } = it
       const size = params.size ?? 50
       let items = messages.slice(-size)
       if (params.before) items = messages.filter((it) => it.seq < params.before).slice(-size)
@@ -120,7 +154,7 @@ export function fakeServer(service: ReturnType<typeof vi.mocked<typeof messageSe
       }
       return {
         // Bản sao, như qua mạng: sửa ở "máy chủ" không tự đổi cái giao diện đang giữ.
-        items: items.map((it) => ({ ...it })),
+        items: items.map((one) => view(it, one)),
         people: [],
         lastSeq: messages.at(-1)?.seq ?? 0,
         unreadCount: unreadCount(),
@@ -145,21 +179,18 @@ export function fakeServer(service: ReturnType<typeof vi.mocked<typeof messageSe
   service.getMessages.mockImplementation(async (id, params) =>
     server.page(id, params as Record<string, number> | undefined),
   )
-  service.getMessage.mockImplementation(async (id, seq) => {
-    const found = of(id).messages.find((it) => it.seq === seq)
-    if (!found) throw { status: 404 }
-    return { ...found }
-  })
+  service.getMessage.mockImplementation(async (id, seq) => server.message(id, seq))
+  service.recall.mockImplementation(async (id, seq) => server.recall(id, seq))
   service.markRead.mockImplementation(async (id, seq) => {
     of(id).read = Math.max(of(id).read, seq)
   })
   service.setMuted.mockImplementation(async (id, muted) => {
     of(id).muted = muted
   })
-  service.send.mockImplementation(async (id, clientMessageId, text) => {
-    const message = server.write(id, text, 'me')
-    message.clientMessageId = clientMessageId
-    return message
+  service.send.mockImplementation(async (id, clientMessageId, text, replyToSeq) => {
+    const { seq } = server.write(id, text, 'me', replyToSeq)
+    of(id).messages.at(-1)!.clientMessageId = clientMessageId
+    return server.message(id, seq)
   })
   return server
 }

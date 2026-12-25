@@ -4,7 +4,14 @@ import type { PendingMessage } from '@/contexts/chatStore'
 import { useChatStore } from '@/hooks/useChatStore'
 import { messageService } from '@/services/messageService'
 import type { ApiError, ChatMessage, ChatReceipt, Conversation, MessagePage } from '@/types/api'
-import { mergeMessages, mergePointers, personName, type Pointers } from '@/utils/chat'
+import {
+  head,
+  mergeMessages,
+  mergePointers,
+  personName,
+  quoteOf,
+  type Pointers,
+} from '@/utils/chat'
 
 /** Thiếu tới chừng này tin thì lấy tiếp; xa hơn thì bỏ cửa sổ cũ, lấy trang mới nhất. */
 const NEAR = 150
@@ -12,7 +19,8 @@ const NEAR = 150
 const gone = ({ status }: ApiError) => status === 404 || status === 400
 
 /** Cửa sổ tin liền nhau [first..last] của một cuộc trò chuyện và `lastSeq` mới nhất đã biết.
- *  Đổi cuộc thì component dùng hook phải đổi `key`. */
+ *  Cửa sổ "tới cuối" thì đi theo tin mới; đã đặt ở giữa (tới tin gốc, đang đọc tin cũ) thì chỉ nối
+ *  thêm từng trang khi người đọc kéo tới gần mép dưới. Đổi cuộc thì component dùng hook đổi `key`. */
 export function useChat(id: string, area: RefObject<ScrollArea | null>) {
   const store = useChatStore()
   // Không dùng useSyncExternalStore: nó vẽ tách khỏi setState của cửa sổ tin, thành hai lần vẽ
@@ -30,6 +38,12 @@ export function useChat(id: string, area: RefObject<ScrollArea | null>) {
   const [askFailed, setAskFailed] = useState(false)
   const [loadFailed, setLoadFailed] = useState(false)
   const [older, setOlder] = useState<'idle' | 'loading' | 'failed'>('idle')
+  /** Cửa sổ tới tin mới nhất và đi theo tin mới. */
+  const [tail, setTailState] = useState(true)
+  /** Tin vừa được đưa tới theo trích dẫn; `n` tăng để bấm lại vẫn tới. */
+  const [arrived, setArrived] = useState<{ seq: number; n: number }>()
+  /** Tin đang được trả lời. */
+  const [replyTo, setReplyTo] = useState<ChatMessage>()
   /** Tăng thì khung tin nhảy xuống đáy. */
   const [sent, setSent] = useState(0)
   const [announcement, setAnnouncement] = useState('')
@@ -42,8 +56,11 @@ export function useChat(id: string, area: RefObject<ScrollArea | null>) {
   const chain = useRef<Promise<unknown>>(Promise.resolve())
   const forwarding = useRef(0)
   const reloading = useRef(0)
-  /** Lần tải lại gần nhất hỏng: những gì đang hiện có thể đã cũ. */
-  const stale = useRef(false)
+  /** Cửa sổ có thể đã cũ, phải thay chứ không chỉ nối. Chỉ một lần thay được nhận mới gỡ cờ, nên
+   *  ai làm bỏ một lần tải lại đang chạy thì phải thay cửa sổ thay nó. */
+  const stale = useRef(true)
+  /** Lựa chọn sau cùng của người đọc là một tin gốc: không tự kéo họ về đáy. */
+  const away = useRef(false)
   const loadingOlder = useRef(false)
   /** Số lần máy chủ từ chối gửi: câu trả lời hỏi trước đó không được mở lại ô soạn. */
   const refusals = useRef(0)
@@ -52,26 +69,62 @@ export function useChat(id: string, area: RefObject<ScrollArea | null>) {
   const toEnd = useRef(0)
   /** `seq` mới nhất đã tính cho trình đọc màn hình; chưa có là chưa tải lần đầu. */
   const heard = useRef<number>(undefined)
+  /** Câu đọc to gần nhất của tin người khác, để gỡ khi tin đó bị thu hồi. */
+  const spoken = useRef<{ seq: number; line: string }>(undefined)
+  const replying = useRef<ChatMessage>(undefined)
+  const following = useRef(true)
+  /** Tăng khi người đọc chọn chỗ khác: trang thay cửa sổ hỏi trước đó bị bỏ. */
+  const turn = useRef(0)
+  /** Tin gốc đang trên đường tới, và tin gốc vừa tải hỏng để thử lại. */
+  const goal = useRef<number>(undefined)
+  const missed = useRef<number>(undefined)
+  const loadingNewer = useRef(false)
   const members = useRef<Conversation['members']>([])
+
+  /** Đang đi tới cuối, và từ đó người đọc chưa chọn một tin gốc. */
+  const wantsEnd = useCallback(() => toEnd.current > 0 && !away.current, [])
 
   const lastLoaded = () => items.current?.at(-1)?.seq ?? 0
   const atBottom = useCallback(() => area.current?.isAtBottom() ?? true, [area])
+
+  const setTail = useCallback((value: boolean) => {
+    following.current = value
+    setTailState(value)
+  }, [])
+
+  const loaded = useCallback(() => {
+    // Nối thêm vào một cửa sổ còn cũ thì chưa được gỡ dòng "Chưa tải được".
+    if (stale.current) return
+    missed.current = undefined
+    setLoadFailed(false)
+  }, [])
+
+  const arrive = useCallback(
+    (seq: number) => setArrived((old) => ({ seq, n: (old?.n ?? 0) + 1 })),
+    [],
+  )
+
+  const answer = useCallback((message?: ChatMessage) => {
+    replying.current = message
+    setReplyTo(message)
+  }, [])
 
   const raise = useCallback(
     (seq: number) => {
       if (seq <= newest.current) return
       newest.current = seq
       setLastSeq(seq)
-      if (items.current && !atBottom()) setUnseen(true)
+      if (items.current && (!atBottom() || !following.current)) setUnseen(true)
     },
     [atBottom],
   )
 
   const show = useCallback(
     (next: ChatMessage[]) => {
-      items.current = next
-      setMessages(next)
-      if (store.settle(id, next)) setAnnouncement('Đã gửi.')
+      const allowed = store.admit(id, next)
+      items.current = allowed
+      setMessages(allowed)
+      if (store.settle(id, allowed)) setAnnouncement('Đã gửi.')
     },
     [id, store],
   )
@@ -138,7 +191,7 @@ export function useChat(id: string, area: RefObject<ScrollArea | null>) {
           })
         if (!found || !alive.current || at < replacedAt.current) return
         const reading = keep && tries < 3 && !atBottom() ? area.current?.reading() : undefined
-        if (!reading || found.items.some((it) => it.seq === reading)) return { found, at }
+        if (!reading || found.items.some((it) => it.seq === reading)) return { found, at, around }
         around = reading
       }
     },
@@ -147,20 +200,43 @@ export function useChat(id: string, area: RefObject<ScrollArea | null>) {
 
   /** Thay cả cửa sổ bằng một trang. */
   const replace = useCallback(
-    (around?: number, keep?: boolean) =>
-      fetchPage(around, keep).then((page) => {
-        if (!page) return false
+    (around?: number, keep?: boolean) => {
+      const mine = turn.current
+      return fetchPage(around, keep).then((page) => {
+        if (mine !== turn.current) return false
+        if (!page) {
+          missed.current = goal.current
+          goal.current = undefined
+          return false
+        }
         const { found, at } = page
         replacedAt.current = at
+        const outdated = stale.current
+        stale.current = false
         store.dropSent(id)
         raise(found.lastSeq)
         show(found.items)
         heard.current ??= found.lastSeq
         store.page(id, found, at)
-        setLoadFailed(false)
+        loaded()
+        // Trang mới nhất thì là cuối, tin tới trong lúc chờ sẽ được lấy tiếp.
+        setTail(page.around === undefined || lastLoaded() >= newest.current)
+        if (page.around === undefined) setUnseen(false)
+        const target = goal.current
+        goal.current = undefined
+        if (found.items.some((it) => it.seq === target)) arrive(target!)
+        // Tin gốc ngoài cửa sổ mới có thể đã bị thu hồi lúc lỡ tín hiệu: hỏi riêng.
+        if (outdated) {
+          const quoted = store.pending(id).flatMap((it) => (it.replyTo ? [it.replyTo.seq] : []))
+          if (replying.current) quoted.push(replying.current.seq)
+          for (const seq of new Set(quoted)) {
+            if (!found.items.some((it) => it.seq === seq)) store.refetch(id, seq)
+          }
+        }
         return true
-      }),
-    [id, store, fetchPage, raise, show],
+      })
+    },
+    [id, store, fetchPage, raise, show, loaded, setTail, arrive],
   )
 
   /** Một lượt lấy tiếp sau cửa sổ, tới khi đủ. */
@@ -168,21 +244,26 @@ export function useChat(id: string, area: RefObject<ScrollArea | null>) {
     for (;;) {
       if (!alive.current) return
       const last = lastLoaded()
-      if (!last) return void (await replace())
+      // Cửa sổ còn cũ mà không ai đang thay: thay chứ không nối.
+      if (!last || (stale.current && !reloading.current))
+        return void (await replace(undefined, true))
       const at = store.ticket()
+      const replaced = replacedAt.current
       let found: MessagePage
       try {
         found = await messageService.getMessages(id, { after: last })
       } catch (error) {
         return void fail(error as ApiError, setLoadFailed)
       }
-      if (!alive.current || at < replacedAt.current) return found
-      if (found.lastSeq - last > NEAR) {
+      // Cửa sổ đã bị thay trong lúc chờ: phần này thuộc cửa sổ cũ.
+      if (!alive.current || replaced !== replacedAt.current) return found
+      if (found.lastSeq - last > NEAR && goal.current === undefined) {
         // Không do người đọc xin tới cuối thì giữ chỗ nếu họ kéo lên trong lúc chờ.
-        if (toEnd.current || atBottom()) await replace(undefined, !toEnd.current)
+        const asked = wantsEnd()
+        if (asked || atBottom()) await replace(undefined, !asked)
         else {
           raise(found.lastSeq)
-          setLoadFailed(false)
+          loaded()
         }
         return found
       }
@@ -191,11 +272,15 @@ export function useChat(id: string, area: RefObject<ScrollArea | null>) {
       store.page(id, found, at)
       const stuck = lastLoaded() === last && last < newest.current
       if (stuck || lastLoaded() >= newest.current || !found.items.length) {
-        setLoadFailed(stuck)
+        if (stuck) setLoadFailed(true)
+        else {
+          loaded()
+          if (lastLoaded() >= newest.current) setTail(true)
+        }
         return found
       }
     }
-  }, [id, store, atBottom, replace, fail, raise, extend])
+  }, [id, store, atBottom, replace, fail, raise, extend, loaded, setTail, wantsEnd])
 
   const forward = useCallback(() => {
     forwarding.current++
@@ -204,59 +289,95 @@ export function useChat(id: string, area: RefObject<ScrollArea | null>) {
     return next
   }, [run])
 
-  /** Lấy phần còn thiếu tới tin mới nhất. */
-  const catchUp = useCallback(async () => {
-    toEnd.current++
-    try {
-      await (newest.current - lastLoaded() <= NEAR ? forward() : replace())
-    } finally {
-      toEnd.current--
-    }
-  }, [forward, replace])
-
   const atEnd = useCallback(
-    () => !!items.current && lastLoaded() >= newest.current && atBottom(),
+    () =>
+      following.current &&
+      goal.current === undefined &&
+      !!items.current &&
+      lastLoaded() >= newest.current &&
+      atBottom(),
     [atBottom],
   )
 
   /** Cửa sổ vừa thay mà người đọc ở cuối: lấy nốt tin tới trong lúc chờ. */
   const follow = useCallback(() => {
-    if (atBottom() && lastLoaded() < newest.current) void forward()
+    if (following.current && atBottom() && lastLoaded() < newest.current) void forward()
   }, [atBottom, forward])
 
+  /** Thay cửa sổ, rồi lấy nốt tin tới trong lúc chờ. */
+  const refresh = useCallback(
+    async (around?: number, keep?: boolean) => {
+      reloading.current++
+      const done = await replace(around, keep)
+      reloading.current--
+      if (done) follow()
+      area.current?.report()
+    },
+    [area, replace, follow],
+  )
+
+  /** Lấy phần còn thiếu tới tin mới nhất. */
+  const catchUp = useCallback(async () => {
+    toEnd.current++
+    try {
+      if (!stale.current && newest.current - lastLoaded() <= NEAR) await forward()
+      // Đang tới một tin gốc thì người đọc đã chọn chỗ đó: không thay cửa sổ đi nơi khác.
+      else if (goal.current === undefined) await refresh()
+    } finally {
+      toEnd.current--
+    }
+  }, [forward, refresh])
+
+  const toNewest = useCallback(async () => {
+    await catchUp()
+    // Trong lúc chờ người đọc có thể đã bấm vào một trích dẫn.
+    if (away.current) return store.dropSent(id)
+    setSent((it) => it + 1)
+    setUnseen(false)
+  }, [catchUp, id, store])
+
   const reload = useCallback(async () => {
-    const around = atEnd() ? undefined : area.current?.reading()
-    reloading.current++
+    // Đang tới một tin gốc thì lần tải lại này đi tới đó luôn; đang đi tới cuối thì tới cuối,
+    // không quay lại chỗ sắp rời.
+    const target = goal.current
+    const ending = wantsEnd()
+    const around = target ?? (ending || atEnd() ? undefined : area.current?.reading())
+    turn.current++
+    stale.current = true
     ask()
-    const done = await replace(around, true)
-    reloading.current--
-    stale.current = !done
-    if (done) follow()
-    area.current?.report()
-  }, [area, atEnd, ask, replace, follow])
+    await refresh(around, target === undefined && !ending)
+  }, [area, atEnd, ask, refresh, wantsEnd])
 
   useEffect(() => {
     alive.current = true
-    const sync = () => setPending(store.pending(id))
+    const sync = () => {
+      setPending(store.pending(id))
+      setReplyTo((old) => old && store.clean(id, old))
+    }
     const unsubscribe = store.subscribe(sync)
     sync()
     const detach = store.attach({
       id,
       atEnd,
       latest: (seq) => {
-        const following = atEnd() && !forwarding.current && !reloading.current
+        // Cú nhảy tới tin gốc không giữ cửa sổ "tới cuối": tin tới lúc đó vẫn phải báo.
+        const free = !forwarding.current && (!reloading.current || goal.current !== undefined)
+        const follow = atEnd() && free
+        // Người đọc không ở cuối: cửa sổ thôi đi theo, kéo xuống sẽ nối từng trang.
+        if (!follow && free && seq > lastLoaded()) setTail(false)
         raise(seq)
-        if (following && lastLoaded() < seq) void forward()
+        if (follow && lastLoaded() < seq) void forward()
       },
       forward,
       visible: () => area.current?.visible() ?? true,
       hear: (message) => {
         if (heard.current === undefined || message.seq <= heard.current) return
         heard.current = message.seq
+        if (message.recalled) return
         if (document.visibilityState !== 'visible' || area.current?.visible() === false) return
         const sender = members.current.find((it) => it.userId === message.senderId)
-        const text = [...message.text].slice(0, 200).join('')
-        const line = `Tin mới từ ${personName(sender)}: ${text}`
+        const line = `Tin mới từ ${personName(sender)}: ${head(message.text, 200)}`
+        spoken.current = { seq: message.seq, line }
         // Chữ không đổi thì trình đọc màn hình không đọc lại.
         setAnnouncement((old) => (old === line ? `${line}\u00a0` : line))
       },
@@ -267,12 +388,19 @@ export function useChat(id: string, area: RefObject<ScrollArea | null>) {
         raise(message.seq)
         if (!items.current) return
         if (message.seq <= lastLoaded() + 1) return extend([message])
+        if (away.current) return store.dropSent(id)
         // Người kia viết xen vào, hoặc đang đọc tin cũ: lấy nốt rồi về đáy.
-        void catchUp().then(() => setSent((it) => it + 1))
+        void toNewest()
       },
       changed: (message) => {
         const old = items.current
         if (old?.some((it) => it.seq === message.seq)) show(mergeMessages(old, [message]))
+      },
+      recalled: () => {
+        if (items.current) show(items.current)
+        const last = spoken.current
+        if (!last || !store.isRecalled(id, last.seq)) return
+        setAnnouncement((old) => (old.startsWith(last.line) ? '' : old))
       },
       refused: (error) => {
         if (error.status === 404) return setMissing(true)
@@ -317,10 +445,11 @@ export function useChat(id: string, area: RefObject<ScrollArea | null>) {
     ask,
     note,
     extend,
-    catchUp,
+    toNewest,
     show,
     replace,
     follow,
+    setTail,
   ])
 
   // Vừa mất quyền gửi thì báo cho trình đọc màn hình: tiêu điểm có thể đang ở nơi khác.
@@ -352,13 +481,59 @@ export function useChat(id: string, area: RefObject<ScrollArea | null>) {
     loadingOlder.current = false
   }
 
+  /** Người đọc kéo tới gần mép dưới của cửa sổ chưa tới cuối: nối đúng một trang. */
+  const loadNewer = async () => {
+    const last = lastLoaded()
+    if (loadingNewer.current || forwarding.current || goal.current !== undefined) return
+    if (!last || last >= newest.current) return
+    loadingNewer.current = true
+    const at = store.ticket()
+    try {
+      const found = await messageService.getMessages(id, { after: last })
+      if (alive.current && at > replacedAt.current) {
+        raise(found.lastSeq)
+        extend(found.items)
+        store.page(id, found, at)
+        loaded()
+        if (lastLoaded() >= newest.current) setTail(true)
+      }
+    } catch (error) {
+      fail(error as ApiError, setLoadFailed)
+    }
+    loadingNewer.current = false
+  }
+
+  /** Tới tin gốc của một trích dẫn: đã tải thì đưa vào khung, chưa thì thay cửa sổ quanh nó. */
+  const jump = (seq: number) => {
+    turn.current++
+    away.current = true
+    missed.current = undefined
+    if (items.current?.some((it) => it.seq === seq)) {
+      goal.current = undefined
+      arrive(seq)
+      // Lần tải lại vừa bị bỏ: làm thay, không đưa tiêu điểm lần nữa vì người đọc có thể đang gõ.
+      if (stale.current) void refresh(seq, true)
+      return
+    }
+    goal.current = seq
+    void refresh(seq)
+  }
+
   const post = useCallback((dispatch: () => void) => {
+    away.current = false
     setSent((it) => it + 1)
     setAnnouncement('Đang gửi tin.')
     dispatch()
   }, [])
   // Giữ nguyên qua các lần vẽ: tín hiệu đã xem không được vẽ lại ô soạn.
-  const send = useCallback((text: string) => post(() => store.send(id, text)), [post, store, id])
+  const send = useCallback(
+    (text: string) => {
+      const original = replying.current
+      post(() => store.send(id, text, original && quoteOf(original)))
+      answer(undefined)
+    },
+    [post, store, id, answer],
+  )
 
   const behind = !!messages?.length && messages.at(-1)!.seq < lastSeq
 
@@ -372,27 +547,50 @@ export function useChat(id: string, area: RefObject<ScrollArea | null>) {
     failed: askFailed || loadFailed,
     older,
     sent,
+    tail,
+    arrived,
+    replyTo,
+    reply: answer,
+    jump,
+    loadNewer,
     announcement,
     hasNew: behind || unseen,
+    /** Có tin mới thật sự, khác với chỉ là đang ở giữa cuộc. */
+    unseen,
     loadOlder,
     send,
     resend: (message: PendingMessage) => post(() => store.resend(id, message)),
     retry: () => {
+      if (missed.current !== undefined) {
+        if (askFailed) ask()
+        return jump(missed.current)
+      }
       if (stale.current) return void reload()
       ask()
-      if (items.current) void forward()
-      else void replace()
+      if (!following.current && lastLoaded() < newest.current) void loadNewer()
+      else void forward()
     },
     /** Nút tới tin mới. */
     goNewest: async () => {
+      turn.current++
+      away.current = false
+      goal.current = undefined
+      missed.current = undefined
       setUnseen(false)
-      await catchUp()
-      setSent((it) => it + 1)
+      await toNewest()
     },
     /** Người đọc vừa cuộn về tới đáy. */
     bottomed: () => {
+      // Tự cuộn về đáy là đã chọn cuối cuộc.
+      if (following.current) away.current = false
+      if (lastLoaded() >= newest.current) return setUnseen(false)
+      if (!following.current) return
       setUnseen(false)
-      if (items.current && lastLoaded() < newest.current && !forwarding.current) void catchUp()
+      if (items.current && !forwarding.current) void catchUp()
+    },
+    nearBottom: () => {
+      // Trang sau vừa hỏng thì chờ "Thử lại", không hỏi lại ở mỗi lần cuộn.
+      if (!following.current && !loadFailed) void loadNewer()
     },
     seen: (seq: number) => store.see(id, seq),
   }

@@ -1,5 +1,6 @@
 // Đo tải M19 (TC-039, NFR-003). Node 22, không cần cài thêm gì.
-//   api: 500 người nhắn riêng, mỗi người thao tác cách 3 đến 7 giây trong 60 giây; đạt khi mọi lời gọi p95 ≤ 1 giây, lỗi < 1% (TC-039).
+//   api: 500 người nhắn riêng, trả lời, thu hồi tin của mình; mỗi người thao tác cách 3 đến 7 giây trong 60 giây; đạt khi mọi lời gọi
+//        p95 ≤ 1 giây, lỗi < 1%, tin đã thu hồi không còn chữ trong database (TC-039).
 //   latency: 10 cặp bạn, mỗi người 2 kết nối WebSocket, 200 tin lần lượt; đo từ lúc POST trả lời tới lúc người nhận có nội dung;
 //            đạt khi p95 ≤ 2 giây, không thiếu tín hiệu, người ngoài không nhận gì (TC-010, NFR-005 a).
 //   steady: 1000 người (500 cặp bạn), mỗi người 1 kết nối WebSocket, 1 triệu tin cũ; 50 tin riêng một giây, hai lượt, mỗi lượt
@@ -45,6 +46,12 @@ const mine = Array.from({ length: USERS }, () => [])
 const cursors = []
 // Mọi câu trả lời 201, để đối chiếu với database.
 const sent = []
+// Đường dẫn các tin người i đã gửi và chưa thu hồi; số lần thu hồi thành công; số lần trích dẫn sai tin.
+const own = Array.from({ length: USERS }, () => [])
+let recalls = 0
+// Tin đã thu hồi từ trước lượt đo: stack có thể vừa chạy ca khác.
+let recalledBefore = 0
+let wrongQuotes = 0
 
 async function signIn() {
   await accounts(USERS, 'chat', async (i) => {
@@ -109,7 +116,10 @@ function nextAction(i) {
   const conversation = any(mine[i])
   const path = `/api/conversations/${conversation.id}`
   const dice = Math.random()
-  if (dice < 0.3) return ['POST gửi tin', 'POST', `${path}/messages`, { clientMessageId: randomUUID(), text: 'tin do tai' }, [201]]
+  if (dice < 0.2) return ['POST gửi tin', 'POST', `${path}/messages`, { clientMessageId: randomUUID(), text: 'tin do tai' }, [201]]
+  if (dice < 0.27) return ['POST trả lời', 'POST', `${path}/messages`, { clientMessageId: randomUUID(), text: 'tin do tai', replyToSeq: upTo(conversation.last) }, [201]]
+  // Chưa có tin nào để thu hồi thì lần này lấy trang mới nhất.
+  if (dice < 0.3 && own[i].length) return ['DELETE thu hồi', 'DELETE', own[i].splice(upTo(own[i].length) - 1, 1)[0], undefined, [204]]
   if (dice < 0.52) return ['GET trang mới nhất', 'GET', `${path}/messages`, undefined, [200]]
   if (dice < 0.59) return ['GET trang before', 'GET', `${path}/messages?before=${1 + upTo(conversation.last)}`, undefined, [200]]
   if (dice < 0.63) return ['GET trang around', 'GET', `${path}/messages?around=${upTo(conversation.last)}`, undefined, [200]]
@@ -135,13 +145,17 @@ function done(i, { method, path, body, status, data }) {
     if (data.nextCursor !== undefined) data.items.forEach((it) => saw(i, it.id, it.lastMessage.seq))
     else if (data.lastSeq !== undefined) saw(i, path.split(/[/?]/)[3], data.lastSeq)
   }
+  if (status === 204 && method === 'DELETE') recalls++
   if (status !== 201) return
+  own[i].push(`${path}/${data.seq}`)
+  if ((data.replyTo?.seq ?? null) !== (body.replyToSeq ?? null)) wrongQuotes++
   const id = path.split('/')[3]
   sent.push(`('${id}'::uuid, '${ids[i]}'::uuid, '${body.clientMessageId}'::uuid, ${Number(data.seq)}::bigint)`)
   saw(i, id, data.seq)
 }
 
-// Mỗi 201 có đúng một dòng mang đúng seq đã trả; mỗi cuộc trò chuyện có seq 1..n liền nhau và last_seq = n.
+// Mỗi 201 có đúng một dòng mang đúng seq đã trả; mỗi cuộc trò chuyện có seq 1..n liền nhau và last_seq = n;
+// số tin đã thu hồi bằng số lần thu hồi thành công, đúng những tin đó không còn chữ.
 function stored() {
   const wrong = sent.length
     ? Number(community(`select count(*) from (values ${sent.join(',')}) t (c, s, k, n)
@@ -153,8 +167,11 @@ function stored() {
       on m.conversation_id = c.id;`).split('|').map(Number)
   const pointers = Number(community(`select count(*) from conversation_members m join conversations c on c.id = m.conversation_id
     where m.read_seq > m.delivered_seq or m.delivered_seq > c.last_seq;`))
-  const ok = sent.length > 0 && wrong === 0 && broken === 0 && pointers === 0
+  const [allRecalled, uneven] = community(`select count(recalled_at), count(*) filter (where (recalled_at is null) = (body = '')) from messages;`).split('|').map(Number)
+  const recalled = allRecalled - recalledBefore
+  const ok = sent.length > 0 && wrong === 0 && broken === 0 && pointers === 0 && wrongQuotes === 0 && (TRIAL || recalls > 0) && recalled === recalls && uneven === 0
   console.log(`  ${ok ? 'ĐẠT ' : 'KHÔNG ĐẠT'} database: ${sent.length} câu trả lời 201, không đúng một dòng ${wrong}; ${conversations} cuộc trò chuyện, ${messages} tin, seq hở hoặc last_seq lệch ${broken}; thành viên có read_seq > delivered_seq hoặc delivered_seq > last_seq: ${pointers}`)
+  console.log(`  trả lời kèm trích dẫn sai tin ${wrongQuotes}; ${recalls} lần thu hồi trả 204, ${recalled} tin bị thu hồi trong lượt đo theo database; tin đã thu hồi còn chữ hoặc tin thường mất chữ: ${uneven}`)
   return ok
 }
 
@@ -508,6 +525,7 @@ async function api() {
   let conversationOf
   if (MODE === 'steady') conversationOf = await prepareSteady()
   else await (MODE === 'api' ? prepare() : signIn())
+  recalledBefore = Number(community('select count(recalled_at) from messages;'))
   console.log(`chuẩn bị mất ${((performance.now() - started) / 1000).toFixed(0)} giây`)
   let passed
   if (MODE === 'steady') {

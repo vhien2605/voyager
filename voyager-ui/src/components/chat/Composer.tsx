@@ -9,11 +9,13 @@ export function Composer({
   value,
   onChange,
   onSend,
+  onEscape,
   inputRef,
 }: {
   value: string
   onChange: (value: string) => void
   onSend: (text: string) => void
+  onEscape?: () => void
   inputRef: RefObject<HTMLTextAreaElement | null>
 }) {
   const { length, visible, valid } = checkText(value)
@@ -35,6 +37,7 @@ export function Composer({
   }
 
   const key = (event: KeyboardEvent) => {
+    if (event.key === 'Escape' && !event.nativeEvent.isComposing) return onEscape?.()
     // Enter chốt chữ của bộ gõ (Telex) không được gửi tin; Safari chỉ báo bằng keyCode 229.
     if (event.key !== 'Enter' || event.shiftKey) return
     if (event.nativeEvent.isComposing || event.keyCode === 229) return

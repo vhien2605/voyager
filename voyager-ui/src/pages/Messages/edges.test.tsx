@@ -18,6 +18,7 @@ vi.mock('@/services/messageService', () => ({
     send: vi.fn(),
     markRead: vi.fn(),
     setMuted: vi.fn(),
+    recall: vi.fn(),
   },
 }))
 vi.mock('@/services/notificationService', () => ({

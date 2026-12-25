@@ -143,18 +143,20 @@ async function expectChat(page: Page, screen: string) {
 }
 
 /** Khung tin có overflow-x-hidden nên chữ tràn không làm trang cuộn ngang: phải đo trong khung.
- *  Trả về số chỗ (khung, bong bóng) có nội dung rộng hơn chỗ chứa. */
+ *  Trả về số chỗ (khung, bong bóng, trích dẫn, nút của tin) có nội dung rộng hơn chỗ chứa. */
 function cutOff(page: Page) {
   return page.getByRole('region', { name: 'Nội dung cuộc trò chuyện' }).evaluate((box) => {
     const area = box.getBoundingClientRect()
-    return [box, ...box.querySelectorAll('[data-anchor]')].filter((it) => {
-      const own = it.getBoundingClientRect()
-      return (
-        it.scrollWidth > it.clientWidth ||
-        own.left < area.left - 0.5 ||
-        own.right > area.right + 0.5
-      )
-    }).length
+    return [box, ...box.querySelectorAll('[data-anchor], [data-actions], li button')].filter(
+      (it) => {
+        const own = it.getBoundingClientRect()
+        return (
+          it.scrollWidth > it.clientWidth ||
+          own.left < area.left - 0.5 ||
+          own.right > area.right + 0.5
+        )
+      },
+    ).length
   })
 }
 
@@ -249,6 +251,25 @@ test('hồ sơ công khai và các danh sách có người tên dài', async ({ 
   }
   await expect(page.getByText('Đang gửi…')).toHaveCount(0)
   await expectChat(page, 'cuộc trò chuyện có tin dài')
+  // Trích dẫn của một chuỗi dài không dấu cách, thanh trả lời và nút của tin đang mở.
+  const bubbles = page
+    .getByRole('region', { name: 'Nội dung cuộc trò chuyện' })
+    .locator('[data-seq]')
+  const reply = async () => {
+    await bubbles.first().focus()
+    await page.getByRole('button', { name: 'Trả lời', exact: true }).click()
+  }
+  await reply()
+  await box.fill('đáp')
+  await box.press('Enter')
+  await expect(page.getByText('Đang gửi…')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /^Tới tin gốc: / })).toBeVisible()
+  await reply()
+  await expect(page.getByRole('group', { name: /^Đang trả lời/ })).toBeVisible()
+  await bubbles.last().focus()
+  await expect(page.getByRole('button', { name: 'Thu hồi', exact: true })).toBeVisible()
+  await expectChat(page, 'trích dẫn dài, thanh trả lời và nút của tin')
+  await page.getByRole('button', { name: 'Bỏ trả lời' }).click()
   await box.fill('dòng\n'.repeat(20))
   await expectChat(page, 'ô soạn nhiều dòng')
 

@@ -11,6 +11,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import tools.jackson.databind.json.JsonMapper;
 import vt.voyager.community_service.domain.event.ConversationChanged;
 import vt.voyager.community_service.domain.event.DomainEvent;
+import vt.voyager.community_service.domain.event.MessageChanged;
 import vt.voyager.community_service.domain.event.MessageCreated;
 import vt.voyager.community_service.domain.port.EventPublisherPort;
 
@@ -27,6 +28,7 @@ public class OutboxEventPublisherAdapter implements EventPublisherPort {
     String type =
         switch (event) {
           case MessageCreated ignored -> "chat.message.created";
+          case MessageChanged ignored -> "chat.message.changed";
           case ConversationChanged ignored -> "chat.conversation.changed";
         };
     jdbc.sql(

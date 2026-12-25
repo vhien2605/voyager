@@ -12,6 +12,11 @@ spring:
         read:
           # Mặc định không giới hạn: một thân 90 MB sẽ được đọc hết vào bộ nhớ rồi mới xét độ dài.
           max-document-length: 65536
+    # Mặc định Jackson tự đổi "5", 1.5 thành số và "true", 1 thành boolean.
+    mapper:
+      allow-coercion-of-scalars: false
+    deserialization:
+      accept-float-as-int: false
   datasource:
     url: ${COMMUNITY_DB_URL:jdbc:postgresql://localhost:5436/voyager_community}
     username: ${COMMUNITY_DB_USER:voyager}

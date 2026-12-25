@@ -9,7 +9,8 @@ import vt.voyager.community_service.domain.value.Message;
 
 public interface MessagePort {
   /** Các bước dùng Redis và mạng: gọi ngoài giao dịch. */
-  SendCheck check(UUID me, UUID conversation, UUID clientMessageId, String text);
+  SendCheck check(
+      UUID me, UUID conversation, UUID clientMessageId, String text, Long replyToSeq);
 
   /** Gọi trong giao dịch. */
   SentMessage store(Draft draft);
@@ -17,4 +18,7 @@ public interface MessagePort {
   MessagePage page(UUID me, UUID conversation, Long before, Long after, Long around, Integer size);
 
   Message get(UUID me, UUID conversation, long seq);
+
+  /** Gọi trong giao dịch. */
+  void recall(UUID me, UUID conversation, long seq);
 }

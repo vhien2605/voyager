@@ -1,4 +1,4 @@
-import type { ChatMessage, ChatPerson, ChatReceipt } from '@/types/api'
+import type { ChatMessage, ChatPerson, ChatQuote, ChatReceipt } from '@/types/api'
 
 export const MAX_TEXT = 2000
 
@@ -15,6 +15,19 @@ export function checkText(text: string) {
   const visible = VISIBLE.test(text)
   return { length, visible, valid: visible && length <= MAX_TEXT && !BROKEN.test(text) }
 }
+
+export const RECALLED = 'Tin nhắn đã được thu hồi'
+export const RECALLED_MINE = 'Bạn đã thu hồi một tin nhắn'
+
+/** `limit` điểm mã đầu, như máy chủ cắt chữ trích dẫn và chữ ở danh sách. */
+export const head = (text: string, limit: number) => [...text].slice(0, limit).join('')
+
+export const quoteOf = ({ seq, senderId, text, recalled }: ChatMessage): ChatQuote => ({
+  seq,
+  senderId,
+  text: head(text, 100),
+  recalled,
+})
 
 export function mergeMessages(old: ChatMessage[], incoming: ChatMessage[]) {
   const bySeq = new Map([...old, ...incoming].map((it) => [it.seq, it]))

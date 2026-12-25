@@ -128,7 +128,8 @@ class ConversationListIntegrationTest extends ApiTestSupport {
         .isEqualTo(talks.getLast().peer().id().toString());
     assertThat(first.path("peer").path("displayName").asString()).startsWith("Bạn ");
     assertThat(first.path("lastMessage").propertyNames())
-        .containsExactlyInAnyOrder("seq", "senderId", "kind", "text", "sentAt");
+        .containsExactlyInAnyOrder("seq", "senderId", "kind", "text", "sentAt", "recalled");
+    assertThat(first.path("lastMessage").path("recalled").asBoolean(true)).isFalse();
     assertThat(first.path("lastMessage").path("text").asString()).isEqualTo("tin 43");
     var hidden =
         all.stream().filter(it -> it.path("id").asString().equals(lockedChat)).findFirst().get();

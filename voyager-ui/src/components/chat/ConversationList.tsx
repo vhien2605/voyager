@@ -7,7 +7,7 @@ import { conversationPath } from '@/constants/paths'
 import { useAuth } from '@/hooks/useAuth'
 import { useChatSelector, useChatStore } from '@/hooks/useChatStore'
 import type { ConversationSummary } from '@/types/api'
-import { listTime, messageTime, personName } from '@/utils/chat'
+import { listTime, messageTime, personName, RECALLED, RECALLED_MINE } from '@/utils/chat'
 import { cn } from '@/utils/cn'
 
 function Row({ row, active }: { row: ConversationSummary; active: boolean }) {
@@ -44,8 +44,14 @@ function Row({ row, active }: { row: ConversationSummary; active: boolean }) {
           </span>
           <span className={cn('flex gap-1 text-sm', unread ? 'font-bold text-ink' : 'text-ink-2')}>
             <span className="truncate">
-              {lastMessage.senderId === myId && 'Bạn: '}
-              <bdi>{lastMessage.text}</bdi>
+              {!lastMessage.recalled && lastMessage.senderId === myId && 'Bạn: '}
+              <bdi>
+                {lastMessage.recalled
+                  ? lastMessage.senderId === myId
+                    ? RECALLED_MINE
+                    : RECALLED
+                  : lastMessage.text}
+              </bdi>
             </span>
             <span className="shrink-0" title={messageTime(lastMessage.sentAt)}>
               · {listTime(lastMessage.sentAt)}

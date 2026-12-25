@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import vt.voyager.community_service.application.dto.Draft;
 import vt.voyager.community_service.application.dto.MessagePage;
@@ -11,6 +12,7 @@ import vt.voyager.community_service.application.dto.SendCheck;
 import vt.voyager.community_service.application.dto.SentMessage;
 import vt.voyager.community_service.application.port.inbound.MessagePort;
 import vt.voyager.community_service.domain.aggregate.Conversation;
+import vt.voyager.community_service.domain.event.MessageChanged;
 import vt.voyager.community_service.domain.event.MessageCreated;
 import vt.voyager.community_service.domain.exception.InvalidFieldException;
 import vt.voyager.community_service.domain.exception.MessageLimitException;
@@ -29,6 +31,7 @@ import vt.voyager.community_service.domain.value.MessageKind;
 import vt.voyager.community_service.domain.value.MessageText;
 import vt.voyager.community_service.domain.value.MessageWindow;
 import vt.voyager.community_service.domain.value.Person;
+import vt.voyager.community_service.domain.value.Quote;
 import vt.voyager.community_service.domain.value.UserId;
 
 @RequiredArgsConstructor
@@ -43,7 +46,8 @@ public class MessageUseCase implements MessagePort {
   private final Clock clock;
 
   @Override
-  public SendCheck check(UUID me, UUID conversationId, UUID clientMessageId, String text) {
+  public SendCheck check(
+      UUID me, UUID conversationId, UUID clientMessageId, String text, Long replyToSeq) {
     var sender = new UserId(me);
     var content = new MessageText(text);
     var conversation = conversationOf(sender, conversationId);
@@ -62,7 +66,8 @@ public class MessageUseCase implements MessagePort {
         && !messageable.between(sender, conversation.peerOf(sender)).allowed()) {
       throw new NotMessageableException();
     }
-    return new SendCheck(null, new Draft(conversationId, sender, clientMessageId, content));
+    return new SendCheck(
+        null, new Draft(conversationId, sender, clientMessageId, content, replyToSeq));
   }
 
   @Override
@@ -77,6 +82,8 @@ public class MessageUseCase implements MessagePort {
     if (stored.isPresent()) {
       return new SentMessage(stored.get(), false);
     }
+    // Thu hồi cùng lúc với trả lời: kiểm tin gốc và đọc trích dẫn dưới cùng khoá với thu hồi.
+    requireQuotable(draft);
     var message =
         new Message(
             conversation.nextSeq(),
@@ -85,16 +92,23 @@ public class MessageUseCase implements MessagePort {
             MessageKind.TEXT,
             draft.text().value(),
             // Cắt về độ chính xác của database, để lần đọc sau trả đúng giờ này.
-            clock.instant().truncatedTo(ChronoUnit.MICROS));
-    messages.add(draft.conversationId(), message);
+            clock.instant().truncatedTo(ChronoUnit.MICROS),
+            false,
+            null);
+    messages.add(draft.conversationId(), message, draft.replyToSeq());
     conversations.recordMessage(draft.conversationId(), message.seq(), message.sentAt());
     conversations.markSent(draft.conversationId(), draft.sender(), message.seq());
     events.publish(
         new MessageCreated(
             draft.conversationId(),
             message.seq(),
-            conversation.members().stream().map(it -> it.userId().value()).toList()));
-    return new SentMessage(message, true);
+            recipients(conversation)));
+    // Trích dẫn đọc từ tin gốc như mọi lần đọc khác, vẫn dưới khoá.
+    return new SentMessage(
+        draft.replyToSeq() == null
+            ? message
+            : messages.find(draft.conversationId(), message.seq()).orElseThrow(),
+        true);
   }
 
   @Override
@@ -109,21 +123,67 @@ public class MessageUseCase implements MessagePort {
         && conversations.markDelivered(conversationId, reader, last)) {
       receipts.changed(conversationId, reader);
     }
+    // Người gửi của tin được trích dẫn có thể không có tin nào trong trang.
+    var senders =
+        items.stream()
+            .flatMap(
+                it ->
+                    Stream.concat(
+                        Stream.of(it.senderId()),
+                        Stream.ofNullable(it.replyTo()).map(Quote::senderId)))
+            .distinct()
+            .toList();
     // Tin có thể tới giữa hai câu truy vấn, nên lastSeq không được nhỏ hơn tin vừa đọc.
     return new MessagePage(
         items,
-        people(items.stream().map(Message::senderId).distinct().toList()),
+        people(senders),
         Math.max(conversation.lastSeq(), last),
         conversations.unreadCount(reader));
   }
 
   @Override
   public Message get(UUID me, UUID conversationId, long seq) {
+    requirePositive(seq);
+    conversationOf(new UserId(me), conversationId);
+    return messages.find(conversationId, seq).orElseThrow(NotFoundException::new);
+  }
+
+  @Override
+  public void recall(UUID me, UUID conversationId, long seq) {
+    requirePositive(seq);
+    var user = new UserId(me);
+    // Người ngoài bị từ chối ngay, không phải chờ và không giữ được khoá.
+    conversationOf(user, conversationId);
+    // Trả lời hoặc thu hồi lần hai cùng lúc (đọc trạng thái cũ, báo hai lần): khoá dòng
+    // conversations như store rồi mới đọc tin; xét lại thành viên vì có thể vừa đổi.
+    var conversation = conversations.lock(conversationId).orElseThrow(NotFoundException::new);
+    conversation.member(user);
+    var message = messages.find(conversationId, seq).orElseThrow(NotFoundException::new);
+    message.requireRecallableBy(user);
+    if (message.recalled()) {
+      return;
+    }
+    messages.recall(conversationId, seq, clock.instant());
+    events.publish(new MessageChanged(conversationId, seq, recipients(conversation)));
+  }
+
+  private void requireQuotable(Draft draft) {
+    if (draft.replyToSeq() != null) {
+      messages
+          .find(draft.conversationId(), draft.replyToSeq())
+          .filter(Message::quotable)
+          .orElseThrow(() -> new InvalidFieldException("replyToSeq"));
+    }
+  }
+
+  private static List<UUID> recipients(Conversation conversation) {
+    return conversation.members().stream().map(it -> it.userId().value()).toList();
+  }
+
+  private static void requirePositive(long seq) {
     if (seq < 1) {
       throw new InvalidFieldException("seq");
     }
-    conversationOf(new UserId(me), conversationId);
-    return messages.find(conversationId, seq).orElseThrow(NotFoundException::new);
   }
 
   private Conversation conversationOf(UserId user, UUID id) {

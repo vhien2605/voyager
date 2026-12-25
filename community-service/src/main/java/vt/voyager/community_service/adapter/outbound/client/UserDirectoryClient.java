@@ -64,7 +64,7 @@ public class UserDirectoryClient implements UserDirectoryPort {
         found.put(ids.get(i), person(json.readValue(value, Summary.class)));
       }
     }
-    // Một trang có tối đa 50 người gửi, một nhóm tối đa 50 người: luôn dưới mức 100 id của API.
+    // Nhiều nhất là một trang 50 tin, mỗi tin trích dẫn một người khác: đúng mức 100 id của API.
     if (!missing.isEmpty()) {
       ask(missing, found);
     }

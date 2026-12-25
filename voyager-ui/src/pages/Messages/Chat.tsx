@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { ChatAvatar } from '@/components/chat/ChatAvatar'
 import { InfoPanel } from '@/components/chat/InfoPanel'
 import { MessageList } from '@/components/chat/MessageList'
+import { RecallDialog } from '@/components/chat/RecallDialog'
 import { ReplyArea } from '@/components/chat/ReplyArea'
 import { ScrollArea } from '@/components/chat/ScrollArea'
 import { Button } from '@/components/common/Button'
@@ -10,9 +11,10 @@ import { PATHS } from '@/constants/paths'
 import { useAuth } from '@/hooks/useAuth'
 import type { PendingMessage } from '@/contexts/chatStore'
 import { useChat } from '@/hooks/useChat'
+import { useChatSelector, useChatStore } from '@/hooks/useChatStore'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { Notice } from '@/pages/Messages/Notice'
-import { personName } from '@/utils/chat'
+import { head, personName, RECALLED } from '@/utils/chat'
 import { cn } from '@/utils/cn'
 
 const ICON_BUTTON =
@@ -32,6 +34,42 @@ export function Chat({ id }: { id: string }) {
   const panel = useRef<HTMLElement>(null)
   const infoButton = useRef<HTMLButtonElement>(null)
   const navigate = useNavigate()
+  const store = useChatStore()
+  const { arrived, replyTo, reply } = chat
+
+  // Tin gốc vừa tới: đưa vào giữa khung, đứng tiêu điểm ở đó và đánh dấu một lúc.
+  const [marked, setMarked] = useState<number>()
+  useLayoutEffect(() => {
+    if (!arrived) return
+    const row = panel.current?.querySelector<HTMLElement>(`[data-seq="${arrived.seq}"]`)
+    if (!row) return
+    area.current?.reveal(row)
+    row.focus({ preventScroll: true })
+    setMarked(arrived.seq)
+    const timer = setTimeout(() => setMarked(undefined), 2_000)
+    return () => clearTimeout(timer)
+  }, [arrived])
+
+  const [recalling, setRecalling] = useState<number>()
+  // Tin đang hỏi vừa bị thu hồi (từ đây hay tab khác) thì hộp thoại đóng.
+  const recalled = useChatSelector((it) => recalling !== undefined && it.isRecalled(id, recalling))
+  const asking = recalled ? undefined : recalling
+  const asked = useRef<number>(undefined)
+  // Trả tiêu điểm sau khi hộp thoại đóng hẳn: lúc còn mở, phần ngoài nó không focus được.
+  useLayoutEffect(() => {
+    const before = asked.current
+    asked.current = asking
+    if (before === undefined || asking !== undefined) return
+    const row = panel.current?.querySelector<HTMLElement>(`[data-seq="${before}"]`)
+    if (row) row.focus()
+    else (input.current ?? panel.current)?.focus()
+  }, [asking])
+  const closeRecall = useCallback(() => setRecalling(undefined), [])
+
+  const cancelReply = useCallback(() => {
+    reply(undefined)
+    input.current?.focus()
+  }, [reply])
 
   const closeInfo = useCallback(() => setInfo(false), [])
   // Trả tiêu điểm sau khi vẽ lại: lúc bảng còn mở, nút đang ẩn nên trình duyệt không focus được.
@@ -67,6 +105,11 @@ export function Chat({ id }: { id: string }) {
   }
 
   const loaded = conversation && messages
+  const replyName =
+    replyTo &&
+    (replyTo.senderId === myId
+      ? 'chính mình'
+      : personName(conversation?.members.find((it) => it.userId === replyTo.senderId)))
 
   return (
     <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] gap-3 min-[85rem]:grid-cols-[minmax(0,1fr)_20rem]">
@@ -147,12 +190,14 @@ export function Chat({ id }: { id: string }) {
                 }}
                 className="absolute bottom-2 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap"
               >
-                Tin nhắn mới
+                {chat.unseen ? 'Tin nhắn mới' : 'Tới tin mới nhất'}
               </Button>
             )}
             <ScrollArea
               ref={area}
               sent={chat.sent}
+              stick={chat.tail}
+              onNearBottom={chat.nearBottom}
               onNearTop={() => older !== 'failed' && void chat.loadOlder()}
               onBottom={chat.bottomed}
               onSeen={chat.seen}
@@ -192,6 +237,14 @@ export function Chat({ id }: { id: string }) {
                 messages={messages}
                 pending={pending}
                 onResend={resend}
+                canReply={conversation.canSend}
+                marked={marked}
+                onReply={(seq) => {
+                  reply(messages.find((it) => it.seq === seq))
+                  input.current?.focus()
+                }}
+                onRecall={setRecalling}
+                onJump={chat.jump}
               />
             </ScrollArea>
           </div>
@@ -203,9 +256,19 @@ export function Chat({ id }: { id: string }) {
             blockedByMe={conversation.blockedByMe}
             onSend={chat.send}
             inputRef={input}
+            replyName={replyName}
+            replyText={replyTo && (replyTo.recalled ? RECALLED : head(replyTo.text, 100))}
+            onCancelReply={cancelReply}
           />
         )}
       </section>
+      {asking !== undefined && (
+        <RecallDialog
+          onRecall={() => store.recall(id, asking)}
+          onLost={() => store.refetch(id, asking)}
+          onClose={closeRecall}
+        />
+      )}
       {conversation && (
         <InfoPanel
           conversationId={id}
