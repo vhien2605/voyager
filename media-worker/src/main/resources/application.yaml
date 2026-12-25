@@ -47,3 +47,9 @@ voyager:
     retry:
       delay: 30s
       limit: 10m
+    video:
+      # Thư mục riêng của một service đang chạy, bị dọn lúc khởi động.
+      work-dir: ${MEDIA_WORK_DIR:${java.io.tmpdir}/voyager-media-worker}
+      time-limit: 5m
+      ffmpeg: ${FFMPEG_PATH:ffmpeg}
+      ffprobe: ${FFPROBE_PATH:ffprobe}

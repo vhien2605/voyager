@@ -2,8 +2,8 @@ package vt.voyager.media_worker.application.port.inbound;
 
 import java.util.Optional;
 import java.util.UUID;
+import vt.voyager.media_worker.application.dto.AttachmentOutcome;
 import vt.voyager.media_worker.application.dto.DeleteAssetCommand;
-import vt.voyager.media_worker.application.dto.PictureOutcome;
 import vt.voyager.media_worker.application.dto.ProcessAttachmentCommand;
 import vt.voyager.media_worker.application.dto.ProcessImageCommand;
 import vt.voyager.media_worker.domain.value.PublicUrls;
@@ -30,10 +30,10 @@ public interface MediaPort {
   boolean isHandled(ProcessAttachmentCommand command);
 
   /** Ngoài transaction. */
-  PictureOutcome upload(ProcessAttachmentCommand command);
+  AttachmentOutcome upload(ProcessAttachmentCommand command);
 
   /** Trong transaction. */
-  void record(ProcessAttachmentCommand command, PictureOutcome outcome);
+  void record(ProcessAttachmentCommand command, AttachmentOutcome outcome);
 
   /** Trong transaction. */
   void abandon(ProcessAttachmentCommand command);
