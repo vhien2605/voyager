@@ -3,13 +3,16 @@ package vt.voyager.community_service.adapter;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.net.http.HttpResponse;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.BiFunction;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import vt.voyager.community_service.domain.value.PostId;
 import vt.voyager.community_service.domain.value.PostVisibility;
 
 /**
@@ -126,6 +129,75 @@ class PostViewingMatrixIntegrationTest extends PostTestSupport {
     assertThat(wrong).isEmpty();
   }
 
+  /** Nửa danh sách của TC-004: bảng tin và trang cá nhân chỉ có đúng những bài được xem. */
+  @Test
+  void theListsHoldOnlyTheAllowedPosts() {
+    var a = named("An");
+    var ids = new LinkedHashMap<PostVisibility, UUID>();
+    for (var visibility : PostVisibility.values()) {
+      ids.put(visibility, stored(a, visibility));
+    }
+    var oldest = posts.find(new PostId(ids.get(PostVisibility.PUBLIC))).orElseThrow().createdAt();
+    var unknown = view(a, UUID.randomUUID());
+
+    var wrong = new ArrayList<String>();
+    for (var actor : actors(a)) {
+      var me = actor.member();
+      // Danh sách không bỏ qua việc chặn nhau cho kiểm duyệt viên.
+      var allowed = new ArrayList<UUID>();
+      for (var post : ids.entrySet()) {
+        if (actor.expected().charAt(post.getKey().ordinal()) == 'F') {
+          allowed.add(post.getValue());
+        }
+      }
+      var feed = listed("/api/feed?size=20", me, oldest).stream().filter(ids::containsValue);
+      var found = feed.toList();
+      if (found.size() != allowed.size() || !found.containsAll(allowed)) {
+        wrong.add("bảng tin, " + actor.name() + ": " + found);
+      }
+      var page = call("GET", POSTS + "?authorId=" + a.id(), me.token());
+      if (actor.expected().equals("---") || actor.expected().startsWith("R")) {
+        if (page.statusCode() != 404 || !page.body().equals(unknown.body())) {
+          wrong.add("trang cá nhân, " + actor.name() + ": " + page.statusCode());
+        }
+      } else {
+        var own = listed(POSTS + "?authorId=" + a.id(), me, oldest);
+        if (own.size() != allowed.size() || !own.containsAll(allowed)) {
+          wrong.add("trang cá nhân, " + actor.name() + ": " + own);
+        }
+      }
+    }
+    assertThat(wrong).isEmpty();
+  }
+
+  /** Mọi mã bài của một danh sách, đọc tới khi hết hoặc đã qua {@code until}. */
+  private List<UUID> listed(String path, Member me, Instant until) {
+    var found = new ArrayList<UUID>();
+    String cursor = null;
+    boolean older = false;
+    do {
+      var response =
+          call(
+              "GET",
+              cursor == null
+                  ? path
+                  : path + (path.contains("?") ? "&" : "?") + "cursor=" + cursor,
+              me.token());
+      assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+      var body = body(response);
+      for (var item : body.path("items")) {
+        found.add(UUID.fromString(item.path("id").asString()));
+        // Phần PUBLIC bắt đầu lại từ bài mới nhất, nên chỉ dừng sớm ở phần đó.
+        older =
+            body.path("section").asString("").equals("PUBLIC")
+                && Instant.parse(item.path("createdAt").asString()).isBefore(until);
+      }
+      var next = body.path("nextCursor");
+      cursor = next.isNull() || older ? null : next.asString();
+    } while (cursor != null);
+    return found;
+  }
+
   /** 404 trước 403: ai đủ quyền tương tác mà không phải người đăng thì 403, còn lại 404. */
   @Test
   void editingAndDeletingAreRefusedToEveryoneButTheAuthorWithoutChangingAnything() {
@@ -199,10 +271,15 @@ class PostViewingMatrixIntegrationTest extends PostTestSupport {
     var revoked = UUID.randomUUID();
     redis.opsForValue().set("revoked:sid:bai-viet", "1");
 
+    var lists =
+        List.of(
+            new Path("bảng tin", false, (me, post) -> call("GET", "/api/feed", me.token())),
+            new Path(
+                "trang cá nhân",
+                false,
+                (me, post) -> call("GET", POSTS + "?authorId=" + a.id(), me.token())));
     for (var path :
-        java.util.stream.Stream.of(paths(), authorPaths(), moderationPaths())
-            .flatMap(List::stream)
-            .toList()) {
+        Stream.of(paths(), authorPaths(), moderationPaths(), lists).flatMap(List::stream).toList()) {
       var service =
           path.call().apply(new Member(revoked, serviceToken("ai.tools.read")), id);
       var internal =

@@ -9,6 +9,10 @@ import vt.voyager.community_service.application.usecase.HashtagUseCase;
 import vt.voyager.community_service.application.usecase.MentionUseCase;
 import vt.voyager.community_service.application.usecase.PostTagsUseCase;
 import java.time.Clock;
+import vt.voyager.community_service.application.usecase.PostListUseCase;
+import vt.voyager.community_service.application.port.inbound.FeedPort;
+import vt.voyager.community_service.application.usecase.FeedUseCase;
+import vt.voyager.community_service.application.port.outbound.FeedQueryPort;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import vt.voyager.community_service.application.usecase.PostWriteUseCase;
@@ -231,6 +235,20 @@ public class UseCaseConfig {
   }
 
   @Bean
+  PostListUseCase postLists(PostViewUseCase views) {
+    return new PostListUseCase(views);
+  }
+
+  @Bean
+  FeedPort feedPort(
+      PostAccessUseCase access,
+      PostListUseCase pages,
+      FeedQueryPort feed,
+      UserDirectoryPort directory) {
+    return new FeedUseCase(access, pages, feed, directory);
+  }
+
+  @Bean
   MentionUseCase mentionRules(UserDirectoryPort directory) {
     return new MentionUseCase(directory);
   }
@@ -241,7 +259,8 @@ public class UseCaseConfig {
   }
 
   @Bean
-  HashtagPort hashtagPort(PostAccessUseCase access, PostViewUseCase views, PostQueryPort queries) {
-    return new HashtagUseCase(access, views, queries);
+  HashtagPort hashtagPort(
+      PostAccessUseCase access, PostListUseCase pages, PostQueryPort queries) {
+    return new HashtagUseCase(access, pages, queries);
   }
 }
