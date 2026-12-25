@@ -1,13 +1,16 @@
 import { Link } from 'react-router'
-import { ChatAvatar } from '@/components/chat/ChatAvatar'
+import { ChatAvatar, GroupAvatar } from '@/components/chat/ChatAvatar'
 import { ShortNotice } from '@/components/common/ShortNotice'
 import { conversationPath } from '@/constants/paths'
+import { useAuth } from '@/hooks/useAuth'
 import { useChatSelector, useChatStore } from '@/hooks/useChatStore'
 
 /** Thông báo ngắn khi có tin nhắn mới ở cuộc trò chuyện không đang mở. */
 export function ChatNotice() {
   const store = useChatStore()
   const notice = useChatSelector((it) => it.notice())
+  const faces = useChatSelector((it) => notice && it.faces(notice.conversationId))
+  const myId = useAuth().user?.profile.sub
   return (
     <div aria-live="polite">
       {notice && (
@@ -18,7 +21,11 @@ export function ChatNotice() {
             onClick={store.dismissNotice}
             className="flex min-w-0 flex-1 items-center gap-3 rounded-2xl p-1 hover:bg-canvas focus-visible:shadow-focus"
           >
-            <ChatAvatar key={notice.key} person={notice.peer ?? undefined} size={10} />
+            {faces ? (
+              <GroupAvatar key={notice.key} people={faces.filter((it) => it.userId !== myId)} />
+            ) : (
+              <ChatAvatar key={notice.key} person={notice.peer ?? undefined} size={10} />
+            )}
             <span className="min-w-0 text-sm">
               <bdi className="block truncate font-bold">{notice.name}</bdi>
               <span dir="auto" className="block truncate">

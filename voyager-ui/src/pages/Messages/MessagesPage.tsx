@@ -1,10 +1,15 @@
-import { useParams } from 'react-router'
+import { useLayoutEffect, useState } from 'react'
+import { useLocation, useNavigate, useParams } from 'react-router'
 import { ConversationList } from '@/components/chat/ConversationList'
+import { Farewell } from '@/components/chat/Farewell'
+import { NewGroupDialog } from '@/components/chat/NewGroupDialog'
+import { Button } from '@/components/common/Button'
 import { EmptyState } from '@/components/social/EmptyState'
 import { useAuth } from '@/hooks/useAuth'
-import { useChatSelector } from '@/hooks/useChatStore'
+import { useChatSelector, useChatStore } from '@/hooks/useChatStore'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { Chat } from '@/pages/Messages/Chat'
+import { conversationPath } from '@/constants/paths'
 import { Notice } from '@/pages/Messages/Notice'
 import { cn } from '@/utils/cn'
 
@@ -20,13 +25,18 @@ function Invite() {
   )
 }
 
-function Welcome() {
+function Welcome({ gone, onCreate }: { gone?: string; onCreate: () => void }) {
   useDocumentTitle('Tin nhắn')
   return (
     <Notice
       title="Tin nhắn"
       text="Bạn chưa có cuộc trò chuyện nào. Chọn một người bạn rồi bấm Nhắn tin để bắt đầu."
-    />
+    >
+      <Button onClick={onCreate} className="mx-auto mt-3 flex">
+        Tạo nhóm
+      </Button>
+      {gone && <Farewell key={gone} text={gone} />}
+    </Notice>
   )
 }
 
@@ -39,13 +49,44 @@ export function MessagesPage() {
     return status === 'ready' && rows.length === 0
   })
 
-  if (!conversationId && empty) return <Welcome />
+  const store = useChatStore()
+  const navigate = useNavigate()
+  const gone: string | undefined = useLocation().state?.gone
+  // Hộp thoại đặt ở đây: trang trống đổi thành trang có danh sách không làm mất chữ đang gõ.
+  const [creating, setCreating] = useState(false)
+  const [made, setMade] = useState(0)
+  // Hộp thoại đóng thì tiêu điểm về nút đã mở; vừa lập nhóm thì bỏ, để ô soạn của nhóm nhận lấy.
+  useLayoutEffect(() => {
+    if (made) (document.activeElement as HTMLElement | null)?.blur()
+  }, [made])
+  const dialog = creating && (
+    <NewGroupDialog
+      onClose={() => setCreating(false)}
+      onCreated={(found) => {
+        store.created(found)
+        setCreating(false)
+        setMade((it) => it + 1)
+        void navigate(conversationPath(found.id), { state: { fromList: true } })
+      }}
+    />
+  )
+
+  if (!conversationId && empty) {
+    return (
+      <>
+        <Welcome gone={gone} onCreate={() => setCreating(true)} />
+        {dialog}
+      </>
+    )
+  }
 
   return (
     <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] gap-3 md:grid-cols-[minmax(15rem,20rem)_minmax(0,1fr)] md:p-3">
       {/* Màn hẹp hiện từng phần một; ẩn bằng visibility để danh sách giữ chỗ đang cuộn. */}
       <ConversationList
         activeId={conversationId}
+        gone={gone}
+        onCreate={() => setCreating(true)}
         className={cn('col-start-1 row-start-1', conversationId && 'max-md:invisible')}
       />
       <div
@@ -60,6 +101,7 @@ export function MessagesPage() {
           <Invite />
         )}
       </div>
+      {dialog}
     </div>
   )
 }

@@ -11,6 +11,7 @@ import {
   mergePointers,
   personName,
   quoteOf,
+  systemSentence,
   type Pointers,
 } from '@/utils/chat'
 
@@ -162,6 +163,25 @@ export function useChat(id: string, area: RefObject<ScrollArea | null>) {
     [store],
   )
 
+  /** Nhận một bản của cuộc: câu trả lời hỏi, hay câu trả lời của một thao tác trên nhóm. */
+  const take = useCallback(
+    (found: Conversation, at: number, refused: number) => {
+      store.conversation(found, at)
+      members.current = found.members
+      // Người không còn trong nhóm thì quên con trỏ: thêm lại họ là chưa xem gì.
+      const present = new Set(found.members.map((it) => it.userId))
+      setPointers((old) =>
+        Object.keys(old).every((it) => present.has(it))
+          ? old
+          : Object.fromEntries(Object.entries(old).filter(([it]) => present.has(it))),
+      )
+      note(found.members)
+      setConversation(refused === refusals.current ? found : { ...found, canSend: false })
+      setAskFailed(false)
+    },
+    [store, note],
+  )
+
   const ask = useCallback(() => {
     const mine = ++asks.current
     const refused = refusals.current
@@ -169,15 +189,11 @@ export function useChat(id: string, area: RefObject<ScrollArea | null>) {
     messageService.getConversation(id).then(
       (found) => {
         if (mine !== asks.current || !alive.current) return
-        store.conversation(found, at)
-        members.current = found.members
-        note(found.members)
-        setConversation(refused === refusals.current ? found : { ...found, canSend: false })
-        setAskFailed(false)
+        take(found, at, refused)
       },
       (error: ApiError) => mine === asks.current && fail(error, setAskFailed),
     )
-  }, [id, store, fail, note])
+  }, [id, store, fail, take])
 
   /** Trang để thay cửa sổ: mới nhất, hoặc quanh tin đang đọc. `keep`: nếu lúc trang về người đọc
    *  đang ở trên mà trang không có tin đang đọc thì hỏi lại quanh tin đó. */
@@ -185,7 +201,7 @@ export function useChat(id: string, area: RefObject<ScrollArea | null>) {
     async (around?: number, keep = false) => {
       for (let tries = 1; ; tries++) {
         const at = store.ticket()
-        const found = await messageService
+        const found = await store
           .getMessages(id, around ? { around } : undefined)
           .catch((error: ApiError) => {
             if (at > replacedAt.current) fail(error, setLoadFailed)
@@ -252,7 +268,7 @@ export function useChat(id: string, area: RefObject<ScrollArea | null>) {
       const replaced = replacedAt.current
       let found: MessagePage
       try {
-        found = await messageService.getMessages(id, { after: last })
+        found = await store.getMessages(id, { after: last })
       } catch (error) {
         return void fail(error as ApiError, setLoadFailed)
       }
@@ -376,9 +392,12 @@ export function useChat(id: string, area: RefObject<ScrollArea | null>) {
         heard.current = message.seq
         if (message.recalled) return
         if (document.visibilityState !== 'visible' || area.current?.visible() === false) return
-        const sender = members.current.find((it) => it.userId === message.senderId)
+        const find = (userId: string) =>
+          members.current.find((it) => it.userId === userId) ?? store.person(userId)
         const words = head(message.text, 200) || sentPictures(message.attachments.length)
-        const line = `Tin mới từ ${personName(sender)}: ${words}`
+        const line = message.system
+          ? systemSentence(message.senderId, message.system, store.me ?? '', find)
+          : `Tin mới từ ${personName(find(message.senderId))}: ${words}`
         spoken.current = { seq: message.seq, line }
         // Chữ không đổi thì trình đọc màn hình không đọc lại.
         setAnnouncement((old) => (old === line ? `${line}\u00a0` : line))
@@ -471,7 +490,7 @@ export function useChat(id: string, area: RefObject<ScrollArea | null>) {
     setOlder('loading')
     const at = store.ticket()
     try {
-      const found = await messageService.getMessages(id, { before: first })
+      const found = await store.getMessages(id, { before: first })
       if (alive.current && at > replacedAt.current) {
         raise(found.lastSeq)
         extend(found.items)
@@ -491,7 +510,7 @@ export function useChat(id: string, area: RefObject<ScrollArea | null>) {
     loadingNewer.current = true
     const at = store.ticket()
     try {
-      const found = await messageService.getMessages(id, { after: last })
+      const found = await store.getMessages(id, { after: last })
       if (alive.current && at > replacedAt.current) {
         raise(found.lastSeq)
         extend(found.items)
@@ -561,6 +580,15 @@ export function useChat(id: string, area: RefObject<ScrollArea | null>) {
     unseen,
     loadOlder,
     send,
+    /** Một thao tác trên nhóm vừa xong: nhận bản mới và lấy dòng hệ thống, không chờ tín hiệu. */
+    changed: (found?: Conversation) => {
+      if (found) {
+        // Câu trả lời đang bay được hỏi trước thao tác này.
+        asks.current++
+        take(found, store.ticket(), refusals.current)
+      } else ask()
+      if (atEnd()) void forward()
+    },
     cancel: (message: PendingMessage) => store.cancel(id, message.clientMessageId),
     resend: (message: PendingMessage) => post(() => store.resend(id, message)),
     retry: () => {

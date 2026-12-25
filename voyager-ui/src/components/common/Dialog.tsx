@@ -1,7 +1,7 @@
 import { useId, useLayoutEffect, useRef, type ReactNode } from 'react'
 
-/** Hộp thoại hỏi lại, chặn phần còn lại của trang. Có mặt là mở. Nút mang `data-safe` nhận tiêu
- *  điểm đầu tiên. */
+/** Hộp thoại chặn phần còn lại của trang. Có mặt là mở. Phần tử mang `data-safe` nhận tiêu điểm
+ *  đầu tiên; đóng thì tiêu điểm về chỗ đã mở, nơi dùng muốn khác thì đặt sau đó. */
 export function Dialog({
   title,
   onClose,
@@ -19,9 +19,13 @@ export function Dialog({
 
   useLayoutEffect(() => {
     const dialog = box.current!
+    const opener = document.activeElement as HTMLElement | null
     dialog.showModal()
     dialog.querySelector<HTMLElement>('[data-safe]')?.focus()
-    return () => dialog.close()
+    return () => {
+      dialog.close()
+      if (opener?.isConnected) opener.focus()
+    }
   }, [])
 
   return (

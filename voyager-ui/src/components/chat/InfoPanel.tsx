@@ -1,26 +1,46 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { ChatAvatar } from '@/components/chat/ChatAvatar'
+import { AddPeopleDialog, ConfirmDialog, RenameDialog } from '@/components/chat/GroupDialogs'
 import { SentPictures } from '@/components/chat/SentPictures'
+import { Button } from '@/components/common/Button'
+import { OnlineBadge } from '@/components/social/OnlineBadge'
 import { publicProfilePath } from '@/constants/paths'
 import { useChatSelector, useChatStore } from '@/hooks/useChatStore'
-import type { ChatMember } from '@/types/api'
-import { personName } from '@/utils/chat'
+import { messageService } from '@/services/messageService'
+import type { ChatMember, Conversation } from '@/types/api'
+import { isolate, personName } from '@/utils/chat'
 import { cn } from '@/utils/cn'
 
-function Member({ member, mine }: { member: ChatMember; mine: boolean }) {
+function Member({
+  member,
+  mine,
+  group,
+  onRemove,
+}: {
+  member: ChatMember
+  mine: boolean
+  group: boolean
+  /** Chỉ quản trị viên nhóm có, trên người khác. */
+  onRemove?: () => void
+}) {
+  const avatar = <ChatAvatar person={member} size={10} />
   const face = (
     <>
-      <ChatAvatar person={member} size={10} />
+      {/* Presence chỉ biết bạn bè, nên chấm chỉ hiện ở bạn bè. */}
+      {group && !mine ? <OnlineBadge userId={member.userId}>{avatar}</OnlineBadge> : avatar}
       <span className="min-w-0 wrap-anywhere">
         <bdi className="font-semibold">{personName(member)}</bdi>
         {mine && <span className="text-ink-2"> (bạn)</span>}
+        {group && member.role === 'ADMIN' && (
+          <span className="block text-xs text-ink-2">Quản trị viên nhóm</span>
+        )}
       </span>
     </>
   )
-  const style = 'flex items-center gap-3 rounded-2xl p-2'
+  const style = 'flex min-w-0 flex-1 items-center gap-3 rounded-2xl p-2'
   return (
-    <li>
+    <li className="flex items-center gap-1">
       {member.username ? (
         <Link to={publicProfilePath(member.username)} className={cn(style, 'hover:bg-canvas')}>
           {face}
@@ -28,9 +48,24 @@ function Member({ member, mine }: { member: ChatMember; mine: boolean }) {
       ) : (
         <span className={style}>{face}</span>
       )}
+      {onRemove && (
+        <button
+          type="button"
+          aria-label={`Xoá ${personName(member)} khỏi nhóm`}
+          title="Xoá khỏi nhóm"
+          onClick={onRemove}
+          className="grid size-10 shrink-0 cursor-pointer place-items-center rounded-full text-ink-2 hover:bg-danger-c hover:text-danger focus-visible:shadow-focus focus-visible:outline-none"
+        >
+          <span aria-hidden className="material-symbols-outlined">
+            person_remove
+          </span>
+        </button>
+      )}
     </li>
   )
 }
+
+type GroupAction = 'add' | 'rename' | 'leave' | { remove: ChatMember }
 
 function MuteSwitch({ conversationId }: { conversationId: string }) {
   const store = useChatStore()
@@ -78,21 +113,50 @@ function MuteSwitch({ conversationId }: { conversationId: string }) {
 
 /** Màn rộng: cột bên phải luôn hiện. Hẹp hơn: phủ lên khung chat khi `open`. */
 export function InfoPanel({
-  conversationId,
+  conversation,
   myId,
-  members,
   open,
   onClose,
   onJump,
+  onChanged,
+  onLeaving,
+  onLeft,
 }: {
-  conversationId: string
+  conversation: Conversation
   myId: string
-  members: ChatMember[]
   open: boolean
   onClose: () => void
   onJump: (seq: number) => void
+  /** Thành viên hay tên nhóm vừa đổi; không kèm bản mới thì hỏi lại. */
+  onChanged: (found?: Conversation) => void
+  /** Sắp xin rời (`true`), hoặc lần xin vừa hỏng: 404 tới trước câu trả lời vẫn là tự rời. */
+  onLeaving: (leaving: boolean) => void
+  onLeft: () => void
 }) {
+  const { id: conversationId, members } = conversation
   const close = useRef<HTMLButtonElement>(null)
+  const box = useRef<HTMLElement>(null)
+  const group = conversation.kind === 'GROUP'
+  const admin = group && members.some((it) => it.userId === myId && it.role === 'ADMIN')
+  const [acting, setActing] = useState<GroupAction>()
+  const done = () => setActing(undefined)
+
+  // Nút "Xoá" vừa dùng sắp mất cùng dòng của nó: tiêu điểm về bảng, sau khi hộp thoại đã đóng.
+  const [removedOne, setRemovedOne] = useState(0)
+  useLayoutEffect(() => {
+    if (removedOne) box.current?.focus()
+  }, [removedOne])
+
+  const leave = async () => {
+    onLeaving(true)
+    try {
+      await messageService.removeMember(conversationId, myId)
+    } catch (error) {
+      if ((error as { status: number }).status !== 404) onLeaving(false)
+      throw error
+    }
+  }
+  const heir = members.find((it) => it.userId !== myId)
 
   useEffect(() => {
     if (!open) return
@@ -105,37 +169,116 @@ export function InfoPanel({
   }, [open, onClose])
 
   return (
-    <aside
-      id="chat-info"
-      tabIndex={-1}
-      aria-label="Thông tin"
-      className={cn(
-        'min-h-0 overflow-y-auto bg-white p-4 shadow-card md:rounded-3xl',
-        'max-[85rem]:col-start-1 max-[85rem]:row-start-1 max-[85rem]:z-10',
-        !open && 'max-[85rem]:hidden',
+    <>
+      <aside
+        ref={box}
+        id="chat-info"
+        tabIndex={-1}
+        aria-label="Thông tin"
+        className={cn(
+          'min-h-0 overflow-y-auto bg-white p-4 shadow-card md:rounded-3xl',
+          'max-[85rem]:col-start-1 max-[85rem]:row-start-1 max-[85rem]:z-10',
+          !open && 'max-[85rem]:hidden',
+        )}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="font-display text-lg font-bold">Thành viên</h2>
+          <button
+            ref={close}
+            type="button"
+            aria-label="Đóng thông tin"
+            onClick={onClose}
+            className="grid size-10 shrink-0 cursor-pointer place-items-center rounded-full hover:bg-canvas focus-visible:shadow-focus focus-visible:outline-none min-[85rem]:hidden"
+          >
+            <span aria-hidden className="material-symbols-outlined">
+              close
+            </span>
+          </button>
+        </div>
+        <ul className="mt-3 space-y-1">
+          {members.map((member) => (
+            <Member
+              key={member.userId}
+              member={member}
+              mine={member.userId === myId}
+              group={group}
+              onRemove={
+                admin && member.userId !== myId ? () => setActing({ remove: member }) : undefined
+              }
+            />
+          ))}
+        </ul>
+        {group && (
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Button variant="soft" onClick={() => setActing('add')}>
+              Thêm người
+            </Button>
+            {admin && (
+              <Button variant="soft" onClick={() => setActing('rename')}>
+                Đổi tên
+              </Button>
+            )}
+            <Button variant="outline" className="text-danger" onClick={() => setActing('leave')}>
+              Rời nhóm
+            </Button>
+          </div>
+        )}
+        <MuteSwitch conversationId={conversationId} />
+        <SentPictures
+          conversationId={conversationId}
+          myId={myId}
+          members={members}
+          onJump={onJump}
+        />
+      </aside>
+      {acting === 'add' && (
+        <AddPeopleDialog
+          conversationId={conversationId}
+          memberIds={members.map((it) => it.userId)}
+          onClose={done}
+          onAdded={onChanged}
+          onStale={() => onChanged()}
+        />
       )}
-    >
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="font-display text-lg font-bold">Thành viên</h2>
-        <button
-          ref={close}
-          type="button"
-          aria-label="Đóng thông tin"
-          onClick={onClose}
-          className="grid size-10 shrink-0 cursor-pointer place-items-center rounded-full hover:bg-canvas focus-visible:shadow-focus focus-visible:outline-none min-[85rem]:hidden"
+      {acting === 'rename' && (
+        <RenameDialog
+          conversationId={conversationId}
+          name={conversation.name ?? ''}
+          version={conversation.version}
+          onClose={done}
+          onRenamed={onChanged}
+          onStale={onChanged}
+        />
+      )}
+      {acting === 'leave' && (
+        <ConfirmDialog
+          title="Rời nhóm?"
+          action="Rời nhóm"
+          run={leave}
+          onClose={done}
+          onDone={onLeft}
         >
-          <span aria-hidden className="material-symbols-outlined">
-            close
-          </span>
-        </button>
-      </div>
-      <ul className="mt-3 space-y-1">
-        {members.map((member) => (
-          <Member key={member.userId} member={member} mine={member.userId === myId} />
-        ))}
-      </ul>
-      <MuteSwitch conversationId={conversationId} />
-      <SentPictures conversationId={conversationId} myId={myId} members={members} onJump={onJump} />
-    </aside>
+          {members.length === 1
+            ? 'Bạn là người cuối cùng: nhóm, tin nhắn và ảnh của nhóm sẽ bị xoá.'
+            : 'Bạn sẽ không đọc được tin nhắn của nhóm nữa.'}
+          {admin && heir && ` ${isolate(personName(heir))} sẽ là quản trị viên nhóm mới.`}
+        </ConfirmDialog>
+      )}
+      {typeof acting === 'object' && (
+        <ConfirmDialog
+          title={`Xoá ${isolate(personName(acting.remove))} khỏi nhóm?`}
+          action="Xoá khỏi nhóm"
+          run={() => messageService.removeMember(conversationId, acting.remove.userId)}
+          onClose={done}
+          onDone={() => {
+            done()
+            onChanged()
+            setRemovedOne((it) => it + 1)
+          }}
+        >
+          Người này sẽ không đọc được tin nhắn của nhóm nữa.
+        </ConfirmDialog>
+      )}
+    </>
   )
 }

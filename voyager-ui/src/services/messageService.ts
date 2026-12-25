@@ -14,6 +14,19 @@ const at = (id: string) => `/conversations/${encodeURIComponent(id)}`
 export const messageService = {
   openDirect: async (userId: string) =>
     (await http.post<Conversation>('/conversations/direct', { userId })).data,
+  /** Gửi lại cùng clientRequestId trả đúng nhóm đã tạo. */
+  createGroup: async (clientRequestId: string, name: string, memberIds: string[]) =>
+    (await http.post<Conversation>('/conversations/groups', { clientRequestId, name, memberIds }))
+      .data,
+  rename: async (id: string, name: string, version: number) =>
+    (await http.patch<Conversation>(at(id), { name, version })).data,
+  /** Thêm tất cả hoặc không ai. */
+  addMembers: async (id: string, userIds: string[]) =>
+    (await http.post<Conversation>(`${at(id)}/members`, { userIds })).data,
+  /** Xoá người khác, hoặc chính mình là rời nhóm. */
+  removeMember: async (id: string, userId: string) => {
+    await http.delete(`${at(id)}/members/${encodeURIComponent(userId)}`)
+  },
   getConversation: async (id: string) => (await http.get<Conversation>(at(id))).data,
   /** Cuộc có tin mới nhất trước; không truyền cursor thì lấy trang đầu. */
   getConversations: async (cursor?: string) =>

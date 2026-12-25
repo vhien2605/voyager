@@ -1,26 +1,31 @@
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import { Link } from 'react-router'
-import { ChatAvatar } from '@/components/chat/ChatAvatar'
+import { ChatAvatar, GroupAvatar } from '@/components/chat/ChatAvatar'
+import { Farewell } from '@/components/chat/Farewell'
 import { Button } from '@/components/common/Button'
 import { OnlineBadge } from '@/components/social/OnlineBadge'
 import { conversationPath } from '@/constants/paths'
 import { useAuth } from '@/hooks/useAuth'
 import { useChatSelector, useChatStore } from '@/hooks/useChatStore'
 import type { ConversationSummary } from '@/types/api'
-import {
-  listTime,
-  messageTime,
-  personName,
-  RECALLED,
-  RECALLED_MINE,
-  sentPictures,
-} from '@/utils/chat'
+import { listTime, messageTime, personName, preview } from '@/utils/chat'
 import { cn } from '@/utils/cn'
 
 function Row({ row, active }: { row: ConversationSummary; active: boolean }) {
-  const myId = useAuth().user?.profile.sub
+  const myId = useAuth().user?.profile.sub ?? ''
   const { peer, lastMessage, unread } = row
-  const avatar = <ChatAvatar person={peer ?? undefined} size={10} />
+  const group = row.kind === 'GROUP'
+  const store = useChatStore()
+  const faces = useChatSelector((it) => (group ? it.faces(row.id) : undefined))
+  useEffect(() => {
+    if (group) store.askFaces(row.id)
+  }, [store, group, row.id])
+  const { prefix, text } = preview(lastMessage, group, myId, store.person)
+  const avatar = group ? (
+    <GroupAvatar people={faces?.filter((it) => it.userId !== myId)} />
+  ) : (
+    <ChatAvatar person={peer ?? undefined} size={10} />
+  )
   return (
     <li>
       <Link
@@ -51,15 +56,8 @@ function Row({ row, active }: { row: ConversationSummary; active: boolean }) {
           </span>
           <span className={cn('flex gap-1 text-sm', unread ? 'font-bold text-ink' : 'text-ink-2')}>
             <span className="truncate">
-              {!lastMessage.recalled && lastMessage.senderId === myId && 'Bạn: '}
-              <bdi>
-                {lastMessage.recalled
-                  ? lastMessage.senderId === myId
-                    ? RECALLED_MINE
-                    : RECALLED
-                  : lastMessage.text ||
-                    (lastMessage.attachments > 0 && sentPictures(lastMessage.attachments))}
-              </bdi>
+              {prefix}
+              <bdi>{text}</bdi>
             </span>
             <span className="shrink-0" title={messageTime(lastMessage.sentAt)}>
               · {listTime(lastMessage.sentAt)}
@@ -80,9 +78,14 @@ function Row({ row, active }: { row: ConversationSummary; active: boolean }) {
 export function ConversationList({
   activeId,
   className,
+  gone,
+  onCreate,
 }: {
   activeId?: string
   className?: string
+  /** Câu báo vừa ra khỏi một nhóm. */
+  gone?: string
+  onCreate: () => void
 }) {
   const store = useChatStore()
   const { rows, status, more } = useChatSelector((it) => it.list())
@@ -126,9 +129,16 @@ export function ConversationList({
         className,
       )}
     >
-      <Heading className="border-b border-line p-4 font-display text-lg font-bold">
-        Tin nhắn
-      </Heading>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line p-3">
+        <Heading className="pl-1 font-display text-lg font-bold">Tin nhắn</Heading>
+        <Button variant="soft" onClick={onCreate} className="whitespace-nowrap">
+          <span aria-hidden className="mr-1 flex">
+            <span className="material-symbols-outlined">group_add</span>
+          </span>
+          Tạo nhóm
+        </Button>
+      </div>
+      {gone && <Farewell key={gone} text={gone} />}
       <div
         ref={scroller}
         data-testid="conversations"

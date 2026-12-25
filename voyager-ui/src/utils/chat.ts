@@ -1,4 +1,11 @@
-import type { ChatMessage, ChatPerson, ChatQuote, ChatReceipt } from '@/types/api'
+import type {
+  ChatMessage,
+  ChatPerson,
+  ChatQuote,
+  ChatReceipt,
+  ConversationSummary,
+  SystemInfo,
+} from '@/types/api'
 
 export const MAX_TEXT = 2000
 
@@ -15,6 +22,24 @@ export function checkText(text: string) {
   const visible = VISIBLE.test(text)
   return { length, visible, valid: visible && length <= MAX_TEXT && !BROKEN.test(text) }
 }
+
+export const MAX_NAME = 50
+
+/** Tên nhóm như máy chủ nhận: cắt trắng hai đầu, 1 đến 50 điểm mã, có ký tự nhìn thấy, không ký tự
+ *  điều khiển. */
+export function checkName(text: string) {
+  const name = text.trim()
+  const valid =
+    [...name].length <= MAX_NAME &&
+    VISIBLE.test(name) &&
+    !BROKEN.test(name) &&
+    !/\p{Cc}/u.test(name)
+  return { name, valid }
+}
+
+/** Bỏ dấu và hoa thường, để tìm. */
+export const fold = (text: string) =>
+  text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replaceAll('đ', 'd')
 
 export const RECALLED = 'Tin nhắn đã được thu hồi'
 export const RECALLED_MINE = 'Bạn đã thu hồi một tin nhắn'
@@ -43,6 +68,59 @@ export function mergeMessages(old: ChatMessage[], incoming: ChatMessage[]) {
 }
 
 export const personName = (person?: ChatPerson) => person?.displayName ?? 'Người dùng Voyager'
+
+/** Tên để ghi trước dòng cuối của nhóm: chữ đầu của tên hiển thị. */
+export const firstName = (person?: ChatPerson) =>
+  person?.displayName?.trim().split(/\s+/)[0] ?? personName(person)
+
+/** Tra một người theo mã; không biết thì không có. */
+export type FindPerson = (userId: string) => ChatPerson | undefined
+
+/** Cách ly hướng chữ của một tên trong chữ thuần, như `<bdi>`. */
+export const isolate = (text: string) => `\u2068${text}\u2069`
+
+/** Câu của một dòng hệ thống: nơi duy nhất viết, cho khung chat, danh sách, thông báo ngắn và câu
+ *  đọc to. */
+export function systemSentence(
+  actorId: string,
+  { action, userIds, count, name, newAdminId }: SystemInfo,
+  myId: string,
+  find: FindPerson,
+) {
+  const who = (id: string, me = 'bạn') => (id === myId ? me : isolate(personName(find(id))))
+  const actor = who(actorId, 'Bạn')
+  const about = userIds.map((id) => who(id)).join(', ')
+  const group = `“${isolate(name ?? '')}”`
+  switch (action) {
+    case 'CREATED':
+      return `${actor} đã tạo nhóm ${group}`
+    case 'ADDED': {
+      const more = count - userIds.length
+      return `${actor} đã thêm ${about}${more > 0 ? ` và ${more} người khác` : ''}`
+    }
+    case 'REMOVED':
+      return `${actor} đã xoá ${about} khỏi nhóm`
+    case 'LEFT':
+      return `${actor} đã rời nhóm${newAdminId ? `, ${who(newAdminId)} là quản trị viên mới` : ''}`
+    case 'RENAMED':
+      return `${actor} đã đổi tên nhóm thành ${group}`
+  }
+}
+
+/** Dòng tin cuối, cho danh sách và thông báo ngắn: phần đầu ("Bạn: ", "Bình: ") và phần chữ. */
+export function preview(
+  last: ConversationSummary['lastMessage'],
+  group: boolean,
+  myId: string,
+  find: FindPerson,
+) {
+  const mine = last.senderId === myId
+  if (last.system)
+    return { prefix: '', text: systemSentence(last.senderId, last.system, myId, find) }
+  if (last.recalled) return { prefix: '', text: mine ? RECALLED_MINE : RECALLED }
+  const prefix = mine ? 'Bạn: ' : group ? `${isolate(firstName(find(last.senderId)))}: ` : ''
+  return { prefix, text: last.text || (last.attachments ? sentPictures(last.attachments) : '') }
+}
 
 const clock = new Intl.DateTimeFormat('vi-VN', { hour: '2-digit', minute: '2-digit' })
 const day = new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' })
@@ -113,7 +191,7 @@ export function receiptMarks({
   myId: string
   memberIds: string[]
   pointers: Pointers
-  messages: Pick<ChatMessage, 'seq' | 'senderId'>[]
+  messages: (Pick<ChatMessage, 'seq' | 'senderId'> & { kind?: ChatMessage['kind'] })[]
   sent: number[]
   lastSeq: number
 }): ReceiptMarks {
@@ -137,7 +215,10 @@ export function receiptMarks({
     if (there) there.push(userId)
     else seen.set(row.seq, [userId])
   }
-  const mine = stored.findLast((it) => it.senderId === myId)
+  // Dòng hệ thống không phải tin mình viết: chữ trạng thái không nằm dưới nó.
+  const mine = stored.findLast(
+    (it) => it.senderId === myId && !('kind' in it && it.kind === 'SYSTEM'),
+  )
   // Còn tin sau cửa sổ thì chưa chắc đây là tin mới nhất của mình: không ghi dưới tin cũ hơn.
   if (!mine || (!atEnd && mine.seq < lastSeq) || read >= mine.seq) return { seen }
   return { seen, status: { seq: mine.seq, text: delivered >= mine.seq ? 'Đã nhận' : 'Đã gửi' } }

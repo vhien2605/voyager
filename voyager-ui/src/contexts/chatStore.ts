@@ -5,7 +5,9 @@
  * - dòng danh sách: tin có `seq` lớn nhất đã thấy; trang hỏi trước lần thay gần nhất bị bỏ.
  * - chưa đọc: `unread` của máy chủ, nhưng không quá `seq` mình đã đọc, đang báo đọc, hay đang nhìn.
  * - số ở tab: câu trả lời được hỏi muộn nhất; đang chờ hoặc đang báo đọc thì hỏi sau.
- * - muted: điều biết muộn nhất (câu trả lời hay lần bấm).
+ * - muted, tên nhóm: điều biết muộn nhất (câu trả lời hay lần bấm).
+ * - cuộc đã mất (404): câu trả lời hỏi trước đó không đem dòng trở lại.
+ * - tên người cho câu của dòng hệ thống: `directory`, học từ mọi câu trả lời có `people`.
  * - tin chưa gửi: chỉ ở bộ nhớ này.
  * - đã thu hồi là vĩnh viễn: `seq` đã biết là thu hồi ở `recalled`; mọi tin, trích dẫn, dòng danh
  *   sách đi qua `clean` hay `admit` trước khi hiện, nên câu trả lời cũ về muộn không đem chữ lại.
@@ -20,6 +22,7 @@ import type {
   ApiError,
   Attachment,
   ChatEvent,
+  ChatMember,
   ChatMessage,
   ChatPerson,
   ChatQuote,
@@ -28,7 +31,7 @@ import type {
   ConversationSummary,
   MessagePage,
 } from '@/types/api'
-import { head, personName, sentPictures } from '@/utils/chat'
+import { head, personName, preview } from '@/utils/chat'
 
 /** Một ảnh còn nằm trên máy người gửi. */
 export interface LocalPicture {
@@ -144,6 +147,13 @@ export function createChatStore(me: string | undefined) {
   const retries = new Map<string, ReturnType<typeof setTimeout>>()
   let pause = RETRY_FIRST
   const muted = new Map<string, { value: boolean; at: number }>()
+  const names = new Map<string, { value: string | null; at: number }>()
+  /** Cuộc đã trả 404, và lúc biết. */
+  const removed = new Map<string, number>()
+  const directory = new Map<string, ChatPerson>()
+  /** Thành viên của các nhóm, cho ảnh ghép; `asked` là các nhóm đang được hỏi. */
+  const faces = new Map<string, ChatMember[]>()
+  const asked = new Set<string>()
   const outbox = new Map<string, PendingMessage[]>()
   const queues = new Map<string, Promise<void>>()
   /** Cuộc đang được hỏi; true là có tín hiệu tới trong lúc chờ. */
@@ -263,6 +273,13 @@ export function createChatStore(me: string | undefined) {
     open?.id === id && document.visibilityState === 'visible' && open.visible() && open.atEnd()
   const stillUnread = (id: string, seq: number) => seq > readUpTo(id) && !looking(id)
 
+  const person = (userId: string) => directory.get(userId)
+  /** Câu trả lời không tên (user-service im) không xoá tên đã biết. */
+  const learnPeople = (people: ChatPerson[] = []) =>
+    people.forEach((it) => {
+      if (it.displayName || !directory.get(it.userId)?.displayName) directory.set(it.userId, it)
+    })
+
   const patch = (id: string, changes: Partial<ConversationSummary>) => {
     const found = rows.get(id)
     if (!found) return
@@ -283,7 +300,15 @@ export function createChatStore(me: string | undefined) {
     return value
   }
 
+  const namedFact = (id: string, value: string | null, at: number) => {
+    const found = names.get(id)
+    if (found && found.at > at) return found.value
+    names.set(id, { value, at })
+    return value
+  }
+
   const upsert = (next: ConversationSummary, at: number) => {
+    if ((removed.get(next.id) ?? 0) > at) return
     if (next.lastMessage.recalled) forget(next.id, [next.lastMessage.seq])
     const old = rows.get(next.id)
     const { seq } = next.lastMessage
@@ -297,6 +322,7 @@ export function createChatStore(me: string | undefined) {
         lastMessage: cleanLast(next.id, lastMessage),
         unread,
         muted: mutedFact(next.id, next.muted, at),
+        name: namedFact(next.id, next.name, at),
       },
       at: keep ? old.at : at,
     })
@@ -314,11 +340,12 @@ export function createChatStore(me: string | undefined) {
     const last = found.row.lastMessage
     if (it.seq < last.seq || (it.seq === last.seq && at < found.at)) return
     const unread = !mine && (it.seq === last.seq ? found.row.unread : stillUnread(id, it.seq))
-    const { seq, senderId, kind, sentAt, recalled: gone } = it
+    const { seq, senderId, kind, system, sentAt, recalled: gone } = it
     const lastMessage = {
       seq,
       senderId,
       kind,
+      system,
       sentAt,
       recalled: gone,
       text: head(it.text, 200),
@@ -343,6 +370,8 @@ export function createChatStore(me: string | undefined) {
   }
 
   const remove = (id: string) => {
+    removed.set(id, ticket())
+    faces.delete(id)
     if (notice?.conversationId === id) notice = undefined
     if (rows.delete(id)) publish()
   }
@@ -434,9 +463,11 @@ export function createChatStore(me: string | undefined) {
   const askList = async (cursor?: string) => {
     listing++
     try {
-      return await (cursor
+      const found = await (cursor
         ? messageService.getConversations(cursor)
         : messageService.getConversations())
+      learnPeople(found.people)
+      return found
     } finally {
       listing--
     }
@@ -514,13 +545,24 @@ export function createChatStore(me: string | undefined) {
     const mine = found.members.find((it) => it.userId === me)
     if (mine) markRead(found.id, mine.readSeq)
     const value = mutedFact(found.id, found.muted, at)
+    const name = namedFact(found.id, found.name, at)
+    learnPeople(found.members)
+    if (found.kind === 'GROUP') faces.set(found.id, found.members)
     const row = rows.get(found.id)?.row
     if (row) {
       patch(found.id, {
         muted: value,
+        name,
         unread: row.unread && row.lastMessage.seq > readUpTo(found.id),
       })
     } else emit()
+  }
+
+  /** Trang tin, kèm việc nhớ tên người trong đó. */
+  const getMessages = async (...args: Parameters<typeof messageService.getMessages>) => {
+    const found = await messageService.getMessages(...args)
+    learnPeople(found.people)
+    return found
   }
 
   /** Một lượt hỏi cho tín hiệu có tin mới. */
@@ -543,7 +585,7 @@ export function createChatStore(me: string | undefined) {
         return
       }
     }
-    const found = await messageService.getMessages(id, { size: 1 })
+    const found = await getMessages(id, { size: 1 })
     if (stopped) return
     if (!readPending()) setCount(found.unreadCount, at)
     page(id, found, at)
@@ -552,15 +594,26 @@ export function createChatStore(me: string | undefined) {
     const row = rows.get(id)?.row
     if (stopped || !newest || !row || newest.seq <= before) return
     if (newest.senderId === me || open?.id === id || row.muted || newest.recalled) return
+    const group = row.kind === 'GROUP'
+    const { prefix, text } = preview(
+      {
+        ...row.lastMessage,
+        ...newest,
+        text: head(newest.text, 200),
+        attachments: newest.attachments.length,
+        attachment: null,
+      },
+      group,
+      me ?? '',
+      person,
+    )
     notice = {
       seq: newest.seq,
       key: `${id}:${newest.seq}`,
       conversationId: id,
       name: row.name ?? personName(row.peer ?? undefined),
       peer: row.peer,
-      text:
-        head(newest.text, 200) ||
-        (newest.attachments.length ? sentPictures(newest.attachments.length) : ''),
+      text: prefix + text,
     }
     emit()
   }
@@ -805,6 +858,28 @@ export function createChatStore(me: string | undefined) {
     notice: () => notice,
     pending: (id: string) => outbox.get(id) ?? NOTHING_PENDING,
     muted: (id: string) => muted.get(id)?.value ?? false,
+    person,
+    learnPeople,
+    getMessages,
+    faces: (id: string) => faces.get(id),
+    /** Danh sách không kèm thành viên nhóm: hỏi một lần cho mỗi nhóm. */
+    askFaces: (id: string) => {
+      if (faces.has(id) || asked.has(id)) return
+      asked.add(id)
+      const at = ticket()
+      messageService
+        .getConversation(id)
+        .then(
+          (found) => !stopped && conversation(found, at),
+          (error: ApiError) => !stopped && lost(id)(error),
+        )
+        .finally(() => asked.delete(id))
+    },
+    /** Vừa lập nhóm này: lấy dòng của nó mà không chờ tín hiệu. */
+    created: (found: Conversation) => {
+      learnPeople(found.members)
+      void loadHead()
+    },
     listScroll: () => scroll,
     setListScroll: (value: number) => void (scroll = value),
 

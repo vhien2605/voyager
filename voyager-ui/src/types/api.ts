@@ -10,6 +10,8 @@ export interface ApiError {
   retryAt?: string
   /** Các file kho ảnh chưa có, với mã UPLOAD_MISSING. */
   attachmentIds?: string[]
+  /** Những người làm yêu cầu về nhóm bị từ chối: NOT_MESSAGEABLE, ALREADY_MEMBER. */
+  userIds?: string[]
 }
 
 export type Visibility = 'MEMBERS' | 'FRIENDS' | 'ONLY_ME'
@@ -168,6 +170,7 @@ export interface ChatPerson {
 }
 
 export interface ChatMember extends ChatPerson {
+  /** Nhóm có đúng một ADMIN (quản trị viên nhóm); cuộc riêng toàn MEMBER. */
   role: 'ADMIN' | 'MEMBER'
   deliveredSeq: number
   readSeq: number
@@ -203,6 +206,8 @@ export interface ConversationSummary {
 
 export interface ConversationPage {
   items: ConversationSummary[]
+  /** Của các nhóm: người gửi tin cuối và những người dòng hệ thống nhắc tới. */
+  people: ChatPerson[]
   nextCursor: string | null
 }
 
@@ -254,11 +259,25 @@ export interface AttachmentPage {
   nextCursor: string | null
 }
 
+/** Dòng hệ thống của nhóm; người làm là `senderId`. Câu do trình duyệt viết. */
+export interface SystemInfo {
+  action: 'CREATED' | 'ADDED' | 'REMOVED' | 'LEFT' | 'RENAMED'
+  /** Nhiều nhất 3 người đầu; `count` là có bao nhiêu. */
+  userIds: string[]
+  count: number
+  /** Tên nhóm, với CREATED và RENAMED. */
+  name: string | null
+  /** Người lên thay, khi quản trị viên nhóm rời. */
+  newAdminId: string | null
+}
+
 export interface ChatMessage {
   seq: number
   senderId: string
   kind: 'TEXT' | 'SYSTEM'
   text: string
+  /** Null với tin chữ. */
+  system: SystemInfo | null
   sentAt: string
   /** Chỉ có ở tin của chính mình. */
   clientMessageId?: string
