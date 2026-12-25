@@ -49,6 +49,8 @@ const sent = []
 // Đường dẫn các tin người i đã gửi và chưa thu hồi; số lần thu hồi thành công; số lần trích dẫn sai tin.
 const own = Array.from({ length: USERS }, () => [])
 let recalls = 0
+// Tin đã thu hồi từ trước lượt đo: stack có thể vừa chạy ca khác.
+let recalledBefore = 0
 let wrongQuotes = 0
 
 async function signIn() {
@@ -165,10 +167,11 @@ function stored() {
       on m.conversation_id = c.id;`).split('|').map(Number)
   const pointers = Number(community(`select count(*) from conversation_members m join conversations c on c.id = m.conversation_id
     where m.read_seq > m.delivered_seq or m.delivered_seq > c.last_seq;`))
-  const [recalled, uneven] = community(`select count(recalled_at), count(*) filter (where (recalled_at is null) = (body = '')) from messages;`).split('|').map(Number)
+  const [allRecalled, uneven] = community(`select count(recalled_at), count(*) filter (where (recalled_at is null) = (body = '')) from messages;`).split('|').map(Number)
+  const recalled = allRecalled - recalledBefore
   const ok = sent.length > 0 && wrong === 0 && broken === 0 && pointers === 0 && wrongQuotes === 0 && (TRIAL || recalls > 0) && recalled === recalls && uneven === 0
   console.log(`  ${ok ? 'ĐẠT ' : 'KHÔNG ĐẠT'} database: ${sent.length} câu trả lời 201, không đúng một dòng ${wrong}; ${conversations} cuộc trò chuyện, ${messages} tin, seq hở hoặc last_seq lệch ${broken}; thành viên có read_seq > delivered_seq hoặc delivered_seq > last_seq: ${pointers}`)
-  console.log(`  trả lời kèm trích dẫn sai tin ${wrongQuotes}; ${recalls} lần thu hồi trả 204, ${recalled} tin đã thu hồi trong database; tin đã thu hồi còn chữ hoặc tin thường mất chữ: ${uneven}`)
+  console.log(`  trả lời kèm trích dẫn sai tin ${wrongQuotes}; ${recalls} lần thu hồi trả 204, ${recalled} tin bị thu hồi trong lượt đo theo database; tin đã thu hồi còn chữ hoặc tin thường mất chữ: ${uneven}`)
   return ok
 }
 
@@ -522,6 +525,7 @@ async function api() {
   let conversationOf
   if (MODE === 'steady') conversationOf = await prepareSteady()
   else await (MODE === 'api' ? prepare() : signIn())
+  recalledBefore = Number(community('select count(recalled_at) from messages;'))
   console.log(`chuẩn bị mất ${((performance.now() - started) / 1000).toFixed(0)} giây`)
   let passed
   if (MODE === 'steady') {
