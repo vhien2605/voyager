@@ -30,7 +30,7 @@ import type {
   ConversationSummary,
   MessagePage,
 } from '@/types/api'
-import { head, personName, preview } from '@/utils/chat'
+import { attachedKind, head, personName, preview } from '@/utils/chat'
 
 /** Một ảnh còn nằm trên máy người gửi. */
 export interface LocalPicture {
@@ -194,8 +194,9 @@ export function createChatStore(me: string | undefined) {
   /** Tin như nó được phép hiện; không đổi gì thì trả đúng `it`. */
   const clean = <T extends ChatMessage>(id: string, it: T): T => {
     if (isRecalled(id, it.seq)) {
-      if (it.recalled && !it.text && !it.replyTo && !it.attachments.length) return it
-      return { ...it, text: '', recalled: true, replyTo: null, attachments: [] }
+      if (it.recalled && !it.text && !it.replyTo && !it.attachments.length && !it.sharedPostId)
+        return it
+      return { ...it, text: '', recalled: true, replyTo: null, attachments: [], sharedPostId: null }
     }
     const replyTo = it.replyTo && cleanQuote(id, it.replyTo)
     const attachments = settledFiles(it.attachments)
@@ -350,7 +351,7 @@ export function createChatStore(me: string | undefined) {
       sentAt,
       recalled: gone,
       text: head(it.text, 200),
-      attachment: it.attachments[0]?.kind ?? null,
+      attachment: attachedKind(it),
       attachments: it.attachments.length,
     }
     rows.set(id, {
@@ -603,7 +604,7 @@ export function createChatStore(me: string | undefined) {
         ...newest,
         text: head(newest.text, 200),
         attachments: newest.attachments.length,
-        attachment: newest.attachments[0]?.kind ?? null,
+        attachment: attachedKind(newest),
       },
       group,
       me ?? '',

@@ -220,7 +220,7 @@ export interface ConversationSummary {
   faces: string[]
   lastMessage: Omit<ChatMessage, 'clientMessageId' | 'replyTo' | 'attachments'> & {
     /** Loại của file đầu; null khi không có hay đã thu hồi. */
-    attachment: AttachmentKind | null
+    attachment: AttachmentKind | 'POST' | null
     attachments: number
   }
   unread: boolean
@@ -273,7 +273,7 @@ export interface ChatQuote {
   text: string
   recalled: boolean
   /** Loại của file đầu trong tin gốc. */
-  attachment: AttachmentKind | null
+  attachment: AttachmentKind | 'POST' | null
 }
 
 export type AttachmentKind = 'IMAGE' | 'VIDEO'
@@ -335,6 +335,8 @@ export interface ChatMessage {
   recalled: boolean
   /** Đúng thứ tự người gửi chọn; trống với tin chữ và tin đã thu hồi. */
   attachments: Attachment[]
+  /** Mã bài được chia sẻ vào chat; trống với tin thường và tin đã thu hồi. */
+  sharedPostId?: string | null
 }
 
 export interface MessagePage {

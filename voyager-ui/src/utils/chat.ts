@@ -48,12 +48,18 @@ export const RECALLED_MINE = 'Bạn đã thu hồi một tin nhắn'
 /** `limit` điểm mã đầu, như máy chủ cắt chữ trích dẫn và chữ ở danh sách. */
 export const head = (text: string, limit: number) => [...text].slice(0, limit).join('')
 
+export const SHARED_POST = 'Đã chia sẻ một bài viết'
+
+/** Loại của thứ đi kèm một tin: bài được chia sẻ, hay file đầu. */
+export const attachedKind = (it: Pick<ChatMessage, 'sharedPostId' | 'attachments'>) =>
+  it.sharedPostId ? ('POST' as const) : (it.attachments[0]?.kind ?? null)
+
 export const quoteOf = (it: ChatMessage): ChatQuote => ({
   seq: it.seq,
   senderId: it.senderId,
   text: head(it.text, 100),
   recalled: it.recalled,
-  attachment: it.attachments[0]?.kind ?? null,
+  attachment: attachedKind(it),
 })
 
 /** Chữ thay cho tin chỉ có ảnh, ở danh sách, thông báo ngắn và câu đọc to. */
@@ -65,7 +71,9 @@ export const fileWord = (kind?: AttachmentKind | null) => (kind === 'VIDEO' ? 'V
 
 /** Chữ của một trích dẫn: tin chỉ có file thì ghi "Ảnh" hay "Video". */
 export const quoteWords = ({ recalled, text, attachment }: ChatQuote) =>
-  recalled ? RECALLED : text || (attachment ? fileWord(attachment) : '')
+  recalled
+    ? RECALLED
+    : text || (attachment === 'POST' ? SHARED_POST : attachment ? fileWord(attachment) : '')
 
 export function mergeMessages(old: ChatMessage[], incoming: ChatMessage[]) {
   const bySeq = new Map([...old, ...incoming].map((it) => [it.seq, it]))
@@ -120,10 +128,10 @@ export function preview(
     return { prefix: '', text: systemSentence(last.senderId, last.system, myId, find) }
   if (last.recalled) return { prefix: '', text: mine ? RECALLED_MINE : RECALLED }
   const prefix = mine ? 'Bạn: ' : group ? `${isolate(personName(find(last.senderId)))}: ` : ''
-  return {
-    prefix,
-    text: last.text || (last.attachments ? sentPictures(last.attachments, last.attachment) : ''),
-  }
+  const { attachment, attachments } = last
+  const instead =
+    attachment === 'POST' ? SHARED_POST : attachments ? sentPictures(attachments, attachment) : ''
+  return { prefix, text: last.text || instead }
 }
 
 const clock = new Intl.DateTimeFormat('vi-VN', { hour: '2-digit', minute: '2-digit' })
