@@ -27,7 +27,7 @@ const tab = ({ isActive }: { isActive: boolean }) =>
   cn(TAB, isActive ? 'border-primary text-primary' : 'border-transparent text-ink-2')
 
 /** Các màn cộng đồng trải hết bề ngang, nền xám nhạt, tự chia cột. */
-const COMMUNITY = /^\/(friends|people|u|notifications)(\/|$)/
+const COMMUNITY = /^\/(friends|people|u|notifications|posts|hashtag)(\/|$)/
 
 /** Khung chat cao đúng bằng cửa sổ: tin cuộn bên trong, ô soạn luôn thấy được. */
 const CHAT = /^\/messages(\/|$)/
@@ -68,7 +68,8 @@ export function MainLayout() {
   const { unread, invitations } = useNotifications()
   const { pathname } = useLocation()
   const atHome = pathname === PATHS.home
-  const community = COMMUNITY.test(pathname)
+  // Đã đăng nhập thì trang chủ là bảng tin, cùng kiểu với các màn cộng đồng.
+  const community = COMMUNITY.test(pathname) || (atHome && !!user)
   const chat = CHAT.test(pathname)
   const [logoutFailed, setLogoutFailed] = useState(false)
 
@@ -197,7 +198,7 @@ export function MainLayout() {
       {/* Trang chủ trải hết bề ngang, các màn khác giữ cột đọc. */}
       <main
         className={cn(
-          atHome && 'p-4',
+          atHome && !community && 'p-4',
           chat && 'flex min-h-0 flex-1 flex-col',
           !atHome && !community && !chat && 'mx-auto max-w-6xl p-6',
         )}

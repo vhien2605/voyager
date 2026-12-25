@@ -165,7 +165,10 @@ test('TC-007 mời, chấp nhận rồi huỷ kết bạn giữa hai người', 
   await expect(other.getByText('1 người bạn').first()).toBeVisible()
   await other.getByRole('link', { name: 'Người theo dõi' }).click()
   await expect(other.getByRole('heading', { name: 'Người theo dõi (1)' })).toBeVisible()
-  await other.getByRole('link', { name: 'Giới thiệu' }).click()
+  await other
+    .getByRole('navigation', { name: 'Mục hồ sơ' })
+    .getByRole('link', { name: 'Bài viết' })
+    .click()
   await other.getByRole('button', { name: 'Bạn bè' }).focus()
   await other.keyboard.press('Enter')
   // Tiêu điểm vào nút an toàn; nút huỷ đứng ngay trước nó.
