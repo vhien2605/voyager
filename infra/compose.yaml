@@ -23,7 +23,8 @@ services:
       POSTGRES_USER: voyager
       POSTGRES_PASSWORD: ${PLACE_DB_PASSWORD:?đặt PLACE_DB_PASSWORD trong infra/.env}
     ports:
-      - "127.0.0.1:5436:5432"
+      # 5436 thuộc postgres-community (gộp từ main); place dùng 5437.
+      - "127.0.0.1:5437:5432"
     volumes:
       - postgres-place:/var/lib/postgresql/data
     healthcheck:

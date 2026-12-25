@@ -11,6 +11,9 @@
  * Cấu hình đọc từ infra/.env (không commit). Mọi biến trong đó được truyền cho các service và cho
  * Playwright (ví dụ SEED_PASSWORD cho test dùng tài khoản mẫu). JAVA_HOME_25 là tuỳ chọn: thư mục
  * JDK 25; nếu bỏ trống thì dùng JAVA_HOME của máy.
+ *
+ * STACK_SKIP (biến môi trường, tuỳ chọn): tên service cách nhau bằng dấu phẩy để không bật, ví dụ
+ * STACK_SKIP=media-worker khi máy chưa cài FFmpeg. Test cần service bị bỏ qua sẽ fail.
  */
 import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -195,7 +198,17 @@ async function start() {
     PATH: `${join(home, 'bin')}${IS_WIN ? ';' : ':'}${process.env.PATH}`,
   }
   const started = {}
+  const skip = new Set(
+    (process.env.STACK_SKIP ?? '')
+      .split(',')
+      .map((name) => name.trim())
+      .filter(Boolean),
+  )
   for (const svc of SERVICES) {
+    if (skip.has(svc.name)) {
+      log(`bỏ qua ${svc.name} (STACK_SKIP)`)
+      continue
+    }
     const out = openSync(join(STATE_DIR, 'logs', `${svc.name}.log`), 'w')
     const cwd = join(ROOT, svc.name)
     // Đường dẫn tuyệt đối: cmd có thể bị cấm tìm lệnh trong thư mục hiện tại
