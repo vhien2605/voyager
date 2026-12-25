@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Button } from '@/components/common/Button'
 import { CommentForm } from '@/components/post/CommentForm'
 import { CommentingNotice } from '@/components/post/CommentingNotice'
@@ -20,6 +21,8 @@ interface Props {
   onGone: () => void
   /** Bình luận của địa chỉ `?comment=`. */
   focusId?: string
+  /** Chỗ đặt ô viết ngoài vùng cuộn (hộp nổi); vắng thì ô viết dính ở đáy phần bình luận. */
+  dock?: HTMLElement
 }
 
 const MORE =
@@ -30,7 +33,7 @@ export function Comments(props: Props) {
   return <Thread key={props.post.id} {...props} />
 }
 
-function Thread({ post, onChange, onGone, focusId }: Props) {
+function Thread({ post, onChange, onGone, focusId, dock }: Props) {
   const me = useAuth().user?.profile.sub
   const moderates = useRoleLevel() !== 'USER'
   /** Bình luận của người khác: kiểm duyệt viên gỡ (người viết được báo), kể cả ở bài của mình. */
@@ -152,6 +155,40 @@ function Thread({ post, onChange, onGone, focusId }: Props) {
     />
   )
 
+  const row = !post.readOnly && (
+    <div className="sticky bottom-0 z-10 mt-auto border-t border-line bg-white py-3">
+      <CommentForm
+        label={replyTo ? 'Viết câu trả lời' : 'Viết bình luận'}
+        replyTo={
+          replyTo && {
+            id: replyTo.id,
+            name: personName(replyTo.author),
+            // Trả lời một câu trả lời: nhắc sẵn tên người đó.
+            mention: replyTo.rootId && replyTo.author.userId !== me ? replyTo.author : undefined,
+          }
+        }
+        postId={post.id}
+        onDropReply={() => setReplyTo(undefined)}
+        onSubmit={send}
+        inputRef={field}
+        closed={
+          post.commentsOpen ? undefined : (
+            <CommentingNotice
+              onReopen={
+                post.author.userId === me
+                  ? async () => {
+                      await commentService.setCommenting(post.id, true)
+                      onChange((it) => ({ ...it, commentsOpen: true }))
+                    }
+                  : undefined
+              }
+            />
+          )
+        }
+      />
+    </div>
+  )
+
   return (
     <section
       ref={section}
@@ -241,40 +278,7 @@ function Thread({ post, onChange, onGone, focusId }: Props) {
           {list.more === 'loading' ? 'Đang tải…' : 'Xem thêm bình luận'}
         </button>
       )}
-      {!post.readOnly && (
-        <div className="sticky bottom-0 z-10 mt-auto border-t border-line bg-white py-3">
-          <CommentForm
-            label={replyTo ? 'Viết câu trả lời' : 'Viết bình luận'}
-            replyTo={
-              replyTo && {
-                id: replyTo.id,
-                name: personName(replyTo.author),
-                // Trả lời một câu trả lời: nhắc sẵn tên người đó.
-                mention:
-                  replyTo.rootId && replyTo.author.userId !== me ? replyTo.author : undefined,
-              }
-            }
-            postId={post.id}
-            onDropReply={() => setReplyTo(undefined)}
-            onSubmit={send}
-            inputRef={field}
-            closed={
-              post.commentsOpen ? undefined : (
-                <CommentingNotice
-                  onReopen={
-                    post.author.userId === me
-                      ? async () => {
-                          await commentService.setCommenting(post.id, true)
-                          onChange((it) => ({ ...it, commentsOpen: true }))
-                        }
-                      : undefined
-                  }
-                />
-              )
-            }
-          />
-        </div>
-      )}
+      {dock && row ? createPortal(row, dock) : row}
       {deleting && (
         <DeleteCommentDialog
           replies={deleting.rootId ? 0 : deleting.replyCount}
