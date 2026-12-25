@@ -6,121 +6,173 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
+import vt.voyager.community_service.domain.aggregate.Attachment;
 import vt.voyager.community_service.domain.repository.AttachmentRepository;
-import vt.voyager.community_service.domain.value.Attachment;
 import vt.voyager.community_service.domain.value.AttachmentError;
+import vt.voyager.community_service.domain.value.AttachmentId;
 import vt.voyager.community_service.domain.value.AttachmentKind;
 import vt.voyager.community_service.domain.value.AttachmentStatus;
-import vt.voyager.community_service.domain.value.GalleryItem;
-import vt.voyager.community_service.domain.value.GalleryWindow;
-import vt.voyager.community_service.domain.value.MessageRef;
-import vt.voyager.community_service.domain.value.StoredUpload;
-import vt.voyager.community_service.domain.value.Upload;
+import vt.voyager.community_service.domain.value.ConversationId;
+import vt.voyager.community_service.domain.value.MessageId;
+import vt.voyager.community_service.domain.value.ProcessedFile;
 import vt.voyager.community_service.domain.value.UserId;
 
 @Repository
 @RequiredArgsConstructor
 public class AttachmentRepositoryImpl implements AttachmentRepository {
-  private static final String SENDABLE =
-      " owner_id = :owner and conversation_id = :conversation and status = 'UPLOADING'"
-          + " and created_at > :since";
+  private static final String SELECT =
+      "select id, conversation_id, owner_id, kind, object_key, status, created_at, seq, position,"
+          + " processing_started_at, asset_id, width, height, duration_ms, error_code"
+          + " from message_attachments";
+  private static final String OF_OWNER = " where id = any(:ids::uuid[]) and owner_id = :owner";
 
   private final JdbcClient jdbc;
 
-  /** Đọc các cột của một file, dùng chung cho mọi câu đọc. */
-  static Attachment attachment(ResultSet rs) throws SQLException {
-    var error = rs.getString("error_code");
-    return new Attachment(
-        rs.getObject("file_id", UUID.class),
-        AttachmentKind.valueOf(rs.getString("file_kind")),
-        AttachmentStatus.valueOf(rs.getString("file_status")),
-        rs.getObject("asset_id", UUID.class),
-        rs.getObject("width", Integer.class),
-        rs.getObject("height", Integer.class),
-        rs.getObject("duration_ms", Integer.class),
-        error == null ? null : AttachmentError.valueOf(error));
-  }
-
   @Override
-  public void add(
-      UUID conversation,
-      UserId owner,
-      AttachmentKind kind,
-      List<Upload> uploads,
-      Instant now) {
+  public void add(List<Attachment> files) {
+    // Các file của một yêu cầu cùng cuộc trò chuyện, người, loại và giờ xin.
+    var first = files.getFirst();
     jdbc.sql(
             "insert into message_attachments"
                 + " (id, conversation_id, owner_id, kind, status, object_key, created_at)"
                 + " select t.id, :conversation, :owner, :kind, 'UPLOADING', t.key, :now"
                 + " from unnest(:ids::uuid[], :keys::text[]) as t(id, key)")
-        .param("conversation", conversation)
-        .param("owner", owner.value())
-        .param("kind", kind.name())
-        .param("now", at(now))
-        .param("ids", array(uploads, it -> it.attachmentId().toString()))
-        .param("keys", array(uploads, Upload::objectKey))
+        .param("conversation", first.conversation().value())
+        .param("owner", first.owner().value())
+        .param("kind", first.kind().name())
+        .param("now", at(first.requestedAt()))
+        .param("ids", array(files, it -> it.id().value().toString()))
+        .param("keys", array(files, Attachment::objectKey))
         .update();
   }
 
   @Override
-  public List<StoredUpload> sendable(
-      UUID conversation, UserId owner, List<UUID> ids, Instant askedAfter) {
-    return jdbc.sql(
-            "select id as attachment_id, kind, object_key from message_attachments"
-                + " where id = any(:ids::uuid[]) and"
-                + SENDABLE)
-        .param("ids", array(ids, UUID::toString))
-        .param("conversation", conversation)
+  public List<Attachment> find(UserId owner, List<AttachmentId> ids) {
+    return ofOwner(SELECT + OF_OWNER, owner, ids);
+  }
+
+  @Override
+  public List<Attachment> lock(UserId owner, List<AttachmentId> ids) {
+    // Khoá theo thứ tự id để hai giao dịch không chờ vòng nhau.
+    return ofOwner(SELECT + OF_OWNER + " order by id for update", owner, ids);
+  }
+
+  private List<Attachment> ofOwner(String sql, UserId owner, List<AttachmentId> ids) {
+    return jdbc.sql(sql)
+        .param("ids", array(ids, it -> it.value().toString()))
         .param("owner", owner.value())
-        .param("since", at(askedAfter))
-        .query(StoredUpload.class)
+        .query(AttachmentRepositoryImpl::attachment)
         .list();
   }
 
   @Override
-  public List<StoredUpload> attach(
-      UUID conversation,
-      UserId owner,
-      List<UUID> ids,
-      long seq,
-      Instant askedAfter,
-      Instant now) {
-    var attached =
-        jdbc.sql(
-                "update message_attachments a set seq = :seq, position = t.position,"
-                    + " status = 'PROCESSING', processing_started_at = :now"
-                    + " from unnest(:ids::uuid[]) with ordinality as t(file, position)"
-                    + " where a.id = t.file and"
-                    + SENDABLE
-                    + " returning a.id as attachment_id, a.kind, a.object_key")
-            .param("seq", seq)
-            .param("now", at(now))
-            .param("ids", array(ids, UUID::toString))
-            .param("conversation", conversation)
-            .param("owner", owner.value())
-            .param("since", at(askedAfter))
-            .query(StoredUpload.class)
-            .list();
-    // RETURNING không hứa thứ tự: xếp lại như người gửi đã chọn.
-    return ids.stream()
-        .flatMap(id -> attached.stream().filter(it -> it.attachmentId().equals(id)))
-        .toList();
+  public Optional<Attachment> lock(AttachmentId id) {
+    return jdbc.sql(SELECT + " where id = :id for update")
+        .param("id", id.value())
+        .query(AttachmentRepositoryImpl::attachment)
+        .optional();
   }
 
   @Override
-  public List<UUID> removeOf(UUID conversation, long seq) {
+  public List<Attachment> lockStuck(Instant startedBefore, int limit) {
+    // Job và kết quả cùng lúc: khoá dòng, dòng đang bị giữ thì bỏ qua. created_at chỉ để dùng được
+    // chỉ mục.
+    return jdbc.sql(
+            SELECT
+                + " where status = 'PROCESSING' and created_at < :before"
+                + " and processing_started_at < :before"
+                + " limit :limit for update skip locked")
+        .param("before", at(startedBefore))
+        .param("limit", limit)
+        .query(AttachmentRepositoryImpl::attachment)
+        .list();
+  }
+
+  private static Attachment attachment(ResultSet rs, int row) throws SQLException {
+    var conversation = new ConversationId(rs.getObject("conversation_id", UUID.class));
+    var seq = rs.getObject("seq", Long.class);
+    var started = rs.getObject("processing_started_at", OffsetDateTime.class);
+    var asset = rs.getObject("asset_id", UUID.class);
+    var error = rs.getString("error_code");
+    return Attachment.reconstitute(
+        new AttachmentId(rs.getObject("id", UUID.class)),
+        conversation,
+        new UserId(rs.getObject("owner_id", UUID.class)),
+        AttachmentKind.valueOf(rs.getString("kind")),
+        rs.getString("object_key"),
+        AttachmentStatus.valueOf(rs.getString("status")),
+        rs.getObject("created_at", OffsetDateTime.class).toInstant(),
+        seq == null ? null : new MessageId(conversation, seq),
+        rs.getObject("position", Integer.class),
+        started == null ? null : started.toInstant(),
+        asset == null
+            ? null
+            : new ProcessedFile(
+                asset,
+                rs.getObject("width", Integer.class),
+                rs.getObject("height", Integer.class),
+                rs.getObject("duration_ms", Integer.class)),
+        error == null ? null : AttachmentError.valueOf(error));
+  }
+
+  @Override
+  public void save(List<Attachment> files) {
+    // Hai kết cục cho một file (lost update): người gọi đã khoá các dòng này trước khi đổi.
+    jdbc.sql(
+            "update message_attachments a set status = t.status, seq = t.seq,"
+                + " position = t.position, processing_started_at = t.started, asset_id = t.asset,"
+                + " width = t.width, height = t.height, duration_ms = t.duration,"
+                + " error_code = t.error"
+                + " from unnest(:ids::uuid[], :statuses::text[], :seqs::bigint[],"
+                + " :positions::int[], :started::timestamptz[], :assets::uuid[], :widths::int[],"
+                + " :heights::int[], :durations::int[], :errors::text[])"
+                + " as t(id, status, seq, position, started, asset, width, height, duration, error)"
+                + " where a.id = t.id")
+        .param("ids", array(files, it -> it.id().value().toString()))
+        .param("statuses", array(files, it -> it.status().name()))
+        .param(
+            "seqs",
+            files.stream()
+                .map(it -> it.message() == null ? null : it.message().seq())
+                .toArray(Long[]::new))
+        .param("positions", files.stream().map(Attachment::position).toArray(Integer[]::new))
+        .param(
+            "started",
+            array(files, it -> Objects.toString(it.processingStartedAt(), null)))
+        .param(
+            "assets",
+            array(
+                files,
+                it -> it.result() == null ? null : it.result().assetId().toString()))
+        .param("widths", numbers(files, ProcessedFile::width))
+        .param("heights", numbers(files, ProcessedFile::height))
+        .param("durations", numbers(files, ProcessedFile::durationMs))
+        .param("errors", array(files, it -> it.error() == null ? null : it.error().name()))
+        .update();
+  }
+
+  private static Integer[] numbers(
+      List<Attachment> files, Function<ProcessedFile, Integer> value) {
+    return files.stream()
+        .map(it -> it.result() == null ? null : value.apply(it.result()))
+        .toArray(Integer[]::new);
+  }
+
+  @Override
+  public List<UUID> removeOf(MessageId message) {
     return jdbc
         .sql(
             "delete from message_attachments where conversation_id = :conversation and seq = :seq"
                 + " returning asset_id")
-        .param("conversation", conversation)
-        .param("seq", seq)
+        .param("conversation", message.conversation().value())
+        .param("seq", message.seq())
         .query((rs, row) -> Optional.ofNullable(rs.getObject("asset_id", UUID.class)))
         .list()
         .stream()
@@ -129,7 +181,7 @@ public class AttachmentRepositoryImpl implements AttachmentRepository {
   }
 
   @Override
-  public List<UUID> removeAll(UUID conversation) {
+  public List<UUID> removeAll(ConversationId conversation) {
     // Hai nửa dùng hai chỉ mục một phần: file đã gửi theo cuộc trò chuyện, file còn dở dang theo
     // trạng thái (chưa gửi thì chưa có seq).
     return jdbc
@@ -138,7 +190,7 @@ public class AttachmentRepositoryImpl implements AttachmentRepository {
                 + " where (conversation_id = :conversation and seq is not null)"
                 + " or (conversation_id = :conversation and status = 'UPLOADING')"
                 + " returning asset_id")
-        .param("conversation", conversation)
+        .param("conversation", conversation.value())
         .query((rs, row) -> Optional.ofNullable(rs.getObject("asset_id", UUID.class)))
         .list()
         .stream()
@@ -156,43 +208,6 @@ public class AttachmentRepositoryImpl implements AttachmentRepository {
   }
 
   @Override
-  public Optional<MessageRef> complete(
-      UUID id, UUID assetId, Integer width, Integer height, Integer durationMs) {
-    return jdbc.sql(
-            "update message_attachments set status = 'READY', asset_id = :asset, width = :width,"
-                + " height = :height, duration_ms = :duration"
-                + " where id = :id and status = 'PROCESSING'"
-                + " returning conversation_id, seq")
-        .param("id", id)
-        .param("asset", assetId)
-        .param("width", width, java.sql.Types.INTEGER)
-        .param("height", height, java.sql.Types.INTEGER)
-        .param("duration", durationMs, java.sql.Types.INTEGER)
-        .query(MessageRef.class)
-        .optional();
-  }
-
-  @Override
-  public Optional<MessageRef> fail(UUID id, AttachmentError error) {
-    return jdbc.sql(
-            "update message_attachments set status = 'FAILED', error_code = :error"
-                + " where id = :id and status = 'PROCESSING' returning conversation_id, seq")
-        .param("id", id)
-        .param("error", error.name())
-        .query(MessageRef.class)
-        .optional();
-  }
-
-  @Override
-  public Optional<UUID> assetOf(UUID id) {
-    return jdbc.sql("select asset_id from message_attachments where id = :id")
-        .param("id", id)
-        .query((rs, row) -> Optional.ofNullable(rs.getObject("asset_id", UUID.class)))
-        .optional()
-        .flatMap(Function.identity());
-  }
-
-  @Override
   public int removeAbandoned(Instant askedBefore, int limit) {
     return jdbc.sql(
             "delete from message_attachments where id in (select id from message_attachments"
@@ -201,46 +216,6 @@ public class AttachmentRepositoryImpl implements AttachmentRepository {
         .param("before", at(askedBefore))
         .param("limit", limit)
         .update();
-  }
-
-  @Override
-  public List<MessageRef> failStuck(Instant startedBefore, int limit) {
-    // Job và kết quả cùng lúc (hai kết cục cho một file): một UPDATE, điều kiện trạng thái được xét
-    // khi đã khoá dòng; dòng đang bị giữ thì bỏ qua. created_at chỉ để dùng được chỉ mục.
-    return jdbc.sql(
-            "update message_attachments set status = 'FAILED', error_code = 'PROCESSING_FAILED'"
-                + " where id in (select id from message_attachments"
-                + " where status = 'PROCESSING' and created_at < :before"
-                + " and processing_started_at < :before"
-                + " limit :limit for update skip locked)"
-                + " returning conversation_id, seq")
-        .param("before", at(startedBefore))
-        .param("limit", limit)
-        .query(MessageRef.class)
-        .list();
-  }
-
-  @Override
-  public List<GalleryItem> gallery(UUID conversation, GalleryWindow window, int limit) {
-    var after = window.after();
-    var query =
-        jdbc.sql(
-                "select seq, position, id as file_id, kind as file_kind, status as file_status,"
-                    + " asset_id, width, height, duration_ms, error_code"
-                    + " from message_attachments where conversation_id = :conversation"
-                    + " and seq is not null and status = 'READY'"
-                    + (after == null ? "" : " and (seq, position) < (:seq, :position)")
-                    + " order by seq desc, position desc limit :limit")
-            .param("conversation", conversation)
-            .param("limit", limit);
-    if (after != null) {
-      query = query.param("seq", after.seq()).param("position", after.position());
-    }
-    return query
-        .query(
-            (rs, row) ->
-                new GalleryItem(rs.getLong("seq"), rs.getInt("position"), attachment(rs)))
-        .list();
   }
 
   private static OffsetDateTime at(Instant instant) {

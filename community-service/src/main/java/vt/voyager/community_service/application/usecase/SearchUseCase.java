@@ -9,17 +9,19 @@ import java.util.function.Function;
 import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import vt.voyager.community_service.application.dto.ConversationList;
+import vt.voyager.community_service.application.dto.ConversationSummary;
+import vt.voyager.community_service.application.dto.ConversationTitle;
+import vt.voyager.community_service.application.dto.SearchHit;
 import vt.voyager.community_service.application.dto.SearchResult;
 import vt.voyager.community_service.application.port.inbound.SearchPort;
+import vt.voyager.community_service.application.port.outbound.ConversationQueryPort;
+import vt.voyager.community_service.application.port.outbound.SearchQueryPort;
 import vt.voyager.community_service.domain.exception.NotFoundException;
 import vt.voyager.community_service.domain.port.UserDirectoryPort;
 import vt.voyager.community_service.domain.repository.ConversationRepository;
-import vt.voyager.community_service.domain.repository.SearchRepository;
-import vt.voyager.community_service.domain.value.ConversationSummary;
-import vt.voyager.community_service.domain.value.ConversationTitle;
+import vt.voyager.community_service.domain.value.ConversationId;
 import vt.voyager.community_service.domain.value.Person;
 import vt.voyager.community_service.domain.value.SearchCursor;
-import vt.voyager.community_service.domain.value.SearchHit;
 import vt.voyager.community_service.domain.value.SearchTerm;
 import vt.voyager.community_service.domain.value.UserId;
 
@@ -29,14 +31,15 @@ public class SearchUseCase implements SearchPort {
   private static final int MAX_CONVERSATIONS = 20;
 
   private final ConversationRepository conversations;
-  private final SearchRepository search;
+  private final ConversationQueryPort conversationQuery;
+  private final SearchQueryPort search;
   private final UserDirectoryPort directory;
 
   @Override
   public SearchResult search(UUID me, String q, UUID conversationId, SearchCursor after) {
     var term = SearchTerm.of(q);
     var user = new UserId(me);
-    if (conversationId != null && !conversations.isMember(conversationId, user)) {
+    if (conversationId != null && !conversations.isMember(new ConversationId(conversationId), user)) {
       throw new NotFoundException();
     }
     // Lấy dư một dòng để biết còn trang sau.
@@ -107,7 +110,7 @@ public class SearchUseCase implements SearchPort {
   private void load(UserId user, List<UUID> ids, Map<UUID, ConversationSummary> into) {
     var missing = ids.stream().filter(it -> !into.containsKey(it)).toList();
     if (!missing.isEmpty()) {
-      conversations.summaries(user, missing).forEach(it -> into.put(it.id(), it));
+      conversationQuery.summaries(user, missing).forEach(it -> into.put(it.id(), it));
     }
   }
 

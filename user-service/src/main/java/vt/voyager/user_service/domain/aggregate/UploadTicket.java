@@ -13,7 +13,8 @@ public record UploadTicket(
     long contentLength,
     String objectKey,
     Instant expiresAt,
-    Long confirmedSeq) {
+    Long confirmedSeq)
+    implements Aggregate<UUID> {
 
   private static final Set<String> TYPES = Set.of("image/jpeg", "image/png", "image/webp");
   private static final long MAX_BYTES = 5_242_880;
@@ -34,5 +35,10 @@ public record UploadTicket(
   public UploadTicket confirmed(long seq) {
     return new UploadTicket(
         ticketId, userId, contentType, contentLength, objectKey, expiresAt, seq);
+  }
+
+  @Override
+  public UUID id() {
+    return ticketId;
   }
 }

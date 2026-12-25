@@ -1,7 +1,5 @@
 package vt.voyager.community_service.adapter;
 
-import static org.assertj.core.api.Assertions.assertThat;
-
 import java.net.http.HttpResponse;
 import java.text.Normalizer;
 import java.time.Duration;
@@ -20,8 +18,9 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
+import static org.assertj.core.api.Assertions.assertThat;
 import tools.jackson.databind.JsonNode;
-import vt.voyager.community_service.adapter.outbound.persistence.repository.SearchRepositoryImpl;
+import vt.voyager.community_service.adapter.outbound.persistence.repository.SearchQueryAdapter;
 import vt.voyager.community_service.domain.value.SearchTerm;
 import vt.voyager.community_service.domain.value.UserId;
 
@@ -486,7 +485,7 @@ class MessageSearchIntegrationTest extends GroupTestSupport {
     try {
       var session = JdbcClient.create(source);
       var repository =
-          new SearchRepositoryImpl(session, new DataSourceTransactionManager(source));
+          new SearchQueryAdapter(session, new DataSourceTransactionManager(source));
       for (int i = 0; i < 15; i++) {
         assertThat(
                 repository.messages(

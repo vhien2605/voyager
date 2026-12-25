@@ -11,16 +11,17 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 import vt.voyager.user_service.adapter.outbound.persistence.jpa.entity.JpaActivity;
 import vt.voyager.user_service.adapter.outbound.persistence.jpa.repository.SpringDataActivityRepository;
+import vt.voyager.user_service.application.port.outbound.ActivityQueryPort;
 import vt.voyager.user_service.domain.repository.ActivityRepository;
 import vt.voyager.user_service.domain.value.AccountEvent;
 import vt.voyager.user_service.domain.value.Activity;
-import vt.voyager.user_service.domain.value.ActivityPage;
+import vt.voyager.user_service.application.dto.ActivityPage;
 import vt.voyager.user_service.domain.value.ActivityType;
 import vt.voyager.user_service.domain.value.UserId;
 
 @Repository
 @RequiredArgsConstructor
-public class ActivityRepositoryImpl implements ActivityRepository {
+public class ActivityRepositoryImpl implements ActivityRepository, ActivityQueryPort {
   private final SpringDataActivityRepository jpa;
 
   @Override
