@@ -4,9 +4,10 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
-import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import vt.voyager.community_service.domain.repository.SearchRepository;
 import vt.voyager.community_service.domain.value.ConversationTitle;
 import vt.voyager.community_service.domain.value.SearchCursor;
@@ -15,7 +16,6 @@ import vt.voyager.community_service.domain.value.SearchTerm;
 import vt.voyager.community_service.domain.value.UserId;
 
 @Repository
-@RequiredArgsConstructor
 public class SearchRepositoryImpl implements SearchRepository {
   // Quyền nằm ngay trong câu lệnh: chỉ đi từ dòng thành viên của người tìm. Mỗi cuộc dừng ở các
   // tin trùng mới nhất theo seq: giờ gửi đọc khi đang khoá dòng cuộc trò chuyện nên trong một cuộc
@@ -34,6 +34,14 @@ public class SearchRepositoryImpl implements SearchRepository {
       " order by seq desc limit :limit) m where me.user_id = :user";
 
   private final JdbcClient jdbc;
+  private final TransactionTemplate readOnly;
+
+  public SearchRepositoryImpl(JdbcClient jdbc, PlatformTransactionManager transactions) {
+    this.jdbc = jdbc;
+    // Template riêng: không đổi thiết lập của bean dùng chung.
+    this.readOnly = new TransactionTemplate(transactions);
+    this.readOnly.setReadOnly(true);
+  }
 
   @Override
   public List<SearchHit> messages(
@@ -62,16 +70,22 @@ public class SearchRepositoryImpl implements SearchRepository {
               .param("after", after.conversationId())
               .param("seq", after.seq());
     }
-    return query
-        .query(
+    var hits =
+        query.query(
             (rs, row) ->
                 new SearchHit(
                     rs.getObject("conversation_id", UUID.class),
                     rs.getLong("seq"),
                     new UserId(rs.getObject("sender_id", UUID.class)),
                     rs.getObject("sent_at", OffsetDateTime.class).toInstant(),
-                    rs.getString("body")))
-        .list();
+                    rs.getString("body")));
+    // Từ lần thứ 10 trên một kết nối, PostgreSQL đổi sang một kế hoạch chung không biết từ khoá:
+    // từ phổ biến mất 8 đến 11 giây. "set local" nên chỉ có hiệu lực trong giao dịch này.
+    return readOnly.execute(
+        status -> {
+          jdbc.sql("set local plan_cache_mode = force_custom_plan").update();
+          return hits.list();
+        });
   }
 
   @Override

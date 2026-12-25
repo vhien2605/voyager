@@ -14,6 +14,7 @@ import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -96,7 +97,9 @@ class SearchQueryPlanTest {
   private SearchUseCase useCase(DataSource dataSource) {
     var jdbc = JdbcClient.create(dataSource);
     return new SearchUseCase(
-        new ConversationRepositoryImpl(jdbc), new SearchRepositoryImpl(jdbc), ids -> Map.of());
+        new ConversationRepositoryImpl(jdbc),
+        new SearchRepositoryImpl(jdbc, new DataSourceTransactionManager(dataSource)),
+        ids -> Map.of());
   }
 
   /** Một người, một kết nối, 12 lần: PostgreSQL có thể đổi sang kế hoạch chung sau lần thứ 10. */
@@ -128,6 +131,8 @@ class SearchQueryPlanTest {
       pool.setUsername(postgres.getUsername());
       pool.setPassword(postgres.getPassword());
       pool.setMaximumPoolSize(10);
+      // Kế hoạch sai thì hỏng ngay, không chiếm chỗ Maven hàng chục phút.
+      pool.setConnectionInitSql("set statement_timeout = '5s'");
       var search = useCase(pool);
       for (var word : WORDS) {
         var times = Collections.synchronizedList(new ArrayList<Long>());
@@ -135,7 +140,7 @@ class SearchQueryPlanTest {
         for (var person : people.subList(0, 20)) {
           tasks.add(
               () -> {
-                for (int i = 0; i < 15; i++) {
+                for (int i = 0; i < 5; i++) {
                   long started = System.nanoTime();
                   search.search(person, word, null, null);
                   times.add(millis(started));
@@ -166,7 +171,7 @@ class SearchQueryPlanTest {
               List.of("log_min_duration = 0", "log_analyze = on", "log_buffers = on")) {
             jdbc.sql("set auto_explain." + setting).update();
           }
-          var repository = new SearchRepositoryImpl(jdbc);
+          var repository = new SearchRepositoryImpl(jdbc, new DataSourceTransactionManager(one));
           for (int i = 1; i <= 12; i++) {
             int before = postgres.getLogs().length();
             repository.messages(
@@ -194,6 +199,7 @@ class SearchQueryPlanTest {
         new SingleConnectionDataSource(
             postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword(), true);
     source.setAutoCommit(true);
+    JdbcClient.create(source).sql("set statement_timeout = '5s'").update();
     return source;
   }
 

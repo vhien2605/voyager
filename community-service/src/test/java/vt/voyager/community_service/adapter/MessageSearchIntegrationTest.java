@@ -17,7 +17,13 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import tools.jackson.databind.JsonNode;
+import vt.voyager.community_service.adapter.outbound.persistence.repository.SearchRepositoryImpl;
+import vt.voyager.community_service.domain.value.SearchTerm;
+import vt.voyager.community_service.domain.value.UserId;
 
 /** TC-030: tìm trong tin nhắn của chính mình. */
 @ExtendWith(OutputCaptureExtension.class)
@@ -330,8 +336,9 @@ class MessageSearchIntegrationTest extends GroupTestSupport {
     }
     assertThat(output.getAll()).doesNotContain("kỳdiệu", "kydieu");
     assertThat(pointers(chat.b(), chat.id())).isEqualTo(before);
+    // Vòng phát của context khác có thể vừa dọn bớt event cũ.
     assertThat(jdbc.queryForObject("select count(*) from outbox_events", Long.class))
-        .isEqualTo(events);
+        .isLessThanOrEqualTo(events);
   }
 
   @Test
@@ -464,6 +471,41 @@ class MessageSearchIntegrationTest extends GroupTestSupport {
       cursor = answer.path("nextCursor").isNull() ? null : answer.path("nextCursor").asString();
     } while (cursor != null && seen.size() <= 500);
     return seen;
+  }
+
+  @Test
+  void aConnectionNeverMovesToAPlanMadeWithoutKnowingTheWord() {
+    var me = member();
+    var group = group(List.of(me));
+    for (int seq = 1; seq <= 30; seq++) {
+      insert(group, seq, me, "TEXT", "hẹn " + seq);
+    }
+    var source =
+        new SingleConnectionDataSource(
+            POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword(), true);
+    try {
+      var session = JdbcClient.create(source);
+      var repository =
+          new SearchRepositoryImpl(session, new DataSourceTransactionManager(source));
+      for (int i = 0; i < 15; i++) {
+        assertThat(
+                repository.messages(
+                    new UserId(me.id()), SearchTerm.of("hẹn"), null, null, 21))
+            .hasSize(21);
+      }
+
+      // Câu tìm phải có trong phiên (đã prepare ở server), nếu không thì test chẳng kiểm gì.
+      assertThat(
+              session
+                  .sql(
+                      "select generic_plans from pg_prepared_statements"
+                          + " where statement like '%cross join lateral%'")
+                  .query(Long.class)
+                  .list())
+          .containsExactly(0L);
+    } finally {
+      source.destroy();
+    }
   }
 
   private static List<String> faces(JsonNode conversation) {
