@@ -9,6 +9,7 @@ import vt.voyager.community_service.domain.aggregate.Comment;
 import vt.voyager.community_service.domain.value.CommentCursor;
 import vt.voyager.community_service.domain.value.CommentVisibility;
 import vt.voyager.community_service.domain.value.Mention;
+import vt.voyager.community_service.application.dto.AttachmentView;
 
 /** Đọc nhiều bình luận theo luật hiện; chỉ để đọc, không lưu lại. */
 public interface CommentQueryPort {
@@ -26,6 +27,9 @@ public interface CommentQueryPort {
 
   /** Người được nhắc trong các bình luận; bình luận không nhắc ai thì vắng. */
   Map<UUID, List<Mention>> mentions(Collection<UUID> commentIds);
+
+  /** Ảnh của các bình luận; bình luận không có ảnh thì vắng. */
+  Map<UUID, AttachmentView> pictures(Collection<UUID> commentIds);
 
   /** Bình luận gốc của bài, mới nhất trước. */
   List<Comment> roots(UUID postId, CommentVisibility visibility, CommentCursor after, int limit);

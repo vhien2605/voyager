@@ -109,12 +109,17 @@ public class Comment implements Aggregate<CommentId> {
         revision);
   }
 
-  /** Lưu đè bản đã xem; chỉ chữ khác mới đánh dấu đã sửa. */
-  public void edit(long seenVersion, String text, Instant now) {
+  /** Người sửa đọc bản cũ thì từ chối, trước khi đụng tới bất cứ gì của bình luận. */
+  public void requireVersion(long seenVersion) {
     if (version != seenVersion) {
       throw new CommentVersionConflictException();
     }
-    if (!this.text.equals(text)) {
+  }
+
+  /** Lưu đè bản đã xem; chữ khác hay ảnh đổi thì đánh dấu đã sửa. */
+  public void edit(long seenVersion, String text, boolean pictureChanged, Instant now) {
+    requireVersion(seenVersion);
+    if (pictureChanged || !this.text.equals(text)) {
       this.text = text;
       editedAt = now;
     }

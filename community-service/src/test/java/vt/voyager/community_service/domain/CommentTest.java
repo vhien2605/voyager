@@ -81,7 +81,7 @@ class CommentTest {
     var comment = root("cũ");
     var later = AT.plusSeconds(60);
 
-    comment.edit(1, "mới", later);
+    comment.edit(1, "mới", false, later);
 
     assertThat(comment.text()).isEqualTo("mới");
     assertThat(comment.version()).isEqualTo(2);
@@ -92,7 +92,7 @@ class CommentTest {
   void savingTheSameTextRaisesTheVersionWithoutTheMark() {
     var comment = root("cũ");
 
-    comment.edit(1, "cũ", AT.plusSeconds(60));
+    comment.edit(1, "cũ", false, AT.plusSeconds(60));
 
     assertThat(comment.version()).isEqualTo(2);
     assertThat(comment.editedAt()).isNull();
@@ -102,7 +102,7 @@ class CommentTest {
   void anOldVersionIsRefusedAndNothingChanges() {
     var comment = root("cũ");
 
-    assertThatThrownBy(() -> comment.edit(2, "mới", AT))
+    assertThatThrownBy(() -> comment.edit(2, "mới", false, AT))
         .isInstanceOf(CommentVersionConflictException.class);
     assertThat(comment.text()).isEqualTo("cũ");
     assertThat(comment.version()).isEqualTo(1);

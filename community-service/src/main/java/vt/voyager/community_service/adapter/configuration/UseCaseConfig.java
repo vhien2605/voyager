@@ -69,6 +69,7 @@ import vt.voyager.community_service.domain.repository.MessageRepository;
 import vt.voyager.community_service.domain.repository.VideoQuotaRepository;
 import vt.voyager.community_service.application.usecase.PostFilesUseCase;
 import vt.voyager.community_service.domain.repository.PostAttachmentRepository;
+import vt.voyager.community_service.application.usecase.CommentRemovalUseCase;
 
 @Configuration
 public class UseCaseConfig {
@@ -226,7 +227,9 @@ public class UseCaseConfig {
       EventPublisherPort events,
       Clock clock,
       MentionUseCase mentions,
-      CommentersUseCase commenters) {
+      CommentersUseCase commenters,
+      PostFilesUseCase files,
+      CommentRemovalUseCase removal) {
     return new CommentUseCase(
         access,
         commentAccess,
@@ -239,7 +242,19 @@ public class UseCaseConfig {
         events,
         clock,
         mentions,
-        commenters);
+        commenters,
+        files,
+        removal);
+  }
+
+  @Bean
+  CommentRemovalUseCase commentRemoval(
+      CommentRepository comments,
+      PostRepository posts,
+      ReactionRepository reactions,
+      PostFilesUseCase files,
+      EventPublisherPort events) {
+    return new CommentRemovalUseCase(comments, posts, reactions, files, events);
   }
 
   @Bean
