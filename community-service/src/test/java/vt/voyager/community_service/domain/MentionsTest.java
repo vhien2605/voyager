@@ -1,5 +1,6 @@
 package vt.voyager.community_service.domain;
 
+import vt.voyager.community_service.domain.value.PostId;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -135,8 +136,8 @@ class MentionsTest {
   }
 
   private Post post(PostVisibility visibility, boolean broken) {
-    return new Post(
-        UUID.randomUUID(), an, UUID.randomUUID(), "", visibility, null, true, broken, 1,
-        Instant.EPOCH, null, ReactionCounts.NONE, 0, 0);
+    return Post.reconstitute(
+        new PostId(UUID.randomUUID()), an, UUID.randomUUID(), "", visibility, null, true, broken,
+        1, Instant.EPOCH, null, ReactionCounts.NONE, 0, 0, 0);
   }
 }

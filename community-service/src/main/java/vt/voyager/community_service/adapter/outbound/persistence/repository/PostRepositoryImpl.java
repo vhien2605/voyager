@@ -1,5 +1,8 @@
 package vt.voyager.community_service.adapter.outbound.persistence.repository;
 
+import java.util.List;
+import vt.voyager.community_service.domain.value.Hashtags;
+import vt.voyager.community_service.domain.value.Mention;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Types;
@@ -110,7 +113,24 @@ public class PostRepositoryImpl implements PostRepository {
   }
 
   @Override
+  public void saveMarks(Post post, List<Mention> mentions) {
+    // Người gọi đã khoá người đăng (bài mới) hoặc dòng bài (sửa, sau khi so version), nên hai lần
+    // lưu không trộn thẻ và người được nhắc của nhau (lost update), xoá cùng lúc không để lại dòng
+    // mồ côi. Khoá chính của hai bảng là lớp chặn cuối.
+    var id = post.id().value();
+    HashtagSql.replace(jdbc, id, post.createdAt(), Hashtags.of(post.text()));
+    MentionSql.replace(jdbc, id, id, mentions);
+  }
+
+  @Override
+  public List<Mention> mentionsOf(PostId id) {
+    return MentionSql.of(jdbc, List.of(id.value())).getOrDefault(id.value(), List.of());
+  }
+
+  @Override
   public void remove(PostId id) {
+    HashtagSql.removeOfPost(jdbc, id.value());
+    MentionSql.removeOfPost(jdbc, id.value());
     jdbc.sql("delete from posts where id = :id").param("id", id.value()).update();
   }
 

@@ -106,6 +106,8 @@ class HashtagIntegrationTest extends TagTestSupport {
     USERS.block(blocker.id(), viewer.id());
     written(locked, "#" + tag, "PUBLIC");
     USERS.lock(locked.id());
+    // Tên đang nhớ 55 giây: bỏ đi để việc khoá có hiệu lực ngay trong test.
+    redis.delete("community:user-summary:" + locked.id());
 
     var hidden = tagged(viewer, tag);
 

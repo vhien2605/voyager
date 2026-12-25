@@ -12,6 +12,7 @@ import java.util.function.Function;
 import java.util.regex.MatchResult;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import vt.voyager.community_service.domain.aggregate.Post;
 import vt.voyager.community_service.domain.exception.InvalidFieldException;
 
@@ -89,7 +90,7 @@ public final class Mentions {
       }
     }
     var stored = replace(text, found -> names.get(number(found)));
-    var accepted = kept.stream().map(Mention::number).collect(java.util.stream.Collectors.toSet());
+    var accepted = kept.stream().map(Mention::number).collect(Collectors.toSet());
     var counted = replace(stored, found -> accepted.contains(number(found)) ? "@" : null);
     return new MarkedText(stored, counted, List.copyOf(kept), added);
   }
