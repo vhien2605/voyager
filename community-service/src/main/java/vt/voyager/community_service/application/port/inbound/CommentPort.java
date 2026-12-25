@@ -8,6 +8,7 @@ import vt.voyager.community_service.application.dto.CommentDraft;
 import vt.voyager.community_service.application.dto.CommentPage;
 import vt.voyager.community_service.application.dto.CommentThread;
 import vt.voyager.community_service.application.dto.CommentView;
+import vt.voyager.community_service.application.dto.MentionInput;
 import vt.voyager.community_service.application.dto.SentComment;
 import vt.voyager.community_service.domain.aggregate.Comment;
 import vt.voyager.community_service.domain.value.CommentCursor;
@@ -25,12 +26,12 @@ public interface CommentPort {
       UUID replyToId,
       String text,
       UUID attachmentId,
-      List<?> mentions);
+      List<MentionInput> mentions);
 
   SentComment store(CommentDraft draft);
 
   /** Ghép một bình luận của chính người gọi để trả lời; không lỗi khi chưa hỏi được tên. */
-  CommentView own(Comment comment);
+  CommentView own(Viewer viewer, Comment comment);
 
   CommentPage roots(
       UUID me, boolean moderator, UUID postId, CommentCursor after, Integer size);
@@ -41,9 +42,9 @@ public interface CommentPort {
   CommentThread get(UUID me, boolean moderator, UUID commentId);
 
   CommentChange checkEdit(
-      UUID me, UUID commentId, String text, UUID attachmentId, List<?> mentions);
+      UUID me, UUID commentId, String text, UUID attachmentId, List<MentionInput> mentions);
 
-  Comment edit(CommentChange change, long version, String text);
+  Comment edit(CommentChange change, long version);
 
   CommentChange checkRemove(UUID me, UUID commentId);
 

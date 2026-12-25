@@ -3,14 +3,18 @@ package vt.voyager.community_service.adapter.outbound.persistence.repository;
 import java.time.ZoneOffset;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
+import vt.voyager.community_service.application.dto.CommentWriter;
 import vt.voyager.community_service.application.port.outbound.CommentQueryPort;
 import vt.voyager.community_service.domain.aggregate.Comment;
 import vt.voyager.community_service.domain.value.CommentCursor;
 import vt.voyager.community_service.domain.value.CommentVisibility;
+import vt.voyager.community_service.domain.value.Mention;
+import vt.voyager.community_service.domain.value.UserId;
 
 @Repository
 @RequiredArgsConstructor
@@ -28,6 +32,35 @@ public class CommentQueryAdapter implements CommentQueryPort {
     return CommentVisibilitySql.bind(statement, visibility)
         .query(CommentRepositoryImpl::comment)
         .list();
+  }
+
+  @Override
+  public List<CommentWriter> writers(
+      UUID postId, CommentVisibility visibility, Collection<UUID> only, int limit) {
+    var sql =
+        "select c.author_id, (select r.author_id from post_comments r where r.id = c.root_id)"
+            + " root_writer from post_comments c where c.post_id = :post and "
+            + CommentVisibilitySql.VISIBLE
+            + (only == null ? "" : " and c.author_id = any(:only::uuid[])")
+            + " order by c.created_at desc, c.id desc limit :limit";
+    var statement = jdbc.sql(sql).param("post", postId).param("limit", limit);
+    if (only != null) {
+      statement = statement.param("only", only.stream().map(UUID::toString).toArray(String[]::new));
+    }
+    return CommentVisibilitySql.bind(statement, visibility)
+        .query(
+            (rs, row) -> {
+              var root = rs.getObject("root_writer", UUID.class);
+              return new CommentWriter(
+                  new UserId(rs.getObject("author_id", UUID.class)),
+                  root == null ? null : new UserId(root));
+            })
+        .list();
+  }
+
+  @Override
+  public Map<UUID, List<Mention>> mentions(Collection<UUID> commentIds) {
+    return MentionSql.of(jdbc, commentIds);
   }
 
   @Override

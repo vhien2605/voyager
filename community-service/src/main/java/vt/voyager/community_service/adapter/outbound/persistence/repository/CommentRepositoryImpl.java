@@ -17,6 +17,7 @@ import org.springframework.stereotype.Repository;
 import vt.voyager.community_service.domain.aggregate.Comment;
 import vt.voyager.community_service.domain.repository.CommentRepository;
 import vt.voyager.community_service.domain.value.CommentId;
+import vt.voyager.community_service.domain.value.Mention;
 import vt.voyager.community_service.domain.value.PostId;
 import vt.voyager.community_service.domain.value.ReactionCounts;
 import vt.voyager.community_service.domain.value.ReactionKind;
@@ -83,6 +84,17 @@ public class CommentRepositoryImpl implements CommentRepository {
   }
 
   @Override
+  public void saveMentions(Comment comment, List<Mention> mentions) {
+    // Hai lần ghi đè nhau: người gọi đã khoá dòng bài.
+    MentionSql.replace(jdbc, comment.id().value(), comment.postId().value(), mentions);
+  }
+
+  @Override
+  public List<Mention> mentionsOf(CommentId id) {
+    return MentionSql.of(jdbc, List.of(id.value())).getOrDefault(id.value(), List.of());
+  }
+
+  @Override
   public void saveCounts(Comment comment) {
     // Cộng đè nhau (lost update): người gọi đã khoá dòng bài rồi mới đọc số.
     var reactions = comment.reactions();
@@ -113,6 +125,7 @@ public class CommentRepositoryImpl implements CommentRepository {
             .param("id", comment.id().value())
             .query(UUID.class)
             .list();
+    MentionSql.removeOfSources(jdbc, ids);
     return ids.stream().map(CommentId::new).toList();
   }
 

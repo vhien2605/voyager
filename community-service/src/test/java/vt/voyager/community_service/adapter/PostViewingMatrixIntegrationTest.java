@@ -35,7 +35,12 @@ class PostViewingMatrixIntegrationTest extends PostTestSupport {
     return List.of(
         new Path("GET bài", false, this::view),
         new Path("GET bình luận", false, this::rootComments),
-        new Path("viết bình luận", true, this::writeComment));
+        new Path("viết bình luận", true, this::writeComment),
+        new Path("gợi ý người", false, this::people));
+  }
+
+  private HttpResponse<String> people(Member me, UUID post) {
+    return send("POST", POSTS + "/" + post + "/people", me.token(), "{\"q\":\"\"}");
   }
 
   private HttpResponse<String> rootComments(Member me, UUID post) {

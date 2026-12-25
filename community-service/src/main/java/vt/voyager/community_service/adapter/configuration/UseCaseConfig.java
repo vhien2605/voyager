@@ -16,6 +16,9 @@ import vt.voyager.community_service.domain.repository.PostRepository;
 import vt.voyager.community_service.domain.repository.CommentRepository;
 import vt.voyager.community_service.application.port.inbound.CommentPort;
 import vt.voyager.community_service.application.usecase.CommentUseCase;
+import vt.voyager.community_service.application.usecase.CommentersUseCase;
+import vt.voyager.community_service.application.usecase.PostPeopleUseCase;
+import vt.voyager.community_service.application.port.inbound.PostPeoplePort;
 import vt.voyager.community_service.application.usecase.CommentAccessUseCase;
 import vt.voyager.community_service.application.port.outbound.CommentQueryPort;
 import vt.voyager.community_service.domain.port.CirclePort;
@@ -189,9 +192,22 @@ public class UseCaseConfig {
       UserDirectoryPort directory,
       ActionQuotaPort quota,
       EventPublisherPort events,
-      Clock clock) {
+      Clock clock,
+      MentionUseCase mentions,
+      CommentersUseCase commenters) {
     return new CommentUseCase(
-        access, commentAccess, comments, posts, queries, circles, directory, quota, events, clock);
+        access,
+        commentAccess,
+        comments,
+        posts,
+        queries,
+        circles,
+        directory,
+        quota,
+        events,
+        clock,
+        mentions,
+        commenters);
   }
 
   @Bean
@@ -207,8 +223,9 @@ public class UseCaseConfig {
       PostViewUseCase views,
       PostRemovalUseCase removal,
       PostTagsUseCase tags,
-      Clock clock) {
-    return new PostWriteUseCase(posts, quotas, access, views, removal, tags, clock);
+      Clock clock,
+      CommentersUseCase commenters) {
+    return new PostWriteUseCase(posts, quotas, access, views, removal, tags, clock, commenters);
   }
 
   @Bean
@@ -219,6 +236,20 @@ public class UseCaseConfig {
   @Bean
   MentionUseCase mentionRules(UserDirectoryPort directory) {
     return new MentionUseCase(directory);
+  }
+
+  @Bean
+  CommentersUseCase commenters(CommentQueryPort queries, UserDirectoryPort directory) {
+    return new CommentersUseCase(queries, directory);
+  }
+
+  @Bean
+  PostPeoplePort postPeoplePort(
+      PostAccessUseCase access,
+      CommentAccessUseCase commentAccess,
+      CommentersUseCase commenters,
+      UserDirectoryPort directory) {
+    return new PostPeopleUseCase(access, commentAccess, commenters, directory);
   }
 
   @Bean

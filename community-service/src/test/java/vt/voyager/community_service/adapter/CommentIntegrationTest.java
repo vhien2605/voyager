@@ -61,7 +61,7 @@ class CommentIntegrationTest extends CommentTestSupport {
   }
 
   @Test
-  void picturesAndMentionsAreRefusedForNow() {
+  void picturesAreRefusedForNow() {
     var a = named("An");
     var post = openPost(a);
     var path = POSTS + "/" + post + "/comments";
@@ -69,16 +69,21 @@ class CommentIntegrationTest extends CommentTestSupport {
 
     var picture =
         send("POST", path, a.token(), start + "\"attachmentId\":\"" + UUID.randomUUID() + "\"}");
-    var mention =
+    var twice =
         send(
             "POST",
             path,
             a.token(),
-            start + "\"mentions\":[{\"number\":1,\"userId\":\"" + a.id() + "\"}]}");
+            start.replace("\"a\",", "\"@[1] @[2]\",")
+                + "\"mentions\":[{\"number\":1,\"userId\":\""
+                + a.id()
+                + "\"},{\"number\":2,\"userId\":\""
+                + a.id()
+                + "\"}]}");
     var none = send("POST", path, a.token(), start + "\"mentions\":[]}");
 
     assertThat(body(picture).path("field").asString()).isEqualTo("attachmentId");
-    assertThat(body(mention).path("field").asString()).isEqualTo("mentions");
+    assertThat(body(twice).path("field").asString()).isEqualTo("mentions");
     assertThat(none.statusCode()).isEqualTo(201);
     assertThat(rows(post)).isEqualTo(1);
   }

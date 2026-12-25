@@ -10,12 +10,14 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
+import vt.voyager.community_service.adapter.inbound.restful.dto.request.CreatePostRequest;
 import vt.voyager.community_service.adapter.inbound.restful.dto.response.CommentPageResponse;
 import vt.voyager.community_service.adapter.inbound.restful.dto.response.CommentResponse;
 import vt.voyager.community_service.adapter.inbound.restful.dto.response.CommentThreadResponse;
 import vt.voyager.community_service.adapter.inbound.restful.dto.response.PostResponse;
 import vt.voyager.community_service.application.dto.CommentPage;
 import vt.voyager.community_service.application.dto.CommentView;
+import vt.voyager.community_service.application.dto.MentionInput;
 import vt.voyager.community_service.application.dto.SentComment;
 import vt.voyager.community_service.application.port.inbound.CommentPort;
 import vt.voyager.community_service.domain.exception.InvalidFieldException;
@@ -41,14 +43,15 @@ public class CommentFacade {
       UUID replyToId,
       String text,
       UUID attachmentId,
-      List<?> mentions) {
+      List<CreatePostRequest.Mention> mentions) {
     var check =
-        comments.check(me, post, clientCommentId, replyToId, text, attachmentId, mentions);
+        comments.check(
+            me, post, clientCommentId, replyToId, text, attachmentId, inputs(mentions));
     var sent =
         check.stored() != null
             ? new SentComment(check.stored(), false)
             : transactions.execute(status -> comments.store(check.draft()));
-    return new Sent(response(comments.own(sent.comment())), sent.created());
+    return new Sent(response(comments.own(check.viewer(), sent.comment())), sent.created());
   }
 
   public CommentPageResponse roots(
@@ -73,10 +76,10 @@ public class CommentFacade {
       long version,
       String text,
       UUID attachmentId,
-      List<?> mentions) {
-    var change = comments.checkEdit(me, comment, text, attachmentId, mentions);
-    var saved = transactions.execute(status -> comments.edit(change, version, text));
-    return response(comments.own(saved));
+      List<CreatePostRequest.Mention> mentions) {
+    var change = comments.checkEdit(me, comment, text, attachmentId, inputs(mentions));
+    var saved = transactions.execute(status -> comments.edit(change, version));
+    return response(comments.own(change.viewer(), saved));
   }
 
   public void remove(UUID me, UUID comment) {
@@ -87,6 +90,15 @@ public class CommentFacade {
   public void setCommenting(UUID me, boolean moderator, UUID post, boolean open) {
     var author = comments.checkCommenting(me, moderator, post);
     transactions.executeWithoutResult(status -> comments.setCommenting(author, post, open));
+  }
+
+  private static List<MentionInput> inputs(List<CreatePostRequest.Mention> mentions) {
+    return mentions == null
+        ? null
+        // Phần tử null đi tiếp để bị từ chối 400 cùng các mục hỏng khác.
+        : mentions.stream()
+            .map(it -> it == null ? null : new MentionInput(it.number(), it.userId()))
+            .toList();
   }
 
   private CommentPageResponse page(CommentPage page) {

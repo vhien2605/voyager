@@ -56,6 +56,12 @@ final class MentionSql {
         .update();
   }
 
+  static void removeOfSources(JdbcClient jdbc, Collection<UUID> sourceIds) {
+    jdbc.sql("delete from mentions where source_id = any(:ids::uuid[])")
+        .param("ids", sourceIds.stream().map(UUID::toString).toArray(String[]::new))
+        .update();
+  }
+
   /** Cả của bài lẫn của mọi bình luận dưới bài. */
   static void removeOfPost(JdbcClient jdbc, UUID postId) {
     jdbc.sql("delete from mentions where post_id = :post").param("post", postId).update();

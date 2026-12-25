@@ -5,6 +5,7 @@ import java.util.Optional;
 import java.util.UUID;
 import vt.voyager.community_service.domain.aggregate.Comment;
 import vt.voyager.community_service.domain.value.CommentId;
+import vt.voyager.community_service.domain.value.Mention;
 import vt.voyager.community_service.domain.value.PostId;
 import vt.voyager.community_service.domain.value.UserId;
 
@@ -20,11 +21,16 @@ public interface CommentRepository extends Repository<Comment> {
   /** Ghi lại chữ, version và giờ sửa. */
   void save(Comment comment);
 
+  /** Ghi người được nhắc của bình luận, thay toàn bộ bản cũ. */
+  void saveMentions(Comment comment, List<Mention> mentions);
+
+  List<Mention> mentionsOf(CommentId id);
+
   /** Ghi lại số câu trả lời, số cảm xúc và revision; không đụng chữ. */
   void saveCounts(Comment comment);
 
   /**
-   * Xoá bình luận, gốc thì cả nhánh.
+   * Xoá bình luận, gốc thì cả nhánh, kèm người được nhắc trong đó.
    *
    * @return mã các dòng đã xoá
    */

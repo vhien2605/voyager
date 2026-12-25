@@ -1,6 +1,7 @@
 package vt.voyager.community_service.domain.value;
 
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
 import vt.voyager.community_service.domain.aggregate.Post;
@@ -35,20 +36,42 @@ public final class CommentNotices {
       reasons.putIfAbsent(answered, NoticeReason.REPLY);
     }
     reasons.putIfAbsent(post.authorId(), NoticeReason.COMMENT);
-    reasons
-        .keySet()
-        .removeIf(
-            it -> {
-              if (it.equals(actor.user())
-                  || actor.circle().blocked().contains(it)
-                  || !present.contains(it)) {
-                return true;
-              }
-              var recipient = new Viewer(it, circles.get(it), false);
-              return recipient.access(post, true, false) == Access.NONE
-                  || !CommentVisibility.of(recipient, post, authorCircle, false)
-                      .shows(actor.user(), rootWriter);
-            });
+    reasons.keySet().removeIf(it -> !told(it, post, actor, authorCircle, rootWriter, circles, present));
     return reasons;
+  }
+
+  /**
+   * Trong những người mới được nhắc khi sửa bình luận, ai được báo: cùng điều kiện như bình luận mới.
+   */
+  public static Set<UserId> mentioned(
+      Post post,
+      Viewer actor,
+      Circle authorCircle,
+      UserId rootWriter,
+      Set<UserId> added,
+      Map<UserId, Circle> circles,
+      Set<UserId> present) {
+    var people = new LinkedHashSet<>(added);
+    people.removeIf(it -> !told(it, post, actor, authorCircle, rootWriter, circles, present));
+    return people;
+  }
+
+  private static boolean told(
+      UserId it,
+      Post post,
+      Viewer actor,
+      Circle authorCircle,
+      UserId rootWriter,
+      Map<UserId, Circle> circles,
+      Set<UserId> present) {
+    if (it.equals(actor.user())
+        || actor.circle().blocked().contains(it)
+        || !present.contains(it)) {
+      return false;
+    }
+    var recipient = new Viewer(it, circles.get(it), false);
+    return recipient.access(post, true, false) != Access.NONE
+        && CommentVisibility.of(recipient, post, authorCircle, false)
+            .shows(actor.user(), rootWriter);
   }
 }

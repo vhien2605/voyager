@@ -5,4 +5,4 @@ import java.util.List;
 import java.util.UUID;
 
 public record UpdateCommentRequest(
-    @NotNull Long version, String text, UUID attachmentId, List<Object> mentions) {}
+    @NotNull Long version, String text, UUID attachmentId, List<CreatePostRequest.Mention> mentions) {}

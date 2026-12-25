@@ -1,5 +1,6 @@
 package vt.voyager.community_service.application.usecase;
 
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
@@ -23,11 +24,19 @@ public class PostTagsUseCase {
   private final MentionUseCase mentions;
   private final EventPublisherPort events;
 
-  /** Ngoài giao dịch; {@code saved} rỗng khi đăng mới. */
+  /**
+   * Ngoài giao dịch; {@code saved} rỗng khi đăng mới, {@code commenters} là người được hỏi đã có
+   * bình luận đang hiện ở bài.
+   */
   public MarkedText prepare(
-      Viewer author, List<Mention> saved, String text, List<MentionInput> requested) {
-    // Người có bình luận đang hiện được thêm vào đây khi có bình luận.
-    var marked = mentions.prepare(author, text, saved, requested, Set.of(author.user()));
+      Viewer author,
+      List<Mention> saved,
+      String text,
+      List<MentionInput> requested,
+      Set<UserId> commenters) {
+    var inThePost = new HashSet<>(commenters);
+    inThePost.add(author.user());
+    var marked = mentions.prepare(author, text, saved, requested, inThePost);
     // Quá 30 thẻ: 400 trước khi mở giao dịch.
     Hashtags.of(marked.text());
     return marked;

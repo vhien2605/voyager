@@ -2,6 +2,7 @@ package vt.voyager.community_service.application.usecase;
 
 import java.time.Clock;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import vt.voyager.community_service.application.dto.NewPost;
@@ -32,6 +33,7 @@ public class PostWriteUseCase implements PostWritePort {
   private final PostRemovalUseCase removal;
   private final PostTagsUseCase tags;
   private final Clock clock;
+  private final CommentersUseCase commenters;
 
   @Override
   public PostWrite prepareCreate(UUID me, boolean moderator, NewPost request) {
@@ -48,7 +50,7 @@ public class PostWriteUseCase implements PostWritePort {
     refuseFiles(request.attachmentIds());
     // Hỏi Circle trước khi ghi: user-service hỏng thì 503 mà chưa lưu gì.
     var viewer = access.viewer(author, moderator);
-    var marked = tags.prepare(viewer, List.of(), request.text(), request.mentions());
+    var marked = tags.prepare(viewer, List.of(), request.text(), request.mentions(), Set.of());
     var draft =
         Post.published(
             request.clientPostId(),
@@ -87,7 +89,12 @@ public class PostWriteUseCase implements PostWritePort {
     }
     refuseFiles(change.attachmentIds());
     var marked =
-        tags.prepare(viewer, posts.mentionsOf(post.id()), change.text(), change.mentions());
+        tags.prepare(
+            viewer,
+            posts.mentionsOf(post.id()),
+            change.text(),
+            change.mentions(),
+            commenters.among(viewer, post, viewer.circle(), change.mentions()));
     return new PostEdit(
         viewer,
         postId,
