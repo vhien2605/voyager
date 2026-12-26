@@ -25,6 +25,7 @@ import vt.voyager.place_service.domain.port.PbfVisitor;
 import vt.voyager.place_service.domain.port.TransactionRunner;
 import vt.voyager.place_service.domain.repository.IngestCandidateRepository;
 import vt.voyager.place_service.domain.repository.IngestRunRepository;
+import vt.voyager.place_service.domain.repository.GoogleLinkRepository;
 import vt.voyager.place_service.domain.repository.PhotoCandidateRepository;
 import vt.voyager.place_service.domain.repository.PlaceWriteRepository;
 import vt.voyager.place_service.domain.repository.RegionRepository;
@@ -47,10 +48,11 @@ class IngestWorkerIntegrationTest extends IngestTestSupport {
   @Autowired TransactionRunner tx;
   @Autowired PbfSource source;
   @Autowired PhotoCandidateRepository photos;
+  @Autowired GoogleLinkRepository googleLinks;
 
   private IngestRunWorker worker(PbfSource source, PbfReader reader, PlaceWriteRepository places) {
     return new IngestRunWorker(
-        runs, candidates, places, regions, enrichment, photos, source, reader, tx, Clock.systemUTC(),
+        runs, candidates, places, regions, enrichment, photos, googleLinks, source, reader, tx, Clock.systemUTC(),
         new MatchPolicy(150, 0.6), Duration.ofMinutes(10));
   }
 

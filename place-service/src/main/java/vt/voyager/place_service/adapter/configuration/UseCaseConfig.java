@@ -30,8 +30,11 @@ public class UseCaseConfig {
 
   @Bean
   PlaceQueryPort placeQueryPort(
-      PlaceRepository places, PhotoStorage storage, ProviderPhotoSource providerPhotos) {
-    return new PlaceDetailUseCase(places, storage, providerPhotos);
+      PlaceRepository places,
+      PhotoStorage storage,
+      ProviderPhotoSource providerPhotos,
+      GoogleProperties google) {
+    return new PlaceDetailUseCase(places, storage, providerPhotos, google.photoCategories());
   }
 
   @Bean

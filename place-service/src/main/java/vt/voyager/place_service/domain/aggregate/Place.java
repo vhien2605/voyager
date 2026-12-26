@@ -53,13 +53,13 @@ public record Place(
         .orElse(null);
   }
 
-  /** FR-011: có HOTEL, RESTAURANT hoặc CAFE, có mã GOOGLE và chưa có ảnh CC đã lưu. */
-  public boolean providerPhotosEligible() {
-    return categories.stream().anyMatch(PROVIDER_PHOTO_CATEGORIES::contains)
+  /**
+   * FR-011 (place-explore), FR-008 (place-coverage): có một danh mục trong {@code allowed} (cấu hình
+   * {@code voyager.google.photo-categories}), có mã GOOGLE và chưa có ảnh CC đã lưu.
+   */
+  public boolean providerPhotosEligible(java.util.Set<PlaceCategory> allowed) {
+    return categories.stream().anyMatch(allowed::contains)
         && externalId(ProviderReference.GOOGLE) != null
         && photos.isEmpty();
   }
-
-  private static final java.util.Set<PlaceCategory> PROVIDER_PHOTO_CATEGORIES =
-      java.util.EnumSet.of(PlaceCategory.HOTEL, PlaceCategory.RESTAURANT, PlaceCategory.CAFE);
 }

@@ -3,6 +3,7 @@ package vt.voyager.place_service.adapter.inbound.facade;
 import java.util.function.Consumer;
 import org.springframework.stereotype.Component;
 import vt.voyager.place_service.application.port.inbound.CommonsPhotoPort;
+import vt.voyager.place_service.application.port.inbound.GoogleLinkPort;
 import vt.voyager.place_service.application.port.inbound.IngestAdminPort;
 import vt.voyager.place_service.application.port.inbound.IngestWorkerPort;
 import vt.voyager.place_service.application.port.inbound.OdblExportPort;
@@ -22,6 +23,7 @@ public class IngestFacade {
   private final OdblExportPort odbl;
   private final CommonsPhotoPort photos;
   private final PhotoCoveragePort coverage;
+  private final GoogleLinkPort googleLinks;
 
   public IngestFacade(
       IngestAdminPort admin,
@@ -29,13 +31,15 @@ public class IngestFacade {
       WikidataEnrichmentPort enrichment,
       OdblExportPort odbl,
       CommonsPhotoPort photos,
-      PhotoCoveragePort coverage) {
+      PhotoCoveragePort coverage,
+      GoogleLinkPort googleLinks) {
     this.admin = admin;
     this.worker = worker;
     this.enrichment = enrichment;
     this.odbl = odbl;
     this.photos = photos;
     this.coverage = coverage;
+    this.googleLinks = googleLinks;
   }
 
   public IngestRun start(String province) {
@@ -60,6 +64,10 @@ public class IngestFacade {
 
   public boolean resolvePhotosOnce() {
     return photos.runOnce();
+  }
+
+  public boolean linkGoogleOnce() {
+    return googleLinks.runOnce();
   }
 
   public PhotoCoverage photoCoverage() {

@@ -5,7 +5,9 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.YearMonth;
 import java.time.ZoneOffset;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -19,6 +21,7 @@ import vt.voyager.place_service.domain.exception.PlaceNotFoundException;
 import vt.voyager.place_service.domain.port.ProviderPhotoQuota;
 import vt.voyager.place_service.domain.port.ProviderPhotoSource;
 import vt.voyager.place_service.domain.repository.PlaceRepository;
+import vt.voyager.place_service.domain.value.PlaceCategory;
 import vt.voyager.place_service.domain.value.PlaceId;
 import vt.voyager.place_service.domain.value.ProviderPhoto;
 import vt.voyager.place_service.domain.value.ProviderReference;
@@ -40,6 +43,7 @@ public class ProviderPhotosUseCase implements ProviderPhotoPort {
   private final Duration deadline;
   private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
   private final AtomicReference<YearMonth> warnedFor = new AtomicReference<>();
+  private final Set<PlaceCategory> categories;
 
   public ProviderPhotosUseCase(
       PlaceRepository places,
@@ -48,6 +52,18 @@ public class ProviderPhotosUseCase implements ProviderPhotoPort {
       Clock clock,
       System.Logger log,
       Duration deadline) {
+    this(places, source, quota, clock, log, deadline, EnumSet.allOf(PlaceCategory.class));
+  }
+
+  public ProviderPhotosUseCase(
+      PlaceRepository places,
+      ProviderPhotoSource source,
+      ProviderPhotoQuota quota,
+      Clock clock,
+      System.Logger log,
+      Duration deadline,
+      Set<PlaceCategory> categories) {
+    this.categories = Set.copyOf(categories);
     this.places = places;
     this.source = source;
     this.quota = quota;
@@ -59,7 +75,7 @@ public class ProviderPhotosUseCase implements ProviderPhotoPort {
   @Override
   public List<ProviderPhotoResult> providerPhotos(PlaceId id) {
     var place = places.findById(id).orElseThrow(PlaceNotFoundException::new);
-    if (!place.providerPhotosEligible() || !source.enabled()) {
+    if (!place.providerPhotosEligible(categories) || !source.enabled()) {
       return List.of();
     }
     YearMonth month = YearMonth.from(clock.instant().atZone(ZoneOffset.UTC));

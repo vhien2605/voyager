@@ -55,8 +55,12 @@ public class JdbcPhotoCoverageRepository implements PhotoCoverageRepository {
 
   @Override
   public Map<GoogleLinkStatus, Long> googleLinkCounts() {
-    // Bảng google_place_links có từ V11 (STORY-005).
-    return Map.of();
+    Map<GoogleLinkStatus, Long> counts = new EnumMap<>(GoogleLinkStatus.class);
+    jdbc.sql("select status, count(*) as n from google_place_links group by status")
+        .query(rs -> {
+          counts.put(GoogleLinkStatus.valueOf(rs.getString("status")), rs.getLong("n"));
+        });
+    return counts;
   }
 
   @Override

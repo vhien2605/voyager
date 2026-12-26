@@ -41,6 +41,11 @@ voyager:
     api-key: ${GOOGLE_PLACES_API_KEY:}
     base-url: ${GOOGLE_PLACES_BASE_URL:https://places.googleapis.com}
     monthly-call-limit: ${GOOGLE_PLACES_MONTHLY_CALL_LIMIT:3000}
+    # Danh mục được lấy ảnh Google (place-coverage FR-008). Rỗng: mọi danh mục.
+    photo-categories: ${VOYAGER_GOOGLE_PHOTO_CATEGORIES:}
+    # Google Link (ADR-022): tra mã Google cho Place nạp từ OSM; chỉ gửi request khi có api-key.
+    link:
+      poll-interval: 5s
   # Nạp Place từ OSM (place-ingest, ADR-010…ADR-015).
   ingest:
     enabled: ${VOYAGER_INGEST_ENABLED:true}

@@ -130,7 +130,18 @@ class SchemaConstraintTest extends ApiTestSupport {
     Pattern forbidden = Pattern.compile("user|account|session|query|search|keyword|(^|[._])ip($|_)");
 
     assertThat(columns).isNotEmpty().noneMatch(c -> forbidden.matcher(c).find());
-    assertThat(columns).filteredOn(c -> c.contains("google")).isEmpty();
+    // Chỉ hàng đợi Google Link (ADR-022) được mang chữ google, và nó chỉ giữ Place ID của Google
+    // (loại dữ liệu duy nhất Google cho lưu lâu), không tên, địa chỉ hay ảnh.
+    assertThat(columns)
+        .filteredOn(c -> c.contains("google"))
+        .containsExactlyInAnyOrder(
+            "google_place_links.place_id",
+            "google_place_links.status",
+            "google_place_links.attempts",
+            "google_place_links.next_attempt_at",
+            "google_place_links.google_place_id",
+            "google_place_links.last_error",
+            "google_place_links.updated_at");
     // Bộ đếm quota không mang gì ngoài tháng và số lời gọi (RULE-08).
     assertThat(columns)
         .filteredOn(c -> c.startsWith("provider_photo_quota."))

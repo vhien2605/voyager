@@ -19,6 +19,7 @@ import vt.voyager.place_service.domain.port.PbfSource;
 import vt.voyager.place_service.domain.port.TransactionRunner;
 import vt.voyager.place_service.domain.repository.IngestCandidateRepository;
 import vt.voyager.place_service.domain.repository.IngestRunRepository;
+import vt.voyager.place_service.domain.repository.GoogleLinkRepository;
 import vt.voyager.place_service.domain.repository.PhotoCandidateRepository;
 import vt.voyager.place_service.domain.repository.PlaceWriteRepository;
 import vt.voyager.place_service.domain.repository.RegionRepository;
@@ -66,6 +67,7 @@ public class IngestRunWorker implements IngestWorkerPort {
   private final RegionRepository regions;
   private final WikidataEnrichmentRepository enrichment;
   private final PhotoCandidateRepository photos;
+  private final GoogleLinkRepository googleLinks;
   private final PbfSource source;
   private final PbfReader reader;
   private final TransactionRunner tx;
@@ -81,6 +83,7 @@ public class IngestRunWorker implements IngestWorkerPort {
       RegionRepository regions,
       WikidataEnrichmentRepository enrichment,
       PhotoCandidateRepository photos,
+      GoogleLinkRepository googleLinks,
       PbfSource source,
       PbfReader reader,
       TransactionRunner tx,
@@ -93,6 +96,7 @@ public class IngestRunWorker implements IngestWorkerPort {
     this.regions = regions;
     this.enrichment = enrichment;
     this.photos = photos;
+    this.googleLinks = googleLinks;
     this.source = source;
     this.reader = reader;
     this.tx = tx;
@@ -271,6 +275,8 @@ public class IngestRunWorker implements IngestWorkerPort {
 
   /** place-coverage FR-003: tên file Commons từ thẻ OSM thành Photo Candidate {@code OSM_TAG}. */
   private void enqueuePhoto(PlaceId id, IngestCandidate candidate) {
+    // place-coverage FR-008: Place chưa có mã Google thì chờ Google Link (chỉ chạy khi có key).
+    googleLinks.enqueue(id, clock.instant());
     if (candidate.commonsFile() != null) {
       photos.enqueue(id, PhotoCandidateSource.OSM_TAG, candidate.commonsFile(), null, clock.instant());
     }

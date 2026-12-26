@@ -37,13 +37,18 @@ public class ProviderPhotoConfig {
 
   @Bean
   ProviderPhotoPort providerPhotoPort(
-      PlaceRepository places, ProviderPhotoSource source, ProviderPhotoQuota quota, Clock clock) {
+      PlaceRepository places,
+      ProviderPhotoSource source,
+      ProviderPhotoQuota quota,
+      Clock clock,
+      GoogleProperties google) {
     return new ProviderPhotosUseCase(
         places,
         source,
         quota,
         clock,
         System.getLogger(ProviderPhotosUseCase.class.getName()),
-        Duration.ofSeconds(2));
+        Duration.ofSeconds(2),
+        google.photoCategories());
   }
 }

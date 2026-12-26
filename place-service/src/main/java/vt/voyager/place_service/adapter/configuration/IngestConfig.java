@@ -2,6 +2,7 @@ package vt.voyager.place_service.adapter.configuration;
 
 import java.nio.file.Path;
 import java.time.Clock;
+import java.time.Duration;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -10,25 +11,30 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 import vt.voyager.place_service.adapter.outbound.client.GeofabrikPbfSource;
+import vt.voyager.place_service.adapter.outbound.client.GooglePlacesTextSearch;
 import vt.voyager.place_service.adapter.outbound.client.MediaWikiCommonsClient;
 import vt.voyager.place_service.adapter.outbound.client.WdqsWikidataClient;
 import vt.voyager.place_service.application.port.inbound.CommonsPhotoPort;
+import vt.voyager.place_service.application.port.inbound.GoogleLinkPort;
 import vt.voyager.place_service.application.port.inbound.IngestAdminPort;
 import vt.voyager.place_service.application.port.inbound.IngestWorkerPort;
 import vt.voyager.place_service.application.port.inbound.OdblExportPort;
 import vt.voyager.place_service.application.port.inbound.PhotoCoveragePort;
 import vt.voyager.place_service.application.port.inbound.WikidataEnrichmentPort;
 import vt.voyager.place_service.application.usecase.CommonsPhotoResolverUseCase;
+import vt.voyager.place_service.application.usecase.GoogleLinkUseCase;
 import vt.voyager.place_service.application.usecase.IngestAdminUseCase;
 import vt.voyager.place_service.application.usecase.IngestRunWorker;
 import vt.voyager.place_service.application.usecase.OdblExportUseCase;
 import vt.voyager.place_service.application.usecase.PhotoCoverageUseCase;
 import vt.voyager.place_service.application.usecase.WikidataEnrichmentUseCase;
 import vt.voyager.place_service.domain.port.CommonsClient;
+import vt.voyager.place_service.domain.port.GooglePlaceSearch;
 import vt.voyager.place_service.domain.port.PbfReader;
 import vt.voyager.place_service.domain.port.PbfSource;
 import vt.voyager.place_service.domain.port.TransactionRunner;
 import vt.voyager.place_service.domain.port.WikidataClient;
+import vt.voyager.place_service.domain.repository.GoogleLinkRepository;
 import vt.voyager.place_service.domain.repository.IngestCandidateRepository;
 import vt.voyager.place_service.domain.repository.IngestRunRepository;
 import vt.voyager.place_service.domain.repository.OdblExportRepository;
@@ -92,6 +98,7 @@ public class IngestConfig {
       RegionRepository regions,
       WikidataEnrichmentRepository enrichment,
       PhotoCandidateRepository photos,
+      GoogleLinkRepository googleLinks,
       PbfSource source,
       PbfReader reader,
       TransactionRunner tx,
@@ -99,7 +106,8 @@ public class IngestConfig {
       MatchPolicy policy,
       IngestProperties ingest) {
     return new IngestRunWorker(
-        runs, candidates, places, regions, enrichment, photos, source, reader, tx, clock, policy, ingest.staleAfter());
+        runs, candidates, places, regions, enrichment, photos, googleLinks, source, reader, tx, clock, policy,
+        ingest.staleAfter());
   }
 
   @Bean
@@ -146,6 +154,25 @@ public class IngestConfig {
       CommonsProperties commons) {
     return new CommonsPhotoResolverUseCase(
         queue, client, tx, clock, commons.maxPhotosPerPlace(), commons.allowedUrlPrefixes(), UUID::randomUUID);
+  }
+
+  @Bean
+  GooglePlaceSearch googlePlaceSearch(GoogleProperties google) {
+    return new GooglePlacesTextSearch(google.baseUrl(), google.apiKey(), Duration.ofSeconds(10));
+  }
+
+  @Bean
+  GoogleLinkPort googleLinkPort(
+      GoogleLinkRepository links, GooglePlaceSearch search, TransactionRunner tx, Clock clock, GoogleProperties google) {
+    return new GoogleLinkUseCase(links, search, tx, clock, google.enabled(), IngestConfig::sleep);
+  }
+
+  private static void sleep(Duration duration) {
+    try {
+      Thread.sleep(duration);
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+    }
   }
 
   @Bean

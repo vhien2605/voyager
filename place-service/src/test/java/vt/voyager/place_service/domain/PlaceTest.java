@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.LocalDate;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -76,7 +77,12 @@ class PlaceTest {
 
     var place = place(List.of(category), photos, refs);
 
-    assertThat(place.providerPhotosEligible()).isEqualTo(expected);
+    // Danh mục của place-explore; place-coverage cho cấu hình chọn tập này (FR-008).
+    assertThat(place.providerPhotosEligible(EnumSet.of(PlaceCategory.HOTEL, PlaceCategory.RESTAURANT, PlaceCategory.CAFE)))
+        .isEqualTo(expected);
+    if (googleRef && !photo.equals("STORED")) {
+      assertThat(place.providerPhotosEligible(EnumSet.allOf(PlaceCategory.class))).isTrue();
+    }
     assertThat(place.externalId("GOOGLE")).isEqualTo(googleRef ? "ChIJ-test" : null);
   }
 
