@@ -122,7 +122,7 @@ test('TC-005 tìm người bằng bàn phím rồi mở hồ sơ', async ({ page
   const other = await (await browser.newContext()).newPage()
   await register(other, 'Hoa')
 
-  // Ô tìm trên thanh đầu trang; từ md trở lên đó là ô duy nhất hiện ra.
+  // Ô tìm trên thanh đầu trang; sang trang kết quả thì ô lớn của trang thay chỗ và giữ con trỏ.
   const box = other.getByRole('combobox', { name: 'Tìm kiếm' })
   await box.focus()
   await other.keyboard.type(`anh${mark}`)
