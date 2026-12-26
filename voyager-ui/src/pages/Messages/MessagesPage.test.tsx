@@ -599,7 +599,8 @@ describe('MessagesPage', () => {
     fireEvent.click(button)
     const close = screen.getByRole('button', { name: 'Đóng thông tin' })
     expect(document.activeElement).toBe(close)
-    expect(screen.getByRole('link', { name: /Bình Trần/ }).getAttribute('href')).toBe('/u/binh')
+    // Cuộc riêng không còn liệt kê thành viên: hồ sơ người kia mở bằng nút "Trang cá nhân".
+    expect(screen.getByRole('link', { name: 'Trang cá nhân' }).getAttribute('href')).toBe('/u/binh')
     fireEvent.keyDown(close, { key: 'Escape' })
 
     expect(document.activeElement).toBe(button)

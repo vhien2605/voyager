@@ -68,7 +68,7 @@ export function Composer({
   }
 
   return (
-    <div className="border-t border-line p-3">
+    <div className="p-3">
       <form
         className="flex items-end gap-2"
         onSubmit={(event) => {
@@ -103,7 +103,7 @@ export function Composer({
             scrollHeight bằng JS buộc trình duyệt dàn lại cả danh sách tin ở mỗi phím. */}
         <div
           data-value={value}
-          className="grid min-w-0 flex-1 after:invisible after:max-h-[min(7lh,25dvh)] after:overflow-hidden after:rounded-2xl after:border after:px-4 after:py-2 after:wrap-anywhere after:whitespace-pre-wrap after:content-[attr(data-value)_'_'] after:[grid-area:1/1]"
+          className="grid min-w-0 flex-1 after:invisible after:max-h-[min(7lh,25dvh)] after:overflow-hidden after:px-4 after:py-2 after:wrap-anywhere after:whitespace-pre-wrap after:content-[attr(data-value)_'_'] after:[grid-area:1/1]"
         >
           <textarea
             ref={inputRef}
@@ -116,14 +116,14 @@ export function Composer({
             onChange={(event) => onChange(event.target.value)}
             onKeyDown={key}
             onPaste={paste}
-            className="size-full max-h-[min(7lh,25dvh)] min-w-0 resize-none rounded-2xl border border-line bg-white px-4 py-2 wrap-anywhere focus-visible:shadow-focus focus-visible:outline-none [grid-area:1/1]"
+            className="size-full max-h-[min(7lh,25dvh)] min-w-0 resize-none rounded-[1.25rem] bg-canvas px-4 py-2 wrap-anywhere focus-visible:shadow-[0_0_0_1px_var(--color-primary)] focus-visible:outline-none [grid-area:1/1]"
           />
         </div>
         <button
           type="submit"
           aria-label="Gửi"
           aria-disabled={!valid}
-          className="grid size-10 shrink-0 cursor-pointer place-items-center rounded-full bg-primary text-white shadow-raised hover:bg-primary-dark focus-visible:shadow-focus focus-visible:outline-none aria-disabled:opacity-40"
+          className="grid size-10 shrink-0 cursor-pointer place-items-center rounded-full text-primary hover:bg-pc focus-visible:shadow-focus focus-visible:outline-none aria-disabled:opacity-40"
         >
           <span aria-hidden className="material-symbols-outlined">
             send

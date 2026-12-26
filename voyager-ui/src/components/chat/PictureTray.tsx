@@ -77,7 +77,7 @@ export const PictureTray = memo(function PictureTray({
       ref={box}
       role="group"
       aria-label={label ?? (video ? 'Video sắp gửi' : 'Ảnh sắp gửi')}
-      className="max-h-[30dvh] overflow-y-auto border-t border-line px-3 pt-3"
+      className="max-h-[30dvh] overflow-y-auto px-3 pt-3"
     >
       {stored.length + pictures.length > 0 && (
         <ul className="flex flex-wrap gap-2">

@@ -51,8 +51,8 @@ function Cell({ attachment, sending, single, label, tabIndex, renew, onOpen }: C
       // Khung giữ sẵn đúng cỡ: ảnh tới không đẩy gì.
       style={single ? { aspectRatio: width && height ? `${width} / ${height}` : '4 / 3' } : {}}
       className={cn(
-        'relative w-full overflow-hidden rounded-2xl bg-canvas',
-        !single && 'aspect-square',
+        'relative w-full overflow-hidden bg-canvas',
+        single ? 'rounded-[1.125rem]' : 'aspect-square',
       )}
     >
       {shownLocal && (
@@ -144,7 +144,9 @@ export function MessagePictures({
       // Một ảnh: rộng tối đa 20rem, cao tối đa 24rem.
       style={{ width: single ? `min(20rem, ${24 * ratio}rem)` : '20rem' }}
       className={cn(
-        'order-[-1] grid max-w-full gap-1',
+        // Cả lưới bo như một khối, ảnh hở nhau một khe mảnh.
+        'order-[-1] grid max-w-full gap-0.5',
+        !single && 'overflow-hidden rounded-[1.125rem] *:last:rounded-br-[1.125rem]',
         !single && (count === 2 || count === 4 ? 'grid-cols-2' : 'grid-cols-3'),
       )}
     >

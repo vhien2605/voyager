@@ -8,9 +8,11 @@ const SIZES = {
   8: 'size-8',
   10: 'size-10',
   12: 'size-12',
+  13: 'size-13',
   14: 'size-14',
   15: 'size-15',
   16: 'size-16',
+  20: 'size-20',
   36: 'size-36',
 }
 

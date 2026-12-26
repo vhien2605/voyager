@@ -18,7 +18,7 @@ import { cn } from '@/utils/cn'
 function Invite() {
   useDocumentTitle('Tin nhắn')
   return (
-    <div className="grid flex-1 place-items-center p-6">
+    <div className="grid flex-1 place-items-center overflow-y-auto bg-white p-6 shadow-card *:shadow-none md:rounded-3xl">
       <EmptyState icon="forum" title="Tin nhắn của bạn">
         <p>Chọn một cuộc trò chuyện để đọc và trả lời.</p>
       </EmptyState>
@@ -32,10 +32,8 @@ function Welcome({ gone, onCreate }: { gone?: string; onCreate: () => void }) {
     <Notice
       title="Tin nhắn"
       text="Bạn chưa có cuộc trò chuyện nào. Chọn một người bạn rồi bấm Nhắn tin để bắt đầu."
+      action={<Button onClick={onCreate}>Tạo nhóm</Button>}
     >
-      <Button onClick={onCreate} className="mx-auto mt-3 flex">
-        Tạo nhóm
-      </Button>
       {gone && <Farewell key={gone} text={gone} />}
     </Notice>
   )
@@ -83,38 +81,44 @@ export function MessagesPage() {
     />
   )
 
-  const page =
-    !conversationId && empty ? (
-      <Welcome gone={gone} onCreate={() => setCreating(true)} />
-    ) : (
-      <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] gap-3 md:grid-cols-[minmax(15rem,20rem)_minmax(0,1fr)] md:p-3">
-        {/* Màn hẹp hiện từng phần một; ẩn bằng visibility để danh sách giữ chỗ đang cuộn. */}
-        <ConversationList
-          key={myId}
-          scope={scope}
-          focusSearch={asked?.n}
-          onWiden={() => setScope(undefined)}
-          onCloseSearch={() => setAsked(undefined)}
-          activeId={conversationId}
-          gone={gone}
-          onCreate={() => setCreating(true)}
-          className={cn('col-start-1 row-start-1', conversationId && !front && 'max-md:invisible')}
-        />
-        <div
-          className={cn(
-            'col-start-1 row-start-1 flex min-h-0 min-w-0 flex-col md:col-start-2',
-            !conversationId && 'max-md:hidden',
-            front && 'max-md:invisible',
-          )}
-        >
-          {conversationId ? (
-            <Chat key={`${myId} ${conversationId}`} id={conversationId} onSearch={search} />
-          ) : (
-            <Invite />
-          )}
-        </div>
+  /** Chưa có cuộc nào và chưa chọn cuộc: cột trái vẫn còn, bên phải là lời chào. */
+  const welcome = !conversationId && empty
+  const page = (
+    <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] gap-3 md:grid-cols-[minmax(15rem,20rem)_minmax(0,1fr)] md:p-3">
+      {/* Màn hẹp hiện từng phần một; ẩn bằng visibility để danh sách giữ chỗ đang cuộn. */}
+      <ConversationList
+        key={myId}
+        scope={scope}
+        focusSearch={asked?.n}
+        onWiden={() => setScope(undefined)}
+        onCloseSearch={() => setAsked(undefined)}
+        activeId={conversationId}
+        // Lời chào đã đọc câu báo, một lần là đủ.
+        gone={welcome ? undefined : gone}
+        onCreate={() => setCreating(true)}
+        className={cn(
+          'col-start-1 row-start-1',
+          conversationId && !front && 'max-md:invisible',
+          welcome && 'max-md:hidden',
+        )}
+      />
+      <div
+        className={cn(
+          'col-start-1 row-start-1 flex min-h-0 min-w-0 flex-col md:col-start-2',
+          !conversationId && !welcome && 'max-md:hidden',
+          front && 'max-md:invisible',
+        )}
+      >
+        {conversationId ? (
+          <Chat key={`${myId} ${conversationId}`} id={conversationId} onSearch={search} />
+        ) : welcome ? (
+          <Welcome gone={gone} onCreate={() => setCreating(true)} />
+        ) : (
+          <Invite />
+        )}
       </div>
-    )
+    </div>
+  )
 
   // Trang và hộp luôn ở hai chỗ cố định: danh sách về tới, trang đổi dạng, hộp đang mở vẫn còn.
   return (

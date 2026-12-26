@@ -66,7 +66,7 @@ export const ReplyArea = memo(function ReplyArea({
           <div
             role="group"
             aria-label={`Đang trả lời ${replyName}`}
-            className="flex items-center gap-2 border-t border-line px-3 pt-2"
+            className="flex items-center gap-2 px-3 pt-2"
           >
             <div className="min-w-0 flex-1 border-l-4 border-primary pl-3 text-sm">
               <p className="truncate font-bold">
@@ -106,7 +106,7 @@ export const ReplyArea = memo(function ReplyArea({
     <div
       ref={lockNotice}
       tabIndex={-1}
-      className="border-t border-line bg-canvas p-4 text-center text-sm focus-visible:shadow-[inset_0_0_0_2px_var(--color-primary)] focus-visible:outline-none"
+      className="bg-canvas p-4 text-center text-sm focus-visible:shadow-[inset_0_0_0_2px_var(--color-primary)] focus-visible:outline-none"
     >
       <p className="font-semibold">Bạn không thể gửi tin nhắn trong cuộc trò chuyện này.</p>
       {blockedByMe && (

@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
-import { ChatAvatar } from '@/components/chat/ChatAvatar'
+import { ChatAvatar, GroupAvatar } from '@/components/chat/ChatAvatar'
+import { Fold } from '@/components/chat/Fold'
 import { AddPeopleDialog, RenameDialog } from '@/components/chat/GroupDialogs'
 import { ConfirmDialog } from '@/components/common/ConfirmDialog'
 import { SentPictures } from '@/components/chat/SentPictures'
@@ -16,12 +17,10 @@ import { cn } from '@/utils/cn'
 function Member({
   member,
   mine,
-  group,
   onRemove,
 }: {
   member: ChatMember
   mine: boolean
-  group: boolean
   /** Chỉ quản trị viên nhóm có, trên người khác. */
   onRemove?: () => void
 }) {
@@ -29,11 +28,11 @@ function Member({
   const face = (
     <>
       {/* Presence chỉ biết bạn bè, nên chấm chỉ hiện ở bạn bè. */}
-      {group && !mine ? <OnlineBadge userId={member.userId}>{avatar}</OnlineBadge> : avatar}
+      {!mine ? <OnlineBadge userId={member.userId}>{avatar}</OnlineBadge> : avatar}
       <span className="min-w-0 wrap-anywhere">
         <bdi className="font-semibold">{personName(member)}</bdi>
         {mine && <span className="text-ink-2"> (bạn)</span>}
-        {group && member.role === 'ADMIN' && (
+        {member.role === 'ADMIN' && (
           <span className="block text-xs text-ink-2">Quản trị viên nhóm</span>
         )}
       </span>
@@ -68,6 +67,11 @@ function Member({
 
 type GroupAction = 'add' | 'rename' | 'leave' | { remove: ChatMember }
 
+/** Nút tròn có chữ nhỏ bên dưới, hàng việc dưới tên. */
+const ACTION =
+  'group flex max-w-24 min-w-0 flex-1 cursor-pointer flex-col items-center gap-1 rounded-2xl p-1 text-center text-xs focus-visible:shadow-focus focus-visible:outline-none'
+const CIRCLE = 'grid size-10 place-items-center rounded-full bg-canvas group-hover:bg-line'
+
 function MuteSwitch({ conversationId }: { conversationId: string }) {
   const store = useChatStore()
   const muted = useChatSelector((it) => it.muted(conversationId))
@@ -83,32 +87,29 @@ function MuteSwitch({ conversationId }: { conversationId: string }) {
   }
 
   return (
-    <div className="mt-4 border-t border-line pt-3">
+    <>
       <button
         type="button"
         role="switch"
         aria-checked={muted}
         aria-disabled={busy}
+        title={muted ? 'Bật lại thông báo' : undefined}
         onClick={() => void toggle()}
-        className="group flex w-full cursor-pointer items-center gap-3 rounded-2xl p-2 text-left font-semibold hover:bg-canvas focus-visible:shadow-focus focus-visible:outline-none"
+        className={ACTION}
       >
-        <span aria-hidden className="material-symbols-outlined shrink-0 text-ink-2">
-          notifications_off
+        <span aria-hidden className={cn(CIRCLE, muted && 'bg-primary! text-white')}>
+          <span className="material-symbols-outlined">
+            {muted ? 'notifications_off' : 'notifications'}
+          </span>
         </span>
-        <span className="min-w-0 flex-1">Tắt thông báo</span>
-        <span
-          aria-hidden
-          className="flex h-6 w-11 shrink-0 rounded-full bg-ink-2 p-0.5 group-aria-checked:justify-end group-aria-checked:bg-primary"
-        >
-          <span className="size-5 rounded-full bg-white" />
-        </span>
+        Tắt thông báo
       </button>
       {failed && (
-        <p role="alert" className="mt-1 px-2 text-sm text-danger">
+        <p role="alert" className="order-last w-full text-center text-sm text-danger">
           Chưa đổi được. Vui lòng thử lại.
         </p>
       )}
-    </div>
+    </>
   )
 }
 
@@ -160,6 +161,8 @@ export function InfoPanel({
     }
   }
   const heir = members.find((it) => it.userId !== myId)
+  const other = group ? undefined : heir
+  const name = group ? (conversation.name ?? 'Nhóm') : personName(other)
 
   useEffect(() => {
     if (!open) return
@@ -184,59 +187,83 @@ export function InfoPanel({
           !open && 'max-[85rem]:hidden',
         )}
       >
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="font-display text-lg font-bold">Thành viên</h2>
+        {/* Chỉ bản phủ mới đóng được. */}
+        <div className="flex justify-end min-[85rem]:hidden">
           <button
             ref={close}
             type="button"
             aria-label="Đóng thông tin"
             onClick={onClose}
-            className="grid size-10 shrink-0 cursor-pointer place-items-center rounded-full hover:bg-canvas focus-visible:shadow-focus focus-visible:outline-none min-[85rem]:hidden"
+            className="grid size-10 shrink-0 cursor-pointer place-items-center rounded-full hover:bg-canvas focus-visible:shadow-focus focus-visible:outline-none"
           >
             <span aria-hidden className="material-symbols-outlined">
               close
             </span>
           </button>
         </div>
-        <ul className="mt-3 space-y-1">
-          {members.map((member) => (
-            <Member
-              key={member.userId}
-              member={member}
-              mine={member.userId === myId}
-              group={group}
-              onRemove={
-                admin && member.userId !== myId ? () => setActing({ remove: member }) : undefined
-              }
-            />
-          ))}
-        </ul>
+        <div className="flex flex-col items-center gap-1 text-center">
+          {group ? (
+            <GroupAvatar people={members.filter((it) => it.userId !== myId)} size={20} />
+          ) : (
+            <ChatAvatar person={other} size={20} />
+          )}
+          <p className="mt-1 max-w-full font-display text-lg font-bold wrap-anywhere">
+            <bdi>{name}</bdi>
+          </p>
+          <p className="max-w-full text-sm wrap-anywhere text-ink-2">
+            {group ? 'Nhóm chat' : other?.username && `@${other.username}`}
+          </p>
+        </div>
+        <div className="mt-3 flex flex-wrap items-start justify-center gap-2">
+          {other?.username && (
+            <Link to={publicProfilePath(other.username)} className={ACTION}>
+              <span aria-hidden className={CIRCLE}>
+                <span className="material-symbols-outlined">person</span>
+              </span>
+              Trang cá nhân
+            </Link>
+          )}
+          <MuteSwitch conversationId={conversationId} />
+          <button type="button" onClick={onSearch} className={ACTION}>
+            <span aria-hidden className={CIRCLE}>
+              <span className="material-symbols-outlined">search</span>
+            </span>
+            Tìm trong cuộc trò chuyện
+          </button>
+        </div>
         {group && (
-          <div className="mt-3 flex flex-wrap gap-2">
-            <Button variant="soft" onClick={() => setActing('add')}>
-              Thêm người
-            </Button>
-            {admin && (
-              <Button variant="soft" onClick={() => setActing('rename')}>
-                Đổi tên
+          <div className="mt-4">
+            <Fold title="Thành viên">
+              <ul className="space-y-1">
+                {members.map((member) => (
+                  <Member
+                    key={member.userId}
+                    member={member}
+                    mine={member.userId === myId}
+                    onRemove={
+                      admin && member.userId !== myId
+                        ? () => setActing({ remove: member })
+                        : undefined
+                    }
+                  />
+                ))}
+              </ul>
+            </Fold>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <Button variant="soft" onClick={() => setActing('add')}>
+                Thêm người
               </Button>
-            )}
-            <Button variant="outline" className="text-danger" onClick={() => setActing('leave')}>
-              Rời nhóm
-            </Button>
+              {admin && (
+                <Button variant="soft" onClick={() => setActing('rename')}>
+                  Đổi tên
+                </Button>
+              )}
+              <Button variant="outline" className="text-danger" onClick={() => setActing('leave')}>
+                Rời nhóm
+              </Button>
+            </div>
           </div>
         )}
-        <button
-          type="button"
-          onClick={onSearch}
-          className="mt-4 flex w-full cursor-pointer items-center gap-3 rounded-2xl p-2 text-left font-semibold hover:bg-canvas focus-visible:shadow-focus focus-visible:outline-none"
-        >
-          <span aria-hidden className="material-symbols-outlined shrink-0 text-ink-2">
-            search
-          </span>
-          Tìm trong cuộc trò chuyện
-        </button>
-        <MuteSwitch conversationId={conversationId} />
         <SentPictures
           conversationId={conversationId}
           myId={myId}

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { PictureViewer } from '@/components/chat/PictureViewer'
+import { Fold } from '@/components/chat/Fold'
 import { RemoteImage } from '@/components/chat/RemoteImage'
 import { DurationBadge, PlaySign } from '@/components/chat/VideoPlayer'
 import { Button } from '@/components/common/Button'
@@ -183,53 +184,54 @@ export function SentPictures({
   const sender = from && from.seq === seq ? from : undefined
 
   return (
-    <section aria-label="Ảnh và video đã gửi" className="mt-4 border-t border-line pt-3">
-      <h2 className="font-display text-lg font-bold">Ảnh và video đã gửi</h2>
-      <ul className="mt-2 grid grid-cols-3 gap-1">
-        {items.map(({ seq, attachment }, i) => (
-          <li
-            key={attachment.id}
-            className="relative aspect-square overflow-hidden rounded-2xl bg-canvas"
-          >
-            <RemoteImage
-              url={attachment.small!}
-              renew={() => store.freshen(conversationId, seq)}
-              alt=""
-              loading="lazy"
-              width={attachment.width ?? undefined}
-              height={attachment.height ?? undefined}
-              className="size-full object-cover"
-            />
-            {attachment.kind === 'VIDEO' && (
-              <>
-                <PlaySign className="pointer-events-none absolute inset-0 m-auto size-10" />
-                <DurationBadge ms={attachment.durationMs ?? 0} />
-              </>
-            )}
-            <button
-              type="button"
-              aria-label={tileName(attachment, i, items.length)}
-              onClick={(event) => setView({ id: attachment.id, opener: event.currentTarget })}
-              className="absolute inset-0 cursor-pointer rounded-2xl focus-visible:shadow-[inset_0_0_0_3px_var(--color-primary),inset_0_0_0_5px_white] focus-visible:outline-none"
-            />
-          </li>
-        ))}
-      </ul>
-      {!items.length && loaded.next === null && (
-        <p className="mt-2 text-sm text-ink-2">
-          Chưa có ảnh hay video nào trong cuộc trò chuyện này.
-        </p>
-      )}
-      {busy && <p className="mt-2 text-sm text-ink-2">Đang tải…</p>}
-      {failed && (
-        <div className="mt-2 text-sm text-danger">
-          <p>Chưa tải được ảnh và video đã gửi.</p>
-          <Button variant="outline" onClick={() => void load()} className="mt-1">
-            Thử lại
-          </Button>
-        </div>
-      )}
-      <div ref={end} />
+    <section aria-label="Ảnh và video đã gửi" className="mt-2">
+      <Fold title="Ảnh và video đã gửi">
+        <ul className="mt-2 grid grid-cols-3 gap-1">
+          {items.map(({ seq, attachment }, i) => (
+            <li
+              key={attachment.id}
+              className="relative aspect-square overflow-hidden rounded-2xl bg-canvas"
+            >
+              <RemoteImage
+                url={attachment.small!}
+                renew={() => store.freshen(conversationId, seq)}
+                alt=""
+                loading="lazy"
+                width={attachment.width ?? undefined}
+                height={attachment.height ?? undefined}
+                className="size-full object-cover"
+              />
+              {attachment.kind === 'VIDEO' && (
+                <>
+                  <PlaySign className="pointer-events-none absolute inset-0 m-auto size-10" />
+                  <DurationBadge ms={attachment.durationMs ?? 0} />
+                </>
+              )}
+              <button
+                type="button"
+                aria-label={tileName(attachment, i, items.length)}
+                onClick={(event) => setView({ id: attachment.id, opener: event.currentTarget })}
+                className="absolute inset-0 cursor-pointer rounded-2xl focus-visible:shadow-[inset_0_0_0_3px_var(--color-primary),inset_0_0_0_5px_white] focus-visible:outline-none"
+              />
+            </li>
+          ))}
+        </ul>
+        {!items.length && loaded.next === null && (
+          <p className="mt-2 text-sm text-ink-2">
+            Chưa có ảnh hay video nào trong cuộc trò chuyện này.
+          </p>
+        )}
+        {busy && <p className="mt-2 text-sm text-ink-2">Đang tải…</p>}
+        {failed && (
+          <div className="mt-2 text-sm text-danger">
+            <p>Chưa tải được ảnh và video đã gửi.</p>
+            <Button variant="outline" onClick={() => void load()} className="mt-1">
+              Thử lại
+            </Button>
+          </div>
+        )}
+        <div ref={end} />
+      </Fold>
       {view && viewed && (
         <PictureViewer
           items={items.map((it) => it.attachment)}
