@@ -162,6 +162,12 @@ describe('ExplorePage', () => {
     const filters = screen.getByRole('group', { name: 'Bộ lọc' })
     expect(await within(filters).findByRole('checkbox', { name: 'Văn hoá' })).toBeTruthy()
     expect(within(filters).getByRole('radio', { name: 'Tất cả khu vực' })).toBeTruthy()
+    // place-coverage TC-003: danh sách dự phòng cũng có 3 danh mục mới, sau 7 danh mục cũ.
+    const labels = within(filters)
+      .getAllByRole('checkbox')
+      .map((box) => box.closest('label')?.textContent?.trim())
+    const hotel = labels.indexOf('Khách sạn')
+    expect(labels.slice(hotel + 1, hotel + 4)).toEqual(['Thiên nhiên', 'Chợ', 'Làng bản'])
   })
 
   it('(d) a filter the API rejects is dropped and the keyword kept', async () => {

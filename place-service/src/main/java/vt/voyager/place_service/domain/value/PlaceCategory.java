@@ -2,7 +2,7 @@ package vt.voyager.place_service.domain.value;
 
 import vt.voyager.place_service.domain.exception.InvalidPlaceInputException;
 
-/** 7 danh mục cố định, theo thứ tự hiển thị của FR-005. */
+/** 10 danh mục cố định, theo thứ tự hiển thị (FR-005 của place-explore; 3 mã cuối từ place-coverage ADR-018). */
 public enum PlaceCategory {
   ATTRACTION("Điểm tham quan"),
   RESTAURANT("Nhà hàng"),
@@ -10,7 +10,10 @@ public enum PlaceCategory {
   BEACH("Biển"),
   CULTURE("Văn hoá"),
   ENTERTAINMENT("Giải trí"),
-  HOTEL("Khách sạn");
+  HOTEL("Khách sạn"),
+  NATURE("Thiên nhiên"),
+  MARKET("Chợ"),
+  VILLAGE("Làng bản");
 
   private final String label;
 

@@ -2,7 +2,16 @@
  * Hợp đồng của place-service (place-explore và place-ingest, `03-design.md`, bảng operation).
  */
 export type PlaceCategory =
-  'ATTRACTION' | 'RESTAURANT' | 'CAFE' | 'BEACH' | 'CULTURE' | 'ENTERTAINMENT' | 'HOTEL'
+  | 'ATTRACTION'
+  | 'RESTAURANT'
+  | 'CAFE'
+  | 'BEACH'
+  | 'CULTURE'
+  | 'ENTERTAINMENT'
+  | 'HOTEL'
+  | 'NATURE'
+  | 'MARKET'
+  | 'VILLAGE'
 
 /** Mã khu vực cũ (deprecated): API vẫn trả `area`, client mới dùng `province`/`destination`. */
 export type PlaceArea = 'DA_NANG' | 'HOI_AN'

@@ -7,7 +7,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import vt.voyager.place_service.adapter.ApiTestSupport;
 
-/** TC-010: mã và nhãn của bộ lọc, đúng thứ tự FR-005. */
+/** TC-010: mã và nhãn của bộ lọc, đúng thứ tự FR-005; 3 mã cuối từ place-coverage (TC-002). */
 class PlaceFiltersIntegrationTest extends ApiTestSupport {
 
   @Test
@@ -18,10 +18,12 @@ class PlaceFiltersIntegrationTest extends ApiTestSupport {
 
     assertThat(JsonPath.<List<String>>read(body, "$.categories[*].code"))
         .containsExactly(
-            "ATTRACTION", "RESTAURANT", "CAFE", "BEACH", "CULTURE", "ENTERTAINMENT", "HOTEL");
+            "ATTRACTION", "RESTAURANT", "CAFE", "BEACH", "CULTURE", "ENTERTAINMENT", "HOTEL",
+            "NATURE", "MARKET", "VILLAGE");
     assertThat(JsonPath.<List<String>>read(body, "$.categories[*].label"))
         .containsExactly(
-            "Điểm tham quan", "Nhà hàng", "Cà phê", "Biển", "Văn hoá", "Giải trí", "Khách sạn");
+            "Điểm tham quan", "Nhà hàng", "Cà phê", "Biển", "Văn hoá", "Giải trí", "Khách sạn",
+            "Thiên nhiên", "Chợ", "Làng bản");
     assertThat(JsonPath.<List<String>>read(body, "$.areas[*].code"))
         .containsExactly("DA_NANG", "HOI_AN");
     assertThat(JsonPath.<List<String>>read(body, "$.areas[*].label"))

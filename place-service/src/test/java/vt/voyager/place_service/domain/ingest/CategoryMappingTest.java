@@ -48,4 +48,59 @@ class CategoryMappingTest {
     assertThat(CategoryMapping.looksLikePoi(Map.of("natural", "tree"))).isFalse();
     assertThat(CategoryMapping.looksLikePoi(Map.of("highway", "primary"))).isFalse();
   }
+
+  /** TC-001 (place-coverage): bốn nhóm thẻ mới, ADR-018. */
+  @Test
+  void coverageGroupsMapToNewCategories() {
+    for (String place : new String[] {"neighbourhood", "village", "hamlet"}) {
+      assertPoi(Map.of("place", place), PlaceCategory.VILLAGE);
+    }
+    for (String natural :
+        new String[] {
+          "peak", "volcano", "cave_entrance", "hot_spring", "valley", "saddle", "cape", "bay", "waterfall"
+        }) {
+      assertPoi(Map.of("natural", natural), PlaceCategory.NATURE);
+    }
+    assertPoi(Map.of("waterway", "waterfall"), PlaceCategory.NATURE);
+    assertPoi(Map.of("mountain_pass", "yes"), PlaceCategory.NATURE);
+    assertPoi(Map.of("place", "island"), PlaceCategory.NATURE);
+    assertPoi(Map.of("place", "islet"), PlaceCategory.NATURE);
+    assertPoi(Map.of("natural", "water", "water", "lake"), PlaceCategory.NATURE);
+    assertPoi(Map.of("natural", "water", "water", "reservoir"), PlaceCategory.NATURE);
+    assertPoi(Map.of("amenity", "marketplace"), PlaceCategory.MARKET);
+    assertPoi(
+        Map.of("amenity", "marketplace", "tourism", "attraction"),
+        PlaceCategory.MARKET,
+        PlaceCategory.ATTRACTION);
+    for (String tourism : new String[] {"motel", "chalet", "alpine_hut"}) {
+      assertPoi(Map.of("tourism", tourism), PlaceCategory.HOTEL);
+    }
+    assertPoi(Map.of("natural", "beach"), PlaceCategory.BEACH);
+    assertPoi(Map.of("amenity", "cafe"), PlaceCategory.CAFE);
+  }
+
+  /** TC-001: thẻ gần giống nhưng không phải POI. */
+  @Test
+  void coverageNonPoiTags() {
+    for (Map<String, String> tags :
+        java.util.List.of(
+            Map.of("place", "town"),
+            Map.of("place", "city"),
+            Map.of("place", "suburb"),
+            Map.of("place", "locality"),
+            Map.of("place", "square"),
+            Map.of("natural", "water"),
+            Map.of("natural", "water", "water", "river"),
+            Map.of("natural", "tree"),
+            Map.of("mountain_pass", "no"),
+            Map.of("waterway", "river"))) {
+      assertThat(CategoryMapping.looksLikePoi(tags)).as(tags.toString()).isFalse();
+      assertThat(CategoryMapping.categories(tags)).as(tags.toString()).isEmpty();
+    }
+  }
+
+  private static void assertPoi(Map<String, String> tags, PlaceCategory... expected) {
+    assertThat(CategoryMapping.looksLikePoi(tags)).as(tags.toString()).isTrue();
+    assertThat(CategoryMapping.categories(tags)).as(tags.toString()).containsExactlyInAnyOrder(expected);
+  }
 }

@@ -38,6 +38,12 @@ describe('PlaceCard (FR-010)', () => {
     )
   })
 
+  it('place-coverage TC-003: a village without a thumbnail shows the village illustration', () => {
+    expect(
+      renderCard({ ...PLACE, categories: ['VILLAGE'], thumbnailUrl: null }).getAttribute('src'),
+    ).toBe(DEFAULT_PHOTOS.VILLAGE)
+  })
+
   it('swaps to the default photo when the thumbnail fails to load', () => {
     const img = renderCard(PLACE)
     fireEvent.error(img)
