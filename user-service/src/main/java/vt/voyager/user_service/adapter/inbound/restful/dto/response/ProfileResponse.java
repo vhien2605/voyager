@@ -20,5 +20,5 @@ public record ProfileResponse(
     LocalDate birthDate,
     String visibility,
     long version,
-    PreferenceResponse preferences,
+    MyPreferencesResponse preferences,
     AvatarResponse avatar) {}

@@ -19,6 +19,7 @@ import vt.voyager.user_service.domain.exception.NotFollowableException;
 import vt.voyager.user_service.domain.exception.ProfileNotFoundException;
 import vt.voyager.user_service.domain.exception.RevocationUnavailableException;
 import vt.voyager.user_service.domain.exception.RoleHierarchyViolationException;
+import vt.voyager.user_service.domain.exception.SearchLimitException;
 import vt.voyager.user_service.domain.exception.StorageUnavailableException;
 import vt.voyager.user_service.domain.exception.TicketNotFoundException;
 import vt.voyager.user_service.domain.exception.UploadMissingException;
@@ -45,6 +46,13 @@ public class ApiExceptionHandler {
   @ExceptionHandler(FriendRequestLimitException.class)
   ProblemDetail friendRequestLimit(FriendRequestLimitException e) {
     var problem = problem(HttpStatus.TOO_MANY_REQUESTS, "FRIEND_REQUEST_LIMIT", e.getMessage());
+    problem.setProperty("retryAt", e.getRetryAt());
+    return problem;
+  }
+
+  @ExceptionHandler(SearchLimitException.class)
+  ProblemDetail searchLimit(SearchLimitException e) {
+    var problem = problem(HttpStatus.TOO_MANY_REQUESTS, "SEARCH_LIMIT", e.getMessage());
     problem.setProperty("retryAt", e.getRetryAt());
     return problem;
   }

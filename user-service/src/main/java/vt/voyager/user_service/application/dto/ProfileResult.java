@@ -27,6 +27,8 @@ public record ProfileResult(
     String visibility,
     long version,
     PreferenceResult preferences,
+    boolean personalized,
+    boolean inviteDismissed,
     AvatarResult avatar) {
 
   public static ProfileResult from(
@@ -51,6 +53,8 @@ public record ProfileResult(
         profile.visibility().name(),
         profile.version(),
         PreferenceResult.from(preference),
+        profile.personalized(),
+        profile.inviteDismissed(),
         AvatarResult.from(avatar));
   }
 

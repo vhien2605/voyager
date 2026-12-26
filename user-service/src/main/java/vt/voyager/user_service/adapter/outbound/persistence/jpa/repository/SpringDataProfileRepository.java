@@ -45,6 +45,25 @@ public interface SpringDataProfileRepository extends JpaRepository<JpaProfile, U
       nativeQuery = true)
   int changeVisibility(@Param("userId") UUID userId, @Param("visibility") String visibility);
 
+  // Mỗi câu chỉ ghi một cột, không đọc trước: hai máy cùng lưu không ghi đè nhau (lost update),
+  // dòng chưa có thì tạo trong chính câu đó.
+  @Modifying
+  @Query(
+      value =
+          "insert into user_preferences (user_id, personalized) values (:userId, :personalized)"
+              + " on conflict (user_id) do update set personalized = excluded.personalized",
+      nativeQuery = true)
+  void changePersonalized(
+      @Param("userId") UUID userId, @Param("personalized") boolean personalized);
+
+  @Modifying
+  @Query(
+      value =
+          "insert into user_preferences (user_id, invite_dismissed) values (:userId, true)"
+              + " on conflict (user_id) do update set invite_dismissed = true",
+      nativeQuery = true)
+  void dismissInvite(@Param("userId") UUID userId);
+
   @Modifying
   @Query(
       value =

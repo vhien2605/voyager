@@ -34,6 +34,8 @@ public class SecurityConfig {
                     .permitAll()
                     .requestMatchers("/api/ai/**")
                     .hasAuthority("SCOPE_profile.ai.read")
+                    .requestMatchers("/internal/users/*/feed-profile")
+                    .hasAuthority("SCOPE_profile.internal.read")
                     .requestMatchers("/internal/**")
                     .hasAuthority("SCOPE_social.internal.read")
                     .requestMatchers("/api/**")

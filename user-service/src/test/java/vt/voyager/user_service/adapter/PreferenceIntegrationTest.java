@@ -47,7 +47,7 @@ class PreferenceIntegrationTest extends ApiTestSupport {
     assertThat(me())
         .contains(
             "\"preferences\":{\"styles\":[],\"interests\":[],\"budgetMinor\":null,"
-                + "\"budgetCurrency\":null}");
+                + "\"budgetCurrency\":null,\"personalized\":true,\"inviteDismissed\":false}");
   }
 
   @Test
@@ -67,7 +67,11 @@ class PreferenceIntegrationTest extends ApiTestSupport {
             + "\"budgetMinor\":20000000,\"budgetCurrency\":\"VND\"}";
     assertThat(response.statusCode()).isEqualTo(200);
     assertThat(response.body()).isEqualTo(stored);
-    assertThat(me()).contains("\"preferences\":" + stored);
+    // GET /me thêm hai lựa chọn của M18 vào cùng đối tượng.
+    assertThat(me())
+        .contains(
+            "\"preferences\":"
+                + stored.replace("}", ",\"personalized\":true,\"inviteDismissed\":false}"));
     assertThat(
             jdbc.queryForList(
                 "select type from activity_entries where user_id = ?", String.class, user))

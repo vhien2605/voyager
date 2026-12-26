@@ -21,6 +21,8 @@ public final class ProfileMapper {
         entity.getPhone(),
         entity.getBirthDate(),
         entity.getVisibility(),
-        entity.getVersion());
+        entity.getVersion(),
+        entity.isPersonalized(),
+        entity.isInviteDismissed());
   }
 }
