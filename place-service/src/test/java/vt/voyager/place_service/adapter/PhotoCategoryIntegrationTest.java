@@ -70,19 +70,7 @@ class PhotoCategoryIntegrationTest extends CoverageTestSupport {
             .containsEntry("title", "Lô Lô Chải").containsEntry("status", "PENDING"));
     assertThat(ingest.photoCoverage().categories().get(PhotoCategoryStatus.PENDING)).isEqualTo(1L);
 
-    var resolver =
-        new CommonsPhotoResolverUseCase(
-            queue,
-            categories,
-            commons,
-            members,
-            tx,
-            Clock.fixed(Instant.now().plusSeconds(60), ZoneOffset.UTC),
-            20,
-            List.of("https://commons.wikimedia.org/", "https://upload.wikimedia.org/"),
-            UUID::randomUUID,
-            50);
-    resolver.runOnce();
+    resolver(60).runOnce();
 
     assertThat(jdbc.queryForMap("select status, files_found from photo_categories"))
         .containsEntry("status", "EXPANDED").containsEntry("files_found", 2);
@@ -92,7 +80,30 @@ class PhotoCategoryIntegrationTest extends CoverageTestSupport {
                 String.class,
                 llc))
         .containsExactlyInAnyOrder("LLC test 1.jpg", "LLC test 2.jpg");
+    // Lượt sau: các file được duyệt; thứ tự Commons trả (mới trước) thành thứ tự ảnh trong gallery.
+    resolver(120).runOnce();
+    assertThat(
+            jdbc.queryForList(
+                "select c.file_title from photo_candidates c join place_photos p on p.id = c.photo_id"
+                    + " where c.place_id = ?::uuid and c.source = 'COMMONS_CATEGORY' order by p.position",
+                String.class,
+                llc))
+        .containsExactly("LLC test 1.jpg", "LLC test 2.jpg");
     var coverage = ingest.photoCoverage();
     assertThat(coverage.categories().get(PhotoCategoryStatus.EXPANDED)).isEqualTo(1L);
+  }
+
+  private CommonsPhotoResolverUseCase resolver(long secondsAhead) {
+    return new CommonsPhotoResolverUseCase(
+        queue,
+        categories,
+        commons,
+        members,
+        tx,
+        Clock.fixed(Instant.now().plusSeconds(secondsAhead), ZoneOffset.UTC),
+        20,
+        List.of("https://commons.wikimedia.org/", "https://upload.wikimedia.org/"),
+        UUID::randomUUID,
+        50);
   }
 }

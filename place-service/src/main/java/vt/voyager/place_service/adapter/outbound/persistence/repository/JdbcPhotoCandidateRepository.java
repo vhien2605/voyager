@@ -24,13 +24,18 @@ public class JdbcPhotoCandidateRepository implements PhotoCandidateRepository {
     this.jdbc = jdbc;
   }
 
+  /**
+   * {@code created_at} lấy {@code clock_timestamp()} để các file cùng lượt (ví dụ của một category)
+   * giữ đúng thứ tự gửi vào khi lấy lô.
+   */
   @Override
   public boolean enqueue(
       PlaceId place, PhotoCandidateSource source, CommonsFileName file, Integer positionHint, Instant now) {
     return jdbc.sql(
                 """
-                insert into photo_candidates (id, place_id, source, file_title, position_hint, next_attempt_at)
-                select :id, p.id, :source, :file, :hint, :now from places p where p.id = :place
+                insert into photo_candidates
+                       (id, place_id, source, file_title, position_hint, next_attempt_at, created_at)
+                select :id, p.id, :source, :file, :hint, :now, clock_timestamp() from places p where p.id = :place
                 on conflict (place_id, file_title) do nothing
                 """)
             .param("id", UUID.randomUUID())
