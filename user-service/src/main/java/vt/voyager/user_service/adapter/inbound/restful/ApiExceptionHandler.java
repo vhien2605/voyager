@@ -20,6 +20,7 @@ import vt.voyager.user_service.domain.exception.ProfileNotFoundException;
 import vt.voyager.user_service.domain.exception.RevocationUnavailableException;
 import vt.voyager.user_service.domain.exception.RoleHierarchyViolationException;
 import vt.voyager.user_service.domain.exception.SearchLimitException;
+import vt.voyager.user_service.domain.exception.SearchUnavailableException;
 import vt.voyager.user_service.domain.exception.StorageUnavailableException;
 import vt.voyager.user_service.domain.exception.TicketNotFoundException;
 import vt.voyager.user_service.domain.exception.UploadMissingException;
@@ -55,6 +56,11 @@ public class ApiExceptionHandler {
     var problem = problem(HttpStatus.TOO_MANY_REQUESTS, "SEARCH_LIMIT", e.getMessage());
     problem.setProperty("retryAt", e.getRetryAt());
     return problem;
+  }
+
+  @ExceptionHandler(SearchUnavailableException.class)
+  ProblemDetail searchUnavailable(SearchUnavailableException e) {
+    return problem(HttpStatus.SERVICE_UNAVAILABLE, "SEARCH_UNAVAILABLE", e.getMessage());
   }
 
   @ExceptionHandler(NotFollowableException.class)

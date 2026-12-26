@@ -36,6 +36,8 @@ public class SecurityConfig {
                     .hasAuthority("SCOPE_profile.ai.read")
                     .requestMatchers("/internal/users/*/feed-profile")
                     .hasAuthority("SCOPE_profile.internal.read")
+                    .requestMatchers("/internal/users/copies")
+                    .hasAuthority("SCOPE_users.index.read")
                     .requestMatchers("/internal/**")
                     .hasAuthority("SCOPE_social.internal.read")
                     .requestMatchers("/api/**")

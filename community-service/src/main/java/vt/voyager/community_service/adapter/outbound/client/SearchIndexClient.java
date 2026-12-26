@@ -49,11 +49,14 @@ public class SearchIndexClient implements SearchIndexPort {
 
   private final RestClient recommendService;
 
-  /** Cho bảng tin: chỉ chờ 1 giây, chung số lời gọi đang chờ với tìm kiếm. */
+  /** Cho bảng tin: chỉ chờ 1 giây. */
   private final RestClient feedServices;
 
-  /** recommend-service treo thì người đến sau bỏ cuộc thay vì giữ hết luồng. */
-  private final Semaphore calls = new Semaphore(32);
+  // recommend-service treo thì người đến sau bỏ cuộc thay vì giữ hết luồng. Mỗi loại chỗ riêng
+  // (ADR-012): đợt mở bảng tin không làm tìm kiếm báo lỗi.
+  private final Semaphore postSearches = new Semaphore(12);
+  private final Semaphore hashtagCalls = new Semaphore(8);
+  private final Semaphore rankings = new Semaphore(12);
 
   @Override
   public List<PostPosition> posts(
@@ -66,7 +69,7 @@ public class SearchIndexClient implements SearchIndexPort {
             ids(viewer.circle().blocked()),
             after == null ? null : new Position(after.createdAt(), after.postId()),
             size);
-    return search("posts", query, PostAnswer.class).items().stream()
+    return search(postSearches, "posts", query, PostAnswer.class).items().stream()
         .map(it -> new PostPosition(it.createdAt(), it.id()))
         .toList();
   }
@@ -74,32 +77,54 @@ public class SearchIndexClient implements SearchIndexPort {
   @Override
   public List<HashtagCount> hashtags(String prefix, Set<String> excluded, int size) {
     var query = new HashtagQuery(prefix, excluded, size);
-    return search("hashtags", query, HashtagAnswer.class).items();
+    return search(hashtagCalls, "hashtags", query, HashtagAnswer.class).items();
   }
 
   @Override
   public List<HashtagCount> trending(Set<String> excluded, int minPeople, int size) {
     var query = new TrendingQuery(excluded, minPeople, size);
-    return search("trending", query, HashtagAnswer.class).items();
+    return search(hashtagCalls, "trending", query, HashtagAnswer.class).items();
   }
 
   @Override
   public List<UUID> recommendations(RecommendationQuery query) {
+    return rank(MAX_WAIT, query);
+  }
+
+  @Override
+  public List<UUID> recommendationsIfFree(RecommendationQuery query) {
+    return rank(Duration.ZERO, query);
+  }
+
+  private List<UUID> rank(Duration wait, RecommendationQuery query) {
     var ids =
-        ask(feedServices, "recommendations/posts", query, RecommendationAnswer.class).postIds();
+        ask(
+                rankings,
+                wait,
+                feedServices,
+                "recommendations/posts",
+                query,
+                RecommendationAnswer.class)
+            .postIds();
     if (ids == null) {
       throw new SearchUnavailableException(new IllegalStateException("Câu trả lời thiếu"));
     }
     return ids;
   }
 
-  private <T> T search(String what, Object query, Class<T> type) {
-    return ask(recommendService, "search/" + what, query, type);
+  private <T> T search(Semaphore places, String what, Object query, Class<T> type) {
+    return ask(places, MAX_WAIT, recommendService, "search/" + what, query, type);
   }
 
-  private <T> T ask(RestClient client, String path, Object query, Class<T> type) {
+  private <T> T ask(
+      Semaphore places,
+      Duration wait,
+      RestClient client,
+      String path,
+      Object query,
+      Class<T> type) {
     try {
-      if (!calls.tryAcquire(MAX_WAIT.toMillis(), TimeUnit.MILLISECONDS)) {
+      if (!places.tryAcquire(wait.toMillis(), TimeUnit.MILLISECONDS)) {
         throw new SearchUnavailableException(new TimeoutException("Quá nhiều lời gọi đang chờ"));
       }
     } catch (InterruptedException e) {
@@ -124,7 +149,7 @@ public class SearchIndexClient implements SearchIndexPort {
       throw new SearchUnavailableException(
           new IllegalStateException(e.getClass().getSimpleName()));
     } finally {
-      calls.release();
+      places.release();
     }
   }
 

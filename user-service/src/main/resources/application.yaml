@@ -49,6 +49,13 @@ spring:
             client-secret: ${voyager.keycloak.client-secret}
             authorization-grant-type: client_credentials
             client-authentication-method: client_secret_post
+          # Client riêng để gọi recommend-service, chỉ có quyền tìm kiếm.
+          keycloak-internal:
+            provider: keycloak
+            client-id: user-service
+            client-secret: ${voyager.keycloak.internal-client-secret}
+            authorization-grant-type: client_credentials
+            client-authentication-method: client_secret_post
         provider:
           keycloak:
             # Chỉ token-uri, không dò issuer: Keycloak ngừng thì service vẫn khởi động được.
@@ -74,6 +81,7 @@ voyager:
     realm: voyager
     client-id: user-service-admin
     client-secret: ${KEYCLOAK_ADMIN_CLIENT_SECRET:}
+    internal-client-secret: ${KEYCLOAK_USER_CLIENT_SECRET:}
     poll-interval: 30s
     connect-timeout: 1s
     read-timeout: 5s

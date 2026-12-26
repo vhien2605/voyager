@@ -6,6 +6,8 @@ import lombok.RequiredArgsConstructor;
 import vt.voyager.user_service.application.dto.ProfileResult;
 import vt.voyager.user_service.domain.aggregate.Avatar;
 import vt.voyager.user_service.domain.aggregate.Profile;
+import vt.voyager.user_service.domain.event.UserSearchChanged;
+import vt.voyager.user_service.domain.port.EventPublisherPort;
 import vt.voyager.user_service.domain.repository.AvatarRepository;
 import vt.voyager.user_service.domain.repository.PreferenceRepository;
 import vt.voyager.user_service.domain.repository.UsernameRepository;
@@ -22,6 +24,7 @@ public class ProfileAssembler {
   private final UsernameRepository usernames;
   private final RandomGenerator random;
   private final Clock clock;
+  private final EventPublisherPort events;
 
   ProfileResult assemble(Profile profile) {
     UserId userId = profile.userId();
@@ -37,7 +40,10 @@ public class ProfileAssembler {
   OwnedUsername usernameOf(UserId userId) {
     var owned = usernames.findByUser(userId);
     while (owned.isEmpty()) {
-      usernames.assign(userId, Username.generate(random));
+      // Có username là lúc bắt đầu tìm ra được, kể cả hồ sơ vừa tạo ở lần đăng nhập đầu.
+      if (usernames.assign(userId, Username.generate(random))) {
+        events.publish(new UserSearchChanged(userId.value()));
+      }
       owned = usernames.findByUser(userId);
     }
     return owned.get();

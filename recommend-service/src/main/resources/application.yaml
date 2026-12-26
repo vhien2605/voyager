@@ -4,8 +4,8 @@ spring:
   task:
     scheduling:
       pool:
-        # Đối chiếu tin, đọc lại bài, hashtag và dọn: lượt này lâu thì không làm kẹt lượt kia.
-        size: 4
+        # Đối chiếu tin, đọc lại bài, người, hashtag và dọn: lượt này lâu thì không làm kẹt lượt kia.
+        size: 5
   jackson:
     factory:
       constraints:
@@ -44,7 +44,7 @@ spring:
     oauth2:
       client:
         registration:
-          # Token client credentials để gọi API nội bộ của messaging-service và community-service.
+          # Token client credentials để gọi API nội bộ của messaging-, community- và user-service.
           keycloak:
             client-id: recommend-service
             client-secret: ${voyager.keycloak.client-secret}
@@ -91,6 +91,11 @@ voyager:
     tick: 30s
     interval: 6h
     # Service hay Elasticsearch ngừng lâu hơn thế này thì đọc lại toàn bộ ngay.
+    outage: 15m
+  people:
+    # Như của bài.
+    tick: 30s
+    interval: 6h
     outage: 15m
   hashtags:
     tick: 30s

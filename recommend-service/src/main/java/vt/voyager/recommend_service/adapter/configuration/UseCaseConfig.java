@@ -6,21 +6,29 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import vt.voyager.recommend_service.application.port.inbound.HashtagPort;
+import vt.voyager.recommend_service.application.port.inbound.PersonSearchPort;
+import vt.voyager.recommend_service.application.port.inbound.PersonSyncPort;
 import vt.voyager.recommend_service.application.port.inbound.PostSearchPort;
 import vt.voyager.recommend_service.application.port.inbound.PostSyncPort;
 import vt.voyager.recommend_service.application.port.inbound.RecommendationPort;
 import vt.voyager.recommend_service.application.port.outbound.HashtagIndexPort;
 import vt.voyager.recommend_service.application.port.outbound.HashtagMatchPort;
 import vt.voyager.recommend_service.application.port.outbound.IndexReplyPort;
+import vt.voyager.recommend_service.application.port.outbound.PersonIndexPort;
+import vt.voyager.recommend_service.application.port.outbound.PersonMatchPort;
+import vt.voyager.recommend_service.application.port.outbound.PersonSourcePort;
 import vt.voyager.recommend_service.application.port.outbound.PostIndexPort;
 import vt.voyager.recommend_service.application.port.outbound.PostMatchPort;
 import vt.voyager.recommend_service.application.port.outbound.PostSourcePort;
 import vt.voyager.recommend_service.application.port.outbound.RankerPort;
 import vt.voyager.recommend_service.application.usecase.HashtagUseCase;
+import vt.voyager.recommend_service.application.usecase.PersonSearchUseCase;
+import vt.voyager.recommend_service.application.usecase.PersonSyncUseCase;
 import vt.voyager.recommend_service.application.usecase.PostSearchUseCase;
 import vt.voyager.recommend_service.application.usecase.PostSyncUseCase;
 import vt.voyager.recommend_service.application.usecase.RecommendationUseCase;
 import vt.voyager.recommend_service.domain.repository.HashtagCopyRepository;
+import vt.voyager.recommend_service.domain.repository.PersonCopyRepository;
 import vt.voyager.recommend_service.domain.repository.PostCopyRepository;
 import vt.voyager.recommend_service.application.port.inbound.MessageSearchPort;
 import vt.voyager.recommend_service.application.port.inbound.MessageSyncPort;
@@ -72,6 +80,23 @@ public class UseCaseConfig {
   @Bean
   PostSearchPort postSearchPort(PostMatchPort matches, SyncMarkRepository marks) {
     return new PostSearchUseCase(matches, marks);
+  }
+
+  @Bean
+  PersonSyncPort personSyncPort(
+      PersonSourcePort source,
+      PersonCopyRepository copies,
+      SyncMarkRepository marks,
+      PersonIndexPort index,
+      Clock clock,
+      @Value("${voyager.people.interval}") Duration every,
+      @Value("${voyager.people.outage}") Duration outage) {
+    return new PersonSyncUseCase(source, copies, marks, index, clock, every, outage);
+  }
+
+  @Bean
+  PersonSearchPort personSearchPort(PersonMatchPort matches, SyncMarkRepository marks) {
+    return new PersonSearchUseCase(matches, marks);
   }
 
   @Bean

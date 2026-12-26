@@ -22,7 +22,8 @@ import org.springframework.test.annotation.DirtiesContext;
       "spring.rabbitmq.port=1",
       "voyager.reconcile.tick=200ms",
       "voyager.posts.tick=200ms",
-      "voyager.hashtags.tick=200ms"
+      "voyager.hashtags.tick=200ms",
+      "voyager.people.tick=200ms"
     })
 @Import(TestKeys.class)
 @DirtiesContext
@@ -58,7 +59,9 @@ class StartupWithoutDependenciesTest {
             "{\"words\":[\"abc\"],\"viewerId\":\"00000000-0000-0000-0000-000000000001\","
                 + "\"friendIds\":[],\"excludedAuthorIds\":[],\"after\":null,\"size\":1}",
             "trending",
-            "{\"excludedTags\":[],\"minPeople\":3,\"size\":5}");
+            "{\"excludedTags\":[],\"minPeople\":3,\"size\":5}",
+            "people",
+            "{\"text\":\"abc\",\"excludedUserIds\":[],\"from\":0,\"size\":1}");
     for (var entry : bodies.entrySet()) {
       var request =
           HttpRequest.newBuilder(

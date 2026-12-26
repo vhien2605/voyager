@@ -150,7 +150,15 @@ class FeedScaleTest extends FeedTestSupport {
     measure("câu seen", () -> signals.seen(user, since));
     measure("câu friends", () -> signals.friendPosts(circle, since));
     var next = new AtomicReference<String>();
-    measure("mở bảng tin (service giả)", () -> next.set(page(feed(person.member(), null, 10)).next()));
+    measure(
+        "mở bảng tin, tính lại (service giả)",
+        () -> {
+          redis.delete("community:feed:ranked:" + me);
+          next.set(page(feed(person.member(), null, 10)).next());
+        });
+    measure(
+        "mở bảng tin, dùng lại thứ tự",
+        () -> next.set(page(feed(person.member(), null, 10)).next()));
     measure("trang kế", () -> assertThat(page(feed(person.member(), next.get(), 10)).ids()).hasSize(10));
   }
 

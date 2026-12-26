@@ -5,11 +5,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 import vt.voyager.user_service.application.port.outbound.PublicProfileQueryPort;
+import vt.voyager.user_service.application.dto.UserCopy;
+import vt.voyager.user_service.domain.exception.SearchUnavailableException;
 import vt.voyager.user_service.domain.value.Connection;
 import vt.voyager.user_service.domain.value.ProfileVisibility;
 import vt.voyager.user_service.application.dto.PublicProfile;
@@ -71,6 +75,28 @@ public class PublicProfileQueryAdapter implements PublicProfileQueryPort {
           + " order by (n.username_key = fold_text(:text)) desc, u.name_key, u.user_id"
           + " limit :limit offset :offset";
 
+  private static final String COPIES =
+      "select u.user_id, u.name_key, n.username_key, u.locked from users u"
+          + " join usernames n on n.user_id = u.user_id and n.held_until is null";
+
+  private static final RowMapper<UserCopy> COPY =
+      (row, number) ->
+          new UserCopy(
+              row.getObject("user_id", UUID.class),
+              row.getString("name_key"),
+              row.getString("username_key"),
+              row.getBoolean("locked"));
+
+  /**
+   * Câu tìm theo tên chỉ còn chạy khi recommend-service không trả lời. Nó nặng, nên chạy ít câu
+   * cùng lúc để một đợt tìm không kéo cả database chậm theo.
+   */
+  private static final int SEARCHES = 4;
+
+  private static final long SEARCH_WAIT_MS = 500;
+
+  private final Semaphore searches = new Semaphore(SEARCHES, true);
+
   private static final RowMapper<PublicProfile> PROFILE =
       (row, number) ->
           new PublicProfile(
@@ -100,10 +126,51 @@ public class PublicProfileQueryAdapter implements PublicProfileQueryPort {
 
   @Override
   public List<PublicProfile> search(UserId viewer, String text, long offset, int limit) {
+    try {
+      if (!searches.tryAcquire(SEARCH_WAIT_MS, TimeUnit.MILLISECONDS)) {
+        throw new SearchUnavailableException();
+      }
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new SearchUnavailableException();
+    }
+    try {
+      return jdbc.query(
+          VISIBLE + MATCHES,
+          Map.of("viewer", viewer.value(), "text", text, "offset", offset, "limit", limit),
+          PROFILE);
+    } finally {
+      searches.release();
+    }
+  }
+
+  @Override
+  public List<PublicProfile> findAll(UserId viewer, Collection<UserId> users) {
+    if (users.isEmpty()) {
+      return List.of();
+    }
     return jdbc.query(
-        VISIBLE + MATCHES,
-        Map.of("viewer", viewer.value(), "text", text, "offset", offset, "limit", limit),
+        VISIBLE + " and u.user_id <> :viewer and u.user_id in (:ids)",
+        Map.of("viewer", viewer.value(), "ids", users.stream().map(UserId::value).toList()),
         PROFILE);
+  }
+
+  @Override
+  public List<UserCopy> copies(Collection<UserId> users) {
+    return jdbc.query(
+        COPIES + " where u.user_id in (:ids)",
+        Map.of("ids", users.stream().map(UserId::value).toList()),
+        COPY);
+  }
+
+  @Override
+  public List<UserCopy> copiesAfter(UserId after, int limit) {
+    return jdbc.query(
+        COPIES
+            + (after == null ? "" : " where u.user_id > :after")
+            + " order by u.user_id limit :limit",
+        after == null ? Map.of("limit", limit) : Map.of("after", after.value(), "limit", limit),
+        COPY);
   }
 
   @Override

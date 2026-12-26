@@ -22,10 +22,13 @@ import vt.voyager.user_service.domain.value.InvitationQuota;
 import vt.voyager.user_service.domain.value.Messageable;
 import vt.voyager.user_service.domain.value.UserId;
 import vt.voyager.user_service.application.dto.UserSummary;
+import vt.voyager.user_service.application.dto.UserCopy;
+import vt.voyager.user_service.application.dto.UserCopyPage;
 
 @RequiredArgsConstructor
 public class InternalSocialUseCase implements InternalSocialPort {
   private static final int MAX_IDS = 100;
+  private static final int MAX_PAGE = 500;
 
   private final PublicProfileQueryPort people;
   private final SocialGraphRepository graph;
@@ -38,6 +41,27 @@ public class InternalSocialUseCase implements InternalSocialPort {
   @Override
   public List<UserSummary> summaries(Collection<UUID> users) {
     return people.summaries(limited(users));
+  }
+
+  @Override
+  public List<UserCopy> userCopies(Collection<UUID> users) {
+    if (users == null) {
+      throw new InvalidFieldException("ids");
+    }
+    var ids = limited(users);
+    return ids.isEmpty() ? List.of() : people.copies(ids);
+  }
+
+  @Override
+  public UserCopyPage userCopyPage(UUID after, int limit) {
+    if (limit < 1 || limit > MAX_PAGE) {
+      throw new InvalidFieldException("limit");
+    }
+    // Lấy thừa một người để biết còn trang sau không.
+    var found = people.copiesAfter(after == null ? null : new UserId(after), limit + 1);
+    return found.size() > limit
+        ? new UserCopyPage(found.subList(0, limit), found.get(limit - 1).id())
+        : new UserCopyPage(found, null);
   }
 
   @Override

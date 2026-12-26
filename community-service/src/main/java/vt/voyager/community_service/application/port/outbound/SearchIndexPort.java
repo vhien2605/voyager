@@ -19,6 +19,9 @@ public interface SearchIndexPort {
   /** Mã bài đề xuất theo thứ tự; chờ nhiều nhất 1 giây. */
   List<UUID> recommendations(RecommendationQuery query);
 
+  /** Như {@link #recommendations} cho việc nền: hết chỗ thì bỏ ngay, không đứng chờ. */
+  List<UUID> recommendationsIfFree(RecommendationQuery query);
+
   List<HashtagCount> hashtags(String prefix, Set<String> excluded, int size);
 
   List<HashtagCount> trending(Set<String> excluded, int minPeople, int size);

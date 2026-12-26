@@ -42,6 +42,9 @@ class FakeRecommendService {
 
   volatile long delayMillis;
 
+  /** Chỉ API đề xuất chậm; tìm bài và hashtag vẫn trả ngay. */
+  volatile long rankingDelayMillis;
+
   private final JsonMapper json = JsonMapper.builder().build();
   private final HttpServer server;
 
@@ -64,6 +67,7 @@ class FakeRecommendService {
   void recover() {
     status = 0;
     delayMillis = 0;
+    rankingDelayMillis = 0;
     posts.clear();
     hashtags.clear();
     trending.clear();
@@ -77,7 +81,10 @@ class FakeRecommendService {
     calls.add(
         new Call(path, exchange.getRequestHeaders().getFirst("Authorization"), body));
     try {
-      Thread.sleep(delayMillis);
+      Thread.sleep(
+          path.startsWith("/internal/recommendations/")
+              ? Math.max(delayMillis, rankingDelayMillis)
+              : delayMillis);
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
     }

@@ -11,6 +11,8 @@ import vt.voyager.user_service.adapter.inbound.restful.dto.response.CircleRespon
 import vt.voyager.user_service.adapter.inbound.restful.dto.response.MessageableResponse;
 import vt.voyager.user_service.adapter.inbound.restful.dto.response.PublicAvatarResponse;
 import vt.voyager.user_service.adapter.inbound.restful.dto.response.UserSummaryResponse;
+import vt.voyager.user_service.adapter.inbound.restful.dto.response.UserCopiesResponse;
+import vt.voyager.user_service.application.dto.UserCopy;
 import vt.voyager.user_service.application.port.inbound.InternalSocialPort;
 import vt.voyager.user_service.domain.value.UserId;
 
@@ -30,6 +32,28 @@ public class InternalSocialFacade {
                     it.displayName(),
                     new PublicAvatarResponse(it.url512(), it.url128())))
         .toList();
+  }
+
+  @Transactional(readOnly = true)
+  public UserCopiesResponse userCopies(List<UUID> ids) {
+    return copies(social.userCopies(ids), null);
+  }
+
+  @Transactional(readOnly = true)
+  public UserCopiesResponse userCopyPage(UUID after, int limit) {
+    var page = social.userCopyPage(after, limit);
+    return copies(page.items(), page.next());
+  }
+
+  private static UserCopiesResponse copies(List<UserCopy> copies, UUID next) {
+    return new UserCopiesResponse(
+        copies.stream()
+            .map(
+                it ->
+                    new UserCopiesResponse.Item(
+                        it.id(), it.nameKey(), it.username(), it.locked()))
+            .toList(),
+        next);
   }
 
   @Transactional(readOnly = true)

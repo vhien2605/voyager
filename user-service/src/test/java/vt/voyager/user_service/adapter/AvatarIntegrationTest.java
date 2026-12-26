@@ -75,7 +75,9 @@ class AvatarIntegrationTest extends ApiTestSupport {
     Declarables observedRequests() {
       var exchange = new TopicExchange("voyager.user");
       var queue = new Queue("test.media");
-      return new Declarables(exchange, queue, BindingBuilder.bind(queue).to(exchange).with("#"));
+      // Chỉ yêu cầu xử lý ảnh: exchange này còn mang event khác, như đổi thông tin tìm người.
+      return new Declarables(
+          exchange, queue, BindingBuilder.bind(queue).to(exchange).with("media.#"));
     }
   }
 

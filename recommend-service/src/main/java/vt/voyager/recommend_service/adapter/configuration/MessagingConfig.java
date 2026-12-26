@@ -29,6 +29,8 @@ public class MessagingConfig {
   public static final String POSTS_QUEUE = "recommend.posts.q";
   public static final String POSTS_RETRY_QUEUE = POSTS_QUEUE + ".retry";
   public static final String REPLY_EXCHANGE = "voyager.recommend";
+  public static final String PEOPLE_QUEUE = "recommend.people.q";
+  public static final String PEOPLE_RETRY_QUEUE = PEOPLE_QUEUE + ".retry";
   private static final String COMMUNITY_QUEUE = "community.publishing.q";
 
   private static final Duration BATCH_WAIT = Duration.ofMillis(200);
@@ -94,6 +96,18 @@ public class MessagingConfig {
       declared.add(BindingBuilder.bind(posts).to(exchange).with(type));
     }
     return new Declarables(declared);
+  }
+
+  @Bean
+  Declarables peopleMessaging() {
+    var exchange = new TopicExchange("voyager.user");
+    Queue people = work(PEOPLE_QUEUE).singleActiveConsumer().build();
+    return new Declarables(
+        exchange,
+        people,
+        QueueBuilder.durable(PEOPLE_QUEUE + ".dlq").build(),
+        retry(PEOPLE_QUEUE),
+        BindingBuilder.bind(people).to(exchange).with("user.search.changed"));
   }
 
   private static QueueBuilder work(String name) {

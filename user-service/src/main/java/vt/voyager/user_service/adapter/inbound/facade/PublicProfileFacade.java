@@ -27,7 +27,10 @@ public class PublicProfileFacade {
     return toResponse(people.viewByUsername(viewer, username));
   }
 
-  /** Không @Transactional: đếm lượt tìm phải gọi Redis, và việc đọc chỉ là một câu. */
+  /**
+   * Không @Transactional: đếm lượt tìm phải gọi Redis và tìm phải gọi recommend-service, nên không
+   * được giữ kết nối database trong lúc đó.
+   */
   public PeoplePageResponse search(UUID viewer, String text, int page, int size) {
     var found = people.search(new SearchPeopleQuery(viewer, text, page, size));
     return new PeoplePageResponse(

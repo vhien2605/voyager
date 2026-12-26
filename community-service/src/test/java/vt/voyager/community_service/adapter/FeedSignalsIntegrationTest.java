@@ -32,8 +32,9 @@ class FeedSignalsIntegrationTest extends FeedTestSupport {
     USERS.befriend(me.id(), other.id());
     // Người bị khoá của các test trước vẫn còn trong service giả.
     USERS.unlockAll();
-    // Danh sách tài khoản bị khoá được nhớ 60 giây; mỗi lần đi xa hơn lần trước.
-    CLOCK.advance(Duration.ofSeconds(61L * ++forgotten));
+    // Danh sách tài khoản bị khoá được nhớ 60 giây; mỗi lần đi xa hơn lần trước, cách nhau cả giờ
+    // để không trùng với những bước đẩy giờ trong từng test.
+    CLOCK.advance(Duration.ofHours(++forgotten));
   }
 
   private UUID tagged(Member author, int secondsAgo, String... tags) {
@@ -220,6 +221,8 @@ class FeedSignalsIntegrationTest extends FeedTestSupport {
 
     USERS.profileDelayMillis = 0;
     USERS.profileStatus = 503;
+    // N23: trong 2 phút thì dùng lại thứ tự, không hỏi.
+    CLOCK.advance(Duration.ofSeconds(121));
     assertNoSignal(sent(me));
     assertThat(page(feed(me, null, 5)).ids()).containsExactly(post);
   }
@@ -233,6 +236,8 @@ class FeedSignalsIntegrationTest extends FeedTestSupport {
     assertThat(page(feed(me, null, 5)).ids()).containsExactly(theirs, older, newer);
 
     RECOMMEND.status = 503;
+    // N23: quá 30 phút thì thứ tự đã giữ không còn dùng tạm được.
+    CLOCK.advance(Duration.ofMinutes(31));
     var down = page(feed(me, null, 1));
     assertThat(down.ids()).containsExactly(theirs);
     assertThat(page(feed(me, down.next(), 5)).ids()).containsExactly(newer, older);
@@ -292,6 +297,8 @@ class FeedSignalsIntegrationTest extends FeedTestSupport {
     assertThat(through).hasSize(50);
     RECOMMEND.recommended.addAll(through);
     RECOMMEND.recommended.add(fresh);
+    // N23: phải quá 2 phút mới tính lại.
+    CLOCK.advance(Duration.ofSeconds(121));
 
     var first = page(feed(me, null, 3));
 

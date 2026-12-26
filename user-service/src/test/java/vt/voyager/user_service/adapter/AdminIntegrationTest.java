@@ -179,6 +179,38 @@ class AdminIntegrationTest extends ApiTestSupport {
     }
   }
 
+  /** TC-026: khoá, mở khoá tới được chỉ mục người, và đi cùng giao dịch với chính thay đổi. */
+  @Test
+  void lockingAndUnlockingTellTheSearchIndex() {
+    var admin = person("ADMIN");
+    var target = person("USER");
+    String about =
+        "select count(*) from outbox_events where type = 'user.search.changed'"
+            + " and payload like '%" + target.id() + "%'";
+    jdbc.update("delete from outbox_events");
+
+    expect(true, lock(admin, target, true));
+    expect(true, lock(admin, target, false));
+    assertThat(jdbc.queryForObject(about, Integer.class)).isEqualTo(2);
+
+    jdbc.execute(
+        "create function refuse_lock_event() returns trigger language plpgsql as"
+            + " $$ begin raise exception 'no'; end $$");
+    jdbc.execute(
+        "create trigger refuse before insert on outbox_events for each row"
+            + " when (new.type = 'user.search.changed') execute function refuse_lock_event()");
+    try {
+      assertThat(lock(admin, target, true).statusCode()).isEqualTo(503);
+    } finally {
+      jdbc.execute("drop trigger refuse on outbox_events");
+      jdbc.execute("drop function refuse_lock_event");
+    }
+    assertThat(
+            jdbc.queryForObject(
+                "select locked from users where user_id = ?", Boolean.class, target.id()))
+        .isFalse();
+  }
+
   @Test
   void nobodyActsOnThemselves() {
     var root = person("SUPER_ADMIN");

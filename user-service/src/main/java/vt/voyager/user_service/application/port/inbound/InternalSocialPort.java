@@ -3,6 +3,8 @@ package vt.voyager.user_service.application.port.inbound;
 import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
+import vt.voyager.user_service.application.dto.UserCopy;
+import vt.voyager.user_service.application.dto.UserCopyPage;
 import vt.voyager.user_service.application.dto.Circle;
 import vt.voyager.user_service.application.dto.FeedProfile;
 import vt.voyager.user_service.domain.value.Messageable;
@@ -10,6 +12,12 @@ import vt.voyager.user_service.application.dto.UserSummary;
 
 /** Dữ liệu cho service nội bộ, không theo góc nhìn của một User nào. */
 public interface InternalSocialPort {
+
+  /** Bản sao cho chỉ mục tìm người; người không còn thì vắng. Tối đa 100 mã. */
+  List<UserCopy> userCopies(Collection<UUID> users);
+
+  /** Theo mã User, sau {@code after} nếu có; tối đa 500 một trang. */
+  UserCopyPage userCopyPage(UUID after, int limit);
   List<UserSummary> summaries(Collection<UUID> users);
 
   List<UUID> friendIds(UUID user);
