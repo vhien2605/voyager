@@ -1,0 +1,40 @@
+-- Ranh giới OSM (boundary=administrative, admin_level=4) cho 33 Province còn lại, để job nạp nhận
+-- mọi Province. Tra Overpass ngày 2026-12-26: đúng 34 relation trong Việt Nam (relation 49915),
+-- đã theo địa giới sau Quyết định 19/2025/QĐ-TTg (ví dụ Hà Giang cũ nằm trong Tuyên Quang).
+update provinces p set osm_relation_id = v.relation
+from (values
+  ('HA_NOI', 1903516),
+  ('CAO_BANG', 1844412),
+  ('TUYEN_QUANG', 1903418),
+  ('DIEN_BIEN', 1903340),
+  ('LAI_CHAU', 1903322),
+  ('SON_LA', 1903291),
+  ('LAO_CAI', 1903400),
+  ('THAI_NGUYEN', 1902967),
+  ('LANG_SON', 5522596),
+  ('QUANG_NINH', 1902947),
+  ('BAC_NINH', 1902690),
+  ('PHU_THO', 1902930),
+  ('HAI_PHONG', 1902682),
+  ('HUNG_YEN', 1901032),
+  ('NINH_BINH', 1900963),
+  ('THANH_HOA', 1898590),
+  ('NGHE_AN', 1898509),
+  ('HA_TINH', 1898458),
+  ('QUANG_TRI', 1895630),
+  ('HUE', 1891483),
+  ('QUANG_NGAI', 1890793),
+  ('GIA_LAI', 1884018),
+  ('KHANH_HOA', 1887959),
+  ('DAK_LAK', 1884034),
+  ('LAM_DONG', 1885367),
+  ('DONG_NAI', 1904421),
+  ('HO_CHI_MINH', 1973756),
+  ('TAY_NINH', 1898961),
+  ('DONG_THAP', 1875866),
+  ('VINH_LONG', 1875887),
+  ('AN_GIANG', 1875748),
+  ('CAN_THO', 1874283),
+  ('CA_MAU', 1873490)
+) as v (code, relation)
+where p.code = v.code and p.osm_relation_id is null;

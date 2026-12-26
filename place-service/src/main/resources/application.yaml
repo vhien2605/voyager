@@ -1,0 +1,91 @@
+spring:
+  application:
+    name: place-service
+  datasource:
+    url: ${PLACE_DB_URL:jdbc:postgresql://localhost:5437/voyager_place}
+    username: ${PLACE_DB_USER:voyager}
+    password: ${PLACE_DB_PASSWORD:}
+    # Job nạp dùng một kết nối mỗi lúc; đặt rõ để API công khai luôn còn kết nối (ADR-010).
+    hikari:
+      maximum-pool-size: 10
+  # Lỗi trong seed (giấy phép, attribution, provider…) phải làm service không khởi động.
+  flyway:
+    url: ${spring.datasource.url}
+    user: ${spring.datasource.username}
+    password: ${spring.datasource.password}
+  mvc:
+    problemdetails:
+      enabled: true
+    async:
+      # ODbL Export ghi NDJSON theo luồng; cả nước có thể vượt 30 giây mặc định.
+      request-timeout: 10m
+voyager:
+  # Bucket ảnh Place (ADR-005). Local là rustfs trong infra/compose.yaml.
+  storage:
+    endpoint: ${STORAGE_ENDPOINT:http://localhost:9000}
+    public-url: ${STORAGE_PUBLIC_URL:http://localhost:9000}
+    access-key: ${STORAGE_ACCESS_KEY:voyager}
+    secret-key: ${STORAGE_SECRET_KEY:}
+    bucket: voyager-places
+    initialize: ${VOYAGER_STORAGE_INITIALIZE:true}
+  photos:
+    import:
+      enabled: ${VOYAGER_PHOTOS_IMPORT_ENABLED:true}
+      interval: ${VOYAGER_PHOTOS_IMPORT_INTERVAL:10m}
+      # Liên hệ cho User-Agent theo chính sách Wikimedia; đặt trong infra/.env.
+      contact: ${PHOTO_IMPORT_CONTACT:}
+      # Rỗng: mọi nguồn. e2e đặt về server Commons giả (C-18).
+      allowed-url-prefixes: ${VOYAGER_PHOTOS_IMPORT_ALLOWED_URL_PREFIXES:}
+  # Ảnh Google cho HOTEL, RESTAURANT, CAFE thiếu ảnh CC (ADR-006). Không có key thì tắt.
+  google:
+    api-key: ${GOOGLE_PLACES_API_KEY:}
+    base-url: ${GOOGLE_PLACES_BASE_URL:https://places.googleapis.com}
+    monthly-call-limit: ${GOOGLE_PLACES_MONTHLY_CALL_LIMIT:3000}
+    # Danh mục được lấy ảnh Google (place-coverage FR-008). Rỗng: mọi danh mục.
+    photo-categories: ${VOYAGER_GOOGLE_PHOTO_CATEGORIES:}
+    # Google Link (ADR-022): tra mã Google cho Place nạp từ OSM; chỉ gửi request khi có api-key.
+    link:
+      poll-interval: 5s
+  # Nạp Place từ OSM (place-ingest, ADR-010…ADR-015).
+  ingest:
+    enabled: ${VOYAGER_INGEST_ENABLED:true}
+    # Rỗng hoặc ngắn hơn 32 ký tự thì /internal/** trả 404. Đặt trong infra/.env.
+    admin-token: ${INGEST_ADMIN_TOKEN:}
+    poll-interval: 15s
+    stale-after: 10m
+    download-url: ${VOYAGER_INGEST_DOWNLOAD_URL:https://download.geofabrik.de/asia/vietnam-latest.osm.pbf}
+    work-dir: ${VOYAGER_INGEST_WORK_DIR:${java.io.tmpdir}/voyager-ingest}
+    # Có giá trị thì dùng file này thay vì tải (e2e dùng fixture).
+    source-file: ${VOYAGER_INGEST_SOURCE_FILE:}
+    match-distance-m: 150
+    similar-name-threshold: 0.6
+    contact: ${PHOTO_IMPORT_CONTACT:}
+  # Wikidata Enrichment (ADR-016): nhãn và mô tả tiếng Việt cho Place có mã Q.
+  wikidata:
+    enabled: ${VOYAGER_WIKIDATA_ENABLED:true}
+    endpoint: ${VOYAGER_WIKIDATA_ENDPOINT:https://query.wikidata.org/sparql}
+    poll-interval: 5s
+    timeout: 30s
+  # CommonsPhotoResolver (place-coverage ADR-019): metadata và giấy phép của ảnh Commons.
+  commons:
+    enabled: ${VOYAGER_COMMONS_ENABLED:true}
+    endpoint: ${VOYAGER_COMMONS_ENDPOINT:https://commons.wikimedia.org/w/api.php}
+    poll-interval: 5s
+    timeout: 30s
+    # Mọi URL ảnh phải bắt đầu bằng một tiền tố này (RULE-13). Chỉ e2e đổi sang server giả.
+    allowed-url-prefixes: ${VOYAGER_COMMONS_ALLOWED_URL_PREFIXES:https://commons.wikimedia.org/,https://upload.wikimedia.org/,https://thumb.wikimedia.org/}
+    max-photos-per-place: ${VOYAGER_COMMONS_MAX_PHOTOS_PER_PLACE:20}
+server:
+  port: ${PORT:8084}
+  # Chỉ nghe trên máy này, giống các service khác: chỉ gateway gọi vào.
+  address: 127.0.0.1
+  error:
+    include-stacktrace: never
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka}
+    registry-fetch-interval-seconds: 5
+  instance:
+    prefer-ip-address: true
+    ip-address: ${EUREKA_INSTANCE_IP:127.0.0.1}

@@ -7,11 +7,13 @@ import { AuthCallbackPage } from '@/pages/AuthCallback/AuthCallbackPage'
 import { ActivityPage } from '@/pages/Activity/ActivityPage'
 import { AdminUsersPage } from '@/pages/AdminUsers/AdminUsersPage'
 import { AiConsentPage } from '@/pages/AiConsent/AiConsentPage'
+import { ExplorePage } from '@/pages/Explore/ExplorePage'
 import { BlockedPage } from '@/pages/Friends/BlockedPage'
 import { PeopleGridPage } from '@/pages/Friends/PeopleGridPage'
 import { HashtagPage } from '@/pages/Hashtag/HashtagPage'
 import { MessagesPage } from '@/pages/Messages/MessagesPage'
 import { NotificationsPage } from '@/pages/Notifications/NotificationsPage'
+import { PlaceDetailPage } from '@/pages/PlaceDetail/PlaceDetailPage'
 import { PeopleRedirect } from '@/pages/People/PeopleRedirect'
 import { PostPage } from '@/pages/Post/PostPage'
 import { PreferencesPage } from '@/pages/Preferences/PreferencesPage'
@@ -31,6 +33,9 @@ export const router = createBrowserRouter([
   {
     element: <MainLayout />,
     children: [
+      // Công khai: khách chưa đăng nhập vẫn xem được (FR-013).
+      { path: PATHS.explore, element: <ExplorePage /> },
+      { path: PATHS.placeDetail, element: <PlaceDetailPage /> },
       {
         element: <SocialLayout />,
         children: [

@@ -28,6 +28,7 @@ Agent gọi nghiệp vụ qua MCP tool tới API của service sở hữu, khôn
 eureka-server/  Service registry
 api-gateway/    Spring Cloud Gateway: JWT, CORS, thu hồi phiên
 user-service/   Hồ sơ người dùng (domain, application, adapter)
+place-service/  Danh mục địa điểm công khai: tìm kiếm, chi tiết (domain, application, adapter)
 media-worker/   Xử lý ảnh đại diện và ảnh trong tin nhắn (domain, application, adapter)
 notification-service/  Chuông thông báo (domain, application, adapter)
 community-service/     Bài viết, bình luận, bảng tin trộn, tìm bài, kiểm duyệt (domain, application, adapter)
@@ -46,12 +47,13 @@ cd infra && cp .env.example .env    # điền mười lăm mật khẩu/secret t
 docker compose up -d && cd ..
 ```
 
-Sau đó mở chín terminal ở thư mục gốc của repo, mỗi terminal chạy một dòng:
+Sau đó mở mười terminal ở thư mục gốc của repo, mỗi terminal chạy một dòng:
 
 ```bash
 cd eureka-server && ./mvnw spring-boot:run
 cd api-gateway && ./mvnw spring-boot:run
 cd user-service && set -a && . ../infra/.env && set +a && SPRING_PROFILES_ACTIVE=development ./mvnw spring-boot:run
+cd place-service && set -a && . ../infra/.env && set +a && ./mvnw spring-boot:run    # cổng 8084
 cd media-worker && set -a && . ../infra/.env && set +a && ./mvnw spring-boot:run
 cd notification-service && set -a && . ../infra/.env && set +a && ./mvnw spring-boot:run
 cd community-service && set -a && . ../infra/.env && set +a && ./mvnw spring-boot:run
@@ -110,11 +112,59 @@ Chỉ có ở development. Mật khẩu là `SEED_PASSWORD` trong `infra/.env`.
 
 Kiểm tra dữ liệu mẫu sau khi user-service đã chạy: `infra/check-seed.sh`.
 
+### Dữ liệu địa điểm
+
+Dữ liệu không nằm trong git. Khi place-service chạy lần đầu, Flyway nạp 38 địa điểm mẫu ở Hội An và Đà Nẵng. Muốn có thêm địa điểm thì nạp từng tỉnh từ OpenStreetMap.
+
+1. Trong `infra/.env`, đặt `INGEST_ADMIN_TOKEN` (ít nhất 32 ký tự) và `PHOTO_IMPORT_CONTACT` (email hoặc URL liên hệ, Wikimedia yêu cầu khi tải ảnh). Chạy lại place-service.
+2. Nạp một tỉnh. Mã tỉnh viết hoa, không dấu (`TUYEN_QUANG`, `DA_NANG`, `HA_NOI`…); danh sách 34 tỉnh nằm ở bảng `provinces` (migration `V4__province_destination.sql`). `GET /api/places/filters` chỉ liệt kê tỉnh đã có địa điểm.
+
+```bash
+set -a && . infra/.env && set +a
+curl -i -X POST http://localhost:8084/internal/ingest-runs \
+  -H "X-Internal-Token: $INGEST_ADMIN_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"province":"TUYEN_QUANG"}'
+# header Location trả về /internal/ingest-runs/<id>: gọi GET để xem tiến độ (PENDING → RUNNING → SUCCEEDED)
+curl -s http://localhost:8084/internal/ingest-runs/<id> -H "X-Internal-Token: $INGEST_ADMIN_TOKEN"
+```
+
+Mỗi tỉnh có tối đa một lượt nạp đang chạy. Lệnh gọi thẳng place-service (cổng 8084), không qua gateway.
+
+Thời gian dự kiến:
+
+- Lần đầu: tải file OSM Việt Nam từ Geofabrik (khoảng 340 MB) vào thư mục tạm. Các lần sau dùng lại file này nếu chưa có bản mới.
+- Nạp một tỉnh: 1–3 phút. Ví dụ Đà Nẵng có khoảng 3.700 địa điểm.
+- Ảnh tự tải nền sau khi nạp, chỉ cho địa điểm có liên kết Wikidata, ảnh trên OSM hoặc nằm trong danh sách ảnh tự soạn. Phần lớn quán ăn và khách sạn không có ảnh. Mỗi lượt tải 20 ảnh, mặc định 10 phút một lượt. Đặt `VOYAGER_PHOTOS_IMPORT_INTERVAL=1m` khi vừa nạp tỉnh mới (khoảng 20 ảnh/phút). Ví dụ Tuyên Quang và Đà Nẵng có khoảng 490 ảnh, tải hết trong khoảng 50 phút với `1m`. Tiến độ ảnh: `GET /internal/photo-coverage` (cùng header token).
+
+Nạp lại một tỉnh không tạo trùng: địa điểm đã có được cập nhật, trường dự án tự soạn được giữ nguyên.
+
+Dữ liệu © OpenStreetMap contributors, giấy phép ODbL. Ảnh lấy từ Wikimedia Commons, kèm tác giả và giấy phép của từng ảnh. Nếu chia sẻ bản sao DB cho người khác, phải giữ ghi công và giấy phép này.
+
 ## Kiểm thử
 
 ```bash
 ./mvnw verify                         # trong từng service; cần Docker
 cd voyager-ui && npm test             # unit test
 npx playwright install chromium       # một lần
-npm run e2e                           # cần hạ tầng và tám service Java ở trên đang chạy; nạp infra/.env để thử tài khoản mẫu
+npm run e2e                           # cần hạ tầng và chín service Java ở trên đang chạy; nạp infra/.env để thử tài khoản mẫu
 ```
+
+### End-to-end (Playwright)
+
+Script `voyager-ui/scripts/stack.mjs` tự bật hạ tầng Docker và các service, chờ sẵn sàng rồi chạy
+Playwright (Vite do Playwright tự bật). Cần Docker đang chạy và `infra/.env`. Nếu `JAVA_HOME`
+của máy không phải JDK 25, thêm `JAVA_HOME_25=<thư mục JDK 25>` vào `infra/.env`.
+
+```bash
+cd voyager-ui
+npm run e2e:stack                     # bật → chạy toàn bộ e2e → tắt (dùng trước khi push)
+npm run e2e:stack -- -g "TC-003"      # tham số sau -- chuyển thẳng cho Playwright
+
+npm run stack:up                      # hằng ngày: bật một lần, để chạy nền
+npm run e2e -- -g "TC-001"            # chạy test bao nhiêu lần tuỳ ý
+npx playwright test --ui              # giao diện Playwright để chạy và xem từng bước
+npm run stack:status
+npm run stack:down                    # tắt service, dừng container (giữ dữ liệu)
+```
+
+Log của từng service nằm ở `voyager-ui/.stack/logs/`.

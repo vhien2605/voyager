@@ -1,5 +1,7 @@
 export const PATHS = {
   home: '/',
+  explore: '/explore',
+  placeDetail: '/places/:placeId',
   profile: '/profile',
   preferences: '/preferences',
   aiConsent: '/ai-consent',

@@ -27,3 +27,6 @@ dist-ssr
 coverage
 test-results
 playwright-report
+
+# Stack e2e cục bộ (pid, log)
+.stack
