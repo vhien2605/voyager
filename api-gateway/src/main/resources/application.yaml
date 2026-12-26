@@ -40,8 +40,8 @@ spring:
               uri: lb://notification-service
               predicates:
                 - Path=/api/notifications/**,/api/presence/**
-            - id: community-service
-              uri: lb://community-service
+            - id: messaging-service
+              uri: lb://messaging-service
               predicates:
                 - Path=/api/conversations/**
             # Bài viết (M17), một khối riêng để tắt được khi quay lại bản trước.
