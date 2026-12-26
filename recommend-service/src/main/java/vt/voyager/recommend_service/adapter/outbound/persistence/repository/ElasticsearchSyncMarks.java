@@ -1,11 +1,10 @@
 package vt.voyager.recommend_service.adapter.outbound.persistence.repository;
 
-import static vt.voyager.recommend_service.adapter.outbound.persistence.repository.ElasticsearchCalls.call;
 import static vt.voyager.recommend_service.adapter.outbound.persistence.repository.ElasticsearchCalls.within;
 
 import co.elastic.clients.elasticsearch.ElasticsearchAsyncClient;
-import co.elastic.clients.elasticsearch.ElasticsearchClient;
 import co.elastic.clients.elasticsearch._types.ElasticsearchException;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
@@ -20,11 +19,11 @@ import vt.voyager.recommend_service.domain.repository.SyncMarkRepository;
 @RequiredArgsConstructor
 public class ElasticsearchSyncMarks implements SyncMarkRepository {
   private static final String INDEX = "sync-marks";
+  private static final Duration WRITE_WAIT = Duration.ofSeconds(2);
 
   /** {@code mark} null: đang dựng lại. */
   private record Stored(Long mark) {}
 
-  private final ElasticsearchClient client;
   private final ElasticsearchAsyncClient async;
 
   @Override
@@ -50,6 +49,7 @@ public class ElasticsearchSyncMarks implements SyncMarkRepository {
   public void save(SyncMark mark) {
     Map<String, Object> stored =
         mark.mark() == null ? Map.of() : Map.of("mark", mark.mark().toEpochMilli());
-    call(() -> client.index(i -> i.index(INDEX).id(mark.id()).document(stored)));
+    // Có hạn: đường ghi bài lưu mốc khi đang giữ khoá ghi.
+    within(async.index(i -> i.index(INDEX).id(mark.id()).document(stored)), WRITE_WAIT);
   }
 }

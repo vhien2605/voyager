@@ -4,8 +4,8 @@ spring:
   task:
     scheduling:
       pool:
-        # Đối chiếu và dọn: lượt này lâu thì không làm kẹt lượt kia.
-        size: 2
+        # Đối chiếu tin, đọc lại bài, hashtag và dọn: lượt này lâu thì không làm kẹt lượt kia.
+        size: 4
   jackson:
     factory:
       constraints:
@@ -38,13 +38,13 @@ spring:
   cloud:
     loadbalancer:
       cache:
-        # 5 giây thay cho 35 giây: messaging-service khởi động lại thì gọi được sớm.
+        # 5 giây thay cho 35 giây: service nguồn khởi động lại thì gọi được sớm.
         ttl: 5s
   security:
     oauth2:
       client:
         registration:
-          # Token client credentials để gọi API nội bộ của messaging-service.
+          # Token client credentials để gọi API nội bộ của messaging-service và community-service.
           keycloak:
             client-id: recommend-service
             client-secret: ${voyager.keycloak.client-secret}
@@ -83,6 +83,27 @@ voyager:
     # Nhịp xem đã tới hạn chưa; một lượt cách lượt trước 10 phút.
     tick: 1m
     interval: 10m
+  publishing:
+    # Lệnh Saga hỏng được thử lại sau chừng này, tới hạn ghi trong lệnh.
+    retry-delay: 1s
+  posts:
+    # Mỗi nhịp ghi lại là còn chạy và xem đã tới hạn đọc lại toàn bộ chưa.
+    tick: 30s
+    interval: 6h
+    # Service hay Elasticsearch ngừng lâu hơn thế này thì đọc lại toàn bộ ngay.
+    outage: 15m
+  hashtags:
+    tick: 30s
+    interval: 4m
+  ranking:
+    # Cộng 1 điểm là gấp đôi số người; cứ half-life ngày tuổi mất 1 điểm.
+    interest: 3
+    style: 1.5
+    hashtag: 2
+    author: 2
+    friend: 2
+    half-life: 2
+    window: 30d
   purge:
     interval: 6h
     attempts: 10

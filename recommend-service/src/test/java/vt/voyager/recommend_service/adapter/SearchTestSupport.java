@@ -47,7 +47,13 @@ import vt.voyager.recommend_service.domain.repository.SyncMarkRepository;
       "voyager.reconcile.interval=0s",
       "voyager.purge.pause=2s",
       "voyager.purge.attempts=60",
-      "voyager.events.retry.delay=200ms"
+      "voyager.events.retry.delay=200ms",
+      // Như trên, cho các lượt đọc bài và hashtag.
+      "voyager.posts.tick=1h",
+      "voyager.hashtags.tick=1h",
+      // Lượt nào test gọi cũng tới hạn.
+      "voyager.hashtags.interval=0s",
+      "voyager.publishing.retry-delay=200ms"
     })
 @Import(TestKeys.class)
 abstract class SearchTestSupport {
@@ -64,6 +70,7 @@ abstract class SearchTestSupport {
 
   static final RabbitMQContainer RABBIT = new RabbitMQContainer("rabbitmq:4.1-management-alpine");
   static final FakeMessagingService MESSAGING = new FakeMessagingService();
+  static final FakeCommunityService COMMUNITY = new FakeCommunityService();
 
   static {
     ELASTICSEARCH.start();
@@ -81,6 +88,8 @@ abstract class SearchTestSupport {
     registry.add("voyager.keycloak.base-url", MESSAGING::url);
     registry.add(
         "spring.cloud.discovery.client.simple.instances.messaging-service[0].uri", MESSAGING::url);
+    registry.add(
+        "spring.cloud.discovery.client.simple.instances.community-service[0].uri", COMMUNITY::url);
   }
 
   @LocalServerPort int port;

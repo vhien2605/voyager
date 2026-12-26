@@ -1,0 +1,28 @@
+{
+  "aliases": {"posts": {}},
+  "settings": {
+    "number_of_shards": 1,
+    "number_of_replicas": 0,
+    "refresh_interval": "500ms",
+    "gc_deletes": "1h",
+    "merge.policy.expunge_deletes_allowed": 0
+  },
+  "mappings": {
+    "dynamic": "strict",
+    "_source": {"enabled": false},
+    "properties": {
+      "id": {"type": "keyword"},
+      "words": {"type": "keyword", "doc_values": false},
+      "hashtags": {"type": "keyword"},
+      "topics": {"type": "keyword"},
+      "author": {"type": "keyword"},
+      "createdAt": {"type": "date_nanos"},
+      "visibility": {"type": "keyword"},
+      "published": {"type": "boolean"},
+      "broken": {"type": "boolean"},
+      "shared": {"type": "boolean"},
+      "people": {"type": "integer"},
+      "writtenAt": {"type": "date"}
+    }
+  }
+}

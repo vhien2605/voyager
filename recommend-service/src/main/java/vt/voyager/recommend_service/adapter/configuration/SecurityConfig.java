@@ -23,7 +23,7 @@ public class SecurityConfig {
             auth ->
                 auth.dispatcherTypeMatchers(DispatcherType.ERROR)
                     .permitAll()
-                    .requestMatchers("/internal/search/**")
+                    .requestMatchers("/internal/search/**", "/internal/recommendations/**")
                     .hasAuthority("SCOPE_search.internal.read")
                     .anyRequest()
                     .denyAll())

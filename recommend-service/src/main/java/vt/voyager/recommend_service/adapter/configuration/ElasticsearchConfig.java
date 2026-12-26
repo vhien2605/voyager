@@ -7,7 +7,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 @Configuration
-@EnableConfigurationProperties(PurgeProperties.class)
+@EnableConfigurationProperties({PurgeProperties.class, RankingProperties.class})
 public class ElasticsearchConfig {
 
   /** Để chờ có hạn từng lời gọi lúc tìm; dùng chung kết nối với client Spring Boot tạo. */

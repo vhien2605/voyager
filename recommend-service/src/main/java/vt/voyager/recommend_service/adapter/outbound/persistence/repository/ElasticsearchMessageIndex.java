@@ -181,34 +181,6 @@ public class ElasticsearchMessageIndex implements MessageCopyRepository, Message
 
   @Override
   public long expungeDeleted() {
-    long left = expungeOnce();
-    // Elasticsearch giữ bản đã xoá thêm một lúc (retention lease), nên phải gộp lại sau đó.
-    for (int attempt = 1; left > 0 && attempt < purge.attempts(); attempt++) {
-      try {
-        Thread.sleep(purge.pause());
-      } catch (InterruptedException e) {
-        Thread.currentThread().interrupt();
-        break;
-      }
-      left = expungeOnce();
-    }
-    return left;
-  }
-
-  private long expungeOnce() {
-    return call(
-        () -> {
-          client.indices().flush(f -> f.index(INDEX).force(true).waitIfOngoing(true));
-          client.indices().forcemerge(f -> f.index(INDEX).onlyExpungeDeletes(true));
-          client.indices().refresh(r -> r.index(INDEX));
-          return client
-              .indices()
-              .stats(s -> s.index(INDEX))
-              .indices()
-              .get(INDEX)
-              .primaries()
-              .docs()
-              .deleted();
-        });
+    return ElasticsearchPurge.expunge(client, INDEX, purge);
   }
 }
