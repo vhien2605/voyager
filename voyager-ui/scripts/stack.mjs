@@ -17,6 +17,10 @@
  * của /internal/ingest-runs được sinh ngẫu nhiên cho mỗi lần `up`, không lấy INGEST_ADMIN_TOKEN của
  * infra/.env, và được lưu ở .stack/ingest-token để `e2e` chuyển cho Playwright.
  *
+ * place-service dùng database riêng `voyager_place_e2e` trong cùng container postgres-place, được
+ * xoá và tạo lại mỗi lần `up`: fixture, ảnh của Commons giả và Place thử không bao giờ vào database
+ * `voyager_place` dùng khi dev (place-coverage, phase Test), và mỗi lần e2e bắt đầu từ trạng thái sạch.
+ *
  * place-coverage: script bật thêm Commons giả (scripts/fake-commons.mjs, cổng 18089) và trỏ
  * CommonsPhotoResolver cùng job tải ảnh của place-service về đó.
  *
@@ -35,6 +39,7 @@ const INFRA = join(ROOT, 'infra')
 const STATE_DIR = join(UI_DIR, '.stack')
 const PIDS_FILE = join(STATE_DIR, 'pids.json')
 const INGEST_TOKEN_FILE = join(STATE_DIR, 'ingest-token')
+const E2E_PLACE_DB = 'voyager_place_e2e'
 const INGEST_FIXTURE = join(
   ROOT,
   'place-service',
@@ -288,6 +293,7 @@ function prepareIngest(childEnv) {
   })
   if (res.status !== 0 || !existsSync(INGEST_FIXTURE))
     fail('không sinh được fixture OSM của place-ingest.')
+  resetE2eDatabase()
   const token = randomBytes(32).toString('hex')
   writeFileSync(INGEST_TOKEN_FILE, token)
   return {
@@ -297,7 +303,37 @@ function prepareIngest(childEnv) {
     // Wikidata Enrichment gọi query.wikidata.org: tắt trong e2e (C-18, như job ảnh).
     VOYAGER_WIKIDATA_ENABLED: 'false',
     INGEST_ADMIN_TOKEN: token,
+    PLACE_DB_URL: `jdbc:postgresql://localhost:5437/${E2E_PLACE_DB}`,
   }
+}
+
+/** Xoá và tạo lại database e2e của place-service; database dev `voyager_place` không bị đụng. */
+function resetE2eDatabase() {
+  log(`tạo lại database ${E2E_PLACE_DB}…`)
+  const sql = `drop database if exists ${E2E_PLACE_DB} with (force);\ncreate database ${E2E_PLACE_DB};\n`
+  const res = spawnSync(
+    'docker',
+    [
+      'compose',
+      '-f',
+      join(INFRA, 'compose.yaml'),
+      '--env-file',
+      join(INFRA, '.env'),
+      'exec',
+      '-T',
+      'postgres-place',
+      'psql',
+      '-U',
+      'voyager',
+      '-d',
+      'postgres',
+      '-v',
+      'ON_ERROR_STOP=1',
+      '-q',
+    ],
+    { input: sql, stdio: ['pipe', 'inherit', 'inherit'], windowsHide: true },
+  )
+  if (res.status !== 0) fail(`không tạo lại được database ${E2E_PLACE_DB}.`)
 }
 
 function down() {
