@@ -1071,7 +1071,8 @@ async function outage() {
       await expect(`${label}: bảng tin`, B, 'GET', '/api/feed', undefined, [503])
       await expect(`${label}: đọc bài`, B, 'GET', `/api/posts/${P}`, undefined, [503])
       await newPost(label, [503])
-      await chat(label, [503])
+      // Tin nhắn ở messaging-service, không dùng database của bài viết.
+      await chat(label, [201])
       await expect(`${label}: chuông vẫn chạy`, A, 'GET', '/api/notifications', undefined, [200])
       await expect(`${label}: hồ sơ vẫn chạy`, A, 'GET', '/api/users/me', undefined, [200])
     },

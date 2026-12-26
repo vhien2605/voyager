@@ -1,5 +1,6 @@
 // Quét log tìm dữ liệu không được lộ (TC-024, NFR-006). Chỉ in số lần và loại, không in giá trị.
 //   SCAN_VALUES=<file "loại<TAB>giá trị" do load-social.cjs ghi> node infra/scan-logs.cjs <file log>...
+//   File log gồm cả của messaging-service và recommend-service. RABBITMQ_API đọc mọi hàng đợi, kể cả *.dlq và recommend.*.
 //   CDN_CONTAINER=<container cdn> đọc thêm log của CDN bằng docker logs; log đó còn không được có query string nào.
 //   SCAN_VALUES cũng do load-chat.cjs ghi (từ khoá, tên nhóm, tên file, nội dung tin).
 // Tìm đúng các giá trị trong SCAN_VALUES và các biến môi trường *PASSWORD*, *SECRET*, cùng các mẫu:
