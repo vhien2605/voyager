@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 import vt.voyager.community_service.domain.exception.DependencyUnavailableException;
+import vt.voyager.community_service.domain.exception.FeedExpiredException;
 import vt.voyager.community_service.domain.exception.InvalidFieldException;
 import vt.voyager.community_service.domain.exception.NotFoundException;
 import vt.voyager.community_service.domain.exception.NotPostAuthorException;
@@ -58,6 +59,11 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
   @ExceptionHandler(NotFoundException.class)
   ProblemDetail notFound(NotFoundException e) {
     return problem(HttpStatus.NOT_FOUND, "NOT_FOUND", e.getMessage());
+  }
+
+  @ExceptionHandler(FeedExpiredException.class)
+  ProblemDetail feedExpired(FeedExpiredException e) {
+    return problem(HttpStatus.GONE, "FEED_EXPIRED", e.getMessage());
   }
 
   @ExceptionHandler(PostUnavailableException.class)

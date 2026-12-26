@@ -260,6 +260,44 @@ class OutageIntegrationTest extends HttpTestSupport {
     await(Duration.ofSeconds(30), this::reachable);
   }
 
+  /** TC-015, TC-021: không có Redis thì không chụp Opening, hai dòng đều mới nhất trước. */
+  @Test
+  void redisDownTheFeedIsNewestFirstAndItsCursorGoesOnWorkingAfterwards() throws Exception {
+    var a = member();
+    var b = member();
+    var friend = member();
+    USERS.befriend(a.id(), friend.id());
+    for (var it : List.of(a, friend, b)) {
+      USERS.name(it.id(), "Người");
+    }
+    jdbc.update("delete from posts");
+    var mine = stored(friend);
+    var theirs = stored(b);
+    var later = stored(friend);
+
+    String cursor;
+    stop(CACHE);
+    try {
+      var first = call("GET", "/api/feed?size=2", a.token());
+      assertThat(first.statusCode()).as(first.body()).isEqualTo(200);
+      assertThat(body(first).path("items").valueStream()
+              .map(it -> it.path("post").path("id").asString()))
+          .containsExactly(later.toString(), theirs.toString());
+      cursor = body(first).path("nextCursor").asString();
+    } finally {
+      start(CACHE);
+    }
+    await(Duration.ofSeconds(30), this::reachable);
+
+    var second = call("GET", "/api/feed?size=2&cursor=" + cursor, a.token());
+    assertThat(second.statusCode()).as(second.body()).isEqualTo(200);
+    assertThat(body(second).path("items").valueStream()
+            .map(it -> it.path("post").path("id").asString()))
+        .containsExactly(mine.toString());
+    assertThat(body(second).path("nextCursor").isNull()).isTrue();
+    assertThat(redis.keys("community:feed:*")).isEmpty();
+  }
+
   @Test
   void rabbitDownDoesNotSlowCommentingAndTheEventLeavesOnceWhenItIsBack() throws Exception {
     var a = member();

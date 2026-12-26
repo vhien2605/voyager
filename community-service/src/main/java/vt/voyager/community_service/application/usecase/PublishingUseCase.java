@@ -169,7 +169,12 @@ public class PublishingUseCase implements PublishingPort {
   @Override
   public Post retry(Viewer author, UUID postId) {
     var id = new PostId(postId);
-    var seen = publishings.find(id).orElseThrow(NothingToRetryException::new);
+    var seen = publishings.find(id).orElse(null);
+    if (seen == null) {
+      // Bài vừa bị xoá thì lượt mất theo: trả lời như không có bài.
+      posts.find(id).orElseThrow(PostUnavailableException::new);
+      throw new NothingToRetryException();
+    }
     // Bài mới lấy một lượt đăng: khoá người trước dòng bài.
     var quota = seen.kind() == PublishingKind.NEW ? quotas.lock(author.user()) : null;
     // Bấm hai lần, hay đăng lại lúc đang xoá: khoá dòng bài rồi mới đọc lại lượt.

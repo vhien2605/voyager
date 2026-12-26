@@ -14,6 +14,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import vt.voyager.community_service.application.dto.HashtagCount;
+import vt.voyager.community_service.application.dto.RecommendationQuery;
 import vt.voyager.community_service.application.port.outbound.SearchIndexPort;
 import vt.voyager.community_service.domain.exception.SearchUnavailableException;
 import vt.voyager.community_service.domain.value.PostPosition;
@@ -44,7 +45,12 @@ public class SearchIndexClient implements SearchIndexPort {
 
   private record HashtagAnswer(List<HashtagCount> items) {}
 
+  private record RecommendationAnswer(List<UUID> postIds) {}
+
   private final RestClient recommendService;
+
+  /** Cho bảng tin: chỉ chờ 1 giây, chung số lời gọi đang chờ với tìm kiếm. */
+  private final RestClient feedServices;
 
   /** recommend-service treo thì người đến sau bỏ cuộc thay vì giữ hết luồng. */
   private final Semaphore calls = new Semaphore(32);
@@ -60,7 +66,7 @@ public class SearchIndexClient implements SearchIndexPort {
             ids(viewer.circle().blocked()),
             after == null ? null : new Position(after.createdAt(), after.postId()),
             size);
-    return ask("posts", query, PostAnswer.class).items().stream()
+    return search("posts", query, PostAnswer.class).items().stream()
         .map(it -> new PostPosition(it.createdAt(), it.id()))
         .toList();
   }
@@ -68,16 +74,30 @@ public class SearchIndexClient implements SearchIndexPort {
   @Override
   public List<HashtagCount> hashtags(String prefix, Set<String> excluded, int size) {
     var query = new HashtagQuery(prefix, excluded, size);
-    return ask("hashtags", query, HashtagAnswer.class).items();
+    return search("hashtags", query, HashtagAnswer.class).items();
   }
 
   @Override
   public List<HashtagCount> trending(Set<String> excluded, int minPeople, int size) {
     var query = new TrendingQuery(excluded, minPeople, size);
-    return ask("trending", query, HashtagAnswer.class).items();
+    return search("trending", query, HashtagAnswer.class).items();
   }
 
-  private <T> T ask(String what, Object query, Class<T> type) {
+  @Override
+  public List<UUID> recommendations(RecommendationQuery query) {
+    var ids =
+        ask(feedServices, "recommendations/posts", query, RecommendationAnswer.class).postIds();
+    if (ids == null) {
+      throw new SearchUnavailableException(new IllegalStateException("Câu trả lời thiếu"));
+    }
+    return ids;
+  }
+
+  private <T> T search(String what, Object query, Class<T> type) {
+    return ask(recommendService, "search/" + what, query, type);
+  }
+
+  private <T> T ask(RestClient client, String path, Object query, Class<T> type) {
     try {
       if (!calls.tryAcquire(MAX_WAIT.toMillis(), TimeUnit.MILLISECONDS)) {
         throw new SearchUnavailableException(new TimeoutException("Quá nhiều lời gọi đang chờ"));
@@ -88,9 +108,9 @@ public class SearchIndexClient implements SearchIndexPort {
     }
     try {
       var answer =
-          recommendService
+          client
               .post()
-              .uri("http://recommend-service/internal/search/" + what)
+              .uri("http://recommend-service/internal/" + path)
               .body(query)
               .retrieve()
               .body(type);

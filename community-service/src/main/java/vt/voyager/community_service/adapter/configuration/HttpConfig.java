@@ -31,6 +31,7 @@ public class HttpConfig {
   private static final String REGISTRATION = "keycloak";
   private static final Duration READ_TIMEOUT = Duration.ofSeconds(2);
   private static final Duration SEARCH_TIMEOUT = Duration.ofMillis(1500);
+  private static final Duration FEED_TIMEOUT = Duration.ofSeconds(1);
   private static final Duration TOKEN_WAIT = Duration.ofMillis(500);
 
   /** Tên máy trong URL là tên service trên Eureka; mỗi lời gọi mang token của chính service. */
@@ -54,6 +55,19 @@ public class HttpConfig {
       OAuth2AuthorizedClientService clients) {
     return RestClient.builder()
         .requestFactory(requests(SEARCH_TIMEOUT))
+        .requestInterceptor(serviceToken(registrations, clients))
+        .requestInterceptor(balancer)
+        .build();
+  }
+
+  /** Sở thích và đề xuất cho bảng tin: quá 1 giây thì bảng tin làm không có chúng (N25). */
+  @Bean
+  RestClient feedServices(
+      BlockingLoadBalancerInterceptor balancer,
+      ClientRegistrationRepository registrations,
+      OAuth2AuthorizedClientService clients) {
+    return RestClient.builder()
+        .requestFactory(requests(FEED_TIMEOUT))
         .requestInterceptor(serviceToken(registrations, clients))
         .requestInterceptor(balancer)
         .build();

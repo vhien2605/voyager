@@ -3,7 +3,6 @@ package vt.voyager.community_service.adapter;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.net.http.HttpResponse;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -12,7 +11,6 @@ import java.util.UUID;
 import java.util.function.BiFunction;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
-import vt.voyager.community_service.domain.value.PostId;
 import vt.voyager.community_service.domain.value.PostVisibility;
 
 /**
@@ -157,12 +155,13 @@ class PostViewingMatrixIntegrationTest extends PostTestSupport {
   /** Nửa danh sách của TC-004: bảng tin và trang cá nhân chỉ có đúng những bài được xem. */
   @Test
   void theListsHoldOnlyTheAllowedPosts() {
+    // Bảng tin trộn không dừng sớm được: bỏ bài của các test khác rồi đọc tới hết.
+    jdbc.update("delete from posts");
     var a = named("An");
     var ids = new LinkedHashMap<PostVisibility, UUID>();
     for (var visibility : PostVisibility.values()) {
       ids.put(visibility, stored(a, visibility));
     }
-    var oldest = posts.find(new PostId(ids.get(PostVisibility.PUBLIC))).orElseThrow().createdAt();
     var unknown = view(a, UUID.randomUUID());
 
     var wrong = new ArrayList<String>();
@@ -175,7 +174,7 @@ class PostViewingMatrixIntegrationTest extends PostTestSupport {
           allowed.add(post.getValue());
         }
       }
-      var feed = listed("/api/feed?size=20", me, oldest).stream().filter(ids::containsValue);
+      var feed = listed("/api/feed?size=20", me).stream().filter(ids::containsValue);
       var found = feed.toList();
       if (found.size() != allowed.size() || !found.containsAll(allowed)) {
         wrong.add("bảng tin, " + actor.name() + ": " + found);
@@ -186,7 +185,7 @@ class PostViewingMatrixIntegrationTest extends PostTestSupport {
           wrong.add("trang cá nhân, " + actor.name() + ": " + page.statusCode());
         }
       } else {
-        var own = listed(POSTS + "?authorId=" + a.id(), me, oldest);
+        var own = listed(POSTS + "?authorId=" + a.id(), me);
         if (own.size() != allowed.size() || !own.containsAll(allowed)) {
           wrong.add("trang cá nhân, " + actor.name() + ": " + own);
         }
@@ -195,11 +194,10 @@ class PostViewingMatrixIntegrationTest extends PostTestSupport {
     assertThat(wrong).isEmpty();
   }
 
-  /** Mọi mã bài của một danh sách, đọc tới khi hết hoặc đã qua {@code until}. */
-  private List<UUID> listed(String path, Member me, Instant until) {
+  /** Mọi mã bài của một danh sách, đọc tới khi hết. */
+  private List<UUID> listed(String path, Member me) {
     var found = new ArrayList<UUID>();
     String cursor = null;
-    boolean older = false;
     do {
       var response =
           call(
@@ -211,14 +209,11 @@ class PostViewingMatrixIntegrationTest extends PostTestSupport {
       assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
       var body = body(response);
       for (var item : body.path("items")) {
-        found.add(UUID.fromString(item.path("id").asString()));
-        // Phần PUBLIC bắt đầu lại từ bài mới nhất, nên chỉ dừng sớm ở phần đó.
-        older =
-            body.path("section").asString("").equals("PUBLIC")
-                && Instant.parse(item.path("createdAt").asString()).isBefore(until);
+        var post = item.has("post") ? item.path("post") : item;
+        found.add(UUID.fromString(post.path("id").asString()));
       }
       var next = body.path("nextCursor");
-      cursor = next.isNull() || older ? null : next.asString();
+      cursor = next.isNull() ? null : next.asString();
     } while (cursor != null);
     return found;
   }

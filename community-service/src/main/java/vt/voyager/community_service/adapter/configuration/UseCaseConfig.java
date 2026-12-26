@@ -14,6 +14,9 @@ import vt.voyager.community_service.application.port.inbound.ReactionPort;
 import vt.voyager.community_service.application.port.inbound.SessionPort;
 import vt.voyager.community_service.application.port.inbound.SocialEventPort;
 import vt.voyager.community_service.application.port.outbound.CommentQueryPort;
+import vt.voyager.community_service.application.port.outbound.FeedProfilePort;
+import vt.voyager.community_service.application.port.outbound.FeedSignalsPort;
+import vt.voyager.community_service.application.port.outbound.OpeningStorePort;
 import vt.voyager.community_service.application.port.outbound.FeedQueryPort;
 import vt.voyager.community_service.application.port.outbound.PostQueryPort;
 import vt.voyager.community_service.application.port.outbound.ReactionQueryPort;
@@ -21,6 +24,7 @@ import vt.voyager.community_service.application.usecase.CommentAccessUseCase;
 import vt.voyager.community_service.application.usecase.CommentRemovalUseCase;
 import vt.voyager.community_service.application.usecase.CommentUseCase;
 import vt.voyager.community_service.application.usecase.CommentersUseCase;
+import vt.voyager.community_service.application.usecase.FeedOpeningUseCase;
 import vt.voyager.community_service.application.usecase.FeedUseCase;
 import vt.voyager.community_service.application.usecase.HashtagUseCase;
 import vt.voyager.community_service.application.usecase.MentionUseCase;
@@ -275,12 +279,27 @@ public class UseCaseConfig {
   }
 
   @Bean
+  FeedOpeningUseCase feedOpening(
+      FeedProfilePort profiles,
+      FeedSignalsPort signals,
+      SearchIndexPort index,
+      LockedUsersPort lockedUsers,
+      PostQueryPort posts,
+      Clock clock) {
+    return new FeedOpeningUseCase(profiles, signals, index, lockedUsers, posts, clock);
+  }
+
+  @Bean
   FeedPort feedPort(
       PostAccessUseCase access,
       PostListUseCase pages,
+      PostViewUseCase views,
       FeedQueryPort feed,
-      UserDirectoryPort directory) {
-    return new FeedUseCase(access, pages, feed, directory);
+      PostQueryPort posts,
+      UserDirectoryPort directory,
+      FeedOpeningUseCase opening,
+      OpeningStorePort openings) {
+    return new FeedUseCase(access, pages, views, feed, posts, directory, opening, openings);
   }
 
   @Bean

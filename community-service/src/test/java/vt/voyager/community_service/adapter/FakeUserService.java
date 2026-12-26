@@ -46,6 +46,12 @@ class FakeUserService {
   volatile long tokenDelayMillis;
   volatile long delayMillis;
 
+  /** Sở thích và công tắc cho bảng tin, theo người; không đặt thì bật, chưa chọn gì. */
+  final Map<String, String> profiles = new ConcurrentHashMap<>();
+  /** Khác 0 thì API sở thích trả mã này. */
+  volatile int profileStatus;
+  volatile long profileDelayMillis;
+
   private final Set<String> friends = ConcurrentHashMap.newKeySet();
   private final Set<String> blocks = ConcurrentHashMap.newKeySet();
   private final Set<String> follows = ConcurrentHashMap.newKeySet();
@@ -65,6 +71,7 @@ class FakeUserService {
     }
     server.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
     server.createContext("/realms/voyager/protocol/openid-connect/token", this::token);
+    server.createContext("/internal/users/", this::feedProfile);
     server.createContext("/internal/users/summaries", this::summaries);
     server.createContext("/internal/social/users/", this::messageable);
     server.createContext("/internal/users/locked", this::lockedUsers);
@@ -100,10 +107,18 @@ class FakeUserService {
     follows.add(follower + ">" + followee);
   }
 
+  void unfollow(UUID follower, UUID followee) {
+    follows.remove(follower + ">" + followee);
+  }
+
   Gate holdCircle(UUID user) {
     var gate = new Gate(new CountDownLatch(1), new CountDownLatch(1));
     circleGates.put(user.toString(), gate);
     return gate;
+  }
+
+  void unlockAll() {
+    locked.clear();
   }
 
   void unlock(UUID user) {
@@ -134,6 +149,37 @@ class FakeUserService {
     circleStatus = 0;
     circleBody = null;
     circleDelayMillis = 0;
+    profiles.clear();
+    profileStatus = 0;
+    profileDelayMillis = 0;
+  }
+
+  void profile(UUID user, List<String> interests, List<String> styles, boolean personalized) {
+    profiles.put(
+        user.toString(),
+        "{\"interests\":%s,\"styles\":%s,\"personalized\":%s}"
+            .formatted(array(interests), array(styles), personalized));
+  }
+
+  private void feedProfile(HttpExchange exchange) throws IOException {
+    if (refused(exchange)) {
+      return;
+    }
+    var path = exchange.getRequestURI().getPath().split("/");
+    if (path.length != 5 || !path[4].equals("feed-profile")) {
+      reply(exchange, 404, "{}");
+      return;
+    }
+    sleep(profileDelayMillis);
+    if (profileStatus != 0) {
+      reply(exchange, profileStatus, "{}");
+      return;
+    }
+    reply(
+        exchange,
+        200,
+        profiles.getOrDefault(
+            path[3], "{\"interests\":[],\"styles\":[],\"personalized\":true}"));
   }
 
   private void lockedUsers(HttpExchange exchange) throws IOException {

@@ -27,7 +27,8 @@ abstract class FeedTestSupport extends PostTestSupport {
     jdbc.update("delete from posts");
   }
 
-  record Page(String section, List<UUID> ids, String next, boolean emptyCircle) {}
+  /** {@code followable} theo thứ tự của {@code ids}; trang cá nhân thì không có. */
+  record Page(List<UUID> ids, List<Boolean> followable, String next, boolean emptyCircle) {}
 
   UUID written(Member author, PostVisibility visibility, int secondsAgo) {
     return written(author, visibility, secondsAgo, false);
@@ -72,11 +73,19 @@ abstract class FeedTestSupport extends PostTestSupport {
     assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
     var body = body(response);
     var ids = new ArrayList<UUID>();
-    body.path("items").forEach(it -> ids.add(UUID.fromString(it.path("id").asString())));
+    var followable = new ArrayList<Boolean>();
+    for (var item : body.path("items")) {
+      // Bảng tin bọc bài trong "post"; trang cá nhân trả thẳng bài.
+      var post = item.has("post") ? item.path("post") : item;
+      ids.add(UUID.fromString(post.path("id").asString()));
+      if (item.has("followable")) {
+        followable.add(item.path("followable").asBoolean());
+      }
+    }
     var next = body.path("nextCursor");
     return new Page(
-        body.path("section").asString(""),
         ids,
+        followable,
         next.isNull() ? null : next.asString(),
         body.path("emptyCircle").asBoolean());
   }
@@ -93,11 +102,22 @@ abstract class FeedTestSupport extends PostTestSupport {
     return pages;
   }
 
-  static List<UUID> ids(List<Page> pages, String section) {
-    return pages.stream()
-        .filter(it -> it.section().equals(section))
-        .flatMap(it -> it.ids().stream())
-        .toList();
+  static List<UUID> ids(List<Page> pages) {
+    return pages.stream().flatMap(it -> it.ids().stream()).toList();
+  }
+
+  /** Luật N1 viết lại cho test: xen kẽ, bắt đầu bằng người quen; hết một bên thì bên kia lấp vào. */
+  static List<UUID> mixed(List<UUID> acquaintance, List<UUID> recommended) {
+    var all = new ArrayList<UUID>();
+    for (int i = 0; i < Math.max(acquaintance.size(), recommended.size()); i++) {
+      if (i < acquaintance.size()) {
+        all.add(acquaintance.get(i));
+      }
+      if (i < recommended.size()) {
+        all.add(recommended.get(i));
+      }
+    }
+    return all;
   }
 
   List<UUID> allOfAuthor(Member me, UUID author, int size) {

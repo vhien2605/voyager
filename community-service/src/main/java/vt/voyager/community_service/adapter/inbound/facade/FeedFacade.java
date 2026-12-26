@@ -18,8 +18,9 @@ public class FeedFacade {
   public FeedResponse feed(UUID me, String cursor, Integer size) {
     var page = feed.feed(me, cursor == null ? null : cursors.feed(cursor), size);
     return new FeedResponse(
-        page.section().name(),
-        responses.of(page.items()),
+        page.items().stream()
+            .map(it -> new FeedResponse.Item(responses.of(it.post()), it.followable()))
+            .toList(),
         page.next() == null ? null : cursors.of(page.next()),
         page.emptyCircle());
   }

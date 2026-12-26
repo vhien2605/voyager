@@ -20,7 +20,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * API tìm của recommend-service. Chỉ mục giả không lọc gì: trả mọi thứ test đặt vào, nên quyền xem
+ * API tìm và đề xuất của recommend-service. Chỉ mục giả không lọc gì: trả mọi thứ test đặt vào, nên quyền xem
  * và phần kiểm từ phải do community-service làm.
  */
 class FakeRecommendService {
@@ -33,6 +33,8 @@ class FakeRecommendService {
   final List<Entry> posts = new CopyOnWriteArrayList<>();
   final List<Tag> hashtags = new CopyOnWriteArrayList<>();
   final List<Tag> trending = new CopyOnWriteArrayList<>();
+  /** Câu trả lời của API đề xuất, đúng thứ tự. */
+  final List<UUID> recommended = new CopyOnWriteArrayList<>();
   final List<Call> calls = Collections.synchronizedList(new ArrayList<>());
 
   /** Khác 0 thì mọi lời gọi trả mã này. */
@@ -50,7 +52,8 @@ class FakeRecommendService {
       throw new UncheckedIOException(e);
     }
     server.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
-    server.createContext("/internal/search/", this::search);
+    server.createContext("/internal/search/", this::answer);
+    server.createContext("/internal/recommendations/", this::answer);
     server.start();
   }
 
@@ -64,10 +67,11 @@ class FakeRecommendService {
     posts.clear();
     hashtags.clear();
     trending.clear();
+    recommended.clear();
     calls.clear();
   }
 
-  private void search(HttpExchange exchange) throws IOException {
+  private void answer(HttpExchange exchange) throws IOException {
     var path = exchange.getRequestURI().getPath();
     var body = json.readTree(exchange.getRequestBody().readAllBytes());
     calls.add(
@@ -79,6 +83,10 @@ class FakeRecommendService {
     }
     if (status != 0) {
       reply(exchange, status, "{}");
+      return;
+    }
+    if (path.startsWith("/internal/recommendations/")) {
+      reply(exchange, 200, json.writeValueAsString(Map.of("postIds", recommended)));
       return;
     }
     Object items =
