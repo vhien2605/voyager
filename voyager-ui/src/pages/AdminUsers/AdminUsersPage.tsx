@@ -91,86 +91,88 @@ export function AdminUsersPage() {
   const last = list ? Math.max(Math.ceil(list.total / SIZE), 1) - 1 : 0
 
   return (
-    <section className="mx-auto max-w-4xl rounded-3xl bg-white p-6 shadow-card">
-      <h1 className="font-display text-2xl font-extrabold tracking-tight">Quản trị tài khoản</h1>
-      <form onSubmit={search} className="mt-3 flex gap-2">
-        <input
-          type="search"
-          aria-label="Tìm theo email hoặc tên"
-          placeholder="Tìm theo email hoặc tên"
-          className={`${inputClass} min-w-0 flex-1`}
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-        />
-        <Button type="submit">Tìm</Button>
-      </form>
-      {error && (
-        <p role="alert" className="mt-3 text-sm text-danger">
-          {error}
-        </p>
-      )}
-      {list && list.total === 0 && (
-        <p className="mt-3 text-sm text-ink-2">Không có tài khoản nào khớp.</p>
-      )}
-      {list && list.total > 0 && (
-        <>
-          <ul className="mt-2 divide-y divide-line">
-            {list.items.map((account) => (
-              <li
-                key={account.userId}
-                aria-label={account.displayName}
-                className="flex flex-wrap items-center justify-between gap-2 py-2"
-              >
-                <div className="min-w-0 flex-1 basis-56">
-                  <p className="truncate text-sm font-semibold">
-                    {account.displayName}
-                    <span className="ml-2 rounded-full bg-pc px-2 text-xs text-primary">
-                      {NAMES[account.roleLevel]}
-                    </span>
-                    {account.locked && (
-                      <span className="ml-2 rounded-full bg-danger-c px-2 text-xs text-danger">
-                        Đã khoá
+    <div className="p-4">
+      <section className="mx-auto max-w-256 rounded-3xl bg-white p-6 shadow-card">
+        <h1 className="font-display text-2xl font-extrabold tracking-tight">Quản trị tài khoản</h1>
+        <form onSubmit={search} className="mt-3 flex gap-2">
+          <input
+            type="search"
+            aria-label="Tìm theo email hoặc tên"
+            placeholder="Tìm theo email hoặc tên"
+            className={`${inputClass} min-w-0 flex-1`}
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+          />
+          <Button type="submit">Tìm</Button>
+        </form>
+        {error && (
+          <p role="alert" className="mt-3 text-sm text-danger">
+            {error}
+          </p>
+        )}
+        {list && list.total === 0 && (
+          <p className="mt-3 text-sm text-ink-2">Không có tài khoản nào khớp.</p>
+        )}
+        {list && list.total > 0 && (
+          <>
+            <ul className="mt-2 divide-y divide-line">
+              {list.items.map((account) => (
+                <li
+                  key={account.userId}
+                  aria-label={account.displayName}
+                  className="flex flex-wrap items-center justify-between gap-2 py-2"
+                >
+                  <div className="min-w-0 flex-1 basis-56">
+                    <p className="truncate text-sm font-semibold">
+                      {account.displayName}
+                      <span className="ml-2 rounded-full bg-pc px-2 text-xs text-primary">
+                        {NAMES[account.roleLevel]}
                       </span>
-                    )}
-                  </p>
-                  <p className="truncate text-xs text-ink-2">{account.email}</p>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  {actions(account).map((action) => (
-                    <Button
-                      key={action.label}
-                      variant="outline"
-                      disabled={busy === account.userId}
-                      onClick={() => void apply(account.userId, action.run)}
-                    >
-                      {action.label}
-                    </Button>
-                  ))}
-                </div>
-              </li>
-            ))}
-          </ul>
-          <div className="mt-2 flex items-center justify-between gap-3">
-            <Button
-              variant="outline"
-              disabled={query.page === 0}
-              onClick={() => setQuery({ ...query, page: query.page - 1 })}
-            >
-              Trang trước
-            </Button>
-            <span className="text-sm text-ink-2">
-              {query.page + 1}/{last + 1}
-            </span>
-            <Button
-              variant="outline"
-              disabled={query.page >= last}
-              onClick={() => setQuery({ ...query, page: query.page + 1 })}
-            >
-              Trang sau
-            </Button>
-          </div>
-        </>
-      )}
-    </section>
+                      {account.locked && (
+                        <span className="ml-2 rounded-full bg-danger-c px-2 text-xs text-danger">
+                          Đã khoá
+                        </span>
+                      )}
+                    </p>
+                    <p className="truncate text-xs text-ink-2">{account.email}</p>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {actions(account).map((action) => (
+                      <Button
+                        key={action.label}
+                        variant="outline"
+                        disabled={busy === account.userId}
+                        onClick={() => void apply(account.userId, action.run)}
+                      >
+                        {action.label}
+                      </Button>
+                    ))}
+                  </div>
+                </li>
+              ))}
+            </ul>
+            <div className="mt-2 flex items-center justify-between gap-3">
+              <Button
+                variant="outline"
+                disabled={query.page === 0}
+                onClick={() => setQuery({ ...query, page: query.page - 1 })}
+              >
+                Trang trước
+              </Button>
+              <span className="text-sm text-ink-2">
+                {query.page + 1}/{last + 1}
+              </span>
+              <Button
+                variant="outline"
+                disabled={query.page >= last}
+                onClick={() => setQuery({ ...query, page: query.page + 1 })}
+              >
+                Trang sau
+              </Button>
+            </div>
+          </>
+        )}
+      </section>
+    </div>
   )
 }

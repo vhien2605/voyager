@@ -33,7 +33,7 @@ export function ProfilePage() {
   if (!profile) return <p className="text-ink-2">Đang tải hồ sơ…</p>
 
   return (
-    <section className="mx-auto max-w-4xl rounded-3xl bg-white p-6 shadow-card">
+    <section className="mx-auto max-w-256 rounded-3xl bg-white p-6 shadow-card">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <AvatarPicker profile={profile} onChange={setProfile}>
           <h1 className="font-display text-2xl font-extrabold tracking-tight wrap-anywhere">

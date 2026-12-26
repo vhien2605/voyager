@@ -46,7 +46,7 @@ export function BlockedPage() {
   }
 
   return (
-    <div ref={root} className="mx-auto max-w-2xl">
+    <div ref={root}>
       <h1 tabIndex={-1} className="font-display text-xl font-bold">
         Đã chặn{list && list.total > 0 && ` (${list.total})`}
       </h1>
@@ -70,15 +70,18 @@ export function BlockedPage() {
           <p className="mt-1 text-ink-2">
             Bỏ chặn không khôi phục bạn bè hay theo dõi; hai bên phải kết nối lại.
           </p>
-          <ul className="mt-4 divide-y divide-line rounded-3xl bg-white px-4 shadow-card">
+          <ul className="mt-4 grid grid-cols-[repeat(auto-fill,minmax(min(100%,11rem),1fr))] gap-3">
             {list.items.map((person) => (
-              <li key={person.userId} className="flex flex-wrap items-center gap-3 py-4">
+              <li
+                key={person.userId}
+                className="flex min-w-0 flex-col items-center gap-3 rounded-2xl bg-white p-4 text-center shadow-card"
+              >
                 <PersonAvatar
                   person={{ displayName: person.displayName ?? '?', avatar: person.avatar }}
-                  size={12}
-                  className="text-lg"
+                  size={20}
+                  className="text-4xl"
                 />
-                <span className="min-w-0 flex-[1_1_10rem]">
+                <span className="w-full min-w-0">
                   <span className="block truncate font-display font-bold">
                     {person.displayName ?? 'Người dùng không hiển thị'}
                   </span>
@@ -88,6 +91,7 @@ export function BlockedPage() {
                 </span>
                 <Button
                   variant="soft"
+                  className="mt-auto w-full"
                   data-unblock={person.userId}
                   aria-label={`Bỏ chặn ${person.displayName ?? 'Người dùng không hiển thị'}`}
                   disabled={busy.has(person.userId)}

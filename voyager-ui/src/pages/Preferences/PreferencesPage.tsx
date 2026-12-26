@@ -27,7 +27,7 @@ export function PreferencesPage() {
   if (!profile) return <p className="text-ink-2">Đang tải sở thích…</p>
 
   return (
-    <section className="mx-auto max-w-2xl rounded-3xl bg-white p-6 shadow-card">
+    <section className="mx-auto max-w-256 rounded-3xl bg-white p-6 shadow-card">
       <h1 className="font-display text-3xl font-extrabold tracking-tight">Sở thích và ngân sách</h1>
       <PersonalizationSwitch initial={profile.preferences.personalized} />
       <PreferencesForm initial={profile.preferences} defaultCurrency={profile.currency} />

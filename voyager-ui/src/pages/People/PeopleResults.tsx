@@ -96,11 +96,14 @@ export function PeopleResults({
         </div>
       )}
       {data && (
-        <ul aria-label="Kết quả" className="divide-y divide-line">
+        <ul
+          aria-label="Kết quả"
+          className="mt-3 grid grid-cols-[repeat(auto-fill,minmax(min(100%,22rem),1fr))] gap-3"
+        >
           {data.items.map((person) => (
             <li
               key={person.userId}
-              className="flex flex-wrap items-center justify-between gap-3 py-3"
+              className="flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-2xl border border-line p-3"
             >
               <Link
                 to={publicProfilePath(person.username)}

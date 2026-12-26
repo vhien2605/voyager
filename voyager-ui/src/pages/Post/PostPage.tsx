@@ -62,7 +62,7 @@ export function PostPage() {
   }, [postId, attempt])
 
   return (
-    <div className="mx-auto max-w-2xl">
+    <div className="mx-auto max-w-208">
       <h1 className="sr-only">Bài viết</h1>
       {!current && <PostSkeleton count={1} />}
       {post && (

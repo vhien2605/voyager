@@ -60,10 +60,13 @@ export function TagResults({
           />
         </div>
       )}
-      <ul className="divide-y divide-line">
+      <ul className="mt-3 grid grid-cols-[repeat(auto-fill,minmax(min(100%,18rem),1fr))] gap-3 empty:hidden">
         {data?.map(({ tag, people }) => (
-          <li key={tag}>
-            <Link to={hashtagPath(tag)} className="group flex items-center gap-3 py-3">
+          <li key={tag} className="min-w-0">
+            <Link
+              to={hashtagPath(tag)}
+              className="group flex h-full items-center gap-3 rounded-2xl border border-line p-3 hover:bg-canvas"
+            >
               <span
                 aria-hidden
                 className="grid size-10 shrink-0 place-items-center rounded-full bg-pc text-primary"

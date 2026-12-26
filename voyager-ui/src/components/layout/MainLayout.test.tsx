@@ -33,7 +33,10 @@ describe('MainLayout', () => {
     const user = { profile: { sub: 'me', name: 'An' } }
     for (const path of ['/', '/posts/1', '/hashtag/bien', '/search'])
       expect(canvas(path, user), path).toBe(true)
+    // Trước đây hồ sơ không có nền xám; nay mọi trang trong khung đều có.
+    for (const path of ['/profile', '/preferences', '/activity', '/ai-consent', '/admin/users'])
+      expect(canvas(path, user), path).toBe(true)
     expect(canvas('/', null)).toBe(false)
-    expect(canvas('/profile', user)).toBe(false)
+    expect(canvas('/khong-co', user)).toBe(false)
   })
 })

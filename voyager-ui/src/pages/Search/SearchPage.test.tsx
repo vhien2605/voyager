@@ -74,7 +74,10 @@ describe('SearchPage', () => {
   })
 
   it('is registered for signed-in people, and the old address too', () => {
-    const signedIn = router.routes[0].children!.find((it) => it.children)!
+    // Khung có cột bên nay bọc ngoài, nên tìm đúng nhóm trang đòi đăng nhập.
+    const signedIn = router.routes[0]
+      .children!.flatMap((it) => [it, ...(it.children ?? [])])
+      .find((it) => (it.element as { type?: unknown } | undefined)?.type === RequireAuth)!
     const all = signedIn.children!.flatMap((it) => [it, ...(it.children ?? [])])
     expect(all.map((it) => it.path)).toEqual(expect.arrayContaining(['/search', '/people']))
   })

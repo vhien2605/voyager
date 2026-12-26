@@ -31,7 +31,7 @@ export function AiConsentPage() {
   }
 
   return (
-    <section className="mx-auto max-w-2xl rounded-3xl bg-white p-6 shadow-card">
+    <section className="mx-auto max-w-256 rounded-3xl bg-white p-6 shadow-card">
       <h1 className="font-display text-3xl font-extrabold tracking-tight">Quyền dữ liệu cho AI</h1>
       <p className="mt-2 text-sm text-ink-2">
         Trợ lý AI chỉ đọc được nhóm đang bật. Email, số điện thoại và ngày sinh không bao giờ được

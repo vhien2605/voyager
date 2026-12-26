@@ -27,7 +27,8 @@ const tab = ({ isActive }: { isActive: boolean }) =>
   cn(TAB, isActive ? 'border-primary text-primary' : 'border-transparent text-ink-2')
 
 /** Các màn cộng đồng trải hết bề ngang, nền xám nhạt, tự chia cột. */
-const COMMUNITY = /^\/(friends|search|u|notifications|posts|hashtag)(\/|$)/
+const COMMUNITY =
+  /^\/(friends|search|people|u|notifications|posts|hashtag|profile|preferences|activity|ai-consent|admin)(\/|$)/
 
 /** Khung chat cao đúng bằng cửa sổ: tin cuộn bên trong, ô soạn luôn thấy được. */
 const CHAT = /^\/messages(\/|$)/
