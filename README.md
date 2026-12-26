@@ -33,7 +33,7 @@ media-worker/   Xử lý ảnh đại diện và ảnh trong tin nhắn (domain,
 notification-service/  Chuông thông báo (domain, application, adapter)
 community-service/     Bài viết, bình luận, bảng tin trộn, tìm bài, kiểm duyệt (domain, application, adapter)
 messaging-service/     Nhắn tin, dữ liệu trên MongoDB (domain, application, adapter)
-recommend-service/     Tìm tin nhắn, bài viết, hashtag và chọn bài đề xuất, trên Elasticsearch (domain, application, adapter)
+recommend-service/     Tìm người, tin nhắn, bài viết, hashtag và chọn bài đề xuất, trên Elasticsearch (domain, application, adapter)
 voyager-ui/     Frontend React + TypeScript + Vite
 infra/          PostgreSQL, MongoDB, Elasticsearch, Redis, Keycloak, RabbitMQ, RustFS, CDN cho development
 ```
@@ -43,7 +43,7 @@ infra/          PostgreSQL, MongoDB, Elasticsearch, Redis, Keycloak, RabbitMQ, R
 Cần JDK 25, Node 22, Docker.
 
 ```bash
-cd infra && cp .env.example .env    # điền mười lăm mật khẩu/secret tuỳ chọn, mỗi cái ít nhất 8 ký tự, riêng MEDIA_LINK_SECRET ít nhất 32
+cd infra && cp .env.example .env    # điền mười sáu mật khẩu/secret tuỳ chọn, mỗi cái ít nhất 8 ký tự, riêng MEDIA_LINK_SECRET ít nhất 32
 docker compose up -d && cd ..
 ```
 
@@ -70,7 +70,7 @@ Tin nhắn nằm trong MongoDB của messaging-service. Tin nhắn thử gửi t
 
 Bài mới, bài chia sẻ và bản sửa chữ chỉ hiện với người khác khi recommend-service đã đưa vào Elasticsearch, thường trong 2 giây. community-service điều phối việc này (saga qua RabbitMQ): quá 20 giây hoặc bị từ chối thì bài mới bị huỷ, người đăng còn nguyên nội dung để đăng lại; bản sửa thì bài giữ bản cũ. Vì vậy muốn đăng bài phải có RabbitMQ, Elasticsearch và recommend-service đang chạy; đọc, cảm xúc, bình luận thì không cần.
 
-Chỉ mục là bản sao, mất thì recommend-service tự đọc lại toàn bộ từ community-service. Elasticsearch chuyển sang chỉ đọc khi ổ đĩa còn dưới 1 GB, lúc đó không đăng bài được.
+Chỉ mục là bản sao, mất thì recommend-service tự đọc lại toàn bộ từ community-service và user-service. Tìm người hỏi recommend-service qua client Keycloak `user-service` (secret `KEYCLOAK_USER_CLIENT_SECRET`); recommend-service ngừng thì user-service tìm bằng database, tối đa 4 lượt cùng lúc. Elasticsearch chuyển sang chỉ đọc khi ổ đĩa còn dưới 1 GB, lúc đó không đăng bài được.
 
 ### Đăng nhập Google và thư đặt lại mật khẩu
 
