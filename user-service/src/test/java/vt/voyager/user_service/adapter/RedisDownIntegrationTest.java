@@ -24,6 +24,14 @@ class RedisDownIntegrationTest extends ApiTestSupport {
   }
 
   @Test
+  void searchingPeopleIsNotLimited() {
+    call("GET", "/api/users/me", token);
+
+    assertThat(send("POST", "/api/users/search", token, "{\"q\":\"an\"}").statusCode())
+        .isEqualTo(200);
+  }
+
+  @Test
   void adminAiAndLogoutAreRefused() {
     for (var target :
         new String[][] {

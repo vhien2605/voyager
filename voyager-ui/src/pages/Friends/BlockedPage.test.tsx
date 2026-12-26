@@ -1,8 +1,10 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BlockedPage } from '@/pages/Friends/BlockedPage'
+import { forgetKeptLists } from '@/hooks/usePostList'
 import { socialService } from '@/services/socialService'
 
+vi.mock('@/hooks/usePostList', () => ({ forgetKeptLists: vi.fn() }))
 vi.mock('@/services/socialService', () => ({
   socialService: { getBlocked: vi.fn(), unblock: vi.fn() },
 }))
@@ -32,6 +34,7 @@ describe('BlockedPage', () => {
 
     expect(await screen.findByText('Bạn chưa chặn ai')).toBeTruthy()
     expect(social.unblock).toHaveBeenCalledWith('1')
+    expect(forgetKeptLists).toHaveBeenCalled()
   })
 
   it('keeps the person when unblocking fails', async () => {

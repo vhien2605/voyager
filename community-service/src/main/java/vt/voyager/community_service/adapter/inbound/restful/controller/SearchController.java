@@ -4,25 +4,35 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import vt.voyager.community_service.adapter.inbound.facade.SearchFacade;
-import vt.voyager.community_service.adapter.inbound.restful.dto.request.SearchRequest;
-import vt.voyager.community_service.adapter.inbound.restful.dto.response.SearchResponse;
+import vt.voyager.community_service.adapter.inbound.restful.dto.request.HashtagSearchRequest;
+import vt.voyager.community_service.adapter.inbound.restful.dto.request.PostSearchRequest;
+import vt.voyager.community_service.adapter.inbound.restful.dto.response.HashtagsResponse;
+import vt.voyager.community_service.adapter.inbound.restful.dto.response.PostPageResponse;
 
 @RestController
-@RequestMapping("/api/conversations")
 @RequiredArgsConstructor
 public class SearchController {
   private final SearchFacade facade;
 
-  /** POST để từ khoá không nằm trong đường dẫn hay log. */
-  @PostMapping("/search")
-  public SearchResponse search(
-      @AuthenticationPrincipal Jwt jwt, @RequestBody SearchRequest body) {
-    return facade.search(
-        UUID.fromString(jwt.getSubject()), body.q(), body.conversationId(), body.cursor());
+  @PostMapping("/api/search/posts")
+  public PostPageResponse posts(
+      @AuthenticationPrincipal Jwt jwt, @RequestBody PostSearchRequest body) {
+    return facade.posts(UUID.fromString(jwt.getSubject()), body);
+  }
+
+  @PostMapping("/api/search/hashtags")
+  public HashtagsResponse hashtags(
+      @AuthenticationPrincipal Jwt jwt, @RequestBody HashtagSearchRequest body) {
+    return facade.suggest(UUID.fromString(jwt.getSubject()), body);
+  }
+
+  @GetMapping("/api/hashtags/trending")
+  public HashtagsResponse trending() {
+    return facade.trending();
   }
 }

@@ -13,6 +13,8 @@ import vt.voyager.notification_service.domain.value.UserId;
 public class ChatSignalFacade {
   private final RealtimePort realtime;
 
+  public record PostSignal(UUID postId, UUID commentId) {}
+
   public record MessageSignal(UUID conversationId, long seq) {}
 
   public record ConversationSignal(UUID conversationId) {}

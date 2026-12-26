@@ -2,11 +2,14 @@ package vt.voyager.notification_service.adapter.architecture;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noFields;
 
 import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.junit.AnalyzeClasses;
 import com.tngtech.archunit.junit.ArchTest;
 import com.tngtech.archunit.lang.ArchRule;
+import vt.voyager.notification_service.domain.aggregate.Entity;
+import vt.voyager.notification_service.domain.repository.Repository;
 
 @AnalyzeClasses(
     packages = "vt.voyager.notification_service",
@@ -124,4 +127,57 @@ class ArchitectureTest {
           .should()
           .dependOnClassesThat()
           .resideInAPackage("org.springframework.amqp..");
+
+  @ArchTest
+  static final ArchRule aggregate_package_holds_only_entities =
+      classes()
+          .that()
+          .resideInAPackage("vt.voyager.notification_service.domain.aggregate")
+          // Sổ chung ai đang online trong bộ nhớ, không có định danh.
+          .and()
+          .doNotHaveSimpleName("Presence")
+          .should()
+          .beAssignableTo(Entity.class);
+
+  @ArchTest
+  static final ArchRule entities_reside_in_aggregate_package =
+      classes()
+          .that()
+          .areAssignableTo(Entity.class)
+          .should()
+          .resideInAPackage("vt.voyager.notification_service.domain.aggregate");
+
+  @ArchTest
+  static final ArchRule repositories_are_for_aggregates =
+      classes()
+          .that()
+          .resideInAPackage("vt.voyager.notification_service.domain.repository")
+          // Sổ các event đã nhận, chống lặp.
+          .and()
+          .doNotHaveSimpleName("InboxRepository")
+          // Sổ revision và bình luận đã xoá, chống event tới muộn.
+          .and()
+          .doNotHaveSimpleName("ActorMarkRepository")
+          // Sổ lời mời đã đóng và mốc chặn, chống event tới muộn.
+          .and()
+          .doNotHaveSimpleName("SocialHistoryRepository")
+          // Một cài đặt của một người, là value.
+          .and()
+          .doNotHaveSimpleName("PresenceSettingRepository")
+          .should()
+          .beAssignableTo(Repository.class);
+
+  /** Có "id" nghĩa là có định danh, tức là không phải value. */
+  @ArchTest
+  static final ArchRule values_have_no_identity =
+      noFields()
+          .that()
+          .areDeclaredInClassesThat()
+          .resideInAPackage("vt.voyager.notification_service.domain.value")
+          .and()
+          // id của tin đẩy chỉ để các tab nhận ra cùng một tin, không phải định danh domain.
+          .areDeclaredInClassesThat()
+          .doNotHaveSimpleName("PushMessage")
+          .should()
+          .haveName("id");
 }

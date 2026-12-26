@@ -34,7 +34,7 @@ public class VideoUse implements Entity<AttachmentId> {
   /** Từ lúc này lượt không còn tính. */
   Instant freeAt() {
     return sentAt == null
-        ? askedAt.plus(Attachment.SEND_WITHIN)
+        ? askedAt.plus(UploadedFile.SEND_WITHIN)
         : sentAt.plus(COUNTS_AFTER_SENT);
   }
 

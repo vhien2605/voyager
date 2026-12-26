@@ -25,7 +25,9 @@ public record Profile(
     String phone,
     LocalDate birthDate,
     ProfileVisibility visibility,
-    long version)
+    long version,
+    boolean personalized,
+    boolean inviteDismissed)
     implements Aggregate<UserId> {
 
   private static final int MAX_DISPLAY_NAME = 100;
@@ -52,7 +54,7 @@ public record Profile(
             .collect(Collectors.toMap(Function.identity(), group -> true));
     return new Profile(
         userId, email, displayName, "vi", "VND", allGranted, null, null, null, null,
-        ProfileVisibility.MEMBERS, 0);
+        ProfileVisibility.MEMBERS, 0, true, false);
   }
 
   private static String usableName(String name) {
@@ -86,7 +88,9 @@ public record Profile(
         phone,
         birthDate,
         visibility,
-        version);
+        version,
+        personalized,
+        inviteDismissed);
   }
 
   /** Không có dòng nào thì coi như chưa cấp. */
@@ -107,7 +111,9 @@ public record Profile(
         details.phone(),
         details.birthDate(),
         visibility,
-        version);
+        version,
+        personalized,
+        inviteDismissed);
   }
 
   @Override

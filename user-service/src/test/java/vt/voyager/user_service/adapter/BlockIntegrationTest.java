@@ -53,7 +53,9 @@ class BlockIntegrationTest extends SocialTestSupport {
       assertThat(view(viewer, target).statusCode()).isEqualTo(404);
       assertThat(call("GET", "/api/users/by-username/" + username, viewer.token()).statusCode())
           .isEqualTo(404);
-      assertThat(ids(read(call("GET", "/api/users?q=" + username, viewer.token())))).isEmpty();
+      var search =
+          send("POST", "/api/users/search", viewer.token(), "{\"q\":\"" + username + "\"}");
+      assertThat(ids(read(search))).isEmpty();
       for (String kind : List.of("friends", "followers", "following")) {
         assertThat(
                 call("GET", "/api/users/" + target.id() + "/" + kind, viewer.token()).statusCode())

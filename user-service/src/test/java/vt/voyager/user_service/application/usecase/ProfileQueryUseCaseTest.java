@@ -22,6 +22,7 @@ import vt.voyager.user_service.domain.repository.PreferenceRepository;
 import vt.voyager.user_service.domain.repository.ProfileRepository;
 import vt.voyager.user_service.domain.repository.UsernameRepository;
 import vt.voyager.user_service.domain.value.EmailChange;
+import vt.voyager.user_service.domain.value.Interest;
 import vt.voyager.user_service.domain.value.OwnedUsername;
 import vt.voyager.user_service.domain.value.ProfileVisibility;
 import vt.voyager.user_service.domain.value.TravelPreference;
@@ -41,6 +42,12 @@ class ProfileQueryUseCaseTest {
         public boolean changeVisibility(UserId id, ProfileVisibility visibility) {
           return false;
         }
+
+        @Override
+        public void changePersonalized(UserId id, boolean personalized) {}
+
+        @Override
+        public void dismissInvite(UserId id) {}
 
         @Override
         public Optional<Profile> findById(UserId id) {
@@ -156,6 +163,9 @@ class ProfileQueryUseCaseTest {
 
       @Override
       public void save(UserId userId, TravelPreference preference) {}
+
+      @Override
+      public void saveInterests(UserId userId, List<Interest> interests) {}
     };
   }
 

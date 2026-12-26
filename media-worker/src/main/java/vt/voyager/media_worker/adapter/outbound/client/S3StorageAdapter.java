@@ -3,6 +3,7 @@ package vt.voyager.media_worker.adapter.outbound.client;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.UUID;
+import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import software.amazon.awssdk.core.sync.RequestBody;
@@ -23,6 +24,26 @@ public class S3StorageAdapter implements ObjectStoragePort {
   private static final String POSTER_FILE = "poster.jpg";
   private static final Duration VIDEO_UPLOAD_LIMIT = Duration.ofMinutes(2);
 
+  /** Các cỡ ảnh nằm một chỗ cho cả lúc ghi lẫn lúc xoá, để thêm cỡ không bỏ sót file. */
+  @RequiredArgsConstructor
+  private enum AvatarFile {
+    LARGE(512, AvatarImages::large),
+    SMALL(128, AvatarImages::small);
+
+    private final int size;
+    private final Function<AvatarImages, byte[]> jpeg;
+  }
+
+  @RequiredArgsConstructor
+  private enum PictureFile {
+    LARGE(PictureImages.LARGE_EDGE, PictureImages::large),
+    MEDIUM(PictureImages.MEDIUM_EDGE, PictureImages::medium),
+    SMALL(PictureImages.SMALL_EDGE, PictureImages::small);
+
+    private final int size;
+    private final Function<PictureImages, byte[]> jpeg;
+  }
+
   private final S3Client s3;
   private final StorageProperties storage;
 
@@ -34,31 +55,28 @@ public class S3StorageAdapter implements ObjectStoragePort {
   @Override
   public PublicUrls publish(UUID assetId, AvatarImages images) {
     return new PublicUrls(
-        put(key(assetId, 512), images.large()), put(key(assetId, 128), images.small()));
+        putAvatar(assetId, AvatarFile.LARGE, images), putAvatar(assetId, AvatarFile.SMALL, images));
   }
 
   @Override
   public void publishPicture(UUID assetId, PictureImages images) {
-    put(
-        StorageProperties.CHAT_BUCKET,
-        key(assetId, PictureImages.LARGE_EDGE),
-        images.large(),
-        PRIVATE_CACHE);
-    put(
-        StorageProperties.CHAT_BUCKET,
-        key(assetId, PictureImages.SMALL_EDGE),
-        images.small(),
-        PRIVATE_CACHE);
+    for (PictureFile file : PictureFile.values()) {
+      put(
+          StorageProperties.CHAT_BUCKET,
+          key(assetId, file.size),
+          file.jpeg.apply(images),
+          PRIVATE_CACHE);
+    }
   }
 
   /** Không cần biết loại asset: xoá khoá không tồn tại là vô hại. */
   @Override
   public void remove(UUID assetId) {
-    for (int size : new int[] {512, 128}) {
-      delete(storage.mediaBucket(), key(assetId, size));
+    for (AvatarFile file : AvatarFile.values()) {
+      delete(storage.mediaBucket(), key(assetId, file.size));
     }
-    for (int size : new int[] {PictureImages.LARGE_EDGE, PictureImages.SMALL_EDGE}) {
-      delete(StorageProperties.CHAT_BUCKET, key(assetId, size));
+    for (PictureFile file : PictureFile.values()) {
+      delete(StorageProperties.CHAT_BUCKET, key(assetId, file.size));
     }
     delete(StorageProperties.CHAT_BUCKET, assetId + "/" + VIDEO_FILE);
     delete(StorageProperties.CHAT_BUCKET, assetId + "/" + POSTER_FILE);
@@ -101,8 +119,13 @@ public class S3StorageAdapter implements ObjectStoragePort {
     s3.deleteObject(b -> b.bucket(bucket).key(key));
   }
 
-  private String put(String key, byte[] jpeg) {
-    put(storage.mediaBucket(), key, jpeg, "public, max-age=31536000, immutable");
+  private String putAvatar(UUID assetId, AvatarFile file, AvatarImages images) {
+    String key = key(assetId, file.size);
+    put(
+        storage.mediaBucket(),
+        key,
+        file.jpeg.apply(images),
+        "public, max-age=31536000, immutable");
     return storage.publicUrl() + "/" + storage.mediaBucket() + "/" + key;
   }
 

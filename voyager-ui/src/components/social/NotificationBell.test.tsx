@@ -40,6 +40,11 @@ const item = (id: number, over: Partial<NotificationItem> = {}): NotificationIte
   read: false,
   people: [person('An')],
   peopleCount: 1,
+  position: id,
+  postId: null,
+  commentId: null,
+  contentKind: null,
+  contentAt: null,
   ...over,
 })
 

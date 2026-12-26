@@ -29,9 +29,6 @@ public interface SocialGraphRepository extends Repository<Friendship> {
 
   void unfollow(UserId follower, UserId followee);
 
-  /** Bạn bè không bị khoá. */
-  List<UserId> friendsOf(UserId user);
-
   /** Một câu trả lời cho mỗi id khác nhau, id lạ cũng có; đọc trong một snapshot. */
   List<Messageable> messageable(UserId user, Collection<UserId> others);
 

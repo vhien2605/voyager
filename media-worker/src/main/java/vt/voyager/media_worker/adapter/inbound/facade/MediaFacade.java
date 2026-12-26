@@ -10,6 +10,7 @@ import vt.voyager.media_worker.application.dto.ProcessAttachmentCommand;
 import vt.voyager.media_worker.application.dto.ProcessImageCommand;
 import vt.voyager.media_worker.application.port.inbound.MediaPort;
 import vt.voyager.media_worker.domain.value.MediaKind;
+import vt.voyager.media_worker.domain.value.Requester;
 
 /** Giữ ranh giới transaction: gọi storage và xử lý ảnh nằm ngoài, chỉ phần ghi database nằm trong. */
 @Slf4j
@@ -38,14 +39,18 @@ public class MediaFacade {
     discardUnrecorded(eventId);
   }
 
-  public void processAttachment(UUID eventId, UUID attachmentId, UUID ownerId, String objectKey) {
+  public void processAttachment(
+      UUID eventId, UUID attachmentId, UUID ownerId, String objectKey, Requester requester) {
     process(
-        new ProcessAttachmentCommand(eventId, attachmentId, ownerId, objectKey, MediaKind.IMAGE));
+        new ProcessAttachmentCommand(
+            eventId, attachmentId, ownerId, objectKey, MediaKind.IMAGE, requester));
   }
 
-  public void processVideo(UUID eventId, UUID attachmentId, UUID ownerId, String objectKey) {
+  public void processVideo(
+      UUID eventId, UUID attachmentId, UUID ownerId, String objectKey, Requester requester) {
     process(
-        new ProcessAttachmentCommand(eventId, attachmentId, ownerId, objectKey, MediaKind.VIDEO));
+        new ProcessAttachmentCommand(
+            eventId, attachmentId, ownerId, objectKey, MediaKind.VIDEO, requester));
   }
 
   /**
@@ -76,10 +81,11 @@ public class MediaFacade {
 
   /** File gốc giữ lại, bucket tải lên tự xoá sau một ngày. */
   public void abandonAttachment(
-      UUID eventId, UUID attachmentId, UUID ownerId, String objectKey) {
+      UUID eventId, UUID attachmentId, UUID ownerId, String objectKey, Requester requester) {
     // Bỏ cuộc không phụ thuộc loại file.
     var command =
-        new ProcessAttachmentCommand(eventId, attachmentId, ownerId, objectKey, MediaKind.IMAGE);
+        new ProcessAttachmentCommand(
+            eventId, attachmentId, ownerId, objectKey, MediaKind.IMAGE, requester);
     transaction.executeWithoutResult(status -> media.abandon(command));
     discardUnrecorded(eventId);
   }

@@ -16,7 +16,7 @@ public interface BellPort {
 
   void read(UUID me, long id);
 
-  void readUpTo(UUID me, long id);
+  void readUpTo(UUID me, long position);
 
   /** Xoá dữ liệu quá hạn giữ. */
   void purge();

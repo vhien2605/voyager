@@ -259,4 +259,14 @@ describe('realtimeService', () => {
 
     expect(onEvent.mock.calls.map(([event]) => event.type)).toEqual(types)
   })
+
+  it('passes on the signal that the files of a post changed', async () => {
+    await start()
+    last().open()
+
+    const data = { postId: 'p1', commentId: null }
+    last().send({ v: 1, type: 'post.changed', id: 'f1', at: 'x', data })
+
+    expect(onEvent.mock.calls.map(([event]) => event.type)).toEqual(['post.changed'])
+  })
 })

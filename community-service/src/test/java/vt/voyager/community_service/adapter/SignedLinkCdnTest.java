@@ -35,6 +35,9 @@ import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
 import vt.voyager.community_service.adapter.configuration.MediaLinkProperties;
 import vt.voyager.community_service.adapter.inbound.facade.MediaLinks;
+import vt.voyager.community_service.application.dto.AttachmentView;
+import vt.voyager.community_service.domain.value.AttachmentKind;
+import vt.voyager.community_service.domain.value.AttachmentStatus;
 
 /**
  * TC-025: Nginx với đúng cấu hình {@code infra/cdn/} và RustFS thật, link do lớp của service sinh
@@ -386,6 +389,44 @@ class SignedLinkCdnTest {
         .iterator()
         .next()
         .getIpAddress();
+  }
+
+  /** TC-015: ba cỡ ảnh và video của bài, link do đúng lớp dựng JSON của bài sinh ra. */
+  @Test
+  @Order(5)
+  void everyLinkOfAPostFileServesItsOwnFileAndNothingElse() {
+    var links = new MediaLinks(new MediaLinkProperties(base(CDN), SECRET), new MutableClock());
+    var asset = UUID.randomUUID();
+    var picture =
+        links.postFile(
+            new AttachmentView(
+                UUID.randomUUID(), AttachmentKind.IMAGE, AttachmentStatus.READY, asset, 1, 1,
+                null, null));
+    var movie =
+        links.postFile(
+            new AttachmentView(
+                UUID.randomUUID(), AttachmentKind.VIDEO, AttachmentStatus.READY, asset, 1, 1, 1,
+                null));
+    var files = new LinkedHashMap<String, String>();
+    files.put("480.jpg", picture.small());
+    files.put("1080.jpg", picture.medium());
+    files.put("2048.jpg", picture.large());
+    files.put("poster.jpg", movie.small());
+    files.put("720.mp4", movie.large());
+    assertThat(movie.medium()).isNull();
+    try (var s3 = Rustfs.client(STORE)) {
+      files.keySet().forEach(name -> upload(s3, "/voyager-chat/" + asset + "/" + name, name.getBytes()));
+    }
+
+    files.forEach(
+        (name, link) -> {
+          var target = link.substring(base(CDN).length());
+          assertThat(new String(get(target).body())).as(name).isEqualTo(name);
+          assertThat(get(target.substring(0, target.indexOf('?'))).statusCode()).isEqualTo(403);
+          // Chữ ký của cỡ này không mở được cỡ khác.
+          var other = target.replace("/" + name, name.equals("480.jpg") ? "/1080.jpg" : "/480.jpg");
+          assertThat(get(other).statusCode()).as(name).isEqualTo(403);
+        });
   }
 
   @Test

@@ -6,11 +6,14 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import vt.voyager.user_service.adapter.inbound.facade.PublicProfileFacade;
 import vt.voyager.user_service.adapter.inbound.facade.SocialGraphFacade;
+import vt.voyager.user_service.adapter.inbound.restful.dto.request.PeopleSearchRequest;
 import vt.voyager.user_service.adapter.inbound.restful.dto.response.PeopleListResponse;
 import vt.voyager.user_service.adapter.inbound.restful.dto.response.PeoplePageResponse;
 import vt.voyager.user_service.adapter.inbound.restful.dto.response.PublicProfileResponse;
@@ -22,13 +25,15 @@ public class PublicProfileController {
   private final PublicProfileFacade facade;
   private final SocialGraphFacade graph;
 
-  @GetMapping
+  /** POST để từ khoá không nằm trên địa chỉ, không vào log. */
+  @PostMapping("/search")
   public PeoplePageResponse search(
-      @AuthenticationPrincipal Jwt jwt,
-      @RequestParam(required = false) String q,
-      @RequestParam(defaultValue = "0") int page,
-      @RequestParam(defaultValue = "20") int size) {
-    return facade.search(UUID.fromString(jwt.getSubject()), q, page, size);
+      @AuthenticationPrincipal Jwt jwt, @RequestBody PeopleSearchRequest request) {
+    return facade.search(
+        UUID.fromString(jwt.getSubject()),
+        request.q(),
+        request.page() == null ? 0 : request.page(),
+        request.size() == null ? 20 : request.size());
   }
 
   @GetMapping("/{userId}")

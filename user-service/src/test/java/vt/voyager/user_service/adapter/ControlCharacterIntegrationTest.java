@@ -33,7 +33,7 @@ class ControlCharacterIntegrationTest extends SocialTestSupport {
   void refusesNulInASearch() {
     var an = member();
 
-    assertRefused(call("GET", "/api/users?q=an%00", an.token()), "q");
+    assertRefused(send("POST", "/api/users/search", an.token(), "{\"q\":\"an\\u0000\"}"), "q");
     assertRefused(
         call(
             "GET",

@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { existsSync, ftruncateSync, mkdirSync, openSync, closeSync, renameSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { expect, type Page } from '@playwright/test'
+import { expect, type Locator, type Page } from '@playwright/test'
 
 /** Video dùng cho test: tạo bằng ffmpeg của máy một lần rồi dùng lại (ảnh Docker có các trình
  *  duyệt khác không có ffmpeg như vậy). */
@@ -51,4 +51,14 @@ export async function sendVideo(page: Page, path: string) {
   await expect(page.getByRole('progressbar', { name: 'Tải video lên' })).toHaveCount(0, {
     timeout: 120_000,
   })
+}
+
+/** Chờ tới khi hình chạy quá giây `past`. */
+export async function moving(player: Locator, past: number) {
+  await expect
+    .poll(() => player.evaluate((it: HTMLVideoElement) => (it.seeking ? 0 : it.currentTime)), {
+      intervals: [50],
+      timeout: 15_000,
+    })
+    .toBeGreaterThan(past)
 }

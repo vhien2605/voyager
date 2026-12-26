@@ -1,7 +1,9 @@
 package vt.voyager.notification_service.adapter.configuration;
 
 import java.time.Clock;
+import vt.voyager.notification_service.application.port.inbound.PostEventPort;
 import vt.voyager.notification_service.application.port.inbound.PresencePort;
+import vt.voyager.notification_service.application.usecase.PostEventUseCase;
 import vt.voyager.notification_service.application.usecase.PresenceUseCase;
 import vt.voyager.notification_service.domain.port.FriendsPort;
 import vt.voyager.notification_service.domain.repository.PresenceSettingRepository;
@@ -20,6 +22,7 @@ import vt.voyager.notification_service.domain.port.PushPort;
 import vt.voyager.notification_service.domain.port.TicketPort;
 import vt.voyager.notification_service.domain.port.TokenRevocationPort;
 import vt.voyager.notification_service.domain.port.UserDirectoryPort;
+import vt.voyager.notification_service.domain.repository.ActorMarkRepository;
 import vt.voyager.notification_service.domain.repository.InboxRepository;
 import vt.voyager.notification_service.domain.repository.NotificationRepository;
 import vt.voyager.notification_service.domain.repository.SocialHistoryRepository;
@@ -46,9 +49,20 @@ public class UseCaseConfig {
   BellPort bellPort(
       NotificationRepository notifications,
       SocialHistoryRepository history,
+      ActorMarkRepository marks,
       UserDirectoryPort directory,
       Clock clock) {
-    return new BellUseCase(notifications, history, directory, clock);
+    return new BellUseCase(notifications, history, marks, directory, clock);
+  }
+
+  @Bean
+  PostEventPort postEventPort(
+      InboxRepository inbox,
+      NotificationRepository notifications,
+      SocialHistoryRepository history,
+      ActorMarkRepository marks,
+      Clock clock) {
+    return new PostEventUseCase(inbox, notifications, history, marks, clock);
   }
 
   @Bean

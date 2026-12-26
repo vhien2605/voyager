@@ -5,9 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.verify;
 
-import java.net.URLEncoder;
 import java.net.http.HttpResponse;
-import java.nio.charset.StandardCharsets;
 import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -35,6 +33,7 @@ import tools.jackson.databind.json.JsonMapper;
 /** TC-005 và TC-006 của M16. */
 class UserSearchIntegrationTest extends ApiTestSupport {
   private static final int MANY = 100_000;
+  private static final String PATH = "/api/users/search";
 
   @ServiceConnection(name = "redis")
   static final GenericContainer<?> REDIS =
@@ -131,10 +130,21 @@ class UserSearchIntegrationTest extends ApiTestSupport {
 
   @ParameterizedTest
   @ValueSource(
-      strings = {"", "?q=", "?q=a", "?q=%25", "?q=%20a%20", "?q=@a", "?q=anh&size=0",
-        "?q=anh&size=21", "?q=anh&page=-1", "?q=anh&page=x"})
-  void refusesABadRequest(String query) {
-    assertThat(call("GET", "/api/users" + query, token).statusCode()).isEqualTo(400);
+      strings = {
+        "",
+        "{}",
+        "{\"q\":\"\"}",
+        "{\"q\":\"a\"}",
+        "{\"q\":\"%\"}",
+        "{\"q\":\" a \"}",
+        "{\"q\":\"@a\"}",
+        "{\"q\":\"anh\",\"size\":0}",
+        "{\"q\":\"anh\",\"size\":21}",
+        "{\"q\":\"anh\",\"page\":-1}",
+        "{\"q\":\"anh\",\"page\":\"x\"}"
+      })
+  void refusesABadRequest(String body) {
+    assertThat(send("POST", PATH, token, body).statusCode()).isEqualTo(400);
   }
 
   /** B-5: độ dài tối thiểu tính trên chuỗi thật sự đem tìm, sau khi bỏ dấu. */
@@ -149,7 +159,8 @@ class UserSearchIntegrationTest extends ApiTestSupport {
 
   @Test
   void aVisitorMustSignIn() {
-    assertThat(call("GET", "/api/users?q=anh", null).statusCode()).isEqualTo(401);
+    assertThat(send("POST", PATH, "khong-phai-token", "{\"q\":\"anh\"}").statusCode())
+        .isEqualTo(401);
   }
 
   @Test
@@ -160,13 +171,13 @@ class UserSearchIntegrationTest extends ApiTestSupport {
 
     var seen = new ArrayList<String>();
     for (int page = 0; page < 3; page++) {
-      JsonNode answer = read("/api/users?q=trung+ten&size=10&page=" + page);
+      JsonNode answer = read("{\"q\":\"trung ten\",\"size\":10,\"page\":" + page + "}");
       answer.get("items").forEach(item -> seen.add(item.get("username").asString()));
       assertThat(answer.get("hasNext").asBoolean()).isEqualTo(page < 2);
     }
 
     assertThat(seen).hasSize(25).doesNotHaveDuplicates();
-    assertThat(read("/api/users?q=trung+ten&page=2147483647").get("items")).isEmpty();
+    assertThat(read("{\"q\":\"trung ten\",\"page\":2147483647}").get("items")).isEmpty();
   }
 
   /** Dữ liệu sinh ngẫu nhiên: họ tên phổ biến, thêm một phần rất hiếm. */
@@ -246,12 +257,11 @@ class UserSearchIntegrationTest extends ApiTestSupport {
   }
 
   private HttpResponse<String> search(String query) {
-    return call(
-        "GET", "/api/users?q=" + URLEncoder.encode(query, StandardCharsets.UTF_8), token);
+    return send("POST", PATH, token, json.writeValueAsString(Map.of("q", query)));
   }
 
-  private JsonNode read(String path) {
-    return json.readTree(call("GET", path, token).body());
+  private JsonNode read(String body) {
+    return json.readTree(send("POST", PATH, token, body).body());
   }
 
   private List<String> names(HttpResponse<String> response) {

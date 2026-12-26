@@ -11,7 +11,7 @@ import vt.voyager.community_service.application.port.inbound.SessionPort;
 public class SessionFacade {
   private final SessionPort sessions;
 
-  public boolean isRevoked(UUID userId, String sessionId, Instant issuedAt) {
-    return sessions.isRevoked(userId, sessionId, issuedAt);
+  public boolean isRevoked(UUID userId, String sessionId, Instant issuedAt, boolean strict) {
+    return sessions.isRevoked(userId, sessionId, issuedAt, strict);
   }
 }

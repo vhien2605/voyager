@@ -8,10 +8,10 @@ Nền tảng du lịch AI-native: khám phá địa điểm, lập và quản l�
 
 | Nhóm | Thành phần |
 |---|---|
-| Business services | user, place, trip, booking, finance, community, notification |
-| Internal services | agent (1 Orchestrator + 3 agent chuyên trách), knowledge (ontology, Graph-first RAG) |
+| Business services | user, place, trip, booking, finance, community, messaging, notification |
+| Internal services | agent (1 Orchestrator + 3 agent chuyên trách), knowledge (ontology, Graph-first RAG), recommend (tìm kiếm, đề xuất) |
 | Workers | knowledge-worker, media-worker |
-| Hạ tầng | API Gateway, Eureka Server, Keycloak, RabbitMQ, PostgreSQL, Redis, OpenSearch, Neo4j, RustFS, Nginx (CDN của ảnh, video riêng tư) |
+| Hạ tầng | API Gateway, Eureka Server, Keycloak, RabbitMQ, PostgreSQL, MongoDB, Redis, Elasticsearch, Neo4j, RustFS, Nginx (CDN của ảnh, video riêng tư) |
 
 Agent gọi nghiệp vụ qua MCP tool tới API của service sở hữu, không truy cập database xuyên domain.
 
@@ -31,9 +31,11 @@ user-service/   Hồ sơ người dùng (domain, application, adapter)
 place-service/  Danh mục địa điểm công khai: tìm kiếm, chi tiết (domain, application, adapter)
 media-worker/   Xử lý ảnh đại diện và ảnh trong tin nhắn (domain, application, adapter)
 notification-service/  Chuông thông báo (domain, application, adapter)
-community-service/     Nhắn tin (domain, application, adapter)
+community-service/     Bài viết, bình luận, bảng tin trộn, tìm bài, kiểm duyệt (domain, application, adapter)
+messaging-service/     Nhắn tin, dữ liệu trên MongoDB (domain, application, adapter)
+recommend-service/     Tìm tin nhắn, bài viết, hashtag và chọn bài đề xuất, trên Elasticsearch (domain, application, adapter)
 voyager-ui/     Frontend React + TypeScript + Vite
-infra/          PostgreSQL, Redis, Keycloak, RabbitMQ, RustFS, CDN cho development
+infra/          PostgreSQL, MongoDB, Elasticsearch, Redis, Keycloak, RabbitMQ, RustFS, CDN cho development
 ```
 
 ## Chạy ở máy
@@ -41,11 +43,11 @@ infra/          PostgreSQL, Redis, Keycloak, RabbitMQ, RustFS, CDN cho developme
 Cần JDK 25, Node 22, Docker.
 
 ```bash
-cd infra && cp .env.example .env    # điền mười bốn mật khẩu/secret tuỳ chọn, mỗi cái ít nhất 8 ký tự, riêng MEDIA_LINK_SECRET ít nhất 32
+cd infra && cp .env.example .env    # điền mười lăm mật khẩu/secret tuỳ chọn, mỗi cái ít nhất 8 ký tự, riêng MEDIA_LINK_SECRET ít nhất 32
 docker compose up -d && cd ..
 ```
 
-Sau đó mở tám terminal ở thư mục gốc của repo, mỗi terminal chạy một dòng:
+Sau đó mở mười terminal ở thư mục gốc của repo, mỗi terminal chạy một dòng:
 
 ```bash
 cd eureka-server && ./mvnw spring-boot:run
@@ -55,10 +57,20 @@ cd place-service && set -a && . ../infra/.env && set +a && ./mvnw spring-boot:ru
 cd media-worker && set -a && . ../infra/.env && set +a && ./mvnw spring-boot:run
 cd notification-service && set -a && . ../infra/.env && set +a && ./mvnw spring-boot:run
 cd community-service && set -a && . ../infra/.env && set +a && ./mvnw spring-boot:run
+cd messaging-service && set -a && . ../infra/.env && set +a && ./mvnw spring-boot:run    # cổng 8085
+cd recommend-service && set -a && . ../infra/.env && set +a && ./mvnw spring-boot:run    # cổng 8086
 cd voyager-ui && npm install && npm run dev    # http://localhost:5173
 ```
 
 Keycloak chỉ import realm khi tạo container mới. Sau khi sửa realm: `cd infra && docker compose rm -sf keycloak && docker compose up -d`.
+
+Tin nhắn nằm trong MongoDB của messaging-service. Tin nhắn thử gửi trước khi tách vẫn nằm trong các bảng cũ của community-service: không được chuyển sang và không còn hiện trong ứng dụng. recommend-service chỉ giữ bản sao để tìm và tự dựng lại được; khi nó hoặc Elasticsearch ngừng thì vẫn nhắn tin, chỉ không tìm được trong nội dung tin.
+
+### Đăng bài và chỉ mục tìm kiếm
+
+Bài mới, bài chia sẻ và bản sửa chữ chỉ hiện với người khác khi recommend-service đã đưa vào Elasticsearch, thường trong 2 giây. community-service điều phối việc này (saga qua RabbitMQ): quá 20 giây hoặc bị từ chối thì bài mới bị huỷ, người đăng còn nguyên nội dung để đăng lại; bản sửa thì bài giữ bản cũ. Vì vậy muốn đăng bài phải có RabbitMQ, Elasticsearch và recommend-service đang chạy; đọc, cảm xúc, bình luận thì không cần.
+
+Chỉ mục là bản sao, mất thì recommend-service tự đọc lại toàn bộ từ community-service. Elasticsearch chuyển sang chỉ đọc khi ổ đĩa còn dưới 1 GB, lúc đó không đăng bài được.
 
 ### Đăng nhập Google và thư đặt lại mật khẩu
 
@@ -79,7 +91,7 @@ Trình duyệt tải file thẳng lên RustFS (cổng 9000) bằng link ký sẵ
 
 ### Ảnh trong tin nhắn
 
-Tải lên như ảnh đại diện. Bản đã xử lý nằm ở bucket riêng tư `voyager-chat` và chỉ xem được qua CDN (Nginx, cổng 8090, cấu hình ở `infra/cdn/`) bằng link có chữ ký, sống tối đa 10 phút. community-service ký link, CDN kiểm trước khi đọc cache hay RustFS; hai bên dùng chung `MEDIA_LINK_SECRET`.
+Tải lên như ảnh đại diện. Bản đã xử lý nằm ở bucket riêng tư `voyager-chat` và chỉ xem được qua CDN (Nginx, cổng 8090, cấu hình ở `infra/cdn/`) bằng link có chữ ký, sống tối đa 10 phút. messaging-service (và community-service với bài viết) ký link, CDN kiểm trước khi đọc cache hay RustFS; hai bên dùng chung `MEDIA_LINK_SECRET`.
 
 ### Quản trị
 
@@ -134,7 +146,7 @@ Dữ liệu © OpenStreetMap contributors, giấy phép ODbL. Ảnh lấy từ W
 ./mvnw verify                         # trong từng service; cần Docker
 cd voyager-ui && npm test             # unit test
 npx playwright install chromium       # một lần
-npm run e2e                           # cần hạ tầng và sáu service Java ở trên đang chạy; nạp infra/.env để thử tài khoản mẫu
+npm run e2e                           # cần hạ tầng và chín service Java ở trên đang chạy; nạp infra/.env để thử tài khoản mẫu
 ```
 
 ### End-to-end (Playwright)

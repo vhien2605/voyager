@@ -195,7 +195,8 @@ public class MediaUseCase implements MediaPort {
     }
     if (outcome.failureCode() != null) {
       events.publish(
-          new MediaAttachmentFailed(command.attachmentId(), outcome.failureCode()));
+          new MediaAttachmentFailed(command.attachmentId(), outcome.failureCode()),
+          command.requester());
       return;
     }
     UUID assetId = MediaAsset.idFor(command.eventId());
@@ -212,7 +213,8 @@ public class MediaUseCase implements MediaPort {
               assetId,
               outcome.width(),
               outcome.height(),
-              outcome.durationMs()));
+              outcome.durationMs()),
+          command.requester());
     }
   }
 
@@ -220,7 +222,9 @@ public class MediaUseCase implements MediaPort {
   public void abandon(ProcessAttachmentCommand command) {
     if (inbox.markReceived(command.eventId())
         && !assets.existsForAttachment(command.attachmentId())) {
-      events.publish(new MediaAttachmentFailed(command.attachmentId(), PROCESSING_FAILED));
+      events.publish(
+          new MediaAttachmentFailed(command.attachmentId(), PROCESSING_FAILED),
+          command.requester());
     }
   }
 

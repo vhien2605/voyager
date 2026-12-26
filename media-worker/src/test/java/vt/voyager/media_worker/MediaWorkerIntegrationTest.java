@@ -452,9 +452,11 @@ class MediaWorkerIntegrationTest {
 
       Message first = rabbit.receive("user.media-result.q", 25_000);
       System.out.println("Lần thử với storage im lặng (ms): " + attempts);
-      assertThat(first).as("ảnh thứ hai được xử lý sau một lần thử").isNotNull();
+      assertThat(first).as("ảnh thứ hai vẫn được xử lý").isNotNull();
       assertThat(new String(first.getBody(), StandardCharsets.UTF_8))
           .contains("media.ready", other.toString());
+      // Hai yêu cầu chạy cùng lúc, nên ảnh lành có thể xong trước khi lần thử kia hết hạn.
+      await(() -> !attempts.isEmpty());
       assertThat(attempts).isNotEmpty().allMatch(millis -> millis < 17_000);
       doCallRealMethod().when(objects).readUpload(broken);
       // Lần thử lại: thành công, hoặc đã treo thêm một lần và hết hạn.

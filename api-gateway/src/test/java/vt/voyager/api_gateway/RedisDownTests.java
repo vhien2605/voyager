@@ -45,6 +45,22 @@ class RedisDownTests {
     assertThat(status("POST", "/api/users/me/logout", token)).isEqualTo(503);
   }
 
+  /** TC-023 (M17): gỡ nội dung cần biết vai trò còn hiệu lực; bài viết còn lại như chat. */
+  @Test
+  void refusesModerationButLetsTheRestOfThePostsThrough() throws Exception {
+    String token = ApiGatewayApplicationTests.token();
+
+    assertThat(status("DELETE", "/api/moderation/posts/1", token)).isEqualTo(503);
+    assertThat(status("DELETE", "/api/moderation/comments/1", token)).isEqualTo(503);
+    assertThat(status("DELETE", "/api/%6Doderation/posts/1", token)).isEqualTo(503);
+    for (String path : ApiGatewayApplicationTests.POST_PATHS) {
+      if (!path.startsWith("/api/moderation/")) {
+        assertThat(status("GET", path, token)).as(path).isEqualTo(200);
+      }
+    }
+    assertThat(status("GET", "/api/conversations", token)).isEqualTo(200);
+  }
+
   int status(String method, String path, String token) throws Exception {
     return ApiGatewayApplicationTests.send(port, method, path, token).statusCode();
   }

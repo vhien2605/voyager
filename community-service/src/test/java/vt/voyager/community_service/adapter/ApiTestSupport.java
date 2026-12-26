@@ -1,6 +1,14 @@
 package vt.voyager.community_service.adapter;
 
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpHeaders;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.util.Optional;
 import java.util.UUID;
+import javax.net.ssl.SSLSession;
+import vt.voyager.community_service.adapter.inbound.facade.PublishingFacade;
 import org.junit.jupiter.api.AfterEach;
 import org.springframework.amqp.core.MessageBuilder;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
@@ -47,6 +55,8 @@ abstract class ApiTestSupport extends HttpTestSupport {
 
   static final FakeUserService USERS = new FakeUserService();
 
+  static final FakeRecommendService RECOMMEND = new FakeRecommendService();
+
   static {
     Startables.deepStart(POSTGRES, REDIS, RABBIT, RUSTFS).join();
     Rustfs.createBuckets(RUSTFS);
@@ -59,14 +69,87 @@ abstract class ApiTestSupport extends HttpTestSupport {
     registry.add("voyager.storage.access-key", () -> Rustfs.ACCESS_KEY);
     registry.add("voyager.storage.secret-key", () -> Rustfs.SECRET_KEY);
     registry.add("spring.cloud.discovery.client.simple.instances.user-service[0].uri", USERS::url);
+    registry.add(
+        "spring.cloud.discovery.client.simple.instances.recommend-service[0].uri", RECOMMEND::url);
   }
 
   @Autowired StringRedisTemplate redis;
   @Autowired RabbitTemplate rabbit;
+  @Autowired PublishingFacade publishingAnswers;
+
+  /**
+   * Bài mới và bản sửa phải chờ chỉ mục tìm kiếm (N28, N30). Với các test không nói về việc chờ, lớp
+   * này đóng vai recommend-service trả "xong" ngay rồi đọc lại bài như người đăng thấy.
+   */
+  boolean indexAnswers = true;
+
+  @Override
+  HttpResponse<String> send(String method, String path, String token, String body) {
+    var response = super.send(method, path, token, body);
+    boolean writesAPost =
+        method.equals("POST") && path.equals("/api/posts")
+            || method.equals("PUT") && path.matches("/api/posts/[0-9a-f-]{36}");
+    if (!indexAnswers || !writesAPost || response.statusCode() > 201) {
+      return response;
+    }
+    var post = json.readTree(response.body());
+    var state = post.path("publishing").path("state").asString("");
+    if (!state.equals("PUBLISHING") && !state.equals("SAVING")) {
+      return response;
+    }
+    var id = UUID.fromString(post.path("id").asString());
+    var waiting =
+        jdbc.queryForList(
+            "select version from post_publishings where post_id = ? and state = 'WAITING'",
+            Long.class,
+            id);
+    waiting.forEach(version -> publishingAnswers.answer(id, version, true));
+    var now = super.send("GET", "/api/posts/" + id, token, null).body();
+    return new Answer(response, now);
+  }
+
+  /** Câu trả lời ban đầu (mã, header) với thân đọc lại sau khi bài đã vào chỉ mục. */
+  private record Answer(HttpResponse<String> first, String body) implements HttpResponse<String> {
+    @Override
+    public int statusCode() {
+      return first.statusCode();
+    }
+
+    @Override
+    public HttpRequest request() {
+      return first.request();
+    }
+
+    @Override
+    public Optional<HttpResponse<String>> previousResponse() {
+      return first.previousResponse();
+    }
+
+    @Override
+    public HttpHeaders headers() {
+      return first.headers();
+    }
+
+    @Override
+    public Optional<SSLSession> sslSession() {
+      return first.sslSession();
+    }
+
+    @Override
+    public URI uri() {
+      return first.uri();
+    }
+
+    @Override
+    public HttpClient.Version version() {
+      return first.version();
+    }
+  }
 
   @AfterEach
   void restore() {
     USERS.recover();
+    RECOMMEND.recover();
     CLOCK.reset();
   }
 
@@ -81,14 +164,6 @@ abstract class ApiTestSupport extends HttpTestSupport {
   }
 
   record Pair(Member a, Member b) {}
-
-  record Chat(Member a, Member b, String id) {}
-
-  Chat chat() {
-    var pair = friends();
-    return new Chat(
-        pair.a(), pair.b(), body(open(pair.a(), pair.b().id())).path("id").asString());
-  }
 
   void publish(String routingKey, String payload) {
     String envelope =
@@ -113,11 +188,5 @@ abstract class ApiTestSupport extends HttpTestSupport {
   long ready(String queue) {
     var info = rabbit.execute(channel -> channel.queueDeclarePassive(queue));
     return info.getMessageCount();
-  }
-
-  static String messageableKey(Member one, Member other) {
-    String x = one.id().toString();
-    String y = other.id().toString();
-    return "community:messageable:" + (x.compareTo(y) < 0 ? x + ":" + y : y + ":" + x);
   }
 }

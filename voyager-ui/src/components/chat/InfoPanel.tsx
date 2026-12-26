@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { ChatAvatar } from '@/components/chat/ChatAvatar'
-import { AddPeopleDialog, ConfirmDialog, RenameDialog } from '@/components/chat/GroupDialogs'
+import { AddPeopleDialog, RenameDialog } from '@/components/chat/GroupDialogs'
+import { ConfirmDialog } from '@/components/common/ConfirmDialog'
 import { SentPictures } from '@/components/chat/SentPictures'
 import { Button } from '@/components/common/Button'
 import { OnlineBadge } from '@/components/social/OnlineBadge'
@@ -264,6 +265,7 @@ export function InfoPanel({
       )}
       {acting === 'leave' && (
         <ConfirmDialog
+          forbidden="Bạn không còn là quản trị viên nhóm."
           title="Rời nhóm?"
           action="Rời nhóm"
           run={leave}
@@ -278,6 +280,7 @@ export function InfoPanel({
       )}
       {typeof acting === 'object' && (
         <ConfirmDialog
+          forbidden="Bạn không còn là quản trị viên nhóm."
           title={`Xoá ${isolate(personName(acting.remove))} khỏi nhóm?`}
           action="Xoá khỏi nhóm"
           run={() => messageService.removeMember(conversationId, acting.remove.userId)}

@@ -20,11 +20,11 @@ public class NotificationFacade {
   public BellResponse open(UUID me, Long cursor, int size) {
     var found = bell.open(me, cursor, size);
     return new BellResponse(
-        found.items().stream().map(NotificationFacade::line).toList(), found.nextCursor());
+        found.items().stream().map(it -> line(it, null)).toList(), found.nextCursor());
   }
 
   /** Một dòng của chuông, dùng chung cho REST và tin đẩy. */
-  static BellResponse.Line line(BellResult.Line it) {
+  static BellResponse.Line line(BellResult.Line it, Boolean merged) {
     return new BellResponse.Line(
         it.id(),
         it.kind(),
@@ -39,7 +39,13 @@ public class NotificationFacade {
                         person.displayName(),
                         new BellResponse.AvatarResponse(person.url512(), person.url128())))
             .toList(),
-        it.peopleCount());
+        it.peopleCount(),
+        it.position(),
+        it.postId(),
+        it.commentId(),
+        it.contentKind(),
+        it.contentAt(),
+        merged);
   }
 
   public int unreadCount(UUID me) {

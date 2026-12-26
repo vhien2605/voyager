@@ -36,7 +36,7 @@ class PictureProcessorTest {
     boolean turned = orientation >= 5;
     assertThat(new int[] {result.width(), result.height()})
         .containsExactly(turned ? 400 : 600, turned ? 600 : 400);
-    for (byte[] jpeg : new byte[][] {result.large(), result.small()}) {
+    for (byte[] jpeg : new byte[][] {result.large(), result.medium(), result.small()}) {
       assertThat(corners(read(jpeg))).isEqualTo(UPRIGHT[orientation - 1]);
       assertNoMetadata(jpeg);
     }
@@ -58,24 +58,35 @@ class PictureProcessorTest {
     }
   }
 
-  /** Ảnh nhỏ giữ nguyên cỡ; 2048 và 480 là trần. */
+  /** Ảnh nhỏ giữ nguyên cỡ; 2048, 1080 và 480 là trần. */
   @ParameterizedTest
   @CsvSource({
-    "300, 200, 300, 200, 300, 200",
-    "600, 600, 600, 600, 480, 480",
-    "5000, 2500, 2048, 1024, 480, 240",
-    "200, 4000, 102, 2048, 24, 480",
-    "4096, 100, 2048, 50, 480, 12",
-    "3000, 1, 2048, 1, 480, 1"
+    "300, 200, 300, 200, 300, 200, 300, 200",
+    "600, 600, 600, 600, 600, 600, 480, 480",
+    "1000, 800, 1000, 800, 1000, 800, 480, 384",
+    "1600, 1200, 1600, 1200, 1080, 810, 480, 360",
+    "5000, 2500, 2048, 1024, 1080, 540, 480, 240",
+    "200, 4000, 102, 2048, 54, 1080, 24, 480",
+    "4096, 100, 2048, 50, 1080, 26, 480, 12",
+    "3000, 1, 2048, 1, 1080, 1, 480, 1"
   })
   void neverEnlargesAndLimitsTheLongEdge(
-      int width, int height, int largeW, int largeH, int smallW, int smallH) {
+      int width,
+      int height,
+      int largeW,
+      int largeH,
+      int mediumW,
+      int mediumH,
+      int smallW,
+      int smallH) {
     var result = images.processPicture(encode(quadrants(width, height), "png"));
 
     var large = read(result.large());
+    var medium = read(result.medium());
     var small = read(result.small());
     assertThat(new int[] {large.getWidth(), large.getHeight()}).containsExactly(largeW, largeH);
     assertThat(new int[] {result.width(), result.height()}).containsExactly(largeW, largeH);
+    assertThat(new int[] {medium.getWidth(), medium.getHeight()}).containsExactly(mediumW, mediumH);
     assertThat(new int[] {small.getWidth(), small.getHeight()}).containsExactly(smallW, smallH);
   }
 
@@ -86,7 +97,11 @@ class PictureProcessorTest {
 
     assertThat(new int[] {result.width(), result.height()}).containsExactly(1536, 2048);
     assertThat(corners(read(result.large()))).isEqualTo(UPRIGHT[5]);
+    assertThat(corners(read(result.medium()))).isEqualTo(UPRIGHT[5]);
     assertThat(corners(read(result.small()))).isEqualTo(UPRIGHT[5]);
+    var medium = read(result.medium());
+    assertThat(new int[] {medium.getWidth(), medium.getHeight()}).containsExactly(810, 1080);
+    assertNoMetadata(result.medium());
     assertNoMetadata(result.large());
     assertNoMetadata(result.small());
   }
@@ -133,7 +148,7 @@ class PictureProcessorTest {
     var result =
         images.processPicture(jpegWithProfile(encode(source, "jpg"), adobeRgbProfile()));
 
-    for (byte[] jpeg : new byte[][] {result.large(), result.small()}) {
+    for (byte[] jpeg : new byte[][] {result.large(), result.medium(), result.small()}) {
       var image = read(jpeg);
       for (int i = 0; i < 4; i++) {
         var c =

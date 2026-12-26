@@ -46,6 +46,7 @@ import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
 import vt.voyager.media_worker.domain.port.ObjectStoragePort;
+import vt.voyager.media_worker.domain.value.Requester;
 
 /** TC-022, TC-023; FFmpeg, RustFS, RabbitMQ và PostgreSQL thật. */
 @SpringBootTest(
@@ -490,7 +491,7 @@ class VideoIntegrationTest {
         Callable<Void> delivery =
             () -> {
               together.await();
-              facade.processVideo(event, attachment, owner, key);
+              facade.processVideo(event, attachment, owner, key, Requester.COMMUNITY_SERVICE);
               return null;
             };
         for (var done : pool.invokeAll(List.of(delivery, delivery))) {
@@ -585,6 +586,29 @@ class VideoIntegrationTest {
 
   private int chatObjects() {
     return storage.listObjectsV2(b -> b.bucket("voyager-chat")).contents().size();
+  }
+
+  /** TC-004: hàng video cũng nhận yêu cầu của messaging-service và trả đúng nơi. */
+  @Test
+  void answersMessagingServiceOnItsOwnQueue() {
+    UUID attachment = UUID.randomUUID();
+    String envelope =
+        "{\"eventId\":\"%s\",\"type\":\"media.attachment.video.requested\",\"version\":1,"
+                .formatted(UUID.randomUUID())
+            + "\"occurredAt\":\"2026-12-26T00:00:00Z\",\"source\":\"messaging-service\","
+            + "\"payload\":{\"attachmentId\":\"%s\",\"ownerId\":\"%s\",\"objectKey\":\"%s\"}}"
+                .formatted(attachment, UUID.randomUUID(), upload(clip("320x180", 30, "1", "mp4")));
+
+    rabbit.send(
+        "voyager.messaging",
+        "media.attachment.video.requested",
+        new Message(envelope.getBytes(StandardCharsets.UTF_8)));
+
+    Message result = rabbit.receive("messaging.media-result.q", 30_000);
+    assertThat(result).isNotNull();
+    assertThat(new String(result.getBody(), StandardCharsets.UTF_8))
+        .contains("media.attachment.ready", attachment.toString());
+    assertThat(rabbit.receive(RESULTS, 1000)).isNull();
   }
 
   private void request(UUID event, UUID attachment, String key) {

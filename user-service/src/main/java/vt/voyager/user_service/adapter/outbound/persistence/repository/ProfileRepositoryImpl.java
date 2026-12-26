@@ -83,6 +83,16 @@ public class ProfileRepositoryImpl implements ProfileRepository {
   }
 
   @Override
+  public void changePersonalized(UserId userId, boolean personalized) {
+    jpa.changePersonalized(userId.value(), personalized);
+  }
+
+  @Override
+  public void dismissInvite(UserId userId) {
+    jpa.dismissInvite(userId.value());
+  }
+
+  @Override
   public void createIfAbsent(Profile profile) {
     var id = profile.userId().value();
     int inserted =

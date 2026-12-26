@@ -1,5 +1,6 @@
 package vt.voyager.notification_service.adapter.inbound.restful.dto.response;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -12,7 +13,14 @@ public record BellResponse(List<Line> items, Long nextCursor) {
       Instant createdAt,
       boolean read,
       List<PersonResponse> people,
-      int peopleCount) {}
+      int peopleCount,
+      long position,
+      UUID postId,
+      UUID commentId,
+      String contentKind,
+      Instant contentAt,
+      /* Chỉ tin đẩy mới có. */
+      @JsonInclude(JsonInclude.Include.NON_NULL) Boolean merged) {}
 
   public record PersonResponse(
       UUID userId, String username, String displayName, AvatarResponse avatar) {}

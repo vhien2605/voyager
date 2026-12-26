@@ -2,7 +2,6 @@ import { http } from './http'
 import type {
   ActivityList,
   Avatar,
-  PeoplePage,
   Preferences,
   ProfileUpdate,
   PublicProfile,
@@ -20,10 +19,18 @@ export const userService = {
     (await http.put<UserProfile>('/users/me/visibility', { visibility })).data,
   getByUsername: async (username: string) =>
     (await http.get<PublicProfile>(`/users/by-username/${encodeURIComponent(username)}`)).data,
-  searchPeople: async (q: string, page: number) =>
-    (await http.get<PeoplePage>('/users', { params: { q, page, size: 20 } })).data,
   putPreferences: async (preferences: Preferences) =>
     (await http.put<Preferences>('/users/me/preferences', preferences)).data,
+  setPersonalization: async (enabled: boolean) => {
+    await http.put('/users/me/preferences/personalization', { enabled })
+  },
+  /** Chỉ thay sở thích; phong cách, ngân sách giữ nguyên. */
+  putInterests: async (interests: string[]) => {
+    await http.put('/users/me/preferences/interests', { interests })
+  },
+  dismissInvite: async () => {
+    await http.put('/users/me/preferences/invite', { dismissed: true })
+  },
   /** File đi thẳng tới kho ảnh bằng link ký sẵn, không qua service và không kèm token. */
   uploadAvatar: async (file: File) => {
     const ticket = (

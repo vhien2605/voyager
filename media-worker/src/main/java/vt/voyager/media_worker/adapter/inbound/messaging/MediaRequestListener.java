@@ -18,6 +18,7 @@ import vt.voyager.media_worker.adapter.configuration.MessagingConfig;
 import vt.voyager.media_worker.adapter.configuration.RetryProperties;
 import vt.voyager.media_worker.adapter.inbound.facade.MediaFacade;
 import vt.voyager.media_worker.domain.exception.ProcessingStoppedException;
+import vt.voyager.media_worker.domain.value.Requester;
 
 /**
  * Manual ack. Lỗi hạ tầng thì gửi bản sao sang hàng chờ rồi mới ack, nên consumer không bị chặn.
@@ -69,10 +70,18 @@ public class MediaRequestListener {
         media.delete(request.eventId(), request.assetId());
       } else if (request.video()) {
         media.processVideo(
-            request.eventId(), request.attachmentId(), request.userId(), request.objectKey());
+            request.eventId(),
+            request.attachmentId(),
+            request.userId(),
+            request.objectKey(),
+            request.requester());
       } else if (request.attachmentId() != null) {
         media.processAttachment(
-            request.eventId(), request.attachmentId(), request.userId(), request.objectKey());
+            request.eventId(),
+            request.attachmentId(),
+            request.userId(),
+            request.objectKey(),
+            request.requester());
       } else {
         synchronized (avatarTurn) {
           media.process(
@@ -123,7 +132,11 @@ public class MediaRequestListener {
     try {
       if (request.attachmentId() != null) {
         media.abandonAttachment(
-            request.eventId(), request.attachmentId(), request.userId(), request.objectKey());
+            request.eventId(),
+            request.attachmentId(),
+            request.userId(),
+            request.objectKey(),
+            request.requester());
       } else if (request.assetId() == null) {
         media.abandon(
             request.eventId(), request.userId(), request.requestSeq(), request.objectKey());
@@ -140,9 +153,10 @@ public class MediaRequestListener {
     UUID eventId = UUID.fromString(envelope.required("eventId").asString());
     JsonNode payload = envelope.required("payload");
     String type = envelope.required("type").asString();
+    Requester requester = requester(envelope.path("source").asString(""));
     if ("media.delete.requested".equals(type)) {
       UUID assetId = UUID.fromString(payload.required("assetId").asString());
-      return new Request(eventId, assetId, null, null, 0, null, false);
+      return new Request(eventId, assetId, null, null, 0, null, false, requester);
     }
     boolean video = "media.attachment.video.requested".equals(type);
     if (video || "media.attachment.image.requested".equals(type)) {
@@ -153,7 +167,8 @@ public class MediaRequestListener {
           UUID.fromString(payload.required("ownerId").asString()),
           0,
           payload.required("objectKey").asString(),
-          video);
+          video,
+          requester);
     }
     return new Request(
         eventId,
@@ -162,7 +177,17 @@ public class MediaRequestListener {
         UUID.fromString(payload.required("userId").asString()),
         payload.required("requestSeq").asLong(),
         payload.required("objectKey").asString(),
-        false);
+        false,
+        requester);
+  }
+
+  /** Vắng mặt là community-service; nơi lạ thì không đoán, message vào DLQ. */
+  private static Requester requester(String source) {
+    return switch (source) {
+      case "", "community-service" -> Requester.COMMUNITY_SERVICE;
+      case "messaging-service" -> Requester.MESSAGING_SERVICE;
+      default -> throw new IllegalArgumentException("source lạ");
+    };
   }
 
   /**
@@ -176,5 +201,6 @@ public class MediaRequestListener {
       UUID userId,
       long requestSeq,
       String objectKey,
-      boolean video) {}
+      boolean video,
+      Requester requester) {}
 }

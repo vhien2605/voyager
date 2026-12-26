@@ -16,6 +16,7 @@ import vt.voyager.notification_service.adapter.configuration.MessagingConfig;
 import vt.voyager.notification_service.adapter.inbound.facade.ChatSignalFacade;
 import vt.voyager.notification_service.adapter.inbound.facade.ChatSignalFacade.ConversationSignal;
 import vt.voyager.notification_service.adapter.inbound.facade.ChatSignalFacade.MessageSignal;
+import vt.voyager.notification_service.adapter.inbound.facade.ChatSignalFacade.PostSignal;
 import vt.voyager.notification_service.adapter.inbound.facade.ChatSignalFacade.Receipt;
 import vt.voyager.notification_service.adapter.inbound.facade.ChatSignalFacade.ReceiptsSignal;
 
@@ -67,6 +68,18 @@ public class ChatSignalListener {
               new Receipt(id(one, "userId"), number(one, "deliveredSeq"), number(one, "readSeq")));
         }
         send(it, "chat.receipts", new ReceiptsSignal(id(it, "conversationId"), receipts));
+      }
+      case "signal.post.changed" -> {
+        var it = envelope.required("payload");
+        var comment = it.path("commentId");
+        send(
+            it,
+            "post.changed",
+            new PostSignal(
+                id(it, "postId"),
+                comment.isNull() || comment.isMissingNode()
+                    ? null
+                    : UUID.fromString(comment.asString())));
       }
       default -> log.warn("Bỏ qua event chat loại chưa biết: {}", type);
     }

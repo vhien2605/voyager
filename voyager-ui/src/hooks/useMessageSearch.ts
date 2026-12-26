@@ -18,6 +18,8 @@ export interface SearchView {
   messages: SearchHit[]
   cursor: string | null
   more: 'idle' | 'loading' | 'failed'
+  /** Trang đầu chưa tìm được trong tin nhắn; chỉ có cuộc trùng tên. */
+  unavailable: boolean
   /** Số kết quả của trang đầu, để đọc một lần cho mỗi lần tìm. */
   total: string
 }
@@ -30,10 +32,18 @@ const EMPTY: SearchView = {
   messages: [],
   cursor: null,
   more: 'idle',
+  unavailable: false,
   total: '',
 }
 
-const totalOf = ({ conversations, messages, nextCursor }: SearchPage) => {
+export const UNAVAILABLE = 'Tạm thời chưa tìm được trong tin nhắn'
+
+const totalOf = ({ conversations, messages, nextCursor, messagesUnavailable }: SearchPage) => {
+  // Không biết tin nhắn có hay không: không đọc "Tìm thấy 0 kết quả".
+  if (messagesUnavailable) {
+    const names = conversations.length
+    return `${names ? `Tìm thấy ${names} kết quả. ` : ''}${UNAVAILABLE}.`
+  }
   const count = conversations.length + messages.length
   return `Tìm thấy ${nextCursor ? 'hơn ' : ''}${count} kết quả.`
 }
@@ -84,6 +94,7 @@ export function useMessageSearch(conversationId?: string) {
             messages: page.messages,
             cursor: page.nextCursor,
             more: 'idle',
+            unavailable: page.messagesUnavailable,
             total: totalOf(page),
           })
         },
@@ -113,27 +124,27 @@ export function useMessageSearch(conversationId?: string) {
     paging.current = true
     const mine = turn.current
     setFound({ ...found, more: 'loading' })
-    messageService.search(word, conversationId, found.cursor).then(
-      (page) => {
-        if (mine !== turn.current) return
-        paging.current = false
-        take(page)
-        setFound(
-          (old) =>
-            old && {
-              ...old,
-              messages: [...old.messages, ...page.messages],
-              cursor: page.nextCursor,
-              more: 'idle',
-            },
-        )
-      },
-      () => {
-        if (mine !== turn.current) return
-        paging.current = false
-        setFound((old) => old && { ...old, more: 'failed' })
-      },
-    )
+    // Giữ các tin đang có và con trỏ để hỏi lại đúng trang đó.
+    const failed = () => {
+      if (mine !== turn.current) return
+      paging.current = false
+      setFound((old) => old && { ...old, more: 'failed' })
+    }
+    messageService.search(word, conversationId, found.cursor).then((page) => {
+      if (mine !== turn.current) return
+      if (page.messagesUnavailable) return failed()
+      paging.current = false
+      take(page)
+      setFound(
+        (old) =>
+          old && {
+            ...old,
+            messages: [...old.messages, ...page.messages],
+            cursor: page.nextCursor,
+            more: 'idle',
+          },
+      )
+    }, failed)
   }
 
   return {

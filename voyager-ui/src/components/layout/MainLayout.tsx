@@ -27,7 +27,7 @@ const tab = ({ isActive }: { isActive: boolean }) =>
   cn(TAB, isActive ? 'border-primary text-primary' : 'border-transparent text-ink-2')
 
 /** Các màn cộng đồng trải hết bề ngang, nền xám nhạt, tự chia cột. */
-const COMMUNITY = /^\/(friends|people|u|notifications)(\/|$)/
+const COMMUNITY = /^\/(friends|search|u|notifications|posts|hashtag)(\/|$)/
 
 /** Khung chat cao đúng bằng cửa sổ: tin cuộn bên trong, ô soạn luôn thấy được. */
 const CHAT = /^\/messages(\/|$)/
@@ -70,7 +70,8 @@ export function MainLayout() {
   const atHome = pathname === PATHS.home
   // Lưới địa điểm cần rộng hơn cột đọc của các màn khác.
   const explore = pathname === PATHS.explore
-  const community = COMMUNITY.test(pathname)
+  // Đã đăng nhập thì trang chủ là bảng tin, cùng kiểu với các màn cộng đồng.
+  const community = COMMUNITY.test(pathname) || (atHome && !!user)
   const chat = CHAT.test(pathname)
   const [logoutFailed, setLogoutFailed] = useState(false)
 
@@ -114,8 +115,8 @@ export function MainLayout() {
                 className="order-last flex h-12 w-full items-stretch gap-1 md:order-none md:mx-auto md:h-full md:w-auto"
               >
                 <NavLink
-                  to={PATHS.people}
-                  aria-label="Tìm người"
+                  to={PATHS.search}
+                  aria-label="Tìm kiếm"
                   className={(state) => cn(tab(state), 'md:hidden')}
                 >
                   <span aria-hidden className="material-symbols-outlined">
@@ -212,7 +213,7 @@ export function MainLayout() {
       {/* Trang chủ trải hết bề ngang, các màn khác giữ cột đọc. */}
       <main
         className={cn(
-          atHome && 'p-4',
+          atHome && !community && 'p-4',
           chat && 'flex min-h-0 flex-1 flex-col',
           !atHome && !community && !chat && 'mx-auto p-6',
           !atHome && !community && !chat && (explore ? 'max-w-[96rem]' : 'max-w-6xl'),

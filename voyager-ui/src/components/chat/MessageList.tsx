@@ -1,8 +1,10 @@
 import { memo, useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { ChatAvatar } from '@/components/chat/ChatAvatar'
 import { MessagePictures } from '@/components/chat/MessagePictures'
+import { PostShareCard } from '@/components/chat/PostShareCard'
 import type { PendingMessage, LocalPicture } from '@/contexts/chatStore'
 import { useActiveRow, useRowState, type ActiveRow } from '@/hooks/useActiveRow'
+import { usePostCards, type CardState } from '@/hooks/usePostCards'
 import type { Attachment, ChatMember, ChatMessage, ChatPerson, ChatQuote } from '@/types/api'
 import {
   messageTime,
@@ -135,11 +137,16 @@ interface RowActions {
   jump: (seq: number) => void
   cancel: (message: PendingMessage) => void
   view: (seq: number, id: string, opener: HTMLElement) => void
+  retryCards: () => void
+  renewCard: (postId: string) => Promise<unknown>
 }
 
 interface RowProps {
   conversationId: string
   attachments?: Attachment[]
+  /** Bài được chia sẻ trong tin, và câu trả lời về thẻ của nó. */
+  postId?: string
+  card?: CardState
   mine: boolean
   recalled: boolean
   quote?: ChatQuote
@@ -207,6 +214,8 @@ function sameRow(a: RowProps, b: RowProps) {
 const MessageRow = memo(function MessageRow({
   conversationId,
   attachments,
+  postId,
+  card,
   mine,
   recalled,
   quote,
@@ -241,8 +250,9 @@ const MessageRow = memo(function MessageRow({
   const quoted = quote && quoteWords(quote)
   const sending = waiting?.pictures
   const count = recalled ? 0 : attachments?.length || sending?.length || 0
-  // Tin chỉ có ảnh không có bong bóng rỗng: điểm đứng của tin phủ lên các ảnh.
-  const bare = count > 0 && !text
+  const extra = count > 0 || !!postId
+  // Tin chỉ có ảnh hay thẻ bài không có bong bóng rỗng: điểm đứng của tin phủ lên chúng.
+  const bare = extra && !text
   const holdsVideo = attachments?.length
     ? attachments[0].kind === 'VIDEO'
     : !!sending && uploaded(sending) === 'video'
@@ -309,9 +319,9 @@ const MessageRow = memo(function MessageRow({
           <div
             className={cn(
               'flex max-w-full',
-              count > 0 && 'flex-col gap-1',
-              count > 0 && (mine ? 'items-end' : 'items-start'),
-              (active || quote || count > 0) && 'relative',
+              extra && 'flex-col gap-1',
+              extra && (mine ? 'items-end' : 'items-start'),
+              (active || quote || extra) && 'relative',
             )}
           >
             <p
@@ -336,7 +346,7 @@ const MessageRow = memo(function MessageRow({
             >
               {bare ? (
                 <span className="sr-only">
-                  {count} {holdsVideo ? 'video' : 'ảnh'}
+                  {postId ? 'bài viết được chia sẻ' : `${count} ${holdsVideo ? 'video' : 'ảnh'}`}
                 </span>
               ) : recalled ? (
                 mine ? (
@@ -365,6 +375,14 @@ const MessageRow = memo(function MessageRow({
                 sending={sending}
                 tabIndex={current ? 0 : -1}
                 onOpen={on.view}
+              />
+            )}
+            {postId && (
+              <PostShareCard
+                card={card}
+                tabIndex={current ? 0 : -1}
+                onRetry={on.retryCards}
+                renew={() => on.renewCard(postId)}
               />
             )}
           </div>
@@ -486,9 +504,12 @@ export function MessageList({
   onView: (seq: number, id: string, opener: HTMLElement) => void
 }) {
   // Một đối tượng cố định cho mọi dòng, luôn gọi hàm mới nhất.
-  const latest = useRef({ onResend, onReply, onRecall, onJump, onCancel, onView })
+  const { cards, retry, renew } = usePostCards(
+    messages.flatMap((it) => (it.sharedPostId ? [it.sharedPostId] : [])),
+  )
+  const latest = useRef({ onResend, onReply, onRecall, onJump, onCancel, onView, retry, renew })
   useLayoutEffect(() => {
-    latest.current = { onResend, onReply, onRecall, onJump, onCancel, onView }
+    latest.current = { onResend, onReply, onRecall, onJump, onCancel, onView, retry, renew }
   })
   const activeRow = useActiveRow()
   const [on] = useState<RowActions>(() => ({
@@ -502,6 +523,8 @@ export function MessageList({
     jump: (seq) => latest.current.onJump(seq),
     cancel: (message) => latest.current.onCancel(message),
     view: (seq, id, opener) => latest.current.onView(seq, id, opener),
+    retryCards: () => latest.current.retry(),
+    renewCard: (postId) => latest.current.renew(postId),
   }))
   useLayoutEffect(() => activeRow.keep(messages), [activeRow, messages])
 
@@ -542,6 +565,7 @@ export function MessageList({
       at: it.sentAt,
       recalled: it.recalled,
       attachments: it.attachments as Attachment[] | undefined,
+      postId: it.sharedPostId ?? undefined,
       canReply: canReply && it.kind !== 'SYSTEM',
       system:
         it.kind !== 'SYSTEM'
@@ -561,6 +585,7 @@ export function MessageList({
       at: it.createdAt,
       recalled: false,
       attachments: undefined,
+      postId: undefined,
       canReply: false,
       system: undefined,
       reply: who(myId, it.replyTo),
@@ -589,6 +614,7 @@ export function MessageList({
             conversationId={conversationId}
             {...row}
             {...reply}
+            card={row.postId ? cards[row.postId] : undefined}
             now={now}
             separated={separated}
             last={

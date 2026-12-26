@@ -72,6 +72,7 @@ const found = (page: Partial<SearchPage>): SearchPage => ({
   messages: [],
   people: [h.named('binh'), h.named('chi')],
   nextCursor: null,
+  messagesUnavailable: false,
   ...page,
 })
 
@@ -434,5 +435,97 @@ describe('tìm trong một cuộc trò chuyện', () => {
 
     expect(screen.getByText('Bạn không còn xem được cuộc trò chuyện này.')).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Thử lại' })).toBeNull()
+  })
+})
+
+describe('tìm trong tin nhắn đang tạm ngừng', () => {
+  const NOTICE = 'Tạm thời chưa tìm được trong tin nhắn'
+  const down = (page: Partial<SearchPage> = {}) => found({ messagesUnavailable: true, ...page })
+  const spoken = () =>
+    screen
+      .getAllByRole('status')
+      .map((it) => it.textContent)
+      .join(' ')
+  const again = () => screen.getByRole('button', { name: 'Thử lại' })
+
+  it('says so instead of saying nothing was found', async () => {
+    service.search.mockResolvedValue(down())
+    await open()
+    await type('tin')
+
+    expect(screen.getByText(NOTICE)).toBeTruthy()
+    expect(again()).toBeTruthy()
+    expect(screen.queryByText('Không tìm thấy kết quả.')).toBeNull()
+    expect(spoken()).toContain(NOTICE)
+    expect(spoken()).not.toContain('Tìm thấy')
+  })
+
+  it('still shows the conversations found by name', async () => {
+    service.search.mockResolvedValue(down({ conversations: [group] }))
+    await open()
+    await type('đà nẵng')
+
+    expect(links().map((it) => it.textContent)).toEqual([expect.stringContaining('Hội Đà Nẵng')])
+    expect(
+      within(results()!)
+        .getAllByRole('heading')
+        .map((it) => it.textContent),
+    ).toEqual(['Cuộc trò chuyện'])
+    expect(screen.getByText(NOTICE)).toBeTruthy()
+    expect(spoken()).toContain(`Tìm thấy 1 kết quả. ${NOTICE}.`)
+  })
+
+  it('asks again with the same word and shows the messages', async () => {
+    service.search.mockResolvedValueOnce(down())
+    service.search.mockResolvedValueOnce(found({ messages: [hit(1, 'đã có lại')] }))
+    await open()
+    await type('có lại')
+    await c.click(again())
+    await h.settle()
+
+    expect(service.search.mock.calls).toEqual([
+      ['có lại', undefined],
+      ['có lại', undefined],
+    ])
+    expect(links()).toHaveLength(1)
+    expect(screen.queryByText(NOTICE)).toBeNull()
+    expect(document.activeElement).toBe(box())
+  })
+
+  it('keeps the messages and the cursor when the next page cannot be searched', async () => {
+    observer().show(() => false)
+    service.search.mockResolvedValueOnce(
+      found({ messages: [hit(45, 'tin 45')], nextCursor: 'trang2' }),
+    )
+    service.search.mockResolvedValueOnce(down())
+    service.search.mockResolvedValueOnce(found({ messages: [hit(25, 'tin 25')] }))
+    await open()
+    await type('tin')
+    await c.click(screen.getByRole('button', { name: 'Tải thêm' }))
+    await h.settle()
+
+    expect(links().map((it) => it.textContent)).toEqual([expect.stringContaining('tin 45')])
+    expect(screen.queryByText(NOTICE)).toBeNull()
+    await c.click(screen.getByRole('button', { name: 'Thử tải thêm lần nữa' }))
+    await h.settle()
+
+    expect(service.search.mock.lastCall).toEqual(['tin', undefined, 'trang2'])
+    expect(links()).toHaveLength(2)
+  })
+
+  it('drops the answer of the retry when the word has changed', async () => {
+    const slow = c.deferred<SearchPage>()
+    service.search.mockResolvedValueOnce(down())
+    service.search.mockReturnValueOnce(slow.promise)
+    service.search.mockResolvedValueOnce(found({ messages: [hit(2, 'chữ mới')] }))
+    await open()
+    await type('cũ cũ')
+    await c.click(again())
+    await type('mới')
+    slow.resolve(down({ conversations: [group] }))
+    await h.settle()
+
+    expect(links().map((it) => it.textContent)).toEqual([expect.stringContaining('chữ mới')])
+    expect(screen.queryByText(NOTICE)).toBeNull()
   })
 })

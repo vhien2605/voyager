@@ -4,17 +4,16 @@ import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.time.Clock;
 import java.util.HexFormat;
-import java.util.List;
 import java.util.UUID;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import vt.voyager.community_service.adapter.configuration.MediaLinkProperties;
-import vt.voyager.community_service.adapter.inbound.restful.dto.response.AttachmentResponse;
 import vt.voyager.community_service.application.dto.AttachmentView;
 import vt.voyager.community_service.domain.value.AttachmentKind;
 import vt.voyager.community_service.domain.value.AttachmentStatus;
+import vt.voyager.community_service.adapter.inbound.restful.dto.response.PostResponse;
 
 /**
  * Signed link, nơi duy nhất giữ luật giờ và chữ ký; {@code infra/cdn/s3.js} kiểm đúng luật này. Link
@@ -30,14 +29,11 @@ public class MediaLinks {
   private final MediaLinkProperties properties;
   private final Clock clock;
 
-  public List<AttachmentResponse> attachments(List<AttachmentView> files) {
-    return files.stream().map(this::attachment).toList();
-  }
-
-  public AttachmentResponse attachment(AttachmentView it) {
+  /** File của bài viết và bình luận; video không có cỡ giữa. */
+  public PostResponse.File postFile(AttachmentView it) {
     boolean ready = it.status() == AttachmentStatus.READY;
     boolean video = it.kind() == AttachmentKind.VIDEO;
-    return new AttachmentResponse(
+    return new PostResponse.File(
         it.id(),
         it.kind().name(),
         it.status().name(),
@@ -46,6 +42,7 @@ public class MediaLinks {
         it.durationMs(),
         it.error() == null ? null : it.error().name(),
         ready ? link(it.assetId(), video ? "poster.jpg" : "480.jpg") : null,
+        ready && !video ? link(it.assetId(), "1080.jpg") : null,
         ready ? link(it.assetId(), video ? "720.mp4" : "2048.jpg") : null);
   }
 

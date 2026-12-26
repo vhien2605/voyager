@@ -62,6 +62,26 @@ public class MessagingConfig {
         BindingBuilder.bind(reply).to(results).with("media.attachment.failed"));
   }
 
+  /** File của tin nhắn từ messaging-service; kết quả về hàng riêng, khai giống hệt bên đó. */
+  @Bean
+  Declarables messagingServiceMessaging() {
+    var requests = new TopicExchange("voyager.messaging");
+    var results = new TopicExchange("voyager.media");
+    Queue work = durable(WORK_QUEUE);
+    Queue video = durable(VIDEO_QUEUE);
+    Queue reply = durable("messaging.media-result.q");
+    Queue replyDead = QueueBuilder.durable("messaging.media-result.q.dlq").build();
+    return new Declarables(
+        requests,
+        reply,
+        replyDead,
+        BindingBuilder.bind(work).to(requests).with("media.attachment.image.requested"),
+        BindingBuilder.bind(work).to(requests).with("media.delete.requested"),
+        BindingBuilder.bind(video).to(requests).with("media.attachment.video.requested"),
+        BindingBuilder.bind(reply).to(results).with("media.attachment.ready.messaging"),
+        BindingBuilder.bind(reply).to(results).with("media.attachment.failed.messaging"));
+  }
+
   /**
    * Video có hàng riêng để ảnh và lệnh xoá không phải chờ. Exchange, hàng việc, DLQ và binding khai
    * giống hệt community-service.

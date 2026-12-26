@@ -7,6 +7,7 @@ import type { ApiError, ChatMessage, ChatReceipt, Conversation, MessagePage } fr
 import {
   head,
   sentPictures,
+  SHARED_POST,
   mergeMessages,
   mergePointers,
   personName,
@@ -396,7 +397,9 @@ export function useChat(id: string, area: RefObject<ScrollArea | null>) {
           members.current.find((it) => it.userId === userId) ?? store.person(userId)
         const words =
           head(message.text, 200) ||
-          sentPictures(message.attachments.length, message.attachments[0]?.kind)
+          (message.sharedPostId
+            ? SHARED_POST
+            : sentPictures(message.attachments.length, message.attachments[0]?.kind))
         const line = message.system
           ? systemSentence(message.senderId, message.system, store.me ?? '', find)
           : `Tin mới từ ${personName(find(message.senderId))}: ${words}`

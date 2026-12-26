@@ -122,18 +122,22 @@ test('TC-005 tìm người bằng bàn phím rồi mở hồ sơ', async ({ page
   const other = await (await browser.newContext()).newPage()
   await register(other, 'Hoa')
 
-  await other.getByRole('searchbox').focus()
+  // Ô tìm trên thanh đầu trang; từ md trở lên đó là ô duy nhất hiện ra.
+  const box = other.getByRole('combobox', { name: 'Tìm kiếm' })
+  await box.focus()
   await other.keyboard.type(`anh${mark}`)
+  await expect(other.getByRole('option', { name: new RegExp(`Ánh${mark}`) })).toBeVisible()
+  await other.keyboard.press('Enter')
   const results = other.getByRole('list', { name: 'Kết quả' }).getByRole('link')
   await expect(results).toHaveCount(1)
-  await expect(other.getByRole('searchbox')).toBeFocused()
+  await expect(box).toBeFocused()
   await other.screenshot({ path: 'test-results/tim-nguoi.png' })
   await results.focus()
   await other.keyboard.press('Enter')
   await expect(other.getByRole('heading', { name: `Ánh${mark} Nguyen` })).toBeVisible()
   await other.screenshot({ path: 'test-results/ho-so-cong-khai.png' })
   await other.goBack()
-  await expect(other.getByRole('searchbox')).toHaveValue(`anh${mark}`)
+  await expect(box).toHaveValue(`anh${mark}`)
 })
 
 test('TC-007 mời, chấp nhận rồi huỷ kết bạn giữa hai người', async ({ page, browser }) => {
@@ -150,7 +154,10 @@ test('TC-007 mời, chấp nhận rồi huỷ kết bạn giữa hai người', 
   await other.keyboard.press('Enter')
   await expect(other.getByRole('button', { name: 'Huỷ lời mời' })).toBeVisible()
 
-  await page.getByRole('link', { name: 'Bạn bè' }).click()
+  await page
+    .getByRole('navigation', { name: 'Chính' })
+    .getByRole('link', { name: 'Bạn bè' })
+    .click()
   await expect(page.getByText('Lời mời kết bạn (1)')).toBeVisible()
   await page.screenshot({ path: 'test-results/loi-moi.png' })
   await page.getByRole('button', { name: 'Chấp nhận' }).click()

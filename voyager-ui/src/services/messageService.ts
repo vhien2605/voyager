@@ -64,6 +64,10 @@ export const messageService = {
         attachmentIds,
       })
     ).data,
+  /** Gửi thẻ một bài; gửi lặp cùng clientMessageId không ra tin thứ hai. */
+  sharePost: async (id: string, clientMessageId: string, text: string, sharedPostId: string) => {
+    await http.post(`${at(id)}/messages`, { clientMessageId, text, sharedPostId })
+  },
   /** Xin link tải lên, mỗi file một link, đúng thứ tự đã hỏi. */
   requestUploads: async (
     id: string,

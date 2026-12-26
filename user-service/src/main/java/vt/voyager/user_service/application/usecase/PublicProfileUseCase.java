@@ -1,9 +1,12 @@
 package vt.voyager.user_service.application.usecase;
 
+import java.time.Clock;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import vt.voyager.user_service.domain.exception.SearchLimitException;
+import vt.voyager.user_service.domain.port.SearchQuotaPort;
 import vt.voyager.user_service.application.dto.PeoplePageResult;
 import vt.voyager.user_service.application.dto.PublicProfileResult;
 import vt.voyager.user_service.application.dto.SearchPeopleQuery;
@@ -24,6 +27,8 @@ public class PublicProfileUseCase implements PublicProfilePort {
 
   private final PublicProfileQueryPort people;
   private final PreferenceRepository preferences;
+  private final SearchQuotaPort quota;
+  private final Clock clock;
 
   @Override
   public PublicProfileResult view(UUID viewer, UUID target) {
@@ -44,6 +49,12 @@ public class PublicProfileUseCase implements PublicProfilePort {
     require(length(people.fold(text).strip()) >= MIN_TEXT, "q");
     require(query.page() >= 0, "page");
     require(query.size() >= 1 && query.size() <= MAX_SIZE, "size");
+    quota
+        .take(new UserId(query.viewer()), clock.instant())
+        .ifPresent(
+            retryAt -> {
+              throw new SearchLimitException(retryAt);
+            });
     // Lấy thừa một người để biết còn trang sau không.
     var found =
         people.search(

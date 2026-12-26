@@ -82,9 +82,9 @@ public class RabbitOutboxRelay {
           pending.forEach(
               it ->
                   channel.send(
-                      ChatExchange.NAME,
+                      CommunityExchange.NAME,
                       it.type(),
-                      ChatExchange.envelope(
+                      CommunityExchange.envelope(
                           it.eventId(), it.type(), it.createdAt().toInstant(), it.payload())));
           channel.waitForConfirmsOrDie(CONFIRM_TIMEOUT_MS);
           return null;

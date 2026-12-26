@@ -27,7 +27,7 @@ class TokenRevocationFilter implements WebFilter {
 
   /** So theo từng đoạn đã giải mã như bộ định tuyến, nên %61dmin cũng là admin. */
   private static final List<PathPattern> SENSITIVE =
-      Stream.of("/api/admin/**", "/api/ai/**", "/api/users/me/logout")
+      Stream.of("/api/admin/**", "/api/ai/**", "/api/moderation/**", "/api/users/me/logout")
           .map(PathPatternParser.defaultInstance::parse)
           .toList();
   private static final Logger LOG = LoggerFactory.getLogger(TokenRevocationFilter.class);

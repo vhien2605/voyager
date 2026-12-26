@@ -3,6 +3,7 @@ package vt.voyager.user_service.adapter.inbound.restful.controller;
 import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -10,11 +11,15 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import vt.voyager.user_service.adapter.inbound.facade.AdminFacade;
 import vt.voyager.user_service.adapter.inbound.facade.ProfileFacade;
 import vt.voyager.user_service.adapter.inbound.restful.RealmRoles;
 import vt.voyager.user_service.adapter.inbound.restful.dto.request.ConsentRequest;
+import vt.voyager.user_service.adapter.inbound.restful.dto.request.InterestsRequest;
+import vt.voyager.user_service.adapter.inbound.restful.dto.request.InviteRequest;
+import vt.voyager.user_service.adapter.inbound.restful.dto.request.PersonalizationRequest;
 import vt.voyager.user_service.adapter.inbound.restful.dto.request.PreferenceRequest;
 import vt.voyager.user_service.adapter.inbound.restful.dto.request.UpdateProfileRequest;
 import vt.voyager.user_service.adapter.inbound.restful.dto.request.UsernameRequest;
@@ -70,5 +75,25 @@ public class ProfileController {
   public PreferenceResponse putPreferences(
       @AuthenticationPrincipal Jwt jwt, @RequestBody PreferenceRequest request) {
     return facade.putMyPreferences(UUID.fromString(jwt.getSubject()), request);
+  }
+
+  @PutMapping("/preferences/interests")
+  public PreferenceResponse putInterests(
+      @AuthenticationPrincipal Jwt jwt, @RequestBody InterestsRequest request) {
+    return facade.putMyInterests(UUID.fromString(jwt.getSubject()), request.interests());
+  }
+
+  @PutMapping("/preferences/personalization")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  public void putPersonalization(
+      @AuthenticationPrincipal Jwt jwt, @RequestBody PersonalizationRequest request) {
+    facade.changeMyPersonalization(UUID.fromString(jwt.getSubject()), request.enabled());
+  }
+
+  @PutMapping("/preferences/invite")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  public void putInvite(
+      @AuthenticationPrincipal Jwt jwt, @RequestBody InviteRequest request) {
+    facade.dismissMyInvite(UUID.fromString(jwt.getSubject()), request.dismissed());
   }
 }

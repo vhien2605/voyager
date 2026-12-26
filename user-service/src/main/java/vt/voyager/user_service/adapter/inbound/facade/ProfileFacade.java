@@ -1,5 +1,6 @@
 package vt.voyager.user_service.adapter.inbound.facade;
 
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -8,6 +9,7 @@ import org.springframework.transaction.annotation.Transactional;
 import vt.voyager.user_service.adapter.inbound.restful.dto.request.PreferenceRequest;
 import vt.voyager.user_service.adapter.inbound.restful.dto.request.UpdateProfileRequest;
 import vt.voyager.user_service.adapter.inbound.restful.dto.response.AvatarResponse;
+import vt.voyager.user_service.adapter.inbound.restful.dto.response.MyPreferencesResponse;
 import vt.voyager.user_service.adapter.inbound.restful.dto.response.PreferenceResponse;
 import vt.voyager.user_service.adapter.inbound.restful.dto.response.ProfileResponse;
 import vt.voyager.user_service.application.dto.ChangeUsernameCommand;
@@ -81,6 +83,21 @@ public class ProfileFacade {
   }
 
   @Transactional
+  public PreferenceResponse putMyInterests(UUID userId, List<String> interests) {
+    return toResponse(commands.putMyInterests(userId, interests));
+  }
+
+  @Transactional
+  public void changeMyPersonalization(UUID userId, Boolean enabled) {
+    commands.changeMyPersonalization(userId, enabled);
+  }
+
+  @Transactional
+  public void dismissMyInvite(UUID userId, Boolean dismissed) {
+    commands.dismissMyInvite(userId, dismissed);
+  }
+
+  @Transactional
   public Map<String, Boolean> putMyConsent(UUID userId, String dataGroup, Boolean enabled) {
     return commands.putMyConsent(new PutMyConsentCommand(userId, dataGroup, enabled));
   }
@@ -101,7 +118,13 @@ public class ProfileFacade {
         result.birthDate(),
         result.visibility(),
         result.version(),
-        toResponse(result.preferences()),
+        new MyPreferencesResponse(
+            result.preferences().styles(),
+            result.preferences().interests(),
+            result.preferences().budgetMinor(),
+            result.preferences().budgetCurrency(),
+            result.personalized(),
+            result.inviteDismissed()),
         new AvatarResponse(
             result.avatar().status(),
             result.avatar().url512(),

@@ -1,9 +1,14 @@
 package vt.voyager.community_service.domain.event;
 
 public sealed interface DomainEvent
-    permits MessageCreated,
-        MessageChanged,
-        ConversationChanged,
-        ImageRequested,
+    permits ImageRequested,
         VideoRequested,
-        MediaDeleteRequested {}
+        MediaDeleteRequested,
+        ContentRemoved,
+        CommentCreated,
+        CommentsDeleted,
+        PostFilesChanged,
+        PostMentioned,
+        PostReactionChanged,
+        PostIndexRequested,
+        PostIndexChanged {}

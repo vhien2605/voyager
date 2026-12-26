@@ -55,6 +55,7 @@ export function VisibilityPicker({
           ))}
         </select>
       </label>
+      <p className="text-xs text-ink-2">Bài viết đã đăng giữ nguyên mức xem của từng bài.</p>
     </div>
   )
 }

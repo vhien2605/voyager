@@ -13,6 +13,7 @@ import vt.voyager.media_worker.domain.event.MediaAttachmentReady;
 import vt.voyager.media_worker.domain.event.MediaFailed;
 import vt.voyager.media_worker.domain.event.MediaReady;
 import vt.voyager.media_worker.domain.port.EventPublisherPort;
+import vt.voyager.media_worker.domain.value.Requester;
 
 @Component
 @RequiredArgsConstructor
@@ -23,6 +24,11 @@ public class OutboxEventPublisherAdapter implements EventPublisherPort {
 
   @Override
   public void publish(DomainEvent event) {
+    publish(event, null);
+  }
+
+  @Override
+  public void publish(DomainEvent event, Requester requester) {
     String type =
         switch (event) {
           case MediaReady ignored -> "media.ready";
@@ -32,6 +38,11 @@ public class OutboxEventPublisherAdapter implements EventPublisherPort {
         };
     outbox.save(
         new JpaOutboxEvent(
-            UUID.randomUUID(), type, json.writeValueAsString(event), clock.instant(), null));
+            UUID.randomUUID(),
+            type,
+            json.writeValueAsString(event),
+            clock.instant(),
+            null,
+            requester));
   }
 }

@@ -14,6 +14,7 @@ import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { useNotifications } from '@/hooks/useNotifications'
 import { ConnectionList } from '@/pages/PublicProfile/ConnectionList'
 import { FriendsPreview } from '@/pages/PublicProfile/FriendsPreview'
+import { ProfilePosts } from '@/pages/PublicProfile/ProfilePosts'
 import { socialService } from '@/services/socialService'
 import { userService } from '@/services/userService'
 import type { ApiError, ConnectionKind, PeopleList, PublicProfile } from '@/types/api'
@@ -35,11 +36,26 @@ function Tags({ title, codes, names }: { title: string; codes: string[]; names: 
   )
 }
 
-function About({ profile, friends }: { profile: PublicProfile; friends?: PeopleList }) {
+function About({
+  profile,
+  friends,
+  column,
+}: {
+  profile: PublicProfile
+  friends?: PeopleList
+  /** Nằm cạnh mục Bài viết thì xếp một cột. */
+  column: boolean
+}) {
   const styles = profile.styles ?? []
   const interests = profile.interests ?? []
   return (
-    <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+    <div
+      className={cn(
+        'grid grid-cols-1 items-start gap-4',
+        // Cạnh mục Bài viết: màn hẹp ẩn đi (đã có tab Giới thiệu), không để dưới danh sách dài.
+        column ? 'max-md:hidden' : 'md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]',
+      )}
+    >
       <div className="space-y-4">
         <section className="rounded-3xl bg-white p-5 shadow-card">
           <h2 className="font-display text-lg font-bold">Giới thiệu</h2>
@@ -94,6 +110,8 @@ export function PublicProfilePage() {
   // Chỉ người xem được hồ sơ đầy đủ mới xem được danh sách.
   const openId = profile?.styles ? profile.userId : undefined
   const [friends, setFriends] = useState<PeopleList & { of: string }>()
+  /** Người mà mục Bài viết trả 404: trang giữ như khi chưa có mục đó. */
+  const [postsMissing, setPostsMissing] = useState<string>()
   useDocumentTitle(profile ? profile.displayName : 'Hồ sơ')
 
   useEffect(() => {
@@ -141,6 +159,8 @@ export function PublicProfilePage() {
   const shownFriends = friends?.of === openId ? friends : undefined
   const kind = TABS.find((it) => it.path === tab)?.path
   const reload = () => setVersion((it) => it + 1)
+  const posts = postsMissing !== profile.userId
+  const withPosts = posts && !(profile.styles && (kind || tab === 'about'))
 
   return (
     <>
@@ -200,7 +220,11 @@ export function PublicProfilePage() {
               aria-label="Mục hồ sơ"
               className="mx-4 flex flex-wrap gap-1 border-t border-line md:mx-10"
             >
-              {[{ path: undefined, label: 'Giới thiệu' }, ...TABS].map(({ path, label }) => (
+              {[
+                ...(posts ? [{ path: undefined, label: 'Bài viết' }] : []),
+                { path: posts ? 'about' : undefined, label: 'Giới thiệu' },
+                ...TABS,
+              ].map(({ path, label }) => (
                 <NavLink
                   key={label}
                   end
@@ -221,11 +245,30 @@ export function PublicProfilePage() {
           )}
         </div>
       </div>
-      <div className="mx-auto max-w-5xl p-4">
+      <div
+        className={cn(
+          'mx-auto max-w-5xl p-4',
+          // Từ màn vừa thì phần giới thiệu sang cột trái, mục Bài viết ở cột phải.
+          withPosts &&
+            'grid grid-cols-1 items-start gap-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]',
+        )}
+      >
         {profile.styles && kind && (
           <ConnectionList key={profile.userId + kind} userId={profile.userId} kind={kind} />
         )}
-        {profile.styles && !kind && <About profile={profile} friends={shownFriends} />}
+        {withPosts && profile.styles && (
+          <div className="min-w-0 md:order-2">
+            <ProfilePosts
+              key={`${profile.userId}:${profile.relationship}`}
+              userId={profile.userId}
+              relationship={profile.relationship}
+              onMissing={setPostsMissing}
+            />
+          </div>
+        )}
+        {profile.styles && !kind && (
+          <About profile={profile} friends={shownFriends} column={withPosts} />
+        )}
         {!profile.styles && (
           <section className="flex items-center gap-4 rounded-3xl bg-white p-5 shadow-card">
             <span
@@ -241,6 +284,16 @@ export function PublicProfilePage() {
               <p className="text-ink-2">Bạn chỉ thấy tên, @username và ảnh đại diện.</p>
             </div>
           </section>
+        )}
+        {withPosts && !profile.styles && (
+          <div className="min-w-0">
+            <ProfilePosts
+              key={`${profile.userId}:${profile.relationship}`}
+              userId={profile.userId}
+              relationship={profile.relationship}
+              onMissing={setPostsMissing}
+            />
+          </div>
         )}
       </div>
     </>

@@ -2,9 +2,11 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FriendActions } from '@/components/social/FriendActions'
+import { forgetKeptLists } from '@/hooks/usePostList'
 import { socialService } from '@/services/socialService'
 import type { Relationship } from '@/types/api'
 
+vi.mock('@/hooks/usePostList', () => ({ forgetKeptLists: vi.fn() }))
 vi.mock('@/services/socialService', () => ({
   socialService: { invite: vi.fn(), accept: vi.fn(), removeRequest: vi.fn(), unfriend: vi.fn() },
 }))
@@ -45,6 +47,7 @@ describe('FriendActions', () => {
     click('Chấp nhận')
 
     expect(await screen.findByRole('button', { name: 'Bạn bè' })).toBeTruthy()
+    expect(forgetKeptLists).toHaveBeenCalled()
   })
 
   it('asks before unfriending', async () => {

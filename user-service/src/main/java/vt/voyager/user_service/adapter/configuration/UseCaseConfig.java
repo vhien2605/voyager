@@ -6,6 +6,10 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.annotation.EnableScheduling;
+import vt.voyager.user_service.application.port.inbound.SearchHistoryPort;
+import vt.voyager.user_service.application.usecase.SearchHistoryUseCase;
+import vt.voyager.user_service.domain.port.SearchQuotaPort;
+import vt.voyager.user_service.domain.repository.SearchHistoryRepository;
 import vt.voyager.user_service.application.port.inbound.ActivityPort;
 import vt.voyager.user_service.application.port.inbound.AdministrationPort;
 import vt.voyager.user_service.application.port.inbound.AiProfileQueryPort;
@@ -13,6 +17,7 @@ import vt.voyager.user_service.application.port.inbound.AvatarPort;
 import vt.voyager.user_service.application.port.inbound.CredentialChangePort;
 import vt.voyager.user_service.application.port.inbound.EmailSyncPort;
 import vt.voyager.user_service.application.port.inbound.InternalSocialPort;
+import vt.voyager.user_service.application.port.outbound.CircleQueryPort;
 import vt.voyager.user_service.application.port.inbound.ProfileCommandPort;
 import vt.voyager.user_service.application.port.inbound.ProfileQueryPort;
 import vt.voyager.user_service.application.port.inbound.PublicProfilePort;
@@ -88,8 +93,17 @@ public class UseCaseConfig {
 
   @Bean
   PublicProfilePort publicProfilePort(
-      PublicProfileQueryPort people, PreferenceRepository preferences) {
-    return new PublicProfileUseCase(people, preferences);
+      PublicProfileQueryPort people,
+      PreferenceRepository preferences,
+      SearchQuotaPort quota,
+      Clock clock) {
+    return new PublicProfileUseCase(people, preferences, quota, clock);
+  }
+
+  @Bean
+  SearchHistoryPort searchHistoryPort(
+      SearchHistoryRepository histories, PublicProfileQueryPort people, Clock clock) {
+    return new SearchHistoryUseCase(histories, people, clock);
   }
 
   @Bean
@@ -162,7 +176,14 @@ public class UseCaseConfig {
 
   @Bean
   InternalSocialPort internalSocialPort(
-      PublicProfileQueryPort people, SocialGraphRepository graph, Clock clock) {
-    return new InternalSocialUseCase(people, graph, clock);
+      PublicProfileQueryPort people,
+      SocialGraphRepository graph,
+      CircleQueryPort circles,
+      ProfileRepository profiles,
+      PreferenceRepository preferences,
+      AccountDirectoryPort accounts,
+      Clock clock) {
+    return new InternalSocialUseCase(
+        people, graph, circles, profiles, preferences, accounts, clock);
   }
 }

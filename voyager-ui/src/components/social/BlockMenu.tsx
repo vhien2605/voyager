@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Button } from '@/components/common/Button'
+import { forgetKeptLists } from '@/hooks/usePostList'
 import { socialService } from '@/services/socialService'
 
 /** Nút ba chấm trên hồ sơ; chặn cần xác nhận vì xoá luôn bạn bè và theo dõi. */
@@ -47,6 +48,7 @@ export function BlockMenu({
     setFailed(false)
     try {
       await socialService.block(userId)
+      forgetKeptLists()
       onBlocked()
     } catch {
       setFailed(true)

@@ -1,0 +1,37 @@
+{
+  "aliases": {"messages": {}},
+  "settings": {
+    "number_of_shards": 1,
+    "number_of_replicas": 0,
+    "refresh_interval": "1s",
+    "gc_deletes": "1h",
+    "merge.policy.expunge_deletes_allowed": 0,
+    "analysis": {
+      "tokenizer": {
+        "triples": {"type": "ngram", "min_gram": 3, "max_gram": 3},
+        "pairs": {"type": "ngram", "min_gram": 2, "max_gram": 2}
+      },
+      "analyzer": {
+        "triples": {"tokenizer": "triples"},
+        "pairs": {"tokenizer": "pairs"}
+      }
+    }
+  },
+  "mappings": {
+    "dynamic": "strict",
+    "_source": {"enabled": false},
+    "properties": {
+      "conversationId": {"type": "keyword"},
+      "seq": {"type": "long"},
+      "sentAt": {"type": "date"},
+      "text": {
+        "type": "text",
+        "analyzer": "triples",
+        "norms": false,
+        "fields": {
+          "pairs": {"type": "text", "analyzer": "pairs", "norms": false, "index_options": "docs"}
+        }
+      }
+    }
+  }
+}
