@@ -39,6 +39,7 @@ import vt.voyager.place_service.domain.repository.IngestCandidateRepository;
 import vt.voyager.place_service.domain.repository.IngestRunRepository;
 import vt.voyager.place_service.domain.repository.OdblExportRepository;
 import vt.voyager.place_service.domain.repository.PhotoCandidateRepository;
+import vt.voyager.place_service.domain.repository.PhotoCategoryRepository;
 import vt.voyager.place_service.domain.repository.PhotoCoverageRepository;
 import vt.voyager.place_service.domain.repository.PlaceWriteRepository;
 import vt.voyager.place_service.domain.repository.RegionRepository;
@@ -99,6 +100,7 @@ public class IngestConfig {
       WikidataEnrichmentRepository enrichment,
       PhotoCandidateRepository photos,
       GoogleLinkRepository googleLinks,
+      PhotoCategoryRepository categories,
       PbfSource source,
       PbfReader reader,
       TransactionRunner tx,
@@ -106,7 +108,8 @@ public class IngestConfig {
       MatchPolicy policy,
       IngestProperties ingest) {
     return new IngestRunWorker(
-        runs, candidates, places, regions, enrichment, photos, googleLinks, source, reader, tx, clock, policy,
+        runs, candidates, places, regions, enrichment, photos, googleLinks, categories, source, reader, tx, clock,
+        policy,
         ingest.staleAfter());
   }
 
@@ -134,26 +137,37 @@ public class IngestConfig {
   WikidataEnrichmentPort wikidataEnrichmentPort(
       WikidataEnrichmentRepository queue,
       PhotoCandidateRepository photos,
+      PhotoCategoryRepository categories,
       WikidataClient client,
       TransactionRunner tx,
       Clock clock) {
-    return new WikidataEnrichmentUseCase(queue, photos, client, tx, clock);
+    return new WikidataEnrichmentUseCase(queue, photos, categories, client, tx, clock);
   }
 
   @Bean
-  CommonsClient commonsClient(CommonsProperties commons, IngestProperties ingest) {
+  MediaWikiCommonsClient commonsClient(CommonsProperties commons, IngestProperties ingest) {
     return new MediaWikiCommonsClient(commons.endpoint(), ingest.userAgent(), commons.timeout());
   }
 
   @Bean
   CommonsPhotoPort commonsPhotoPort(
       PhotoCandidateRepository queue,
-      CommonsClient client,
+      PhotoCategoryRepository categories,
+      MediaWikiCommonsClient client,
       TransactionRunner tx,
       Clock clock,
       CommonsProperties commons) {
     return new CommonsPhotoResolverUseCase(
-        queue, client, tx, clock, commons.maxPhotosPerPlace(), commons.allowedUrlPrefixes(), UUID::randomUUID);
+        queue,
+        categories,
+        client,
+        client,
+        tx,
+        clock,
+        commons.maxPhotosPerPlace(),
+        commons.allowedUrlPrefixes(),
+        UUID::randomUUID,
+        50);
   }
 
   @Bean

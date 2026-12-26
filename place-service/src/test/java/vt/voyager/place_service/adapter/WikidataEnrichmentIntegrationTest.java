@@ -47,6 +47,7 @@ class WikidataEnrichmentIntegrationTest extends IngestTestSupport {
   @Autowired TransactionRunner tx;
   @Autowired org.flywaydb.core.Flyway flyway;
   @Autowired PhotoCandidateRepository photos;
+  @Autowired vt.voyager.place_service.domain.repository.PhotoCategoryRepository categories;
 
   HttpServer wdqs;
   final AtomicReference<String> body = new AtomicReference<>("{\"results\":{\"bindings\":[]}}");
@@ -78,7 +79,7 @@ class WikidataEnrichmentIntegrationTest extends IngestTestSupport {
             URI.create("http://127.0.0.1:" + wdqs.getAddress().getPort() + "/sparql"),
             "Voyager/1.0 (place-ingest)",
             Duration.ofSeconds(5));
-    useCase = new WikidataEnrichmentUseCase(queue, photos, client, tx, clock);
+    useCase = new WikidataEnrichmentUseCase(queue, photos, categories, client, tx, clock);
   }
 
   @AfterEach
@@ -217,6 +218,29 @@ class WikidataEnrichmentIntegrationTest extends IngestTestSupport {
         """);
     useCase.runOnce();
     assertThat(photoCandidates()).extracting(r -> r.get("file_title")).containsExactly("A.jpg", "B.jpg");
+  }
+
+  /** TC-018 (place-coverage): P373 thành Photo Category; Enrichment lại không tạo dòng trùng. */
+  @Test
+  void tc018_p373BecomesAPhotoCategoryOnce() {
+    ingestedPlaceWithoutAccents();
+    body.set(
+        """
+        {"results":{"bindings":[
+          {"item":{"value":"http://www.wikidata.org/entity/Q10"},"cat":{"value":"Hai Van Pass"}}
+        ]}}
+        """);
+    useCase.runOnce();
+    jdbc.update("update wikidata_enrichment set status = 'PENDING'");
+    clock.advance(Duration.ofSeconds(5));
+    useCase.runOnce();
+
+    assertThat(jdbc.queryForList("select place_id, source, title, status from photo_categories"))
+        .singleElement()
+        .satisfies(r -> assertThat(r).containsEntry("place_id", CAU_RONG_OSM.value())
+            .containsEntry("source", "WIKIDATA_P373").containsEntry("title", "Hai Van Pass")
+            .containsEntry("status", "PENDING"));
+    assertThat(queries.getFirst()).contains("wdt:P373");
   }
 
   /** TC-007 kết quả 3 (place-coverage): V10 đưa Enrichment DONE về PENDING một lần. */

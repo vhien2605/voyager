@@ -13,9 +13,11 @@ import vt.voyager.place_service.domain.exception.WikidataUnavailableException;
 import vt.voyager.place_service.domain.port.TransactionRunner;
 import vt.voyager.place_service.domain.port.WikidataClient;
 import vt.voyager.place_service.domain.repository.PhotoCandidateRepository;
+import vt.voyager.place_service.domain.repository.PhotoCategoryRepository;
 import vt.voyager.place_service.domain.repository.WikidataEnrichmentRepository;
 import vt.voyager.place_service.domain.value.EnrichmentItem;
 import vt.voyager.place_service.domain.value.PhotoCandidateSource;
+import vt.voyager.place_service.domain.value.PhotoCategorySource;
 import vt.voyager.place_service.domain.value.WikidataEntity;
 
 /**
@@ -32,6 +34,7 @@ public class WikidataEnrichmentUseCase implements WikidataEnrichmentPort {
 
   private final WikidataEnrichmentRepository queue;
   private final PhotoCandidateRepository photos;
+  private final PhotoCategoryRepository categories;
   private final WikidataClient client;
   private final TransactionRunner tx;
   private final Clock clock;
@@ -43,8 +46,19 @@ public class WikidataEnrichmentUseCase implements WikidataEnrichmentPort {
       WikidataClient client,
       TransactionRunner tx,
       Clock clock) {
+    this(queue, photos, NoPhotoCategories.INSTANCE, client, tx, clock);
+  }
+
+  public WikidataEnrichmentUseCase(
+      WikidataEnrichmentRepository queue,
+      PhotoCandidateRepository photos,
+      PhotoCategoryRepository categories,
+      WikidataClient client,
+      TransactionRunner tx,
+      Clock clock) {
     this.queue = queue;
     this.photos = photos;
+    this.categories = categories;
     this.client = client;
     this.tx = tx;
     this.clock = clock;
@@ -90,6 +104,10 @@ public class WikidataEnrichmentUseCase implements WikidataEnrichmentPort {
       // place-coverage FR-004: mọi P18 thành Photo Candidate; cặp đã có thì bỏ qua.
       entity.imageFiles()
           .forEach(file -> photos.enqueue(item.placeId(), PhotoCandidateSource.WIKIDATA_P18, file, null, now));
+      // ADR-024: P373 thành Photo Category; cặp đã có thì bỏ qua.
+      if (entity.commonsCategory() != null) {
+        categories.enqueue(item.placeId(), PhotoCategorySource.WIKIDATA_P373, entity.commonsCategory(), now);
+      }
       if (!item.hasDescription() && entity.descriptionVi() != null) {
         queue.fillDescription(item.placeId(), entity.descriptionVi());
       }

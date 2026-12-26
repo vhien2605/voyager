@@ -49,10 +49,11 @@ class IngestWorkerIntegrationTest extends IngestTestSupport {
   @Autowired PbfSource source;
   @Autowired PhotoCandidateRepository photos;
   @Autowired GoogleLinkRepository googleLinks;
+  @Autowired vt.voyager.place_service.domain.repository.PhotoCategoryRepository categories;
 
   private IngestRunWorker worker(PbfSource source, PbfReader reader, PlaceWriteRepository places) {
     return new IngestRunWorker(
-        runs, candidates, places, regions, enrichment, photos, googleLinks, source, reader, tx, Clock.systemUTC(),
+        runs, candidates, places, regions, enrichment, photos, googleLinks, categories, source, reader, tx, Clock.systemUTC(),
         new MatchPolicy(150, 0.6), Duration.ofMinutes(10));
   }
 

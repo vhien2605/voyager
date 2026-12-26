@@ -13,6 +13,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
@@ -21,15 +22,21 @@ import org.junit.jupiter.api.Test;
 import vt.voyager.place_service.application.usecase.CommonsPhotoResolverUseCase;
 import vt.voyager.place_service.domain.exception.CommonsRateLimitedException;
 import vt.voyager.place_service.domain.exception.CommonsUnavailableException;
+import vt.voyager.place_service.domain.port.CommonsCategoryClient;
 import vt.voyager.place_service.domain.port.CommonsClient;
 import vt.voyager.place_service.domain.port.TransactionRunner;
 import vt.voyager.place_service.domain.repository.PhotoCandidateRepository;
+import vt.voyager.place_service.domain.repository.PhotoCategoryRepository;
+import vt.voyager.place_service.domain.value.CommonsCategoryName;
 import vt.voyager.place_service.domain.value.CommonsFile;
 import vt.voyager.place_service.domain.value.CommonsFileName;
 import vt.voyager.place_service.domain.value.ExistingPhoto;
 import vt.voyager.place_service.domain.value.NewPhoto;
 import vt.voyager.place_service.domain.value.PhotoCandidate;
 import vt.voyager.place_service.domain.value.PhotoCandidateSource;
+import vt.voyager.place_service.domain.value.PhotoCategory;
+import vt.voyager.place_service.domain.value.PhotoCategorySource;
+import vt.voyager.place_service.domain.value.PhotoCategoryStatus;
 import vt.voyager.place_service.domain.value.PlaceId;
 import vt.voyager.place_service.domain.value.RejectReason;
 
@@ -61,6 +68,153 @@ class CommonsPhotoResolverUseCaseTest {
       };
   final CommonsPhotoResolverUseCase useCase =
       new CommonsPhotoResolverUseCase(queue, client, tx, clock, 20, PREFIXES, UUID::randomUUID);
+
+  // ---- category (TC-018) ----
+  final FakeCategories categories = new FakeCategories();
+  final List<String> categoryCalls = new ArrayList<>();
+  Function<CommonsCategoryName, Optional<List<CommonsFileName>>> members =
+      c -> Optional.of(List.of(name("c1.jpg"), name("c2.jpg"), name("c3.jpg")));
+  final CommonsCategoryClient categoryClient =
+      (category, limit) -> {
+        categoryCalls.add(category.title() + ":" + limit);
+        return members.apply(category);
+      };
+  final CommonsPhotoResolverUseCase withCategories =
+      new CommonsPhotoResolverUseCase(
+          queue, categories, client, categoryClient, tx, clock, 20, PREFIXES, UUID::randomUUID, 50);
+
+  @Test
+  void aDueCategoryIsTheOnlyRequestOfItsRound_andItsFilesResolveNext() {
+    categories.add(place("d7"), "Hai Van Pass");
+    add("d8", PhotoCandidateSource.OSM_TAG, "other.jpg");
+
+    assertThat(withCategories.runOnce()).isTrue();
+
+    assertThat(categoryCalls).containsExactly("Hai Van Pass:50");
+    assertThat(calls).isEmpty();
+    assertThat(categories.only().status).isEqualTo(PhotoCategoryStatus.EXPANDED);
+    assertThat(categories.only().filesFound).isEqualTo(3);
+    assertThat(queue.rows.values())
+        .filteredOn(r -> r.candidate.source() == PhotoCandidateSource.COMMONS_CATEGORY)
+        .extracting(r -> r.candidate.file().title())
+        .containsExactlyInAnyOrder("c1.jpg", "c2.jpg", "c3.jpg");
+
+    clock.advance(Duration.ofSeconds(2));
+    withCategories.runOnce();
+    assertThat(calls).singleElement().satisfies(batch -> assertThat(batch).hasSize(4));
+    assertThat(categoryCalls).hasSize(1);
+  }
+
+  @Test
+  void atMostFiftyFilesAndExistingPairsAreSkipped() {
+    categories.add(place("d7"), "Big");
+    var sixty = new ArrayList<CommonsFileName>();
+    for (int i = 0; i < 60; i++) sixty.add(name("f" + i + ".jpg"));
+    members = c -> Optional.of(sixty);
+    withCategories.runOnce();
+    assertThat(queue.rows).hasSize(50);
+
+    categories.add(place("d9"), "Small");
+    queue.enqueue(place("d9"), PhotoCandidateSource.WIKIDATA_P18, name("c1.jpg"), null, clock.instant());
+    members = c -> Optional.of(List.of(name("c1.jpg"), name("c2.jpg"), name("c3.jpg")));
+    clock.advance(Duration.ofSeconds(2));
+    withCategories.runOnce();
+    assertThat(queue.rows.values()).filteredOn(r -> r.candidate.placeId().equals(place("d9"))).hasSize(3);
+    assertThat(categories.rows.get(1).filesFound).isEqualTo(3);
+  }
+
+  @Test
+  void aMissingCategoryIsNotFound() {
+    categories.add(place("d7"), "Nowhere");
+    members = c -> Optional.empty();
+    withCategories.runOnce();
+    assertThat(categories.only().status).isEqualTo(PhotoCategoryStatus.NOT_FOUND);
+    assertThat(queue.rows).isEmpty();
+  }
+
+  @Test
+  void categoryErrorsFollowRule18And19() {
+    categories.add(place("d7"), "Hai Van Pass");
+    members = c -> { throw new CommonsRateLimitedException(429, Duration.ofSeconds(30), null); };
+    withCategories.runOnce();
+    assertThat(categories.only().status).isEqualTo(PhotoCategoryStatus.PENDING);
+    assertThat(categories.only().attempts).isZero();
+    assertThat(categories.only().next).isEqualTo(T0.plusSeconds(30));
+
+    members = c -> { throw new CommonsUnavailableException("HTTP 500"); };
+    for (int i = 0; i < 5; i++) {
+      clock.advance(Duration.ofSeconds(61));
+      withCategories.runOnce();
+    }
+    assertThat(categories.only().status).isEqualTo(PhotoCategoryStatus.FAILED);
+    assertThat(categories.only().attempts).isEqualTo(5);
+  }
+
+  static final class CategoryRow {
+    final PhotoCategory category;
+    PhotoCategoryStatus status = PhotoCategoryStatus.PENDING;
+    int attempts;
+    Instant next = T0;
+    Integer filesFound;
+
+    CategoryRow(PhotoCategory category) {
+      this.category = category;
+    }
+  }
+
+  static final class FakeCategories implements PhotoCategoryRepository {
+    final List<CategoryRow> rows = new ArrayList<>();
+
+    void add(PlaceId place, String title) {
+      enqueue(place, PhotoCategorySource.WIKIDATA_P373, CommonsCategoryName.parse(title).orElseThrow(), T0);
+    }
+
+    CategoryRow only() {
+      assertThat(rows).hasSize(1);
+      return rows.getFirst();
+    }
+
+    CategoryRow row(UUID id) {
+      return rows.stream().filter(r -> r.category.id().equals(id)).findFirst().orElseThrow();
+    }
+
+    @Override
+    public boolean enqueue(PlaceId place, PhotoCategorySource source, CommonsCategoryName name, Instant now) {
+      rows.add(new CategoryRow(new PhotoCategory(UUID.randomUUID(), place, name, 0)));
+      return true;
+    }
+
+    @Override
+    public Optional<PhotoCategory> claimOne(Instant now) {
+      return rows.stream()
+          .filter(r -> r.status == PhotoCategoryStatus.PENDING && !r.next.isAfter(now))
+          .findFirst()
+          .map(r -> new PhotoCategory(r.category.id(), r.category.placeId(), r.category.name(), r.attempts));
+    }
+
+    @Override
+    public void expanded(UUID id, int filesFound) {
+      row(id).status = PhotoCategoryStatus.EXPANDED;
+      row(id).filesFound = filesFound;
+    }
+
+    @Override
+    public void notFound(UUID id) {
+      row(id).status = PhotoCategoryStatus.NOT_FOUND;
+    }
+
+    @Override
+    public void retry(UUID id, int attempts, Instant next, String error) {
+      row(id).attempts = attempts;
+      row(id).next = next;
+    }
+
+    @Override
+    public void fail(UUID id, int attempts, String error) {
+      row(id).status = PhotoCategoryStatus.FAILED;
+      row(id).attempts = attempts;
+    }
+  }
 
   static CommonsFileName name(String title) {
     return CommonsFileName.parse(title).orElseThrow();

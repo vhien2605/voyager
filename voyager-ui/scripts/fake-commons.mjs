@@ -82,8 +82,15 @@ function page(title) {
 function api(params) {
   if (params.get('list') === 'categorymembers') {
     const category = (params.get('cmtitle') ?? '').replace(/^Category:/, '').replaceAll('_', ' ')
-    const files = CATEGORIES[category] ?? []
-    return { query: { categorymembers: files.map((f) => ({ ns: 6, title: `File:${f}` })) } }
+    const files = CATEGORIES[category]
+    // Category lạ: trang không tồn tại và không có file, như Commons thật.
+    const pageInfo = { ns: 14, title: `Category:${category}`, ...(files ? {} : { missing: true }) }
+    return {
+      query: {
+        pages: [pageInfo],
+        categorymembers: (files ?? []).map((f) => ({ ns: 6, title: `File:${f}` })),
+      },
+    }
   }
   const titles = (params.get('titles') ?? '').split('|').filter(Boolean)
   return { batchcomplete: true, query: { pages: titles.map(page) } }

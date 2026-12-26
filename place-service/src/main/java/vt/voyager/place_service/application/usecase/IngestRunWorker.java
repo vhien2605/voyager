@@ -21,6 +21,7 @@ import vt.voyager.place_service.domain.repository.IngestCandidateRepository;
 import vt.voyager.place_service.domain.repository.IngestRunRepository;
 import vt.voyager.place_service.domain.repository.GoogleLinkRepository;
 import vt.voyager.place_service.domain.repository.PhotoCandidateRepository;
+import vt.voyager.place_service.domain.repository.PhotoCategoryRepository;
 import vt.voyager.place_service.domain.repository.PlaceWriteRepository;
 import vt.voyager.place_service.domain.repository.RegionRepository;
 import vt.voyager.place_service.domain.repository.WikidataEnrichmentRepository;
@@ -41,6 +42,7 @@ import vt.voyager.place_service.domain.value.OpeningHours;
 import vt.voyager.place_service.domain.value.OpeningHoursParser;
 import vt.voyager.place_service.domain.value.PbfFile;
 import vt.voyager.place_service.domain.value.PhotoCandidateSource;
+import vt.voyager.place_service.domain.value.PhotoCategorySource;
 import vt.voyager.place_service.domain.value.PlaceField;
 import vt.voyager.place_service.domain.value.PlaceId;
 import vt.voyager.place_service.domain.value.PlaceIdV5;
@@ -68,6 +70,7 @@ public class IngestRunWorker implements IngestWorkerPort {
   private final WikidataEnrichmentRepository enrichment;
   private final PhotoCandidateRepository photos;
   private final GoogleLinkRepository googleLinks;
+  private final PhotoCategoryRepository categories;
   private final PbfSource source;
   private final PbfReader reader;
   private final TransactionRunner tx;
@@ -84,6 +87,7 @@ public class IngestRunWorker implements IngestWorkerPort {
       WikidataEnrichmentRepository enrichment,
       PhotoCandidateRepository photos,
       GoogleLinkRepository googleLinks,
+      PhotoCategoryRepository categories,
       PbfSource source,
       PbfReader reader,
       TransactionRunner tx,
@@ -97,6 +101,7 @@ public class IngestRunWorker implements IngestWorkerPort {
     this.enrichment = enrichment;
     this.photos = photos;
     this.googleLinks = googleLinks;
+    this.categories = categories;
     this.source = source;
     this.reader = reader;
     this.tx = tx;
@@ -279,6 +284,10 @@ public class IngestRunWorker implements IngestWorkerPort {
     googleLinks.enqueue(id, clock.instant());
     if (candidate.commonsFile() != null) {
       photos.enqueue(id, PhotoCandidateSource.OSM_TAG, candidate.commonsFile(), null, clock.instant());
+    }
+    // ADR-024: category Commons từ thẻ OSM thành Photo Category; cặp đã có thì bỏ qua.
+    if (candidate.commonsCategory() != null) {
+      categories.enqueue(id, PhotoCategorySource.OSM_TAG, candidate.commonsCategory(), clock.instant());
     }
   }
 

@@ -138,6 +138,27 @@ class WdqsWikidataClientTest {
     assertThat(found.get("Q11").imageFiles()).extracting(CommonsFileName::title).containsExactly("Only.png");
   }
 
+  /** TC-018 và TC-007 kết quả 4 (place-coverage): P373 là category Commons của mục. */
+  @Test
+  void readsTheCommonsCategory() {
+    next.set(
+        Response.ok(
+            """
+            {"results":{"bindings":[
+              {"item":{"type":"uri","value":"http://www.wikidata.org/entity/Q10"},
+               "cat":{"type":"literal","value":"Hai Van Pass"}},
+              {"item":{"type":"uri","value":"http://www.wikidata.org/entity/Q11"},
+               "cat":{"type":"literal","value":"bad|name"}}
+            ]}}
+            """));
+
+    Map<String, WikidataEntity> found = client.fetch(new LinkedHashSet<>(List.of("Q10", "Q11")));
+
+    assertThat(queries.getFirst()).contains("wdt:P18").contains("wdt:P373");
+    assertThat(found.get("Q10").commonsCategory().title()).isEqualTo("Hai Van Pass");
+    assertThat(found).doesNotContainKey("Q11");
+  }
+
   @Test
   void neverPutsSomethingThatIsNotAQidIntoTheQuery() {
     next.set(Response.ok("{\"results\":{\"bindings\":[]}}"));

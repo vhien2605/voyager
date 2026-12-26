@@ -49,8 +49,12 @@ public class JdbcPhotoCoverageRepository implements PhotoCoverageRepository {
 
   @Override
   public Map<PhotoCategoryStatus, Long> categoryCounts() {
-    // Bảng photo_categories có từ V12 (STORY-006).
-    return Map.of();
+    Map<PhotoCategoryStatus, Long> counts = new EnumMap<>(PhotoCategoryStatus.class);
+    jdbc.sql("select status, count(*) as n from photo_categories group by status")
+        .query(rs -> {
+          counts.put(PhotoCategoryStatus.valueOf(rs.getString("status")), rs.getLong("n"));
+        });
+    return counts;
   }
 
   @Override

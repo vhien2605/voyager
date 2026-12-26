@@ -24,6 +24,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import vt.voyager.place_service.domain.exception.CommonsRateLimitedException;
 import vt.voyager.place_service.domain.exception.CommonsUnavailableException;
+import vt.voyager.place_service.domain.value.CommonsCategoryName;
 import vt.voyager.place_service.domain.value.CommonsFile;
 import vt.voyager.place_service.domain.value.CommonsFileName;
 
@@ -160,6 +161,55 @@ class MediaWikiCommonsClientTest {
     assertThat(x.artistHtml()).isNull();
     assertThat(x.thumbUrl()).isNull();
     assertThat(found).doesNotContainKey(name("Y.jpg"));
+  }
+
+  /** TC-018, phần adapter: một request categorymembers, file mới trước, tối đa {@code limit}. */
+  @Test
+  void listsTheFilesOfACategory() {
+    body.set(
+        """
+        {"query":{"pages":[{"ns":14,"title":"Category:Hai Van Pass"}],
+          "categorymembers":[{"ns":6,"title":"File:A b.jpg"},{"ns":6,"title":"File:Doc.pdf"},{"ns":6,"title":"File:C.png"}]}}""");
+
+    var files = client.categoryFiles(CommonsCategoryName.parse("Hai Van Pass").orElseThrow(), 50);
+
+    assertThat(files).hasValueSatisfying(list -> assertThat(list).extracting(CommonsFileName::title).containsExactly("A b.jpg", "C.png"));
+    Map<String, String> params = requests.getFirst();
+    assertThat(params)
+        .containsEntry("list", "categorymembers")
+        .containsEntry("cmtitle", "Category:Hai Van Pass")
+        .containsEntry("cmtype", "file")
+        .containsEntry("cmlimit", "50")
+        .containsEntry("cmsort", "timestamp")
+        .containsEntry("cmdir", "desc")
+        .doesNotContainKey("prop");
+  }
+
+  @Test
+  void aMissingCategoryWithoutMembersIsEmpty_butMembersWinOverAMissingPage() {
+    body.set("{\"query\":{\"pages\":[{\"ns\":14,\"title\":\"Category:X\",\"missing\":true}],\"categorymembers\":[]}}");
+    assertThat(client.categoryFiles(CommonsCategoryName.parse("X").orElseThrow(), 50)).isEmpty();
+
+    body.set(
+        "{\"query\":{\"pages\":[{\"ns\":14,\"title\":\"Category:X\",\"missing\":true}],"
+            + "\"categorymembers\":[{\"ns\":6,\"title\":\"File:A.jpg\"}]}}");
+    assertThat(client.categoryFiles(CommonsCategoryName.parse("X").orElseThrow(), 50)).hasValueSatisfying(l -> assertThat(l).hasSize(1));
+
+    body.set("{\"query\":{\"pages\":[{\"ns\":14,\"title\":\"Category:X\"}]}}");
+    assertThat(client.categoryFiles(CommonsCategoryName.parse("X").orElseThrow(), 50)).hasValueSatisfying(l -> assertThat(l).isEmpty());
+
+    status.set(429);
+    retryAfter.set("30");
+    assertThatThrownBy(() -> client.categoryFiles(CommonsCategoryName.parse("X").orElseThrow(), 50))
+        .isInstanceOf(CommonsRateLimitedException.class);
+    status.set(500);
+    retryAfter.set(null);
+    assertThatThrownBy(() -> client.categoryFiles(CommonsCategoryName.parse("X").orElseThrow(), 50))
+        .isInstanceOf(CommonsUnavailableException.class);
+    status.set(200);
+    body.set("{\"error\":{\"code\":\"x\"}}");
+    assertThatThrownBy(() -> client.categoryFiles(CommonsCategoryName.parse("X").orElseThrow(), 50))
+        .isInstanceOf(CommonsUnavailableException.class);
   }
 
   @Test

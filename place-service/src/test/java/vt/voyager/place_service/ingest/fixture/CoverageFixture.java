@@ -8,7 +8,8 @@ import java.nio.file.Path;
  * mới (06-testcases, Strategy). Giữ nguyên fixture gốc để số đếm của test place-ingest không đổi.
  *
  * <p><b>POI thật:</b> {@code node/7962462262} "Lô Lô Chải" ({@code place=neighbourhood}; © OpenStreetMap
- * contributors, ODbL 1.0). Toạ độ là nhân tạo, đặt trong ranh giới Đà Nẵng của fixture.
+ * contributors, ODbL 1.0). Toạ độ là nhân tạo, đặt trong ranh giới Đà Nẵng của fixture. Thẻ {@code
+ * wikimedia_commons=Category:Lô_Lô_Chải} được thêm cho TC-018 (category Commons).
  *
  * <p><b>POI tổng hợp</b> (mã từ 9.000.000.101):
  *
@@ -39,7 +40,9 @@ public final class CoverageFixture {
 
   public static PbfWriter builder() {
     var w = DanangMiniFixture.builder();
-    w.node(LO_LO_CHAI, 16.020000, 108.150000, "place", "neighbourhood", "name", "Lô Lô Chải");
+    w.node(
+        LO_LO_CHAI, 16.020000, 108.150000, "place", "neighbourhood", "name", "Lô Lô Chải",
+        "wikimedia_commons", "Category:Lô_Lô_Chải");
     w.plainNode(PEAK, 16.030000, 108.130000, "natural", "peak", "name", "[TEST] Đỉnh Z", "image", "https://example.com/a.jpg");
     w.plainNode(MARKET, 16.040000, 108.130000, "amenity", "marketplace", "tourism", "attraction", "name", "[TEST] Chợ Z");
     w.plainNode(MOTEL, 16.050000, 108.130000, "tourism", "motel", "name", "[TEST] Motel Z");

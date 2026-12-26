@@ -23,6 +23,7 @@ import tools.jackson.databind.json.JsonMapper;
 import vt.voyager.place_service.domain.exception.WikidataRateLimitedException;
 import vt.voyager.place_service.domain.exception.WikidataUnavailableException;
 import vt.voyager.place_service.domain.port.WikidataClient;
+import vt.voyager.place_service.domain.value.CommonsCategoryName;
 import vt.voyager.place_service.domain.value.CommonsFileName;
 import vt.voyager.place_service.domain.value.WikidataEntity;
 
@@ -76,11 +77,12 @@ public class WdqsWikidataClient implements WikidataClient {
 
   private static String query(String values) {
     return """
-        SELECT ?item ?labelVi ?descVi ?image WHERE {
+        SELECT ?item ?labelVi ?descVi ?image ?cat WHERE {
           VALUES ?item { %s }
           OPTIONAL { ?item rdfs:label ?labelVi FILTER(LANG(?labelVi) = "vi") }
           OPTIONAL { ?item schema:description ?descVi FILTER(LANG(?descVi) = "vi") }
           OPTIONAL { ?item wdt:P18 ?image }
+          OPTIONAL { ?item wdt:P373 ?cat }
         }"""
         .formatted(values);
   }
@@ -146,7 +148,8 @@ public class WdqsWikidataClient implements WikidataClient {
           new WikidataEntity(
               row.path("labelVi").path("value").asString(null),
               row.path("descVi").path("value").asString(null),
-              CommonsFileName.fromWikidataUrl(row.path("image").path("value").asString(null)).stream().toList());
+              CommonsFileName.fromWikidataUrl(row.path("image").path("value").asString(null)).stream().toList(),
+              CommonsCategoryName.parse(row.path("cat").path("value").asString(null)).orElse(null));
       if (!entity.isEmpty()) {
         found.merge(qid, entity, WdqsWikidataClient::prefer);
       }
@@ -156,7 +159,7 @@ public class WdqsWikidataClient implements WikidataClient {
 
   /**
    * Một mục có thể có nhiều nhãn {@code vi} (vi-VN…) và nhiều P18, mỗi tổ hợp là một dòng: giữ nhãn
-   * và mô tả đầu, gộp mọi ảnh theo thứ tự gặp.
+   * và mô tả đầu, gộp mọi ảnh theo thứ tự gặp, giữ category P373 đầu tiên.
    */
   private static WikidataEntity prefer(WikidataEntity first, WikidataEntity other) {
     var images = new java.util.ArrayList<>(first.imageFiles());
@@ -164,6 +167,7 @@ public class WdqsWikidataClient implements WikidataClient {
     return new WikidataEntity(
         first.labelVi() != null ? first.labelVi() : other.labelVi(),
         first.descriptionVi() != null ? first.descriptionVi() : other.descriptionVi(),
-        images);
+        images,
+        first.commonsCategory() != null ? first.commonsCategory() : other.commonsCategory());
   }
 }
