@@ -48,7 +48,7 @@ spring:
             - id: community-posts
               uri: lb://community-service
               predicates:
-                - Path=/api/feed,/api/posts/**,/api/comments/**,/api/hashtags/**,/api/moderation/**
+                - Path=/api/feed,/api/posts/**,/api/comments/**,/api/hashtags/**,/api/moderation/**,/api/search/**
             - id: user-service
               uri: lb://user-service
               predicates:
