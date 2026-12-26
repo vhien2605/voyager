@@ -41,7 +41,7 @@ class IngestInternalApiIntegrationTest extends IngestTestSupport {
 
   @Test
   void unknownOrUnconfiguredProvinceIsRejected() {
-    for (String body : new String[] {"{\"province\":\"HA_NOI\"}", "{}", "{\"province\":\"da nang\"}", ""}) {
+    for (String body : new String[] {"{\"province\":\"HA_GIANG\"}", "{}", "{\"province\":\"da nang\"}", ""}) {
       var response = post("/internal/ingest-runs", body, TOKEN);
       assertThat(response.statusCode()).as(body).isEqualTo(400);
       assertThat(response.body()).as(body).contains("\"code\":\"INVALID_PROVINCE\"");
