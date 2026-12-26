@@ -109,6 +109,10 @@ services:
       discovery.type: single-node
       xpack.security.enabled: "false"
       ES_JAVA_OPTS: "-Xms512m -Xmx512m"
+      # Ngưỡng theo dung lượng còn trống thay cho phần trăm: laptop gần đầy đĩa không sớm biến chỉ mục thành chỉ đọc.
+      cluster.routing.allocation.disk.watermark.low: 3gb
+      cluster.routing.allocation.disk.watermark.high: 2gb
+      cluster.routing.allocation.disk.watermark.flood_stage: 1gb
     mem_limit: 1280m
     ports:
       - "127.0.0.1:9200:9200"
