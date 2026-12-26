@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
+import { account } from './people'
 import { numbered } from './pictures'
 import { bell, card, opener, publish } from './posts'
 
@@ -79,7 +80,7 @@ test('mọi màn hình thích ứng theo cửa sổ', async ({ page }) => {
     await page.locator(`#${id}`).fill(value)
   }
   await page.locator('[type=submit]').click()
-  await page.getByRole('link', { name: 'An Nguyen' }).click()
+  await account(page).click()
   await expect(page.getByRole('button', { name: 'Lưu hồ sơ' })).toBeVisible()
   await expectAdaptive(page, 'hồ sơ')
 
@@ -87,12 +88,12 @@ test('mọi màn hình thích ứng theo cửa sổ', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Lưu sở thích' })).toBeVisible()
   await expectAdaptive(page, 'sở thích')
 
-  await page.getByRole('link', { name: 'An Nguyen' }).click()
+  await account(page).click()
   await page.getByRole('link', { name: 'Quyền dữ liệu cho AI' }).click()
   await expect(page.getByRole('checkbox', { name: /Ngân sách/ })).toBeVisible()
   await expectAdaptive(page, 'quyền AI')
 
-  await page.getByRole('link', { name: 'An Nguyen' }).click()
+  await account(page).click()
   await page.getByRole('link', { name: 'Lịch sử' }).click()
   await expect(page.getByRole('heading', { name: 'Lịch sử hoạt động' })).toBeVisible()
   await expectAdaptive(page, 'lịch sử')
@@ -485,7 +486,7 @@ test('phông biểu tượng không tải được thì chữ thay thế không 
   for (const width of [900, 1280, 1920]) {
     await page.setViewportSize({ width, height: 720 })
     // trial: chỉ kiểm không có gì đè lên chỗ bấm.
-    await page.getByRole('link', { name: 'An Nguyen' }).click({ trial: true, timeout: 5_000 })
+    await account(page).click({ trial: true, timeout: 5_000 })
     await page.getByRole('button', { name: /^Thông báo/ }).click({ trial: true, timeout: 5_000 })
   }
   expect(blocked, 'chưa chặn được file phông nào').toBeGreaterThan(0)
