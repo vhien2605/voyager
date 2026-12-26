@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { GoneNotice } from '@/components/post/GoneNotice'
 import { PostActions } from '@/components/post/PostActions'
 import { PostCardMedia } from '@/components/post/PostCardMedia'
@@ -7,6 +7,7 @@ import { PostDialog } from '@/components/post/PostDialog'
 import { PostHeader } from '@/components/post/PostHeader'
 import { PostMenu } from '@/components/post/PostMenu'
 import { PostText } from '@/components/post/PostText'
+import { CancelledNotice, PostingRow, SaveFailedNotice } from '@/components/post/PublishingNotice'
 import { SharedPostBox } from '@/components/post/SharedPostBox'
 import type { Post } from '@/types/post'
 import { personName } from '@/utils/chat'
@@ -16,6 +17,7 @@ export function PostCard({
   onChange,
   onRemove,
   onComment,
+  follow,
 }: {
   post: Post
   onChange: (update: (post: Post) => Post) => void
@@ -23,6 +25,8 @@ export function PostCard({
   onRemove: (why?: 'moderated') => void
   /** Đưa con trỏ vào ô bình luận đang ở cạnh thẻ; vắng thì thẻ mở hộp nổi. */
   onComment?: () => void
+  /** Nút Theo dõi cạnh tên, chỉ ở bảng tin. */
+  follow?: ReactNode
 }) {
   const [boxOpen, setBoxOpen] = useState(false)
   const [gone, setGone] = useState(false)
@@ -30,18 +34,26 @@ export function PostCard({
   const lost = () => setGone(true)
 
   if (gone) return <GoneNotice onDone={onRemove} />
+  const state = post.publishing?.state
+  // Đang lưu thì người đăng thấy bản sửa; lưu hỏng thì thấy bản đang hiện.
+  const shown =
+    state === 'SAVING' && post.publishing?.draft ? { ...post, ...post.publishing.draft } : post
+  const actions = { post, onChange, onRemove, onGone: lost }
   return (
     <article
       aria-label={`Bài viết của ${personName(post.author)}`}
       className="rounded-3xl bg-white p-4 shadow-card"
     >
-      <PostHeader post={post}>
+      <PostHeader post={shown} follow={follow}>
         <PostMenu post={post} onChange={onChange} onRemove={onRemove} onGone={lost} />
       </PostHeader>
-      <PostText text={post.text} mentions={post.mentions} />
+      {state === 'SAVE_FAILED' && <SaveFailedNotice {...actions} />}
+      <PostText text={shown.text} mentions={shown.mentions} />
       <PostCardMedia post={post} onChange={onChange} onGone={lost} />
       {post.sharedPost && <SharedPostBox shared={post.sharedPost} />}
-      {!post.readOnly && (
+      {state === 'PUBLISHING' && <PostingRow />}
+      {state === 'CANCELLED' && <CancelledNotice {...actions} />}
+      {!post.readOnly && state !== 'PUBLISHING' && state !== 'CANCELLED' && (
         <>
           <PostCounts post={post} onChange={onChange} onGone={lost} onComment={comment} />
           <PostActions post={post} onChange={onChange} onGone={lost} onComment={comment} />

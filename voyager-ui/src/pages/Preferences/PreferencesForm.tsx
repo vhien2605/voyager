@@ -11,7 +11,7 @@ function minorPerUnit(currency: string) {
   return 10 ** (format.resolvedOptions().maximumFractionDigits ?? 2)
 }
 
-function Choices({
+export function Choices({
   legend,
   name,
   options,

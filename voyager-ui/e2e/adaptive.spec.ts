@@ -123,6 +123,13 @@ test('mọi màn hình thích ứng theo cửa sổ', async ({ page }) => {
   await expect(page.getByText('Bạn muốn tìm ai?')).toBeVisible()
   await expectAdaptive(page, 'tìm người')
 
+  await page.goto('/search')
+  await expect(page.getByText('Bạn muốn tìm gì?')).toBeVisible()
+  await expectAdaptive(page, 'tìm kiếm')
+  await page.goto(`/search#q=${'khongcoai'.repeat(6)}`)
+  await expect(page.getByRole('heading', { name: /^Kết quả cho/ })).toBeVisible()
+  await expectAdaptive(page, 'kết quả tìm', true)
+
   await page.goto('/notifications')
   await expect(page.getByText('Chưa có thông báo nào')).toBeVisible()
   await expectAdaptive(page, 'thông báo')

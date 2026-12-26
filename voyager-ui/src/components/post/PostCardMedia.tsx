@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { useEffect, useRef } from 'react'
 import { PostMedia } from '@/components/post/PostMedia'
 import { useAuth } from '@/hooks/useAuth'
 import { usePostSignal } from '@/hooks/usePostSignal'
@@ -42,6 +42,23 @@ export function PostCardMedia({
     if (!commentId) void Promise.resolve(pending.current).then(renew)
   })
 
+  // Bài đang chờ mà không có tín hiệu: hỏi lại mỗi 3 giây, trong 30 giây.
+  const state = post.publishing?.state
+  const waiting = state === 'PUBLISHING' || state === 'SAVING'
+  const ask = useRef(renew)
+  useEffect(() => {
+    ask.current = renew
+  })
+  useEffect(() => {
+    if (!waiting) return
+    let left = 10
+    const timer = setInterval(() => {
+      if (--left === 0) clearInterval(timer)
+      void ask.current()
+    }, 3_000)
+    return () => clearInterval(timer)
+  }, [waiting])
+
   const drop = async (id: string) => {
     try {
       // Sửa đè được chặn bằng `version`: bản đã đổi thì máy chủ trả 409. Người đã nhắc thì máy chủ
@@ -61,11 +78,12 @@ export function PostCardMedia({
     }
   }
 
+  const saved = !state || state === 'SAVE_FAILED'
   return (
     <PostMedia
-      items={post.attachments}
+      items={(state === 'SAVING' && post.publishing?.draft?.attachments) || post.attachments}
       renew={renew}
-      onDrop={me === post.author.userId && !post.readOnly ? drop : undefined}
+      onDrop={me === post.author.userId && !post.readOnly && saved ? drop : undefined}
     />
   )
 }

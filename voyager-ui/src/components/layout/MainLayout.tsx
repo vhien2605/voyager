@@ -27,7 +27,7 @@ const tab = ({ isActive }: { isActive: boolean }) =>
   cn(TAB, isActive ? 'border-primary text-primary' : 'border-transparent text-ink-2')
 
 /** Các màn cộng đồng trải hết bề ngang, nền xám nhạt, tự chia cột. */
-const COMMUNITY = /^\/(friends|people|u|notifications|posts|hashtag)(\/|$)/
+const COMMUNITY = /^\/(friends|search|u|notifications|posts|hashtag)(\/|$)/
 
 /** Khung chat cao đúng bằng cửa sổ: tin cuộn bên trong, ô soạn luôn thấy được. */
 const CHAT = /^\/messages(\/|$)/
@@ -113,8 +113,8 @@ export function MainLayout() {
                 className="order-last flex h-12 w-full items-stretch gap-1 md:order-none md:mx-auto md:h-full md:w-auto"
               >
                 <NavLink
-                  to={PATHS.people}
-                  aria-label="Tìm người"
+                  to={PATHS.search}
+                  aria-label="Tìm kiếm"
                   className={(state) => cn(tab(state), 'md:hidden')}
                 >
                   <span aria-hidden className="material-symbols-outlined">

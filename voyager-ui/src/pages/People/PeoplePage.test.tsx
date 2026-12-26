@@ -1,14 +1,25 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { PeoplePage } from '@/pages/People/PeoplePage'
+import { searchPath } from '@/constants/paths'
+import { SearchPage } from '@/pages/Search/SearchPage'
+import { searchService } from '@/services/searchService'
 import { socialService } from '@/services/socialService'
-import { userService } from '@/services/userService'
 
 vi.mock('@/services/socialService', () => ({ socialService: { invite: vi.fn() } }))
-vi.mock('@/services/userService', () => ({ userService: { searchPeople: vi.fn() } }))
+vi.mock('@/services/searchService', () => ({
+  searchService: {
+    people: vi.fn(),
+    hashtags: vi.fn(),
+    posts: vi.fn(),
+    trending: vi.fn(),
+    history: vi.fn(),
+    remember: vi.fn(),
+  },
+}))
 
-const search = vi.mocked(userService.searchPeople)
+const api = vi.mocked(searchService)
+const search = api.people
 const person = (username: string) => ({
   userId: username,
   username,
@@ -17,18 +28,31 @@ const person = (username: string) => ({
   relationship: 'NONE' as const,
 })
 
-function open(path = '/people') {
+function open(q = '') {
   render(
-    <MemoryRouter initialEntries={[path]}>
-      <PeoplePage />
+    <MemoryRouter initialEntries={[searchPath(q, 'people')]}>
+      <SearchPage />
     </MemoryRouter>,
   )
 }
-const type = (value: string) =>
-  fireEvent.change(screen.getByRole('searchbox'), { target: { value } })
+// Từ md trở lên ô tìm nằm trên thanh đầu trang; trong test chỉ có ô của trang.
+const box = () => screen.getByRole('combobox')
+const enter = (value: string) => {
+  fireEvent.change(box(), { target: { value } })
+  fireEvent.submit(screen.getByRole('search'))
+}
+const results = () => within(screen.getByRole('list', { name: 'Kết quả' }))
 
-describe('PeoplePage', () => {
-  beforeEach(() => vi.resetAllMocks())
+describe('People tab of the search page', () => {
+  beforeEach(() => {
+    vi.resetAllMocks()
+    api.history.mockResolvedValue([])
+    api.remember.mockResolvedValue()
+    api.trending.mockResolvedValue([])
+    // Enter trong ô tìm mở tab Tất cả: hai phần kia trống để chỉ còn phần người.
+    api.hashtags.mockResolvedValue([])
+    api.posts.mockResolvedValue({ items: [], nextCursor: null })
+  })
   afterEach(cleanup)
 
   it('explains how to search before anything is typed', () => {
@@ -38,23 +62,23 @@ describe('PeoplePage', () => {
     expect(search).not.toHaveBeenCalled()
   })
 
-  it('searches once typing stops and links to each person', async () => {
+  it('searches on Enter and links to each person', async () => {
     search.mockResolvedValue({ items: [person('an')], hasNext: false })
-    open()
-    type('@')
-    type('@a')
-    type('@an')
+    open('binh')
+    await screen.findByRole('list', { name: 'Kết quả' })
+    search.mockClear()
+    enter('@an')
 
+    await waitFor(() => expect(search.mock.calls).toEqual([['@an', 0, 3]]))
     const link = await screen.findByRole('link', { name: /Tên an/ })
     expect(link.getAttribute('href')).toBe('/u/an')
-    expect(search.mock.calls).toEqual([['@an', 0]])
     expect(screen.queryByText('Bạn muốn tìm ai?')).toBeNull()
   })
 
   it('adds the next page below', async () => {
     search.mockResolvedValueOnce({ items: [person('an')], hasNext: true })
     search.mockResolvedValueOnce({ items: [person('anh')], hasNext: false })
-    open('/people?q=an')
+    open('an')
 
     fireEvent.click(await screen.findByRole('button', { name: 'Xem thêm' }))
 
@@ -68,8 +92,8 @@ describe('PeoplePage', () => {
     let late: (value: { items: ReturnType<typeof person>[]; hasNext: boolean }) => void = () => {}
     search.mockImplementationOnce(() => new Promise((done) => (late = done)))
     search.mockResolvedValueOnce({ items: [person('binh')], hasNext: false })
-    open('/people?q=an')
-    type('binh')
+    open('an')
+    enter('binh')
     expect(await screen.findByText('@binh')).toBeTruthy()
 
     late({ items: [person('an')], hasNext: false })
@@ -80,15 +104,15 @@ describe('PeoplePage', () => {
 
   it('says so when nobody matches, and still offers help', async () => {
     search.mockResolvedValue({ items: [], hasNext: false })
-    open('/people?q=zz')
+    open('zz')
 
-    expect((await screen.findByRole('status')).textContent).toContain('Không tìm thấy ai')
+    expect(await screen.findByText('Không tìm thấy ai')).toBeTruthy()
   })
 
   it('invites from the results without leaving them', async () => {
     search.mockResolvedValue({ items: [person('an'), person('binh')], hasNext: false })
     vi.mocked(socialService.invite).mockResolvedValue('OUTGOING')
-    open('/people?q=ten')
+    open('ten')
 
     fireEvent.click((await screen.findAllByRole('button', { name: /^Kết bạn/ }))[0])
 
@@ -99,7 +123,7 @@ describe('PeoplePage', () => {
 
   it('reports a failure', async () => {
     search.mockRejectedValue({ status: 500, message: 'x' })
-    open('/people?q=an')
+    open('an')
 
     expect((await screen.findByRole('alert')).textContent).toContain('Chưa tìm được')
   })
@@ -107,7 +131,7 @@ describe('PeoplePage', () => {
   it('tries again when Enter is pressed after an error', async () => {
     search.mockRejectedValueOnce({ status: 500, message: 'x' })
     search.mockResolvedValue({ items: [person('an')], hasNext: false })
-    open('/people?q=an')
+    open('an')
     await screen.findByRole('alert')
 
     fireEvent.submit(screen.getByRole('search'))
@@ -120,7 +144,7 @@ describe('PeoplePage', () => {
     search.mockResolvedValueOnce({ items: [person('an')], hasNext: true })
     search.mockRejectedValueOnce({ status: 500, message: 'x' })
     search.mockResolvedValueOnce({ items: [person('anh')], hasNext: false })
-    open('/people?q=an')
+    open('an')
     fireEvent.click(await screen.findByRole('button', { name: 'Xem thêm' }))
     await screen.findByRole('alert')
 
@@ -132,17 +156,17 @@ describe('PeoplePage', () => {
 
   it('says that it is searching', () => {
     search.mockImplementation(() => new Promise(() => {}))
-    open('/people?q=an')
+    open('an')
 
     expect(screen.getByText('Đang tìm…')).toBeTruthy()
   })
 
   it('lets long words break and keeps names wide enough for buttons to drop below', async () => {
     search.mockResolvedValue({ items: [person('an')], hasNext: false })
-    open(`/people?q=${'a'.repeat(60)}`)
+    open('a'.repeat(60))
 
-    expect(screen.getByRole('heading').className).toContain('wrap-anywhere')
-    const link = await screen.findByRole('link', { name: /Tên an/ })
-    expect(link.className).toContain('flex-[1_1_14rem]')
+    expect(screen.getByRole('heading', { level: 1 }).className).toContain('wrap-anywhere')
+    await screen.findByRole('list', { name: 'Kết quả' })
+    expect(results().getByRole('link', { name: /Tên an/ }).className).toContain('flex-[1_1_14rem]')
   })
 })

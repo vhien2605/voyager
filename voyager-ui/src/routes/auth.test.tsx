@@ -40,7 +40,14 @@ const profile = {
   location: null,
   phone: null,
   birthDate: null,
-  preferences: { styles: [], interests: [], budgetMinor: null, budgetCurrency: null },
+  preferences: {
+    styles: [],
+    interests: [],
+    budgetMinor: null,
+    budgetCurrency: null,
+    personalized: true,
+    inviteDismissed: false,
+  },
   avatar: { status: 'NONE' as const, url512: null, url128: null, error: null },
 }
 

@@ -1,11 +1,13 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { StrictMode } from 'react'
+import { StrictMode, type ReactNode } from 'react'
 import { MemoryRouter, useNavigate } from 'react-router'
 import { Route, Routes } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { PostList } from '@/components/post/PostList'
 import { changeKeptPost, forgetKeptLists } from '@/hooks/usePostList'
-import type { FeedPage, Post } from '@/types/post'
+import type { ListedPage } from '@/hooks/usePostList'
+import { socialService } from '@/services/socialService'
+import type { Post } from '@/types/post'
 
 const who = { sub: 'an' }
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: { profile: who }, loading: false }) }))
@@ -14,13 +16,16 @@ vi.mock('@/components/post/PostCard', () => ({
     post,
     onChange,
     onRemove,
+    follow,
   }: {
     post: Post
+    follow?: ReactNode
     onChange: (update: (post: Post) => Post) => void
     onRemove: () => void
   }) => (
     <article>
       {post.text}
+      {follow}
       <button type="button" onClick={() => onChange((it) => ({ ...it, text: `${it.text} sửa` }))}>
         đổi {post.id}
       </button>
@@ -38,11 +43,14 @@ vi.mock('@/components/post/ComposerBox', () => ({
   ),
 }))
 
-const post = (id: string) => ({ id, text: `bài ${id}` }) as Post
-const page = (ids: string[], more: Partial<FeedPage> = {}): FeedPage => ({
+vi.mock('@/services/socialService', () => ({
+  socialService: { follow: vi.fn(), unfollow: vi.fn() },
+}))
+
+const post = (id: string) => ({ id, text: `bài ${id}`, author: { userId: `u${id[0]}` } }) as Post
+const page = (ids: string[], more: Partial<ListedPage> = {}): ListedPage => ({
   items: ids.map(post),
   nextCursor: null,
-  section: 'CIRCLE',
   emptyCircle: false,
   ...more,
 })
@@ -51,7 +59,7 @@ const view = () =>
   window.IntersectionObserver as unknown as { show: (next?: (it: Element) => boolean) => void }
 
 let run = 0
-const load = vi.fn<(cursor?: string) => Promise<FeedPage>>()
+const load = vi.fn<(cursor?: string) => Promise<ListedPage>>()
 
 /** Mỗi test một khoá lịch sử riêng, để không ai dùng lại danh sách của test trước. */
 function open({
@@ -168,38 +176,24 @@ describe('PostList', () => {
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
-  it('draws one line between the two parts', async () => {
-    load
-      .mockResolvedValueOnce(page(['1'], { nextCursor: 'a' }))
-      .mockResolvedValueOnce(page(['2'], { section: 'PUBLIC', nextCursor: 'b' }))
-      .mockResolvedValueOnce(page(['3'], { section: 'PUBLIC' }))
-    open()
-
-    await screen.findByText('bài 3')
-    const lines = screen.getAllByRole('heading', { level: 2 })
-    expect(lines.map((it) => it.textContent)).toEqual([
-      'Bạn đã xem hết bài của bạn bè. Bài công khai của mọi người',
-    ])
-    const [first, second] = screen.getAllByRole('article')
-    expect(first.compareDocumentPosition(lines[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(lines[0].compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-  })
-
-  it('invites a person without friends and does not speak of friends’ posts', async () => {
-    load
-      .mockResolvedValueOnce(page(['1'], { nextCursor: 'a', emptyCircle: true }))
-      .mockResolvedValueOnce(page(['2'], { section: 'PUBLIC', emptyCircle: true }))
+  it('is one list, with no line between the posts of the circle and the others', async () => {
+    load.mockResolvedValueOnce(page(['1'], { nextCursor: 'a' })).mockResolvedValueOnce(page(['2']))
     open()
 
     await screen.findByText('bài 2')
+    expect(screen.queryByRole('heading', { level: 2 })).toBeNull()
+  })
+
+  it('invites a person without friends', async () => {
+    load.mockResolvedValue(page(['1'], { emptyCircle: true }))
+    open()
+
+    await screen.findByText('bài 1')
     expect(screen.getByRole('link', { name: 'Tìm bạn bè' }).getAttribute('href')).toBe('/people')
-    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe(
-      'Bài công khai của mọi người',
-    )
   })
 
   it('shows the friendly page when there is no post, without "đã xem hết"', async () => {
-    load.mockResolvedValue(page([], { section: 'PUBLIC' }))
+    load.mockResolvedValue(page([]))
     open()
 
     expect(await screen.findByText('chưa có gì')).toBeTruthy()
@@ -262,6 +256,52 @@ describe('PostList', () => {
 
     await waitFor(() => expect(load).toHaveBeenCalledTimes(2))
     vi.mocked(Date.now).mockRestore?.()
+  })
+
+  it('keeps what is loaded when the feed expired and starts again on request', async () => {
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+    load
+      .mockResolvedValueOnce(page(['1'], { nextCursor: 'a' }))
+      .mockRejectedValueOnce({ status: 410, code: 'FEED_EXPIRED' })
+      .mockResolvedValueOnce(page(['9']))
+    open()
+
+    expect((await screen.findByRole('alert')).textContent).toContain('đã mở quá lâu')
+    expect(texts()).toEqual(['bài 1'])
+    expect(screen.queryByRole('button', { name: 'Thử lại' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Tải lại' }))
+
+    await screen.findByText('bài 9')
+    expect(texts()).toEqual(['bài 9'])
+    expect(load).toHaveBeenLastCalledWith(undefined)
+    expect(screen.queryByRole('alert')).toBeNull()
+    scrollTo.mockRestore()
+  })
+
+  it('follows from the card at once, keeps the place, and goes back on error', async () => {
+    const follow = vi.mocked(socialService.follow)
+    let answer!: () => void
+    follow.mockReturnValueOnce(new Promise((done) => (answer = () => done(undefined as never))))
+    // Hai bài '2a', '2b' cùng một người đăng.
+    load.mockResolvedValue(page(['1', '2a', '2b'], { followable: ['2a', '2b'] }))
+    open()
+    await screen.findByText('bài 2a', { exact: false })
+    const names = () => screen.queryAllByRole('article').map((it) => it.firstChild?.textContent)
+    expect(screen.getAllByRole('button', { name: 'Theo dõi' })).toHaveLength(2)
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Theo dõi' })[0])
+
+    expect(screen.getAllByRole('button', { name: 'Đang theo dõi' })).toHaveLength(2)
+    expect(follow).toHaveBeenCalledWith('u2')
+    expect(names()).toEqual(['bài 1', 'bài 2a', 'bài 2b'])
+    await act(async () => answer())
+    expect(screen.getAllByRole('button', { name: 'Đang theo dõi' })).toHaveLength(2)
+
+    vi.mocked(socialService.unfollow).mockRejectedValueOnce({ status: 503 })
+    fireEvent.click(screen.getAllByRole('button', { name: 'Đang theo dõi' })[0])
+
+    expect((await screen.findByRole('alert')).textContent).toContain('Chưa làm được')
+    expect(screen.getAllByRole('button', { name: 'Đang theo dõi' })).toHaveLength(2)
   })
 
   it('tells the caller when the person cannot be read at all', async () => {

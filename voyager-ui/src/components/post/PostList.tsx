@@ -1,10 +1,12 @@
-import { Fragment, useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { Button } from '@/components/common/Button'
 import { ComposerBox } from '@/components/post/ComposerBox'
+import { FeedFollow } from '@/components/post/FeedFollow'
 import { PostCard } from '@/components/post/PostCard'
 import { PostSkeleton } from '@/components/post/PostSkeleton'
 import { PATHS } from '@/constants/paths'
+import { PublishedContext } from '@/contexts/publishedContext'
 import { usePostList, type ListedPage } from '@/hooks/usePostList'
 
 /** Tải tiếp khi còn cách cuối danh sách chừng này. */
@@ -17,6 +19,7 @@ export function PostList({
   composer,
   empty,
   onMissing,
+  notice,
 }: {
   name: string
   /** Giữ nguyên giữa các lần vẽ. */
@@ -26,11 +29,12 @@ export function PostList({
   empty: ReactNode
   /** Máy chủ trả 404: người này không đọc được. */
   onMissing?: () => void
+  /** Nằm ngay dưới ô đăng; `reload` tải danh sách lại từ đầu. */
+  notice?: (reload: () => void) => ReactNode
 }) {
-  const { entries, next, emptyCircle, failure, loading, more, add, change, remove } = usePostList(
-    name,
-    load,
-  )
+  const list = usePostList(name, load)
+  const { entries, next, emptyCircle, failure, loading, more, add, change, remove } = list
+  const expired = failure?.code === 'FEED_EXPIRED'
   const end = useRef<HTMLDivElement>(null)
   const missing = failure?.status === 404 && !!onMissing
 
@@ -53,11 +57,10 @@ export function PostList({
 
   if (missing) return null
 
-  const divider = entries.findIndex((it) => it.section === 'PUBLIC')
-  const circle = !emptyCircle && entries.some((it) => it.section === 'CIRCLE')
   return (
     <div className="flex flex-col gap-4">
       {composer && <ComposerBox onPosted={add} />}
+      {notice?.(list.reload)}
       {emptyCircle && (
         <section className="flex flex-wrap items-center gap-3 rounded-3xl bg-pc p-5 shadow-card">
           <span
@@ -78,32 +81,45 @@ export function PostList({
           </Link>
         </section>
       )}
-      {entries.map(({ post }, index) => (
-        <Fragment key={post.id}>
-          {index === divider && (
-            <h2 className="flex items-center gap-3 text-center text-sm font-semibold text-ink-2 before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line">
-              {circle
-                ? 'Bạn đã xem hết bài của bạn bè. Bài công khai của mọi người'
-                : 'Bài công khai của mọi người'}
-            </h2>
-          )}
+      <PublishedContext value={composer ? add : undefined}>
+        {entries.map(({ post, follow }) => (
           <PostCard
+            key={post.id}
             post={post}
             onChange={(update) => change(post.id, update)}
             onRemove={() => remove(post.id)}
+            follow={
+              follow && (
+                <FeedFollow
+                  userId={post.author.userId}
+                  following={follow === 'done'}
+                  onChange={(following) => list.setFollowing(post.author.userId, following)}
+                />
+              )
+            }
           />
-        </Fragment>
-      ))}
+        ))}
+      </PublishedContext>
       {!failure && (loading || next === undefined) && (
         <PostSkeleton count={entries.length ? 1 : 2} />
       )}
       {failure && (
         <div className="rounded-3xl bg-white p-5 text-center shadow-card">
-          <p role="alert" className="text-danger">
-            Không tải được bài viết. Vui lòng thử lại.
+          <p role="alert" className={expired ? 'text-ink' : 'text-danger'}>
+            {expired
+              ? 'Bảng tin đã mở quá lâu nên không tải tiếp được. Tải lại để xem từ đầu.'
+              : 'Không tải được bài viết. Vui lòng thử lại.'}
           </p>
-          <Button variant="outline" className="mt-3" onClick={() => void more()}>
-            Thử lại
+          <Button
+            variant="outline"
+            className="mt-3"
+            onClick={() => {
+              if (!expired) return void more()
+              window.scrollTo(0, 0)
+              list.reload()
+            }}
+          >
+            {expired ? 'Tải lại' : 'Thử lại'}
           </Button>
         </div>
       )}

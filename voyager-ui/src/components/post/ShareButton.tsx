@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useContext, useState } from 'react'
 import { Link } from 'react-router'
 import { Button } from '@/components/common/Button'
 import { Dialog } from '@/components/common/Dialog'
@@ -6,6 +6,7 @@ import { ShortNotice } from '@/components/common/ShortNotice'
 import { PostComposer } from '@/components/post/PostComposer'
 import { SendPostDialog } from '@/components/post/SendPostDialog'
 import { postPath } from '@/constants/paths'
+import { PublishedContext } from '@/contexts/publishedContext'
 import { useAuth } from '@/hooks/useAuth'
 import type { Post } from '@/types/post'
 import { personName } from '@/utils/chat'
@@ -34,8 +35,9 @@ export function ShareButton({
 }) {
   const myId = useAuth().user?.profile.sub
   const [step, setStep] = useState<'choose' | 'page' | 'chat'>()
-  /** Id bài vừa đăng lên trang. */
-  const [done, setDone] = useState<string>()
+  /** Bài vừa đăng lên trang. */
+  const [done, setDone] = useState<{ id: string; waiting: boolean }>()
+  const published = useContext(PublishedContext)
   // Chia sẻ một bài chia sẻ là chia sẻ bài gốc của nó.
   const original = post.sharedPost ? post.sharedPost.post : post
   const close = () => setStep(undefined)
@@ -99,9 +101,14 @@ export function ShareButton({
           onGone={gone}
           onClose={close}
           onSaved={(saved) => {
-            setDone(saved.id)
-            // Số trên thẻ đếm bài này được chia sẻ; bài chia sẻ thì lượt tính cho bài gốc.
-            if (!post.sharedPost) onChange((it) => ({ ...it, shareCount: it.shareCount + 1 }))
+            const waiting = saved.publishing?.state === 'PUBLISHING'
+            setDone({ id: saved.id, waiting })
+            published?.(saved)
+            // Số trên thẻ đếm bài này được chia sẻ, chỉ tăng khi bài chia sẻ đã hiện; bài chia sẻ
+            // thì lượt tính cho bài gốc.
+            if (!waiting && !post.sharedPost) {
+              onChange((it) => ({ ...it, shareCount: it.shareCount + 1 }))
+            }
           }}
         />
       )}
@@ -110,10 +117,10 @@ export function ShareButton({
       )}
       {done && (
         <div className="fixed right-4 bottom-4 left-4 z-50 sm:right-auto sm:w-90">
-          <ShortNotice contentKey={done} closeLabel="Đóng thông báo" onDone={dismiss}>
+          <ShortNotice contentKey={done.id} closeLabel="Đóng thông báo" onDone={dismiss}>
             <p className="grow self-center px-2 text-sm">
-              Đã chia sẻ lên trang của bạn.{' '}
-              <Link to={postPath(done)} className="font-semibold text-primary underline">
+              {done.waiting ? 'Bài chia sẻ đang được đăng.' : 'Đã chia sẻ lên trang của bạn.'}{' '}
+              <Link to={postPath(done.id)} className="font-semibold text-primary underline">
                 Xem bài
               </Link>
             </p>

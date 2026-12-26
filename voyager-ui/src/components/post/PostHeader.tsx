@@ -7,11 +7,39 @@ import type { Post } from '@/types/post'
 import { personName } from '@/utils/chat'
 import { timeAgo } from '@/utils/timeAgo'
 
+const WAITING = {
+  PUBLISHING: { icon: 'schedule', label: 'Đang đăng', color: 'text-primary' },
+  SAVING: { icon: 'schedule', label: 'Đang lưu', color: 'text-primary' },
+  CANCELLED: { icon: 'error', label: 'Chưa đăng được', color: 'text-danger' },
+}
+
 const exact = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'long', timeStyle: 'short' })
 
+/** Nhãn của bài chưa hiện, nằm chung dòng với giờ đăng để thẻ không nhảy. */
+function Waiting({ icon, label, color }: (typeof WAITING)['SAVING']) {
+  return (
+    <span className={`flex items-center gap-1 font-semibold ${color}`}>
+      <span aria-hidden className="material-symbols-outlined !text-base">
+        {icon}
+      </span>
+      <span>{label}</span>
+    </span>
+  )
+}
+
 /** Ảnh, tên, giờ đăng và mức xem; `children` là menu ở góc phải. */
-export function PostHeader({ post, children }: { post: Post; children: ReactNode }) {
+export function PostHeader({
+  post,
+  follow,
+  children,
+}: {
+  post: Post
+  follow?: ReactNode
+  children: ReactNode
+}) {
   const { author } = post
+  const state = post.publishing?.state
+  const waiting = state && state !== 'SAVE_FAILED' ? WAITING[state] : undefined
   const name = personName(author)
   const profile = author.username ? publicProfilePath(author.username) : undefined
   const avatar = (
@@ -41,6 +69,7 @@ export function PostHeader({ post, children }: { post: Post; children: ReactNode
           ) : (
             name
           )}
+          {follow}
         </p>
         <p className="flex flex-wrap items-center gap-x-2 text-xs text-ink-2">
           <Link
@@ -57,6 +86,7 @@ export function PostHeader({ post, children }: { post: Post; children: ReactNode
             <span>{label}</span>
           </span>
           {post.editedAt && <span>Đã chỉnh sửa</span>}
+          {waiting && <Waiting {...waiting} />}
         </p>
       </div>
       {children}

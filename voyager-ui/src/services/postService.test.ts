@@ -27,6 +27,20 @@ describe('postService', () => {
     expect(http.delete).toHaveBeenCalledWith('/posts/p1')
   })
 
+  it('retries, discards and narrows a post', async () => {
+    vi.mocked(http.post).mockResolvedValue({ data: 'again' })
+    vi.mocked(http.put).mockResolvedValue({ data: 'narrowed' })
+    vi.mocked(http.delete).mockResolvedValue({})
+
+    await expect(postService.retryPublishing('p1')).resolves.toBe('again')
+    await postService.discardPublishing('p1')
+    await expect(postService.narrow('p1', 'ONLY_ME')).resolves.toBe('narrowed')
+
+    expect(http.post).toHaveBeenLastCalledWith('/posts/p1/publishing')
+    expect(http.delete).toHaveBeenLastCalledWith('/posts/p1/publishing')
+    expect(http.put).toHaveBeenLastCalledWith('/posts/p1/visibility', { visibility: 'ONLY_ME' })
+  })
+
   it('asks for the people of a post', async () => {
     vi.mocked(http.post).mockResolvedValue({ data: { items: ['an'] } })
     await expect(postService.people('p1', 'an')).resolves.toEqual(['an'])

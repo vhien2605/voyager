@@ -6,6 +6,22 @@ vi.mock('@/services/http', () => ({ http: { get: vi.fn(), post: vi.fn(), put: vi
 
 const post = vi.mocked(http.post)
 
+describe('userService preferences', () => {
+  it('writes the switch, the interests and the dismissed invite, each with its own call', async () => {
+    vi.mocked(http.put).mockResolvedValue({ data: {} })
+
+    await userService.setPersonalization(false)
+    await userService.putInterests(['BEACH'])
+    await userService.dismissInvite()
+
+    expect(vi.mocked(http.put).mock.calls).toEqual([
+      ['/users/me/preferences/personalization', { enabled: false }],
+      ['/users/me/preferences/interests', { interests: ['BEACH'] }],
+      ['/users/me/preferences/invite', { dismissed: true }],
+    ])
+  })
+})
+
 describe('userService.uploadAvatar', () => {
   afterEach(() => vi.unstubAllGlobals())
 
