@@ -322,4 +322,21 @@ class PostEditingIntegrationTest extends PublishingTestSupport {
     JsonNode last = events("post.index.changed", post).getLast();
     assertThat(last.path("payload").path("version").asLong()).isEqualTo(version + 1);
   }
+
+  @Test
+  void retryingAFailedEditTellsOnlyThoseStillAllowed() {
+    var me = author();
+    var people = mentionedFriends(me);
+    var post = live(me, "chưa nhắc ai", "FRIENDS");
+    var request = change(1, "@[1] @[2] @[3]", "FRIENDS");
+    request.put("mentions", people.marks());
+    edited(me, post, request);
+    reject(post);
+    fallOut(me, people);
+
+    assertThat(retry(me, post).statusCode()).isEqualTo(200);
+    index(post);
+
+    assertThat(told(post)).containsExactly(people.stays().id().toString());
+  }
 }

@@ -135,6 +135,40 @@ abstract class PublishingTestSupport extends PostFileTestSupport {
     await(Duration.ofSeconds(30), () -> (kind + "/FAILED").equals(state(post)));
   }
 
+  /** Ba người bạn được nhắc ở {@code @[1]}, {@code @[2]}, {@code @[3]}. */
+  record Mentioned(Member stays, Member blocks, Member leaves) {
+    List<Map<String, Object>> marks() {
+      return List.of(mark(1, stays), mark(2, blocks), mark(3, leaves));
+    }
+
+    private static Map<String, Object> mark(int number, Member who) {
+      return Map.of("number", number, "userId", who.id());
+    }
+  }
+
+  Mentioned mentionedFriends(Member me) {
+    var people = new Mentioned(member(), member(), member());
+    for (var it : List.of(people.stays(), people.blocks(), people.leaves())) {
+      USERS.name(it.id(), "Bạn");
+      USERS.befriend(me.id(), it.id());
+    }
+    return people;
+  }
+
+  /** Một người chặn người đăng, một người thôi là bạn. */
+  void fallOut(Member me, Mentioned people) {
+    USERS.block(people.blocks().id(), me.id());
+    USERS.unfriend(me.id(), people.leaves().id());
+    redis.delete(redis.keys("community:*" + me.id() + "*"));
+  }
+
+  List<String> told(String post) {
+    return events("post.mentioned", post).stream()
+        .flatMap(it -> it.path("payload").path("recipientIds").valueStream())
+        .map(JsonNode::asString)
+        .toList();
+  }
+
   static Map<String, Object> body(String text, String visibility) {
     var body = new LinkedHashMap<String, Object>();
     body.put("clientPostId", UUID.randomUUID());

@@ -5,14 +5,17 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.LinkedHashSet;
 import java.util.List;
 import vt.voyager.community_service.domain.value.Circle;
 import vt.voyager.community_service.domain.value.Draft;
+import vt.voyager.community_service.domain.value.Mentions;
 import vt.voyager.community_service.domain.value.PostId;
 import vt.voyager.community_service.domain.value.PostVisibility;
 import vt.voyager.community_service.domain.value.PublishingKind;
 import vt.voyager.community_service.domain.value.PublishingState;
 import vt.voyager.community_service.domain.value.UserId;
+import vt.voyager.community_service.domain.value.Viewer;
 
 /**
  * Lượt đang chờ hoặc đã hỏng của một bài (ADR-001, ADR-002); xong thì mất. Chỉ được đổi khi đang giữ
@@ -108,9 +111,17 @@ public class Publishing implements Aggregate<PostId> {
     return false;
   }
 
-  public void retry(long indexVersion, Instant now) {
+  /**
+   * Đăng lại, có thể vài ngày sau: người được báo đã chốt lúc bấm Đăng được xét lại theo {@link
+   * Mentions#toNotify} với quan hệ bây giờ. Chỉ bớt, không thêm.
+   *
+   * @param post bài đã mang Index version của lượt mới
+   */
+  public void retry(Post post, Viewer author, Instant now) {
+    var asLive = post.whenLive(draft == null ? post.visibility() : draft.visibility());
+    notified.retainAll(Mentions.toNotify(asLive, author, new LinkedHashSet<>(notified)));
     state = PublishingState.WAITING;
-    version = indexVersion;
+    version = post.indexVersion();
     deadlineAt = deadline(now);
     failedAt = null;
   }

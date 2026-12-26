@@ -347,4 +347,20 @@ class PostPublishingIntegrationTest extends PublishingTestSupport {
     assertThat(state(eight)).isNull();
     assertThat(postRow(waiting)).isNull();
   }
+
+  @Test
+  void retryingDaysLaterTellsOnlyThoseStillAllowed() {
+    var me = author();
+    var people = mentionedFriends(me);
+    var request = body("@[1] @[2] @[3]", "FRIENDS");
+    request.put("mentions", people.marks());
+    var post = body(create(me, request)).path("id").asString();
+    reject(post);
+    fallOut(me, people);
+
+    assertThat(retry(me, post).statusCode()).isEqualTo(200);
+    index(post);
+
+    assertThat(told(post)).containsExactly(people.stays().id().toString());
+  }
 }

@@ -190,7 +190,7 @@ public class PublishingUseCase implements PublishingPort {
       post.reindex();
       posts.save(post);
     }
-    publishing.retry(post.indexVersion(), now);
+    publishing.retry(post, author, now);
     request(publishing);
     return post;
   }
