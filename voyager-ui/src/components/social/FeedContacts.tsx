@@ -1,5 +1,5 @@
 import { useContext, useEffect, useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { Link, useLocation, useNavigate } from 'react-router'
 import { PersonAvatar } from '@/components/common/PersonAvatar'
 import { OnlineBadge } from '@/components/social/OnlineBadge'
 import { conversationPath, PATHS } from '@/constants/paths'
@@ -16,9 +16,13 @@ export function FeedContacts() {
   const navigate = useNavigate()
   const [friends, setFriends] = useState<PeopleList>()
   const [failed, setFailed] = useState(false)
-  const [error, setError] = useState<string>()
+  // Lời báo đi kèm trang lúc bấm, sang trang khác thì không còn.
+  const [error, setError] = useState<{ at: string; text: string }>()
   const opening = useRef(false)
   const shown = useRef(true)
+  // Khung giữ cột này qua các trang, nên nhớ trang đang mở để biết người dùng đã đi chỗ khác chưa.
+  const { key } = useLocation()
+  const page = useRef(key)
 
   useEffect(() => {
     shown.current = true
@@ -31,20 +35,27 @@ export function FeedContacts() {
     }
   }, [myId])
 
+  useEffect(() => {
+    page.current = key
+  }, [key])
+
   const open = async (userId: string) => {
     if (opening.current) return
     opening.current = true
     setError(undefined)
+    const asked = page.current
     try {
       const { id } = await messageService.openDirect(userId)
-      // Người dùng đã rời bảng tin trong lúc chờ thì không kéo họ đi.
-      if (shown.current) void navigate(conversationPath(id))
+      // Người dùng đã sang trang khác trong lúc chờ thì không kéo họ đi.
+      if (shown.current && page.current === asked) void navigate(conversationPath(id))
     } catch (failure) {
-      setError(
-        (failure as ApiError).status === 403
-          ? 'Bạn không nhắn tin được với người này.'
-          : 'Chưa mở được cuộc trò chuyện. Vui lòng thử lại.',
-      )
+      setError({
+        at: asked,
+        text:
+          (failure as ApiError).status === 403
+            ? 'Bạn không nhắn tin được với người này.'
+            : 'Chưa mở được cuộc trò chuyện. Vui lòng thử lại.',
+      })
     }
     opening.current = false
   }
@@ -57,9 +68,9 @@ export function FeedContacts() {
       <h2 className="px-2 font-display font-bold text-ink-2">Người liên hệ</h2>
       {failed && <p className="px-2 py-2 text-sm text-ink-2">Chưa tải được danh sách bạn bè.</p>}
       {!friends && !failed && <p className="px-2 py-2 text-sm text-ink-2">Đang tải…</p>}
-      {error && (
+      {error?.at === key && (
         <p role="alert" className="px-2 py-2 text-sm text-danger">
-          {error}
+          {error.text}
         </p>
       )}
       {friends && people.length === 0 && (

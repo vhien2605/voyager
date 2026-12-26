@@ -23,16 +23,12 @@ export function HashtagPage() {
   )
 
   return (
-    <>
-      {/* Nền xám nhạt của các màn cộng đồng, phủ cả cửa sổ. */}
-      <div aria-hidden className="fixed inset-0 -z-10 bg-canvas" />
-      <div className="mx-auto flex max-w-2xl flex-col gap-4 py-4">
-        <h1 className="rounded-3xl bg-white p-5 font-display text-2xl font-bold wrap-anywhere shadow-card">
-          <bdi>#{tag}</bdi>
-        </h1>
-        {moderator && isTag(tag) && <TrendingControl key={`trending-${tag}`} tag={tag} />}
-        {isTag(tag) ? <PostList key={tag} name={`tag:${tag}`} load={load} empty={empty} /> : empty}
-      </div>
-    </>
+    <div className="mx-auto flex max-w-208 flex-col gap-4">
+      <h1 className="rounded-3xl bg-white p-5 font-display text-2xl font-bold wrap-anywhere shadow-card">
+        <bdi>#{tag}</bdi>
+      </h1>
+      {moderator && isTag(tag) && <TrendingControl key={`trending-${tag}`} tag={tag} />}
+      {isTag(tag) ? <PostList key={tag} name={`tag:${tag}`} load={load} empty={empty} /> : empty}
+    </div>
   )
 }

@@ -24,7 +24,7 @@ export function SearchBar({
   onWiden: () => void
 }) {
   return (
-    <div role="search" className="border-b border-line p-2">
+    <div role="search" className="px-3 py-2">
       <div className="flex h-10 items-center gap-2 rounded-full bg-canvas px-3 focus-within:shadow-focus">
         <span aria-hidden className="material-symbols-outlined text-ink-2">
           search

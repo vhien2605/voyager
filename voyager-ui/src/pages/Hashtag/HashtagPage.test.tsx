@@ -45,7 +45,10 @@ describe('HashtagPage', () => {
   afterEach(cleanup)
 
   it('is registered for signed-in people', () => {
-    const signedIn = router.routes[0].children!.find((it) => it.children)!
+    // Khung có cột bên nay bọc ngoài, nên tìm đúng nhóm trang đòi đăng nhập.
+    const signedIn = router.routes[0]
+      .children!.flatMap((it) => [it, ...(it.children ?? [])])
+      .find((it) => (it.element as { type?: unknown } | undefined)?.type === RequireAuth)!
     expect(signedIn.children!.map((it) => it.path)).toContain('/hashtag/:tag')
   })
 

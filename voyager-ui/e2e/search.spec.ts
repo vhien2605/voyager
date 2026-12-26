@@ -268,6 +268,16 @@ test('TC-020 hashtag: gợi ý bằng bàn phím, các tab, thịnh hành, kiể
   await expect(tabLink(c.page, 'Hashtag')).toHaveAttribute('aria-current', 'page')
   await expect(hotRow).toBeVisible()
 
+  // Trang tìm có đúng một ô, con trỏ nằm sẵn; gõ ở tab nào thì ở lại tab đó.
+  await c.page.goto('/search#tab=people')
+  await expect(c.page.getByText('Bạn muốn tìm ai?')).toBeVisible()
+  await expect(c.page.getByRole('main').getByRole('combobox')).toBeFocused()
+  await expect(box(c.page)).toHaveCount(1)
+  await c.page.keyboard.type(hot)
+  await c.page.getByRole('button', { name: 'Tìm', exact: true }).click()
+  await expect(tabLink(c.page, 'Mọi người')).toHaveAttribute('aria-current', 'page')
+  await expect(people(c.page).getByRole('link', { name: new RegExp(a.name) })).toBeVisible()
+
   // Thẻ chỉ có trong bài Bạn bè không lộ, kể cả với bạn (N20).
   for (const page of [c.page, b.page]) {
     await page.goto(searchUrl(secret, 'tags'))

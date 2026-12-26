@@ -135,6 +135,30 @@ test('mọi màn hình thích ứng theo cửa sổ', async ({ page }) => {
   await expect(page.getByText('Chưa có thông báo nào')).toBeVisible()
   await expectAdaptive(page, 'thông báo')
 
+  await page.goto('/friends/sent')
+  await expect(page.getByText('Bạn chưa mời ai')).toBeVisible()
+  await expectAdaptive(page, 'lời mời đã gửi, chưa có')
+  await page.goto(`/hashtag/trong${Date.now()}`)
+  await expect(page.getByText('Chưa có bài nào để xem')).toBeVisible()
+  await expectAdaptive(page, 'hashtag chưa có bài')
+  await page.goto('/posts/00000000-0000-4000-8000-000000000000')
+  await expect(page.getByText('Bài viết không còn xem được')).toBeVisible()
+  await expectAdaptive(page, 'bài không còn')
+
+  // Menu trái có ở mọi trang của khung: dải biểu tượng ở màn vừa, đủ chữ ở màn rộng.
+  const menu = page.getByRole('navigation', { name: 'Lối tắt' })
+  for (const path of ['/notifications', '/preferences', '/profile', '/activity', '/ai-consent']) {
+    await page.goto(path)
+    for (const [width, shown] of [
+      [390, false],
+      [900, true],
+      [1366, true],
+    ] as const) {
+      await page.setViewportSize({ width, height: 800 })
+      await expect(menu, `menu ở ${path}, ${width}px`).toBeVisible({ visible: shown })
+    }
+  }
+
   await page.getByRole('link', { name: 'Voyager' }).click()
   await expect(page.getByRole('heading', { name: 'Bảng tin' })).toBeVisible()
   // N4: người mới cũng có bài công khai của người khác trong bảng tin, nên trang được cuộn dọc.

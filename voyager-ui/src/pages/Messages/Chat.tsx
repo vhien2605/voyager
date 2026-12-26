@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { ChatAvatar, GroupAvatar } from '@/components/chat/ChatAvatar'
 import { DropZone } from '@/components/chat/DropZone'
@@ -10,6 +18,7 @@ import { ReplyArea } from '@/components/chat/ReplyArea'
 import { ScrollArea } from '@/components/chat/ScrollArea'
 import { Button } from '@/components/common/Button'
 import { PATHS } from '@/constants/paths'
+import { PresenceContext } from '@/contexts/presenceContext'
 import { useAuth } from '@/hooks/useAuth'
 import type { PendingMessage } from '@/contexts/chatStore'
 import { useChat } from '@/hooks/useChat'
@@ -38,6 +47,8 @@ export function Chat({ id, onSearch }: { id: string; onSearch: (scope: SearchSco
       ? (conversation.name ?? 'Nhóm')
       : personName(other)
   useDocumentTitle(name)
+  const present = useContext(PresenceContext)
+  const online = !!other && present.has(other.userId)
   const [info, setInfo] = useState(false)
   const input = useRef<HTMLTextAreaElement>(null)
   const panel = useRef<HTMLElement>(null)
@@ -195,7 +206,7 @@ export function Chat({ id, onSearch }: { id: string; onSearch: (scope: SearchSco
         )}
       >
         <DropZone onFiles={conversation?.canSend ? addFiles : undefined}>
-          <header className="flex items-center gap-2 border-b border-line p-2">
+          <header className="relative z-10 flex items-center gap-2 p-2 shadow-[0_1px_3px_rgb(0_72_112/0.1)]">
             <button
               type="button"
               aria-label="Quay lại"
@@ -209,7 +220,7 @@ export function Chat({ id, onSearch }: { id: string; onSearch: (scope: SearchSco
             {conversation &&
               (group ? <GroupAvatar people={others} /> : <ChatAvatar person={other} size={10} />)}
             <div className="min-w-0 flex-1">
-              <h1 className="truncate font-display text-lg font-bold">
+              <h1 className="truncate font-display font-bold">
                 <bdi>{name}</bdi>
               </h1>
               {group && (
@@ -217,7 +228,25 @@ export function Chat({ id, onSearch }: { id: string; onSearch: (scope: SearchSco
                   {conversation.members.length} thành viên
                 </p>
               )}
+              {online && <p className="truncate text-xs text-ink-2">Đang online</p>}
             </div>
+            {conversation && (
+              <button
+                type="button"
+                aria-label="Tìm tin nhắn trong cuộc này"
+                title="Tìm trong cuộc trò chuyện"
+                onClick={() => {
+                  wasOpen.current = false
+                  setInfo(false)
+                  onSearch({ id, name })
+                }}
+                className={ICON_BUTTON}
+              >
+                <span aria-hidden className="material-symbols-outlined">
+                  search
+                </span>
+              </button>
+            )}
             {conversation && (
               <button
                 ref={infoButton}

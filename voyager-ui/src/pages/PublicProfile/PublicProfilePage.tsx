@@ -165,9 +165,12 @@ export function PublicProfilePage() {
   return (
     <>
       <div className="bg-white shadow-soft">
-        <div className="mx-auto max-w-5xl">
-          <div className="relative isolate h-[clamp(9rem,26vh,20rem)] overflow-hidden bg-primary-dark md:mx-4 md:rounded-b-3xl">
-            <HeroScene band />
+        <div className="mx-auto max-w-352">
+          <div className="md:px-4">
+            {/* Cao theo bề rộng để ảnh bìa không bị dẹt; không quá nửa cửa sổ. */}
+            <div className="relative isolate aspect-[3/1] max-h-[45svh] min-h-36 w-full overflow-hidden bg-primary-dark md:rounded-b-3xl">
+              <HeroScene band />
+            </div>
           </div>
           <div className="flex flex-col items-center gap-3 px-4 pb-5 text-center md:flex-row md:items-end md:px-10 md:text-left">
             <OnlineBadge userId={profile.userId} size="size-7" className="-mt-14 md:-mt-10">
@@ -247,7 +250,7 @@ export function PublicProfilePage() {
       </div>
       <div
         className={cn(
-          'mx-auto max-w-5xl p-4',
+          'mx-auto max-w-352 p-4',
           // Từ màn vừa thì phần giới thiệu sang cột trái, mục Bài viết ở cột phải.
           withPosts &&
             'grid grid-cols-1 items-start gap-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]',

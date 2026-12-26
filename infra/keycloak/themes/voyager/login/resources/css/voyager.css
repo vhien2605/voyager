@@ -192,6 +192,11 @@
 html {
   font-size: clamp(14px, 0.4vw + 1.1vh, 22px);
 }
+@layer base {
+  *, ::before, ::after, ::placeholder {
+    word-spacing: 0.1em;
+  }
+}
 @font-face {
   font-family: 'Plus Jakarta Sans';
   font-style: normal;

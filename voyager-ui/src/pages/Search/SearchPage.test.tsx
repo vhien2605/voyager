@@ -73,8 +73,35 @@ describe('SearchPage', () => {
     forgetKeptLists()
   })
 
+  it('has a box to type in on every tab, ready for typing, and stays on that tab', async () => {
+    const asks = { all: 'Tên người', posts: 'bài viết', people: '@username', tags: 'hashtag' }
+    for (const [tab, hint] of Object.entries(asks)) {
+      const memory = open(searchPath('', tab as keyof typeof asks))
+      const box = screen.getByRole<HTMLInputElement>('combobox', { name: 'Tìm kiếm' })
+      expect(box.placeholder, tab).toContain(hint)
+      expect(document.activeElement, tab).toBe(box)
+      // Con trỏ tự vào ô thì bảng lịch sử chưa bung ra che trang.
+      expect(api.history).not.toHaveBeenCalled()
+
+      api.remember.mockResolvedValue()
+      fireEvent.change(box, { target: { value: 'da lat' } })
+      await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Tìm' })))
+      expect(where(memory)).toBe(tab === 'all' ? '/search#q=da+lat' : `/search#q=da+lat&tab=${tab}`)
+      cleanup()
+    }
+  })
+
+  it('leaves the cursor alone when results are opened from a link', async () => {
+    open(searchPath('da lat'))
+    await screen.findByText('bài về Đà Lạt')
+    expect(document.activeElement).toBe(document.body)
+  })
+
   it('is registered for signed-in people, and the old address too', () => {
-    const signedIn = router.routes[0].children!.find((it) => it.children)!
+    // Khung có cột bên nay bọc ngoài, nên tìm đúng nhóm trang đòi đăng nhập.
+    const signedIn = router.routes[0]
+      .children!.flatMap((it) => [it, ...(it.children ?? [])])
+      .find((it) => (it.element as { type?: unknown } | undefined)?.type === RequireAuth)!
     const all = signedIn.children!.flatMap((it) => [it, ...(it.children ?? [])])
     expect(all.map((it) => it.path)).toEqual(expect.arrayContaining(['/search', '/people']))
   })

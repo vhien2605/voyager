@@ -10,8 +10,6 @@ vi.mock('@/services/feedService', () => ({ feedService: { feed: vi.fn() } }))
 vi.mock('@/services/userService', () => ({
   userService: { getMe: vi.fn(), putInterests: vi.fn(), dismissInvite: vi.fn() },
 }))
-vi.mock('@/pages/HomePage/FeedContacts', () => ({ FeedContacts: () => <p>bạn bè</p> }))
-vi.mock('@/components/social/TrendingTags', () => ({ TrendingTags: () => <p>thịnh hành</p> }))
 vi.mock('@/components/post/ComposerBox', () => ({ ComposerBox: () => <p>ô đăng</p> }))
 
 const users = vi.mocked(userService)
@@ -38,14 +36,10 @@ describe('FeedHome', () => {
   })
   afterEach(cleanup)
 
-  it('has the trending box above the friends and a way to the personalisation switch', () => {
+  // Hộp thịnh hành đứng trên bạn bè: nay kiểm ở SocialLayout.test, cột phải thuộc khung.
+  it('has a way to the personalisation switch', () => {
     open()
 
-    const trending = screen.getByText('thịnh hành')
-    expect(
-      trending.compareDocumentPosition(screen.getByText('bạn bè')) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy()
     expect(screen.getByRole('link', { name: /Cá nhân hoá bảng tin/ }).getAttribute('href')).toBe(
       '/preferences',
     )

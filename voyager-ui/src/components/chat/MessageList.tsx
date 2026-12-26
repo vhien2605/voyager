@@ -167,6 +167,8 @@ interface RowProps {
   now: string
   seq?: number
   separated: boolean
+  /** Tin đầu của một loạt tin liền nhau. */
+  first: boolean
   /** Tin cuối của một loạt tin liền nhau. */
   last: boolean
   waiting?: PendingMessage
@@ -231,6 +233,7 @@ const MessageRow = memo(function MessageRow({
   now,
   seq,
   separated,
+  first,
   last,
   waiting,
   other,
@@ -259,9 +262,9 @@ const MessageRow = memo(function MessageRow({
   const cancellable = !!sending && !!state && !(state === 'sending' && waiting.posting)
   if (system !== undefined) {
     return (
-      <li data-row={seq} className="mb-2">
+      <li data-row={seq} className="mb-1.5">
         {separated && (
-          <p aria-hidden className="py-2 text-center text-xs font-semibold text-ink-2">
+          <p aria-hidden className="py-2 text-center text-xs text-ink-2">
             {time}
           </p>
         )}
@@ -279,9 +282,9 @@ const MessageRow = memo(function MessageRow({
     )
   }
   return (
-    <li data-row={seq} className={cn(last && 'mb-2')}>
+    <li data-row={seq} className={cn(last && 'mb-1.5')}>
       {separated && (
-        <p aria-hidden className="py-2 text-center text-xs font-semibold text-ink-2">
+        <p aria-hidden className="py-2 text-center text-xs text-ink-2">
           {time}
         </p>
       )}
@@ -297,7 +300,7 @@ const MessageRow = memo(function MessageRow({
         )}
         <div
           className={cn(
-            'flex max-w-[80%] min-w-0 flex-col md:max-w-[70%]',
+            'flex max-w-[80%] min-w-0 flex-col md:max-w-[65%]',
             mine ? 'items-end' : 'items-start',
           )}
         >
@@ -332,14 +335,21 @@ const MessageRow = memo(function MessageRow({
               dir="auto"
               title={time}
               className={cn(
-                'rounded-3xl focus-visible:shadow-focus focus-visible:outline-none motion-safe:transition-shadow',
+                // Góc nhỏ ở phía người gửi nối các tin của một loạt.
+                'rounded-[1.125rem] focus-visible:shadow-focus focus-visible:outline-none motion-safe:transition-shadow',
+                !(first || quote) && (mine ? 'rounded-tr-sm' : 'rounded-tl-sm'),
+                !last && (mine ? 'rounded-br-sm' : 'rounded-bl-sm'),
                 bare
                   ? 'pointer-events-none absolute inset-0 z-[1]'
                   : cn(
-                      'max-w-full min-w-0 px-4 py-2 wrap-anywhere whitespace-pre-wrap',
+                      'max-w-full min-w-0 px-3 py-2 wrap-anywhere whitespace-pre-wrap',
                       recalled
                         ? 'border border-dashed border-control bg-white text-ink-2 italic'
-                        : cn('shadow-soft', mine ? 'bg-primary text-white' : 'bg-canvas text-ink'),
+                        : cn(
+                            mine ? 'bg-primary text-white' : 'bg-canvas text-ink',
+                            // Đè lên mép trích dẫn: viền trắng tách hai khối.
+                            quote && 'ring-2 ring-white',
+                          ),
                     ),
                 marked && 'ring-4 ring-primary/50',
               )}
@@ -398,7 +408,7 @@ const MessageRow = memo(function MessageRow({
                 tabIndex={current ? 0 : -1}
                 onClick={() => on.jump(quote.seq)}
                 className={cn(
-                  'order-[-1] -mb-2 max-w-full cursor-pointer rounded-3xl bg-canvas px-4 pt-2 pb-3 text-left text-sm text-ink-2 opacity-80 focus-visible:shadow-focus focus-visible:outline-none',
+                  'order-[-1] -mb-3 max-w-full cursor-pointer rounded-[1.125rem] bg-canvas/70 px-3 pt-2 pb-5 text-left text-sm text-ink-2 focus-visible:shadow-focus focus-visible:outline-none',
                   quote.recalled && 'italic',
                 )}
               >
@@ -617,6 +627,7 @@ export function MessageList({
             card={row.postId ? cards[row.postId] : undefined}
             now={now}
             separated={separated}
+            first={first}
             last={
               !next ||
               next.senderId !== senderId ||

@@ -7,20 +7,29 @@ import { PATHS } from '@/constants/paths'
 export function Notice({
   title,
   text,
+  action,
   children,
 }: {
   title: string
   text: string
-  /** Việc làm tiếp theo khác, và câu báo nếu có. */
+  /** Việc làm tiếp theo khác, đứng cạnh liên kết. */
+  action?: ReactNode
+  /** Câu báo nếu có. */
   children?: ReactNode
 }) {
   return (
-    <div className="grid flex-1 place-items-center overflow-y-auto p-6">
+    <div className="grid flex-1 place-items-center overflow-y-auto bg-white p-6 shadow-card *:shadow-none md:rounded-3xl">
       <EmptyState icon="forum" title={title}>
         <p>{text}</p>
-        <Link to={PATHS.allFriends} className="mt-3 inline-block font-semibold text-primary">
-          Đến danh sách bạn bè
-        </Link>
+        <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
+          <Link
+            to={PATHS.allFriends}
+            className="inline-flex min-h-10 items-center rounded-full px-4 font-semibold text-primary hover:bg-pc focus-visible:shadow-focus focus-visible:outline-none"
+          >
+            Đến danh sách bạn bè
+          </Link>
+          {action}
+        </div>
         {children}
       </EmptyState>
     </div>

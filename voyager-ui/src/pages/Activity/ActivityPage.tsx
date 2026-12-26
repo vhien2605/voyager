@@ -51,7 +51,7 @@ export function ActivityPage() {
   const last = list ? Math.max(Math.ceil(list.total / SIZE), 1) - 1 : 0
 
   return (
-    <section className="mx-auto max-w-2xl rounded-3xl bg-white p-6 shadow-card">
+    <section className="mx-auto max-w-256 rounded-3xl bg-white p-6 shadow-card">
       <h1 className="font-display text-2xl font-extrabold tracking-tight">Lịch sử hoạt động</h1>
       {failed && (
         <p role="alert" className="mt-3 text-sm text-danger">

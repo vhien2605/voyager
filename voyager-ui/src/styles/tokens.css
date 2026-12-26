@@ -33,3 +33,14 @@
 html {
   font-size: clamp(14px, 0.4vw + 1.1vh, 22px);
 }
+
+/* Dấu cách của Plus Jakarta Sans chỉ rộng 0.17em (phông thường 0.28em) nên các từ như dính vào nhau.
+   Đặt cho từng phần tử: em kế thừa từ html thành số px cố định, và ô nhập, nút không kế thừa. */
+@layer base {
+  *,
+  ::before,
+  ::after,
+  ::placeholder {
+    word-spacing: 0.1em;
+  }
+}

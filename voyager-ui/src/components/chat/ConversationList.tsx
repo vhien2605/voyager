@@ -20,9 +20,9 @@ function Row({ row, active }: { row: ConversationSummary; active: boolean }) {
   const store = useChatStore()
   const { prefix, text } = preview(lastMessage, group, myId, store.person)
   const avatar = group ? (
-    <GroupAvatar people={row.faces.flatMap((it) => store.person(it) ?? [])} />
+    <GroupAvatar people={row.faces.flatMap((it) => store.person(it) ?? [])} size={13} />
   ) : (
-    <ChatAvatar person={peer ?? undefined} size={10} />
+    <ChatAvatar person={peer ?? undefined} size={13} />
   )
   return (
     <li>
@@ -37,21 +37,9 @@ function Row({ row, active }: { row: ConversationSummary; active: boolean }) {
       >
         {peer ? <OnlineBadge userId={peer.userId}>{avatar}</OnlineBadge> : avatar}
         <span className="min-w-0 flex-1">
-          <span className="flex items-center gap-1">
-            <bdi className={cn('truncate', unread ? 'font-bold' : 'font-semibold')}>
-              {row.name ?? personName(peer ?? undefined)}
-            </bdi>
-            {row.muted && (
-              <span
-                role="img"
-                aria-label="Đã tắt thông báo"
-                title="Đã tắt thông báo"
-                className="material-symbols-outlined shrink-0 text-ink-2"
-              >
-                notifications_off
-              </span>
-            )}
-          </span>
+          <bdi className={cn('block truncate', unread && 'font-bold')}>
+            {row.name ?? personName(peer ?? undefined)}
+          </bdi>
           <span className={cn('flex gap-1 text-sm', unread ? 'font-bold text-ink' : 'text-ink-2')}>
             <span className="truncate">
               {prefix}
@@ -62,8 +50,19 @@ function Row({ row, active }: { row: ConversationSummary; active: boolean }) {
             </span>
           </span>
         </span>
+        {row.muted && (
+          <span
+            role="img"
+            aria-label="Đã tắt thông báo"
+            title="Đã tắt thông báo"
+            // Cỡ của phông biểu tượng đặt ngoài @layer nên cần `!`.
+            className="material-symbols-outlined shrink-0 text-base! text-ink-2"
+          >
+            notifications_off
+          </span>
+        )}
         {unread && (
-          <span className="size-2.5 shrink-0 rounded-full bg-primary">
+          <span className="size-3 shrink-0 rounded-full bg-primary">
             <span className="sr-only">Chưa đọc</span>
           </span>
         )}
@@ -159,14 +158,24 @@ export function ConversationList({
         className,
       )}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line p-3">
-        <Heading className="pl-1 font-display text-lg font-bold">Tin nhắn</Heading>
-        <Button variant="soft" onClick={onCreate} className="whitespace-nowrap">
-          <span aria-hidden className="mr-1 flex">
-            <span className="material-symbols-outlined">group_add</span>
-          </span>
-          Tạo nhóm
-        </Button>
+      <div className="flex items-center justify-between gap-2 px-3 pt-3 pb-1">
+        <Heading className="min-w-0 truncate pl-1 font-display text-2xl font-extrabold">
+          Tin nhắn
+        </Heading>
+        {/* Chưa có cuộc nào thì lời chào bên cạnh đã có nút này. */}
+        {(activeId || status !== 'ready' || rows.length > 0) && (
+          <Button
+            variant="soft"
+            aria-label="Tạo nhóm"
+            title="Tạo nhóm"
+            onClick={onCreate}
+            className="size-10 shrink-0 px-0!"
+          >
+            <span aria-hidden className="material-symbols-outlined">
+              group_add
+            </span>
+          </Button>
+        )}
       </div>
       <SearchBar
         search={search}
@@ -204,13 +213,15 @@ export function ConversationList({
         {status === 'ready' && rows.length === 0 && (
           <p className="p-2 text-ink-2">Chưa có tin nhắn nào.</p>
         )}
-        <nav aria-label="Danh sách tin nhắn">
-          <ul className="space-y-1">
-            {rows.map((row) => (
-              <Row key={row.id} row={row} active={row.id === activeId} />
-            ))}
-          </ul>
-        </nav>
+        {rows.length > 0 && (
+          <nav aria-label="Danh sách tin nhắn">
+            <ul className="space-y-0.5">
+              {rows.map((row) => (
+                <Row key={row.id} row={row} active={row.id === activeId} />
+              ))}
+            </ul>
+          </nav>
+        )}
         {more !== 'none' && (
           <div ref={moreBox} className="mt-2 flex justify-center">
             <Button variant="soft" aria-disabled={more === 'loading'} onClick={store.loadMore}>
