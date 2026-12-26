@@ -68,6 +68,8 @@ export function MainLayout() {
   const { unread, invitations } = useNotifications()
   const { pathname } = useLocation()
   const atHome = pathname === PATHS.home
+  // Lưới địa điểm cần rộng hơn cột đọc của các màn khác.
+  const explore = pathname === PATHS.explore
   const community = COMMUNITY.test(pathname)
   const chat = CHAT.test(pathname)
   const [logoutFailed, setLogoutFailed] = useState(false)
@@ -212,7 +214,8 @@ export function MainLayout() {
         className={cn(
           atHome && 'p-4',
           chat && 'flex min-h-0 flex-1 flex-col',
-          !atHome && !community && !chat && 'mx-auto max-w-6xl p-6',
+          !atHome && !community && !chat && 'mx-auto p-6',
+          !atHome && !community && !chat && (explore ? 'max-w-[96rem]' : 'max-w-6xl'),
         )}
       >
         {logoutFailed && (

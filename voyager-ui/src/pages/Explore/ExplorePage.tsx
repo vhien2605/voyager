@@ -243,7 +243,7 @@ function Results({
   return (
     <section className="space-y-4">
       <p className="text-sm text-ink-2">{total} địa điểm</p>
-      <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
         {items.map((place) => (
           <li key={place.id}>
             <PlaceCard place={place} />

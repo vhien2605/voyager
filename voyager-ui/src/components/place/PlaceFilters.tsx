@@ -8,7 +8,8 @@ export interface FilterValue {
 }
 
 const BOX = 'space-y-2 rounded-3xl bg-white p-4 shadow-soft'
-const LEGEND = 'font-display text-sm font-semibold text-ink-2'
+// Legend mặc định nằm trên viền fieldset; float đưa nó vào trong khung, phần sau xuống dòng.
+const LEGEND = 'float-left mb-1 w-full font-display text-sm font-semibold text-ink-2 [&+*]:clear-both'
 const OPTION = 'flex items-center gap-2 text-sm'
 
 /**
