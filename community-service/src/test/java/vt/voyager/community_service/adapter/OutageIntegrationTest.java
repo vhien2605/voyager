@@ -171,6 +171,27 @@ class OutageIntegrationTest extends HttpTestSupport {
     assertThat(output.getOut()).doesNotContain(" ERROR ");
   }
 
+  /** TC-012 và TC-018: kiểm duyệt từ chối, giới hạn lượt tìm cho qua; chưa có recommend-service. */
+  @Test
+  void redisDownRefusesHashtagModerationAndLetsSearchThrough() {
+    var id = UUID.randomUUID();
+    var moderator = token(id, KEY, List.of("USER", "MODERATOR"), 300);
+
+    stop(CACHE);
+    try {
+      var hidden =
+          send("POST", "/api/moderation/hashtags/hide", moderator, "{\"tag\":\"danang\"}");
+      assertThat(hidden.statusCode()).isEqualTo(503);
+      assertThat(code(hidden)).isEqualTo("DEPENDENCY_UNAVAILABLE");
+      var found = send("POST", "/api/search/posts", member().token(), "{\"q\":\"da lat\"}");
+      assertThat(found.statusCode()).isEqualTo(503);
+      assertThat(code(found)).isEqualTo("SEARCH_UNAVAILABLE");
+    } finally {
+      start(CACHE);
+    }
+    await(Duration.ofSeconds(30), this::reachable);
+  }
+
   @Test
   void redisDownStillAnswersPostsFromUserService() {
     var a = member();

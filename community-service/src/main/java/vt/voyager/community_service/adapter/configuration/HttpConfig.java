@@ -30,6 +30,7 @@ import org.springframework.web.client.RestClient;
 public class HttpConfig {
   private static final String REGISTRATION = "keycloak";
   private static final Duration READ_TIMEOUT = Duration.ofSeconds(2);
+  private static final Duration SEARCH_TIMEOUT = Duration.ofMillis(1500);
   private static final Duration TOKEN_WAIT = Duration.ofMillis(500);
 
   /** Tên máy trong URL là tên service trên Eureka; mỗi lời gọi mang token của chính service. */
@@ -39,7 +40,20 @@ public class HttpConfig {
       ClientRegistrationRepository registrations,
       OAuth2AuthorizedClientService clients) {
     return RestClient.builder()
-        .requestFactory(requests())
+        .requestFactory(requests(READ_TIMEOUT))
+        .requestInterceptor(serviceToken(registrations, clients))
+        .requestInterceptor(balancer)
+        .build();
+  }
+
+  /** Riêng cho recommend-service: quá 1,5 giây thì báo tìm kiếm tạm chưa dùng được. */
+  @Bean
+  RestClient recommendService(
+      BlockingLoadBalancerInterceptor balancer,
+      ClientRegistrationRepository registrations,
+      OAuth2AuthorizedClientService clients) {
+    return RestClient.builder()
+        .requestFactory(requests(SEARCH_TIMEOUT))
         .requestInterceptor(serviceToken(registrations, clients))
         .requestInterceptor(balancer)
         .build();
@@ -51,7 +65,7 @@ public class HttpConfig {
     var tokens = new RestClientClientCredentialsTokenResponseClient();
     tokens.setRestClient(
         RestClient.builder()
-            .requestFactory(requests())
+            .requestFactory(requests(READ_TIMEOUT))
             .configureMessageConverters(
                 converters ->
                     converters
@@ -104,14 +118,14 @@ public class HttpConfig {
         new OAuth2Error(OAuth2ErrorCodes.TEMPORARILY_UNAVAILABLE));
   }
 
-  private static JdkClientHttpRequestFactory requests() {
+  private static JdkClientHttpRequestFactory requests(Duration readTimeout) {
     var factory =
         new JdkClientHttpRequestFactory(
             HttpClient.newBuilder()
                 .version(HttpClient.Version.HTTP_1_1)
                 .connectTimeout(Duration.ofSeconds(1))
                 .build());
-    factory.setReadTimeout(READ_TIMEOUT);
+    factory.setReadTimeout(readTimeout);
     return factory;
   }
 }

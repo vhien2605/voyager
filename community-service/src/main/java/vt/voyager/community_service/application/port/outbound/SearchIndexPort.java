@@ -1,0 +1,20 @@
+package vt.voyager.community_service.application.port.outbound;
+
+import java.util.List;
+import java.util.Set;
+import vt.voyager.community_service.application.dto.HashtagCount;
+import vt.voyager.community_service.domain.value.PostPosition;
+import vt.voyager.community_service.domain.value.Viewer;
+
+/**
+ * Chỉ mục tìm kiếm của recommend-service. Chỉ trả mã và tên thẻ, không quyết định ai được xem. Mọi
+ * phương thức ném {@code SearchUnavailableException} khi không hỏi được.
+ */
+public interface SearchIndexPort {
+  /** Bài có đủ các từ, mới nhất trước, đứng sau {@code after}. */
+  List<PostPosition> posts(List<String> words, Viewer viewer, PostPosition after, int size);
+
+  List<HashtagCount> hashtags(String prefix, Set<String> excluded, int size);
+
+  List<HashtagCount> trending(Set<String> excluded, int minPeople, int size);
+}

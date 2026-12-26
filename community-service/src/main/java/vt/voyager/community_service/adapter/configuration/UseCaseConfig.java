@@ -53,6 +53,19 @@ import vt.voyager.community_service.domain.repository.PostRepository;
 import vt.voyager.community_service.domain.repository.PublishingRepository;
 import vt.voyager.community_service.domain.repository.ReactionRepository;
 import vt.voyager.community_service.domain.repository.VideoQuotaRepository;
+import vt.voyager.community_service.application.port.inbound.HashtagModerationPort;
+import vt.voyager.community_service.application.port.inbound.HashtagSearchPort;
+import vt.voyager.community_service.application.port.inbound.IndexSourcePort;
+import vt.voyager.community_service.application.port.inbound.PostSearchPort;
+import vt.voyager.community_service.application.port.outbound.IndexSourceQueryPort;
+import vt.voyager.community_service.application.port.outbound.SearchIndexPort;
+import vt.voyager.community_service.application.port.outbound.SearchReadPort;
+import vt.voyager.community_service.application.usecase.HashtagModerationUseCase;
+import vt.voyager.community_service.application.usecase.HashtagSearchUseCase;
+import vt.voyager.community_service.application.usecase.IndexSourceUseCase;
+import vt.voyager.community_service.application.usecase.PostSearchUseCase;
+import vt.voyager.community_service.domain.port.LockedUsersPort;
+import vt.voyager.community_service.domain.repository.HashtagModerationRepository;
 
 @Configuration
 public class UseCaseConfig {
@@ -298,5 +311,41 @@ public class UseCaseConfig {
   HashtagPort hashtagPort(
       PostAccessUseCase access, PostListUseCase pages, PostQueryPort queries) {
     return new HashtagUseCase(access, pages, queries);
+  }
+
+  // Tìm bài, hashtag và nội dung cho chỉ mục.
+
+  @Bean
+  PostSearchPort postSearchPort(
+      PostAccessUseCase access,
+      PostViewUseCase views,
+      SearchIndexPort index,
+      SearchReadPort read,
+      ActionQuotaPort quota,
+      Clock clock) {
+    return new PostSearchUseCase(access, views, index, read, quota, clock);
+  }
+
+  @Bean
+  HashtagSearchPort hashtagSearchPort(
+      SearchIndexPort index,
+      SearchReadPort read,
+      HashtagModerationRepository moderations,
+      LockedUsersPort lockedUsers,
+      ActionQuotaPort quota,
+      Clock clock) {
+    return new HashtagSearchUseCase(index, read, moderations, lockedUsers, quota, clock);
+  }
+
+  @Bean
+  HashtagModerationPort hashtagModerationPort(
+      HashtagModerationRepository moderations, Clock clock) {
+    return new HashtagModerationUseCase(moderations, clock);
+  }
+
+  @Bean
+  IndexSourcePort indexSourcePort(
+      IndexSourceQueryPort queries, LockedUsersPort lockedUsers, Clock clock) {
+    return new IndexSourceUseCase(queries, lockedUsers, clock);
   }
 }

@@ -67,6 +67,7 @@ class FakeUserService {
     server.createContext("/realms/voyager/protocol/openid-connect/token", this::token);
     server.createContext("/internal/users/summaries", this::summaries);
     server.createContext("/internal/social/users/", this::messageable);
+    server.createContext("/internal/users/locked", this::lockedUsers);
     server.start();
   }
 
@@ -133,6 +134,12 @@ class FakeUserService {
     circleStatus = 0;
     circleBody = null;
     circleDelayMillis = 0;
+  }
+
+  private void lockedUsers(HttpExchange exchange) throws IOException {
+    if (!refused(exchange)) {
+      reply(exchange, 200, "{\"ids\":" + array(List.copyOf(locked)) + "}");
+    }
   }
 
   private void token(HttpExchange exchange) throws IOException {

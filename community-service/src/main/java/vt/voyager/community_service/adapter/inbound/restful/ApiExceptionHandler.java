@@ -24,6 +24,9 @@ import vt.voyager.community_service.domain.exception.PostPublishingException;
 import vt.voyager.community_service.domain.exception.PostLimitException;
 import vt.voyager.community_service.domain.exception.PostUnavailableException;
 import vt.voyager.community_service.domain.exception.ReactionLimitException;
+import vt.voyager.community_service.domain.exception.SearchLimitException;
+import vt.voyager.community_service.domain.exception.SearchUnavailableException;
+import vt.voyager.community_service.domain.exception.SuggestLimitException;
 import vt.voyager.community_service.domain.exception.UploadMissingException;
 import vt.voyager.community_service.domain.exception.VersionConflictException;
 import vt.voyager.community_service.domain.exception.VideoLimitException;
@@ -122,6 +125,25 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
   @ExceptionHandler(DependencyUnavailableException.class)
   ProblemDetail dependencyDown(DependencyUnavailableException e) {
     return problem(HttpStatus.SERVICE_UNAVAILABLE, "DEPENDENCY_UNAVAILABLE", e.getMessage());
+  }
+
+  @ExceptionHandler(SearchLimitException.class)
+  ProblemDetail searchLimit(SearchLimitException e) {
+    var problem = problem(HttpStatus.TOO_MANY_REQUESTS, "SEARCH_LIMIT", e.getMessage());
+    problem.setProperty("retryAt", e.getRetryAt());
+    return problem;
+  }
+
+  @ExceptionHandler(SuggestLimitException.class)
+  ProblemDetail suggestLimit(SuggestLimitException e) {
+    var problem = problem(HttpStatus.TOO_MANY_REQUESTS, "SUGGEST_LIMIT", e.getMessage());
+    problem.setProperty("retryAt", e.getRetryAt());
+    return problem;
+  }
+
+  @ExceptionHandler(SearchUnavailableException.class)
+  ProblemDetail searchDown(SearchUnavailableException e) {
+    return problem(HttpStatus.SERVICE_UNAVAILABLE, "SEARCH_UNAVAILABLE", e.getMessage());
   }
 
   @ExceptionHandler({DataAccessResourceFailureException.class, TransactionException.class})

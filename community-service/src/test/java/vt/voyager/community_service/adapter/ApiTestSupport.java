@@ -55,6 +55,8 @@ abstract class ApiTestSupport extends HttpTestSupport {
 
   static final FakeUserService USERS = new FakeUserService();
 
+  static final FakeRecommendService RECOMMEND = new FakeRecommendService();
+
   static {
     Startables.deepStart(POSTGRES, REDIS, RABBIT, RUSTFS).join();
     Rustfs.createBuckets(RUSTFS);
@@ -67,6 +69,8 @@ abstract class ApiTestSupport extends HttpTestSupport {
     registry.add("voyager.storage.access-key", () -> Rustfs.ACCESS_KEY);
     registry.add("voyager.storage.secret-key", () -> Rustfs.SECRET_KEY);
     registry.add("spring.cloud.discovery.client.simple.instances.user-service[0].uri", USERS::url);
+    registry.add(
+        "spring.cloud.discovery.client.simple.instances.recommend-service[0].uri", RECOMMEND::url);
   }
 
   @Autowired StringRedisTemplate redis;
@@ -145,6 +149,7 @@ abstract class ApiTestSupport extends HttpTestSupport {
   @AfterEach
   void restore() {
     USERS.recover();
+    RECOMMEND.recover();
     CLOCK.reset();
   }
 

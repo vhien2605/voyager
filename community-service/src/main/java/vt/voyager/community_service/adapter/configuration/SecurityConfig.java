@@ -39,6 +39,9 @@ public class SecurityConfig {
                     // Kiểm duyệt: MODERATOR trở lên.
                     .requestMatchers(MODERATION)
                     .hasAnyRole("MODERATOR", "ADMIN", "SUPER_ADMIN")
+                    // Nội dung để lập chỉ mục, chỉ recommend-service: messaging-service không vào được.
+                    .requestMatchers("/internal/posts/copies", "/internal/hashtags/activity")
+                    .hasAuthority("SCOPE_posts.index.read")
                     .requestMatchers("/internal/**")
                     .hasAuthority("SCOPE_posts.internal.read")
                     .requestMatchers("/api/**")
