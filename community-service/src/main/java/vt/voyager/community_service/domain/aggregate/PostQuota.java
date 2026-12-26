@@ -9,7 +9,7 @@ import vt.voyager.community_service.domain.value.UserId;
 
 /**
  * Sổ lượt đăng của một người: 50 bài trong bất kỳ 24 giờ nào, kể cả bài chia sẻ; xoá bài không trả
- * lại lượt. Nhớ lượt nào mới.
+ * lại lượt, bài bị huỷ vì không vào được chỉ mục thì trả. Nhớ lượt nào mới.
  */
 public class PostQuota implements Aggregate<UserId> {
   public static final int MAX = 50;
@@ -18,6 +18,7 @@ public class PostQuota implements Aggregate<UserId> {
   private final UserId owner;
   private final List<Instant> sends;
   private final List<Instant> added = new ArrayList<>();
+  private boolean givenBack;
 
   private PostQuota(UserId owner, List<Instant> sends) {
     this.owner = owner;
@@ -37,6 +38,15 @@ public class PostQuota implements Aggregate<UserId> {
     }
     sends.add(now);
     added.add(now);
+  }
+
+  /** Bài bị huỷ: lượt của nó không còn tính. */
+  public void giveBack() {
+    givenBack = true;
+  }
+
+  public boolean givenBack() {
+    return givenBack;
   }
 
   @Override

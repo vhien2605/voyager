@@ -2,6 +2,8 @@ package vt.voyager.community_service.application.usecase;
 
 import lombok.RequiredArgsConstructor;
 import vt.voyager.community_service.domain.aggregate.Post;
+import vt.voyager.community_service.domain.event.PostIndexChanged;
+import vt.voyager.community_service.domain.port.EventPublisherPort;
 import vt.voyager.community_service.domain.repository.CommentRepository;
 import vt.voyager.community_service.domain.repository.PostRepository;
 import vt.voyager.community_service.domain.repository.ReactionRepository;
@@ -18,6 +20,7 @@ public class PostRemovalUseCase {
   private final CommentRepository comments;
   private final PostFilesUseCase files;
   private final PostShareUseCase shares;
+  private final EventPublisherPort events;
 
   public void remove(Post locked) {
     // Chỗ duy nhất xoá theo bài; posts.remove xoá luôn hashtag và người được nhắc của bài.
@@ -26,5 +29,7 @@ public class PostRemovalUseCase {
     files.removeOfPost(locked.id());
     shares.release(locked);
     posts.remove(locked.id());
+    // Số sau số cuối cùng của bài, để chỉ mục không nhận lại bản cũ.
+    events.publish(new PostIndexChanged(locked.id().value(), locked.indexVersion() + 1));
   }
 }

@@ -50,7 +50,7 @@ abstract class FeedTestSupport extends PostTestSupport {
             ReactionCounts.NONE,
             0,
             0,
-            0);
+            0, true, 1);
     posts.add(post);
     return post.id().value();
   }

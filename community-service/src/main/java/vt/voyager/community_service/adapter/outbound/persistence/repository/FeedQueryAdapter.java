@@ -30,7 +30,7 @@ public class FeedQueryAdapter implements FeedQueryPort {
     // Phần trong đọc chỉ trên chỉ mục posts_newest; chỉ những bài được chọn mới lấy cả dòng.
     String sql =
         "select p.* from (select p.id from (select p.id, p.created_at, p.author_id,"
-            + " p.visibility, p.broken from posts p"
+            + " p.visibility, p.broken, p.published from posts p"
             + (after == null ? "" : " where " + BEFORE)
             + ORDER
             + " limit "

@@ -35,7 +35,7 @@ class CommentNoticesTest {
   private Post post(PostVisibility visibility) {
     return Post.reconstitute(
         new PostId(UUID.randomUUID()), owner, UUID.randomUUID(), "x", visibility, null, true, false,
-        1, Instant.EPOCH, null, ReactionCounts.NONE, 0, 0, 0);
+        1, Instant.EPOCH, null, ReactionCounts.NONE, 0, 0, 0, true, 1);
   }
 
   private static Circle circle(Set<UserId> friends, Set<UserId> blocked) {

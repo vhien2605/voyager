@@ -7,6 +7,7 @@ import java.util.List;
 import org.springframework.stereotype.Component;
 import vt.voyager.community_service.adapter.inbound.restful.dto.response.PostResponse;
 import vt.voyager.community_service.application.dto.PostView;
+import vt.voyager.community_service.domain.value.PublishingState;
 import vt.voyager.community_service.domain.value.ReactionCounts;
 import vt.voyager.community_service.domain.value.ReactionKind;
 import lombok.RequiredArgsConstructor;
@@ -33,18 +34,44 @@ public class PostResponses {
         post.shareCount(),
         reactions(view),
         view.attachments().stream().map(links::postFile).toList(),
-        view.mentions().stream()
-            .map(
-                it ->
-                    new PostResponse.Mention(
-                        it.number(),
-                        it.person() == null ? null : person(it.person())))
-            .toList(),
+        mentions(view.mentions()),
         shared == null
             ? null
             : new PostResponse.SharedPost(
                 shared.available(), shared.post() == null ? null : of(shared.post())),
-        view.readOnly());
+        view.readOnly(),
+        publishing(view.publishing()));
+  }
+
+  private PostResponse.Publishing publishing(PostView.Progress progress) {
+    if (progress == null) {
+      return null;
+    }
+    boolean waiting = progress.state() == PublishingState.WAITING;
+    String state =
+        switch (progress.kind()) {
+          case NEW -> waiting ? "PUBLISHING" : "CANCELLED";
+          case EDIT -> waiting ? "SAVING" : "SAVE_FAILED";
+        };
+    var draft = progress.draft();
+    return new PostResponse.Publishing(
+        state,
+        draft == null
+            ? null
+            : new PostResponse.Draft(
+                draft.text(),
+                draft.visibility().name(),
+                draft.attachments().stream().map(links::postFile).toList(),
+                mentions(draft.mentions())));
+  }
+
+  private static List<PostResponse.Mention> mentions(List<PostView.Mention> mentions) {
+    return mentions.stream()
+        .map(
+            it ->
+                new PostResponse.Mention(
+                    it.number(), it.person() == null ? null : person(it.person())))
+        .toList();
   }
 
   public List<PostResponse> of(List<PostView> views) {

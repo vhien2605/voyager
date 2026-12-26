@@ -35,6 +35,7 @@ import vt.voyager.community_service.application.usecase.PostTagsUseCase;
 import vt.voyager.community_service.application.usecase.PostUseCase;
 import vt.voyager.community_service.application.usecase.PostViewUseCase;
 import vt.voyager.community_service.application.usecase.PostWriteUseCase;
+import vt.voyager.community_service.application.usecase.PublishingUseCase;
 import vt.voyager.community_service.application.usecase.ReactionUseCase;
 import vt.voyager.community_service.application.usecase.SessionUseCase;
 import vt.voyager.community_service.application.usecase.SocialEventUseCase;
@@ -49,6 +50,7 @@ import vt.voyager.community_service.domain.repository.ContentRemovalRepository;
 import vt.voyager.community_service.domain.repository.PostAttachmentRepository;
 import vt.voyager.community_service.domain.repository.PostQuotaRepository;
 import vt.voyager.community_service.domain.repository.PostRepository;
+import vt.voyager.community_service.domain.repository.PublishingRepository;
 import vt.voyager.community_service.domain.repository.ReactionRepository;
 import vt.voyager.community_service.domain.repository.VideoQuotaRepository;
 
@@ -92,8 +94,9 @@ public class UseCaseConfig {
       UserDirectoryPort directory,
       PostQueryPort queries,
       MentionUseCase mentions,
-      ReactionQueryPort reactions) {
-    return new PostViewUseCase(directory, queries, mentions, reactions);
+      ReactionQueryPort reactions,
+      PublishingRepository publishings) {
+    return new PostViewUseCase(directory, queries, mentions, reactions, publishings);
   }
 
   @Bean
@@ -156,8 +159,9 @@ public class UseCaseConfig {
       PostRepository posts,
       PostQueryPort query,
       PostAccessUseCase access,
-      PostViewUseCase views) {
-    return new PostShareUseCase(posts, query, access, views);
+      PostViewUseCase views,
+      EventPublisherPort events) {
+    return new PostShareUseCase(posts, query, access, views, events);
   }
 
   @Bean
@@ -166,8 +170,9 @@ public class UseCaseConfig {
       ReactionRepository reactions,
       CommentRepository comments,
       PostFilesUseCase files,
-      PostShareUseCase shares) {
-    return new PostRemovalUseCase(posts, reactions, comments, files, shares);
+      PostShareUseCase shares,
+      EventPublisherPort events) {
+    return new PostRemovalUseCase(posts, reactions, comments, files, shares, events);
   }
 
   @Bean
@@ -208,9 +213,27 @@ public class UseCaseConfig {
       PostTagsUseCase tags,
       PostShareUseCase shares,
       Clock clock,
-      CommentersUseCase commenters) {
+      CommentersUseCase commenters,
+      PublishingUseCase publishing) {
     return new PostWriteUseCase(
-        posts, quotas, access, views, removal, files, tags, shares, clock, commenters);
+        posts, quotas, access, views, removal, files, tags, shares, clock, commenters, publishing);
+  }
+
+  @Bean
+  PublishingUseCase publishing(
+      PostRepository posts,
+      PublishingRepository publishings,
+      PostQuotaRepository quotas,
+      PostAccessUseCase access,
+      PostViewUseCase views,
+      PostFilesUseCase files,
+      PostTagsUseCase tags,
+      PostShareUseCase shares,
+      PostRemovalUseCase removal,
+      EventPublisherPort events,
+      Clock clock) {
+    return new PublishingUseCase(
+        posts, publishings, quotas, access, views, files, tags, shares, removal, events, clock);
   }
 
   @Bean

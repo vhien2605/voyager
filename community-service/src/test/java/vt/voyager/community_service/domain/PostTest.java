@@ -27,7 +27,7 @@ class PostTest {
   private final UserId author = new UserId(UUID.randomUUID());
 
   private Post published() {
-    return Post.published(UUID.randomUUID(), author, "chữ", PUBLIC, NOW);
+    return Post.written(UUID.randomUUID(), author, "chữ", PUBLIC, NOW);
   }
 
   @Test
@@ -47,7 +47,7 @@ class PostTest {
   void twoPostsWithTheSameContentAreTwoAndTheIdentityKeepsThroughChanges() {
     var post = published();
     var client = post.clientPostId();
-    var twin = Post.published(client, author, "chữ", PUBLIC, NOW);
+    var twin = Post.written(client, author, "chữ", PUBLIC, NOW);
     var stored =
         Post.reconstitute(
             post.id(),
@@ -64,7 +64,7 @@ class PostTest {
             ReactionCounts.NONE,
             3,
             2,
-            9);
+            9, true, 1);
 
     assertThat(post).isNotEqualTo(twin);
     assertThat(stored).isEqualTo(post).hasSameHashCodeAs(post);

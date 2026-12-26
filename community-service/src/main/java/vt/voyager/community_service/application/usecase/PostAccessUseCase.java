@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import vt.voyager.community_service.domain.aggregate.Post;
+import vt.voyager.community_service.domain.exception.PostPublishingException;
 import vt.voyager.community_service.domain.exception.PostUnavailableException;
 import vt.voyager.community_service.domain.port.CirclePort;
 import vt.voyager.community_service.domain.port.UserDirectoryPort;
@@ -33,8 +34,13 @@ public class PostAccessUseCase {
     return require(viewer, postId, Access.READ_ONLY);
   }
 
-  /** Để bày tỏ, bình luận, chia sẻ. */
+  /** Để bày tỏ, bình luận, chia sẻ, sửa; bài của mình chưa đăng xong thì 409. */
   public Post requireFull(Viewer viewer, UUID postId) {
+    return live(require(viewer, postId, Access.FULL));
+  }
+
+  /** Như {@link #requireFull} nhưng nhận cả bài chưa đăng xong: để xoá, đăng lại, bỏ. */
+  public Post requireEvenUnpublished(Viewer viewer, UUID postId) {
     return require(viewer, postId, Access.FULL);
   }
 
@@ -46,7 +52,16 @@ public class PostAccessUseCase {
     return posts
         .lock(new PostId(postId))
         .filter(it -> viewer.access(it, true, false) == Access.FULL)
+        .map(PostAccessUseCase::live)
         .orElseThrow(PostUnavailableException::new);
+  }
+
+  /** Chỉ người đăng qua được cửa quyền tới đây với một bài chưa hiện. */
+  private static Post live(Post post) {
+    if (!post.published()) {
+      throw new PostPublishingException();
+    }
+    return post;
   }
 
   private Post require(Viewer viewer, UUID postId, Access least) {

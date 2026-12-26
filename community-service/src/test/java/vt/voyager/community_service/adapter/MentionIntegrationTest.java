@@ -1,6 +1,7 @@
 package vt.voyager.community_service.adapter;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.net.http.HttpResponse;
 import java.util.ArrayList;
@@ -12,11 +13,15 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import vt.voyager.community_service.adapter.inbound.facade.PublishingFacade;
 import tools.jackson.databind.JsonNode;
 
 /** TC-028 và phần nhắc tên của TC-024: trong bài viết. */
 class MentionIntegrationTest extends TagTestSupport {
   private static final String SOMEONE = "Người dùng Voyager";
+
+  @Autowired PublishingFacade answers;
 
   private final String tap = "test.post." + UUID.randomUUID();
   private final List<JsonNode> seen = new ArrayList<>();
@@ -27,7 +32,7 @@ class MentionIntegrationTest extends TagTestSupport {
         channel -> {
           channel.exchangeDeclare("voyager.community", "topic", true);
           channel.queueDeclare(tap, false, false, false, null);
-          channel.queueBind(tap, "voyager.community", "post.#");
+          channel.queueBind(tap, "voyager.community", "post.mentioned");
           return null;
         });
   }
@@ -298,7 +303,9 @@ class MentionIntegrationTest extends TagTestSupport {
   }
 
   @Test
-  void aPostThatCannotBeAnnouncedIsNotStored() {
+  void aPostThatCannotBeAnnouncedDoesNotGoLive() {
+    // Báo người được nhắc lúc bài hiện ra (N28), nên lỗi ghi event chặn việc cho bài hiện.
+    indexAnswers = false;
     var a = named("An");
     var b = friend(a, "Bình");
     jdbc.execute(
@@ -310,17 +317,16 @@ class MentionIntegrationTest extends TagTestSupport {
             + a.id()
             + "%') execute function refuse_mention_event()");
     try {
-      var response = publish(a, marked("@[1] #thenay", "PUBLIC", List.of(mention(1, b))));
+      var post = written(a, marked("@[1] #thenay", "PUBLIC", List.of(mention(1, b))));
 
-      assertThat(response.statusCode()).isNotEqualTo(201);
+      assertThatThrownBy(() -> answers.answer(post, 1, true)).hasMessageContaining("test");
     } finally {
       jdbc.execute("drop trigger refuse_mention_event on outbox_events");
       jdbc.execute("drop function refuse_mention_event");
     }
-    assertThat(postsOf(a)).isZero();
     assertThat(
             jdbc.queryForObject(
-                "select count(*) from mentions where user_id = ?", Long.class, b.id()))
+                "select count(*) from posts where author_id = ? and published", Long.class, a.id()))
         .isZero();
   }
 

@@ -8,6 +8,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import vt.voyager.community_service.domain.aggregate.PostQuota;
 import vt.voyager.community_service.domain.repository.PostQuotaRepository;
+import vt.voyager.community_service.domain.value.PostId;
 import vt.voyager.community_service.domain.value.UserId;
 
 @Repository
@@ -32,12 +33,19 @@ public class PostQuotaRepositoryImpl implements PostQuotaRepository {
   }
 
   @Override
-  public void save(PostQuota quota) {
+  public void save(PostQuota quota, PostId post) {
     // Vượt 50 lượt (write skew): sổ được đọc và ghi dưới khoá người của lock().
     for (var at : quota.added()) {
-      jdbc.sql("insert into post_sends (author_id, sent_at) values (:author, :at)")
+      jdbc.sql("insert into post_sends (author_id, sent_at, post_id) values (:author, :at, :post)")
           .param("author", quota.id().value())
           .param("at", at.atOffset(ZoneOffset.UTC))
+          .param("post", post.value())
+          .update();
+    }
+    if (quota.givenBack()) {
+      jdbc.sql("delete from post_sends where author_id = :author and post_id = :post")
+          .param("author", quota.id().value())
+          .param("post", post.value())
           .update();
     }
   }

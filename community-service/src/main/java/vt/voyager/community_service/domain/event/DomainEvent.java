@@ -9,4 +9,6 @@ public sealed interface DomainEvent
         CommentsDeleted,
         PostFilesChanged,
         PostMentioned,
-        PostReactionChanged {}
+        PostReactionChanged,
+        PostIndexRequested,
+        PostIndexChanged {}

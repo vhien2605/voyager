@@ -38,10 +38,13 @@ public class PostRepositoryImpl implements PostRepository {
     jdbc.sql(
             "insert into posts (id, author_id, client_post_id, body, visibility, shared_post_id,"
                 + " comments_open, broken, version, created_at, edited_at, like_count, love_count,"
-                + " haha_count, wow_count, sad_count, angry_count, comment_count, share_count, revision)"
+                + " haha_count, wow_count, sad_count, angry_count, comment_count, share_count, revision,"
+                + " published, index_version)"
                 + " values (:id, :author, :client, :body, :visibility, :shared, :open, :broken,"
                 + " :version, :created, :edited, :like, :love, :haha, :wow, :sad, :angry,"
-                + " :comments, :shares, :revision)")
+                + " :comments, :shares, :revision, :published, :indexVersion)")
+        .param("published", post.published())
+        .param("indexVersion", post.indexVersion())
         .param("id", post.id().value())
         .param("author", post.authorId().value())
         .param("client", post.clientPostId())
@@ -79,7 +82,11 @@ public class PostRepositoryImpl implements PostRepository {
     // Lost update: người gọi đã khoá dòng bằng lock() rồi mới đọc và đổi.
     jdbc.sql(
             "update posts set body = :body, visibility = :visibility, comments_open = :open,"
-                + " broken = :broken, version = :version, edited_at = :edited where id = :id")
+                + " broken = :broken, version = :version, edited_at = :edited, created_at = :created,"
+                + " published = :published, index_version = :indexVersion where id = :id")
+        .param("created", at(post.createdAt()))
+        .param("published", post.published())
+        .param("indexVersion", post.indexVersion())
         .param("body", post.text())
         .param("visibility", post.visibility().name())
         .param("open", post.commentsOpen())
@@ -173,7 +180,9 @@ public class PostRepositoryImpl implements PostRepository {
         new ReactionCounts(counts),
         rs.getInt("comment_count"),
         rs.getInt("share_count"),
-        rs.getLong("revision"));
+        rs.getLong("revision"),
+        rs.getBoolean("published"),
+        rs.getLong("index_version"));
   }
 
   private static OffsetDateTime at(Instant instant) {

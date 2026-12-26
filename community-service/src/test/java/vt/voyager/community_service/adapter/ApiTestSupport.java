@@ -1,6 +1,14 @@
 package vt.voyager.community_service.adapter;
 
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpHeaders;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.util.Optional;
 import java.util.UUID;
+import javax.net.ssl.SSLSession;
+import vt.voyager.community_service.adapter.inbound.facade.PublishingFacade;
 import org.junit.jupiter.api.AfterEach;
 import org.springframework.amqp.core.MessageBuilder;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
@@ -63,6 +71,76 @@ abstract class ApiTestSupport extends HttpTestSupport {
 
   @Autowired StringRedisTemplate redis;
   @Autowired RabbitTemplate rabbit;
+  @Autowired PublishingFacade publishingAnswers;
+
+  /**
+   * Bài mới và bản sửa phải chờ chỉ mục tìm kiếm (N28, N30). Với các test không nói về việc chờ, lớp
+   * này đóng vai recommend-service trả "xong" ngay rồi đọc lại bài như người đăng thấy.
+   */
+  boolean indexAnswers = true;
+
+  @Override
+  HttpResponse<String> send(String method, String path, String token, String body) {
+    var response = super.send(method, path, token, body);
+    boolean writesAPost =
+        method.equals("POST") && path.equals("/api/posts")
+            || method.equals("PUT") && path.matches("/api/posts/[0-9a-f-]{36}");
+    if (!indexAnswers || !writesAPost || response.statusCode() > 201) {
+      return response;
+    }
+    var post = json.readTree(response.body());
+    var state = post.path("publishing").path("state").asString("");
+    if (!state.equals("PUBLISHING") && !state.equals("SAVING")) {
+      return response;
+    }
+    var id = UUID.fromString(post.path("id").asString());
+    var waiting =
+        jdbc.queryForList(
+            "select version from post_publishings where post_id = ? and state = 'WAITING'",
+            Long.class,
+            id);
+    waiting.forEach(version -> publishingAnswers.answer(id, version, true));
+    var now = super.send("GET", "/api/posts/" + id, token, null).body();
+    return new Answer(response, now);
+  }
+
+  /** Câu trả lời ban đầu (mã, header) với thân đọc lại sau khi bài đã vào chỉ mục. */
+  private record Answer(HttpResponse<String> first, String body) implements HttpResponse<String> {
+    @Override
+    public int statusCode() {
+      return first.statusCode();
+    }
+
+    @Override
+    public HttpRequest request() {
+      return first.request();
+    }
+
+    @Override
+    public Optional<HttpResponse<String>> previousResponse() {
+      return first.previousResponse();
+    }
+
+    @Override
+    public HttpHeaders headers() {
+      return first.headers();
+    }
+
+    @Override
+    public Optional<SSLSession> sslSession() {
+      return first.sslSession();
+    }
+
+    @Override
+    public URI uri() {
+      return first.uri();
+    }
+
+    @Override
+    public HttpClient.Version version() {
+      return first.version();
+    }
+  }
 
   @AfterEach
   void restore() {

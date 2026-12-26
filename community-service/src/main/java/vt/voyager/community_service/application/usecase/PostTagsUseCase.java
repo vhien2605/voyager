@@ -42,15 +42,19 @@ public class PostTagsUseCase {
     return marked;
   }
 
-  /** Trong giao dịch ghi bài. */
-  public void announce(Viewer author, Post post, Set<UserId> added) {
-    var notified = Mentions.toNotify(post, author, added);
+  /** Ai sẽ được báo, chốt lúc bấm Đăng hoặc Lưu; {@code live} là bài như khi đã hiện. */
+  public Set<UserId> toNotify(Viewer author, Post live, Set<UserId> added) {
+    return Mentions.toNotify(live, author, added);
+  }
+
+  /** Trong giao dịch cho bài hoặc bản sửa hiện ra. */
+  public void announce(Post post, List<UserId> notified) {
     if (!notified.isEmpty()) {
       events.publish(
           new PostMentioned(
               post.id().value(),
               null,
-              author.user().value(),
+              post.authorId().value(),
               notified.stream().map(UserId::value).toList()));
     }
   }

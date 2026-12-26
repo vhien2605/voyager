@@ -19,6 +19,8 @@ import vt.voyager.community_service.domain.exception.DependencyUnavailableExcept
 import vt.voyager.community_service.domain.exception.InvalidFieldException;
 import vt.voyager.community_service.domain.exception.NotFoundException;
 import vt.voyager.community_service.domain.exception.NotPostAuthorException;
+import vt.voyager.community_service.domain.exception.NothingToRetryException;
+import vt.voyager.community_service.domain.exception.PostPublishingException;
 import vt.voyager.community_service.domain.exception.PostLimitException;
 import vt.voyager.community_service.domain.exception.PostUnavailableException;
 import vt.voyager.community_service.domain.exception.ReactionLimitException;
@@ -78,6 +80,16 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
   @ExceptionHandler(VersionConflictException.class)
   ProblemDetail versionConflict(VersionConflictException e) {
     return problem(HttpStatus.CONFLICT, "VERSION_CONFLICT", e.getMessage());
+  }
+
+  @ExceptionHandler(PostPublishingException.class)
+  ProblemDetail postPublishing(PostPublishingException e) {
+    return problem(HttpStatus.CONFLICT, "POST_PUBLISHING", e.getMessage());
+  }
+
+  @ExceptionHandler(NothingToRetryException.class)
+  ProblemDetail nothingToRetry(NothingToRetryException e) {
+    return problem(HttpStatus.CONFLICT, "NOTHING_TO_RETRY", e.getMessage());
   }
 
   @ExceptionHandler(ReactionLimitException.class)

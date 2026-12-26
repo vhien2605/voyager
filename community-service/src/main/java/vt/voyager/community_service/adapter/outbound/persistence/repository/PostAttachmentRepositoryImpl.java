@@ -30,7 +30,7 @@ import vt.voyager.community_service.domain.value.UserId;
 public class PostAttachmentRepositoryImpl implements PostAttachmentRepository {
   private static final String SELECT =
       "select id, owner_id, kind, object_key, status, created_at, post_id, comment_id, position,"
-          + " processing_started_at, asset_id, width, height, duration_ms, error_code"
+          + " processing_started_at, asset_id, width, height, duration_ms, error_code, draft"
           + " from post_attachments";
   private static final String OF_OWNER = " where id = any(:ids::uuid[]) and owner_id = :owner";
 
@@ -162,7 +162,8 @@ public class PostAttachmentRepositoryImpl implements PostAttachmentRepository {
                 rs.getObject("width", Integer.class),
                 rs.getObject("height", Integer.class),
                 rs.getObject("duration_ms", Integer.class)),
-        error == null ? null : AttachmentError.valueOf(error));
+        error == null ? null : AttachmentError.valueOf(error),
+        rs.getBoolean("draft"));
   }
 
   @Override
@@ -172,12 +173,13 @@ public class PostAttachmentRepositoryImpl implements PostAttachmentRepository {
             "update post_attachments a set status = t.status, post_id = t.post,"
                 + " comment_id = t.comment, position = t.position,"
                 + " processing_started_at = t.started, asset_id = t.asset, width = t.width,"
-                + " height = t.height, duration_ms = t.duration, error_code = t.error"
+                + " height = t.height, duration_ms = t.duration, error_code = t.error, draft = t.draft"
                 + " from unnest(:ids::uuid[], :statuses::text[], :posts::uuid[],"
                 + " :comments::uuid[], :positions::int[], :started::timestamptz[],"
                 + " :assets::uuid[], :widths::int[], :heights::int[], :durations::int[],"
-                + " :errors::text[]) as t(id, status, post, comment, position, started, asset,"
-                + " width, height, duration, error) where a.id = t.id")
+                + " :errors::text[], :drafts::boolean[]) as t(id, status, post, comment, position,"
+                + " started, asset, width, height, duration, error, draft) where a.id = t.id")
+        .param("drafts", files.stream().map(PostAttachment::draft).toArray(Boolean[]::new))
         .param("ids", array(files, it -> it.id().value().toString()))
         .param("statuses", array(files, it -> it.status().name()))
         .param(

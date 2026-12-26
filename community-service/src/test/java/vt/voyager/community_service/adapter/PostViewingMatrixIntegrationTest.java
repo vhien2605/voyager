@@ -425,7 +425,7 @@ class PostViewingMatrixIntegrationTest extends PostTestSupport {
         .containsExactlyInAnyOrder(
             "id", "author", "text", "visibility", "createdAt", "editedAt", "version",
             "commentsOpen", "commentCount", "shareCount", "reactions", "attachments", "mentions",
-            "sharedPost", "readOnly");
+            "sharedPost", "readOnly", "publishing");
     assertThat(post.path("id").asString()).isEqualTo(id.toString());
     assertThat(post.path("author").path("userId").asString()).isEqualTo(a.id().toString());
     assertThat(post.path("author").path("displayName").asString()).isEqualTo("An");

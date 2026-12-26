@@ -4,8 +4,9 @@ spring:
   task:
     scheduling:
       pool:
-        # Vòng vớt outbox và việc dọn hằng giờ: RabbitMQ treo làm kẹt vòng này thì việc kia vẫn chạy.
-        size: 2
+        # Vòng vớt outbox, vòng quét bài quá hạn và việc dọn hằng giờ: một vòng kẹt (RabbitMQ treo)
+        # thì hai việc kia vẫn chạy.
+        size: 3
   jackson:
     factory:
       constraints:
@@ -97,6 +98,15 @@ voyager:
     retry:
       delay: 30s
       limit: 24h
+  publishing:
+    retry:
+      # Bài chỉ chờ 20 giây nên thử lại nhanh; quá lâu thì vòng quét đã huỷ, kết quả hết giá trị.
+      delay: 1s
+      limit: 10m
+    sweep:
+      # Chờ 10 giây để kết quả còn nằm trong hàng được nhận trước.
+      initial-delay: 10s
+      interval: 2s
   storage:
     endpoint: ${STORAGE_ENDPOINT:http://localhost:9000}
     access-key: ${STORAGE_ACCESS_KEY:voyager}

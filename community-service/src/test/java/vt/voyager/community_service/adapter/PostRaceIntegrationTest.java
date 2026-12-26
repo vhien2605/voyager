@@ -79,7 +79,9 @@ class PostRaceIntegrationTest extends PostTestSupport {
       var row = jdbc.queryForMap("select body, visibility, version from posts where id = ?", id);
       assertThat(row.get("body")).isEqualTo(body(winner).path("text").asString());
       assertThat(row.get("visibility")).isEqualTo(body(winner).path("visibility").asString());
-      assertThat(row.get("version")).isEqualTo(2L);
+      // Thu hẹp ghi ngay, chữ đổi áp sau khi vào chỉ mục (N31): hai version.
+      assertThat(row.get("version"))
+          .isEqualTo(row.get("visibility").equals("FRIENDS") ? 3L : 2L);
     }
   }
 

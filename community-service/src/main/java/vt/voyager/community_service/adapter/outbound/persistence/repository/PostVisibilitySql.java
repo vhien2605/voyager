@@ -9,14 +9,15 @@ import vt.voyager.community_service.domain.value.Viewer;
 
 /**
  * Điều kiện xem của mọi danh sách, chỉ viết ở đây; khớp với {@link Viewer#access} khi không mở bằng
- * link. Bảng posts mang bí danh {@code p}. Người đăng bị khoá được bỏ sau, khi hỏi tên.
+ * link. Bảng posts mang bí danh {@code p}. Người đăng bị khoá được bỏ sau, khi hỏi tên. Bài chưa vào
+ * chỉ mục tìm kiếm ({@code published} sai) chỉ người đăng thấy.
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class PostVisibilitySql {
   // "in (select unnest(…))" được băm một lần cho cả câu. Viết "= any(:friends::uuid[])" thì kế hoạch
   // chung đổi mảng chữ sang uuid[] lại cho từng dòng (500 bạn: khoảng 55 µs mỗi dòng).
   static final String VISIBLE =
-      "(p.author_id = :me or (not p.broken"
+      "(p.author_id = :me or (p.published and not p.broken"
           + " and p.author_id not in (select unnest(:blocked::uuid[]))"
           + " and (p.visibility = 'PUBLIC' or (p.visibility = 'FRIENDS'"
           + " and p.author_id in (select unnest(:friends::uuid[]))))))";

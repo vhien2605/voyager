@@ -187,7 +187,8 @@ class PostViewingRightIntegrationTest extends PostTestSupport {
                 directoryWithout(present ? Set.of() : Set.of(new UserId(author))),
                 query,
                 new MentionUseCase(directoryWithout(Set.of())),
-                reactions);
+                reactions,
+                publishings);
         var listed =
             views
                 .of(viewer, query.findVisible(
@@ -210,6 +211,7 @@ class PostViewingRightIntegrationTest extends PostTestSupport {
   }
 
   @Autowired FeedQueryPort lists;
+  @Autowired vt.voyager.community_service.domain.repository.PublishingRepository publishings;
 
   /** Ba câu của bảng tin và trang cá nhân, từng câu một, theo cùng bảng. */
   @Test
@@ -336,7 +338,7 @@ class PostViewingRightIntegrationTest extends PostTestSupport {
             new ReactionCounts(Map.of(ReactionKind.LIKE, 1, ReactionKind.ANGRY, 6)),
             7,
             8,
-            9);
+            9, true, 1);
 
     posts.save(changed);
     assertThat(posts.find(post.id()))
