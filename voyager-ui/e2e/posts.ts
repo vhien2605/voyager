@@ -66,7 +66,7 @@ export async function newModerator(browser: Browser): Promise<Page> {
 /** Gọi thẳng API bằng phiên của tab: chuẩn bị dữ liệu và làm việc cần đo giờ. */
 export async function api<T = { id: string }>(
   page: Page,
-  method: 'POST' | 'PUT' | 'DELETE',
+  method: 'GET' | 'POST' | 'PUT' | 'DELETE',
   path: string,
   body?: object,
 ): Promise<T> {
@@ -93,6 +93,30 @@ export const myId = (page: Page) =>
     const key = Object.keys(sessionStorage).find((it) => it.startsWith('oidc.user:'))!
     return JSON.parse(sessionStorage.getItem(key)!).profile.sub as string
   })
+
+/** Bài mới hay bản sửa chỉ hiện với người khác khi đã vào chỉ mục: thường 2 giây, quá 20 giây thì huỷ. */
+export const LIVE = { timeout: 25_000 }
+
+/** Chờ bài của chính tab này hiện với người khác (N28, N30). */
+export const live = (page: Page, id: string) =>
+  expect
+    .poll(
+      async () => (await api<{ publishing: unknown }>(page, 'GET', `/posts/${id}`)).publishing,
+      { ...LIVE, intervals: [200, 300, 500] },
+    )
+    .toBeNull()
+
+/** Đăng qua API rồi chờ bài hiện; trả mã bài. */
+export async function publish(page: Page, text: string, more?: object) {
+  const { id } = await api(page, 'POST', '/posts', {
+    clientPostId: crypto.randomUUID(),
+    text,
+    visibility: 'PUBLIC',
+    ...more,
+  })
+  await live(page, id)
+  return id
+}
 
 export const opener = (page: Page) =>
   page.getByRole('button', { name: /ơi, chuyến đi của bạn thế nào\?$/ })

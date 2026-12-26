@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { numbered } from './pictures'
-import { bell, card, opener } from './posts'
+import { bell, card, opener, publish } from './posts'
 
 /** Quy tắc UI trong CONSTRAINTS.md: thích ứng theo cửa sổ, không vỡ layout. */
 const SIZES = [
@@ -136,7 +136,8 @@ test('mọi màn hình thích ứng theo cửa sổ', async ({ page }) => {
 
   await page.getByRole('link', { name: 'Voyager' }).click()
   await expect(page.getByRole('heading', { name: 'Bảng tin' })).toBeVisible()
-  await expectAdaptive(page, 'trang chủ khi đã đăng nhập')
+  // N4: người mới cũng có bài công khai của người khác trong bảng tin, nên trang được cuộn dọc.
+  await expectAdaptive(page, 'trang chủ khi đã đăng nhập', true)
 })
 
 /** Khung chat không cuộn cả trang, ô soạn luôn nằm trong cửa sổ, kể cả khi cao 600. */
@@ -502,4 +503,93 @@ test('màn quản trị thích ứng theo cửa sổ', async ({ page }) => {
   await expectAdaptive(page, 'quản trị')
   await page.setViewportSize({ width: 390, height: 844 })
   await page.screenshot({ path: 'test-results/quan-tri-390.png' })
+})
+
+test('thẻ mời, trang tìm, thịnh hành, công tắc và bài đang chờ thích ứng', async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(240_000)
+  const mark = `tu${Date.now()}`
+  const other = await (await browser.newContext()).newPage()
+  const first = `T${mark}${'u'.repeat(24)}`
+  const username = await registerNamed(other, first)
+  const long = `${'k'.repeat(200)} ${'một câu dài '.repeat(30)}`
+  const id = await publish(other, `#${mark} ${mark} ${long}`)
+
+  await registerNamed(page, 'Xem')
+  await page.getByRole('link', { name: 'Voyager' }).click()
+  await expect(page.getByRole('region', { name: 'Bạn thích đi đâu, làm gì?' })).toBeVisible()
+  await expectAdaptive(page, 'bảng tin có thẻ mời', true)
+
+  // Thẻ dài không dấu cách: dữ liệu giả, vì thẻ thật phải chờ lượt đếm vài phút.
+  const tags = [
+    { tag: `${mark}${'x'.repeat(40)}`, people: 12_345 },
+    { tag: mark, people: 3 },
+  ]
+  const trending = /\/api\/hashtags\/trending$/
+  const suggested = /\/api\/search\/hashtags$/
+  await page.route(trending, (route) => route.fulfill({ json: { items: tags } }))
+  await page.route(suggested, (route) => route.fulfill({ json: { items: tags } }))
+  await page.reload()
+  await page.setViewportSize({ width: 1366, height: 650 })
+  const box = page.getByRole('region', { name: 'Đang thịnh hành' })
+  await expect(box.getByRole('link')).toHaveCount(2)
+  await expectAdaptive(page, 'bảng tin có hộp thịnh hành', true)
+
+  await page.goto('/search')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(box.getByRole('link')).toHaveCount(2)
+  await expectAdaptive(page, 'trang tìm có hộp thịnh hành', true)
+
+  for (const [tab, label] of [
+    ['all', 'Tất cả'],
+    ['posts', 'Bài viết'],
+    ['people', 'Mọi người'],
+    ['tags', 'Hashtag'],
+  ]) {
+    await page.goto(`/search#${new URLSearchParams({ q: mark, tab })}`)
+    await expect(
+      page.getByRole('navigation', { name: 'Loại kết quả' }).getByRole('link', { name: label }),
+    ).toHaveAttribute('aria-current', 'page')
+    if (tab === 'all' || tab === 'posts') {
+      await expect(card(page, `${first} Nguyen`, mark)).toBeVisible()
+    }
+    if (tab === 'all' || tab === 'tags') {
+      await expect(
+        page.getByRole('region', { name: 'Hashtag' }).getByRole('link').nth(1),
+      ).toBeVisible()
+    }
+    await expectAdaptive(page, `tìm, tab ${label}`, true)
+    await page.goto(`/search#${new URLSearchParams({ q: 'khongcoai'.repeat(6), tab })}`)
+    await page.unroute(suggested)
+    await expect(page.getByRole('main').getByText(/^Không tìm thấy/)).toBeVisible()
+    await expectAdaptive(page, `không có kết quả, tab ${label}`, true)
+    await page.route(suggested, (route) => route.fulfill({ json: { items: tags } }))
+  }
+  await page.goto(`/search#${new URLSearchParams({ q: `T${mark}`, tab: 'people' })}`)
+  await expect(page.getByRole('list', { name: 'Kết quả' })).toBeVisible()
+  await expectAdaptive(page, 'tìm người tên dài', true)
+
+  await page.goto('/preferences')
+  await expect(page.getByRole('switch', { name: /^Cá nhân hoá bảng tin/ })).toBeVisible()
+  await expectAdaptive(page, 'sở thích có công tắc', true)
+
+  // Ba trạng thái chờ: đổi câu trả lời thật của một bài, không cần tắt service.
+  const draft = { text: long, visibility: 'PUBLIC', attachments: [], mentions: [] }
+  const read = new RegExp(`/api/posts/${id}$`)
+  for (const [publishing, sentence] of [
+    [{ state: 'PUBLISHING', draft: null }, 'Mọi người thấy bài sau khi đăng xong.'],
+    [{ state: 'CANCELLED', draft: null }, /^Bài này chưa đăng được/],
+    [{ state: 'SAVE_FAILED', draft }, /^Chưa lưu được bản sửa/],
+  ] as const) {
+    await other.route(read, async (route) => {
+      const response = await route.fetch()
+      await route.fulfill({ response, json: { ...(await response.json()), publishing } })
+    })
+    await other.goto(`/posts/${id}`)
+    await expect(other.getByText(sentence)).toBeVisible()
+    await expectAdaptive(other, `bài ${publishing.state} của ${username}`, true)
+    await other.unroute(read)
+  }
 })
