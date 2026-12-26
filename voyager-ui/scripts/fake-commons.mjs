@@ -21,6 +21,7 @@ const FILES = {
   'LLC test 1.jpg': { license: 'cc-by-4.0', artist: 'Tác giả A' },
   'LLC test 2.jpg': { license: 'cc0', artist: 'Tác giả B' },
 }
+const UTM = '?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content='
 const DEFAULT = { license: 'cc-by-4.0', artist: 'Fake Commons' }
 /** Category → file, đúng thứ tự Commons trả (mới trước). */
 const CATEGORIES = { 'Lô Lô Chải': ['LLC test 1.jpg', 'LLC test 2.jpg'] }
@@ -64,9 +65,10 @@ function page(title) {
         size: IMAGE.length,
         width: 600,
         height: 400,
-        thumburl: `${BASE}/img/thumb/500px-${slug}`,
+        // Như Commons thật: url và thumburl mang tham số utm_* (place-service bỏ trước khi lưu).
+        thumburl: `${BASE}/img/thumb/500px-${slug}${UTM}thumbnail`,
         thumbwidth: 500,
-        url: `${BASE}/img/${slug}`,
+        url: `${BASE}/img/${slug}${UTM}original`,
         descriptionurl: `${BASE}/wiki/File:${slug}`,
         mime: 'image/jpeg',
         extmetadata: {

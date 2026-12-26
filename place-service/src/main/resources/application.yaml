@@ -73,7 +73,7 @@ voyager:
     poll-interval: 5s
     timeout: 30s
     # Mọi URL ảnh phải bắt đầu bằng một tiền tố này (RULE-13). Chỉ e2e đổi sang server giả.
-    allowed-url-prefixes: ${VOYAGER_COMMONS_ALLOWED_URL_PREFIXES:https://commons.wikimedia.org/,https://upload.wikimedia.org/}
+    allowed-url-prefixes: ${VOYAGER_COMMONS_ALLOWED_URL_PREFIXES:https://commons.wikimedia.org/,https://upload.wikimedia.org/,https://thumb.wikimedia.org/}
     max-photos-per-place: ${VOYAGER_COMMONS_MAX_PHOTOS_PER_PLACE:20}
 server:
   port: ${PORT:8084}

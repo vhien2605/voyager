@@ -45,13 +45,16 @@ public sealed interface PhotoDecision {
     if (author.isEmpty()) {
       return new Reject(RejectReason.NO_AUTHOR);
     }
+    // Commons gắn tham số utm_* vào url và thumburl: bỏ trước khi kiểm host và trước khi lưu.
+    String original = withoutQuery(file.url());
+    String thumb = withoutQuery(file.thumbUrl());
     String display =
-        file.width() > DISPLAY_WIDTH && file.thumbUrl() != null
-            ? file.thumbUrl().replace("/500px-", "/" + DISPLAY_WIDTH + "px-")
-            : file.url();
+        file.width() > DISPLAY_WIDTH && thumb != null
+            ? thumb.replace("/500px-", "/" + DISPLAY_WIDTH + "px-")
+            : original;
     if (!allowed(file.descriptionUrl(), allowedPrefixes)
-        || !allowed(file.url(), allowedPrefixes)
-        || !allowed(file.thumbUrl(), allowedPrefixes)) {
+        || !allowed(original, allowedPrefixes)
+        || !allowed(thumb, allowedPrefixes)) {
       return new Reject(RejectReason.HOST);
     }
     String page = comparable(file.descriptionUrl());
@@ -75,11 +78,23 @@ public sealed interface PhotoDecision {
         new NewPhoto(
             position,
             file.descriptionUrl(),
-            file.thumbUrl(),
+            thumb,
             display,
             author,
             license.get().code(),
             license.get().url()));
+  }
+
+  private static String withoutQuery(String url) {
+    if (url == null) {
+      return null;
+    }
+    int cut = url.indexOf('?');
+    int hash = url.indexOf('#');
+    if (hash >= 0 && (cut < 0 || hash < cut)) {
+      cut = hash;
+    }
+    return cut < 0 ? url : url.substring(0, cut);
   }
 
   private static boolean allowed(String url, List<String> prefixes) {

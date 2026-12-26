@@ -56,6 +56,48 @@ class PhotoDecisionTest {
     assertThat(photo.position()).isEqualTo(10);
   }
 
+  /**
+   * Phase Test place-coverage (2026-12-26): Commons thật trả ảnh nhỏ ở {@code thumb.wikimedia.org}
+   * và gắn tham số {@code utm_*} vào URL. Tham số bị bỏ trước khi kiểm host và trước khi lưu.
+   */
+  @Test
+  void acceptsTheUrlShapeCommonsReturnsToday_withoutTrackingParameters() {
+    String utm = "?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=";
+    CommonsFile today =
+        new CommonsFile(
+            "Lung Cu.jpg",
+            PAGE,
+            ORIGINAL + utm + "original",
+            "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ab/Lung_Cu.jpg/500px-Lung_Cu.jpg"
+                + utm
+                + "thumbnail",
+            4000,
+            "image/jpeg",
+            "cc-by-sa-4.0",
+            false,
+            VUONG);
+    List<String> prefixes = List.of(PREFIXES.get(0), PREFIXES.get(1), "https://thumb.wikimedia.org/");
+
+    NewPhoto photo =
+        accepted(PhotoDecision.decide(today, List.of(), PhotoCandidateSource.OSM_TAG, null, 20, prefixes));
+
+    assertThat(photo.thumbSourceUrl())
+        .isEqualTo("https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ab/Lung_Cu.jpg/500px-Lung_Cu.jpg");
+    assertThat(photo.displaySourceUrl())
+        .isEqualTo("https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ab/Lung_Cu.jpg/1280px-Lung_Cu.jpg");
+    // Ảnh nhỏ: bản gốc ≤ 1280 px được dùng làm ảnh lớn, cũng không mang tham số.
+    NewPhoto small =
+        accepted(
+            PhotoDecision.decide(
+                new CommonsFile(
+                    "Lung Cu.jpg", PAGE, ORIGINAL + utm + "original", today.thumbUrl(), 800,
+                    "image/jpeg", "cc-by-sa-4.0", false, VUONG),
+                List.of(), PhotoCandidateSource.OSM_TAG, null, 20, prefixes));
+    assertThat(small.displaySourceUrl()).isEqualTo(ORIGINAL);
+    // Host lạ vẫn bị chặn dù tham số đã bỏ.
+    assertThat(rejected(decide(today))).isEqualTo(RejectReason.HOST);
+  }
+
   @Test
   void mapsEveryAllowedLicence() {
     assertThat(accepted(decide(file("cc0", VUONG, "image/jpeg", 4000))))
