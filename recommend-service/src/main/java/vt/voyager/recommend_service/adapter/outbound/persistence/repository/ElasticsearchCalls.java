@@ -11,7 +11,7 @@ import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import vt.voyager.recommend_service.domain.exception.SearchUnavailableException;
 
-/** Đổi lỗi kiểm tra được của client Elasticsearch, và chờ có hạn ở đường tìm. */
+/** Đổi lỗi kiểm tra được của client Elasticsearch, và chờ có hạn. */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class ElasticsearchCalls {
   private static final Duration SEARCH_WAIT = Duration.ofMillis(1_500);
@@ -29,8 +29,12 @@ final class ElasticsearchCalls {
   }
 
   static <T> T within(CompletableFuture<T> answer) {
+    return within(answer, SEARCH_WAIT);
+  }
+
+  static <T> T within(CompletableFuture<T> answer, Duration wait) {
     try {
-      return answer.get(SEARCH_WAIT.toMillis(), TimeUnit.MILLISECONDS);
+      return answer.get(wait.toMillis(), TimeUnit.MILLISECONDS);
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
       throw new SearchUnavailableException(e);

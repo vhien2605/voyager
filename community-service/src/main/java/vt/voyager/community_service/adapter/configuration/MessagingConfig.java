@@ -12,12 +12,67 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 
 @Configuration
 @EnableScheduling
-@EnableConfigurationProperties({RetryProperties.class, MediaResultRetryProperties.class})
+@EnableConfigurationProperties({
+  RetryProperties.class,
+  MediaResultRetryProperties.class,
+  PublishingRetryProperties.class
+})
 public class MessagingConfig {
   public static final String QUEUE = "community.social.q";
   public static final String RETRY_QUEUE = QUEUE + ".retry";
   public static final String RESULTS_QUEUE = "community.media-result.q";
   public static final String RESULTS_RETRY_QUEUE = RESULTS_QUEUE + ".retry";
+
+  public static final String PUBLISHING_QUEUE = "community.publishing.q";
+  public static final String PUBLISHING_RETRY_QUEUE = PUBLISHING_QUEUE + ".retry";
+
+  /**
+   * Saga đăng bài: hàng nhận kết quả của recommend-service, và hai hàng việc của nó khai y hệt bên
+   * đó, để lệnh gửi khi nó chưa chạy không bị bỏ.
+   */
+  @Bean
+  Declarables publishingMessaging() {
+    var requests = new TopicExchange("voyager.community");
+    var results = new TopicExchange("voyager.recommend");
+    Queue dead = QueueBuilder.durable(PUBLISHING_QUEUE + ".dlq").build();
+    Queue queue =
+        QueueBuilder.durable(PUBLISHING_QUEUE)
+            .deadLetterExchange("")
+            .deadLetterRoutingKey(dead.getName())
+            .build();
+    // Không có consumer: message nằm đây tới khi hết hạn thì broker trả về hàng kết quả.
+    Queue retry =
+        QueueBuilder.durable(PUBLISHING_RETRY_QUEUE)
+            .deadLetterExchange("")
+            .deadLetterRoutingKey(PUBLISHING_QUEUE)
+            .build();
+    Queue commands =
+        QueueBuilder.durable("recommend.publishing.q")
+            .deadLetterExchange("")
+            .deadLetterRoutingKey("recommend.publishing.q.dlq")
+            .build();
+    Queue changes =
+        QueueBuilder.durable("recommend.posts.q")
+            .singleActiveConsumer()
+            .deadLetterExchange("")
+            .deadLetterRoutingKey("recommend.posts.q.dlq")
+            .build();
+    return new Declarables(
+        requests,
+        results,
+        dead,
+        queue,
+        retry,
+        commands,
+        changes,
+        BindingBuilder.bind(queue).to(results).with("post.index.completed"),
+        BindingBuilder.bind(queue).to(results).with("post.index.rejected"),
+        BindingBuilder.bind(commands).to(requests).with("post.index.requested"),
+        BindingBuilder.bind(changes).to(requests).with("post.index.changed"),
+        BindingBuilder.bind(changes).to(requests).with("post.reaction.changed"),
+        BindingBuilder.bind(changes).to(requests).with("post.comment.created"),
+        BindingBuilder.bind(changes).to(requests).with("post.comment.deleted"));
+  }
 
   @Bean
   Declarables socialMessaging() {

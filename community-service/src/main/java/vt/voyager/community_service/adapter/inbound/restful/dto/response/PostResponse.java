@@ -21,7 +21,8 @@ public record PostResponse(
     List<File> attachments,
     List<Mention> mentions,
     SharedPost sharedPost,
-    boolean readOnly) {
+    boolean readOnly,
+    Publishing publishing) {
 
   public record Reactions(int total, Map<String, Integer> counts, String mine) {}
 
@@ -41,4 +42,10 @@ public record PostResponse(
   public record Mention(int number, PersonResponse person) {}
 
   public record SharedPost(boolean available, PostResponse post) {}
+
+  /** Chỉ người đăng nhận được. {@code state}: PUBLISHING, CANCELLED, SAVING hoặc SAVE_FAILED. */
+  public record Publishing(String state, Draft draft) {}
+
+  public record Draft(
+      String text, String visibility, List<File> attachments, List<Mention> mentions) {}
 }

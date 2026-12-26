@@ -72,16 +72,12 @@ class FeedIntegrationTest extends FeedTestSupport {
 
     circle.removeAll(deleted);
     others.removeAll(deleted);
-    assertThat(ids(pages, "CIRCLE")).containsExactlyElementsOf(circle);
-    // Bài thêm giữa chừng mới hơn chỗ đang đọc của phần CIRCLE; phần PUBLIC bắt đầu sau đó.
-    var publicIds = ids(pages, "PUBLIC");
-    assertThat(publicIds.stream().filter(others::contains).toList())
-        .containsExactlyElementsOf(others);
-    assertThat(publicIds).hasSize(others.size() + 10).doesNotHaveDuplicates();
-    var sections = pages.stream().map(Page::section).toList();
-    int border = sections.indexOf("PUBLIC");
-    assertThat(sections.subList(0, border)).containsOnly("CIRCLE");
-    assertThat(sections.subList(border, sections.size())).containsOnly("PUBLIC");
+    // Bài thêm sau khi mở không vào trang sau. Trang đầu đọc trước khi xoá nên còn đúng như cũ.
+    var shown = ids(pages);
+    assertThat(shown).doesNotHaveDuplicates();
+    assertThat(shown.stream().filter(circle::contains).toList()).containsExactlyElementsOf(circle);
+    assertThat(shown.stream().filter(others::contains).toList()).containsExactlyElementsOf(others);
+    assertThat(shown).containsExactlyElementsOf(mixed(circle, others));
     assertThat(pages).allMatch(it -> !it.emptyCircle() && it.ids().size() <= 10);
   }
 
@@ -104,8 +100,7 @@ class FeedIntegrationTest extends FeedTestSupport {
 
     var pages = rest(me, null, 2);
 
-    assertThat(ids(pages, "CIRCLE")).containsExactlyElementsOf(circle);
-    assertThat(ids(pages, "PUBLIC")).containsExactlyElementsOf(others);
+    assertThat(ids(pages)).containsExactlyElementsOf(mixed(circle, others));
     assertThat(allOfAuthor(me, stranger.id(), 2)).containsExactlyElementsOf(others);
   }
 
@@ -126,11 +121,10 @@ class FeedIntegrationTest extends FeedTestSupport {
 
     var first = page(feed(me, null, 10));
 
-    assertThat(first.section()).isEqualTo("PUBLIC");
     assertThat(first.ids()).isEmpty();
     // Năm vòng, mỗi vòng 10 bài: trang sau đọc tiếp từ sau bài thứ 50.
     assertThat(new String(Base64.getUrlDecoder().decode(first.next()), StandardCharsets.US_ASCII))
-        .endsWith(run.get(49).toString());
+        .contains(run.get(49).toString());
     var second = page(feed(me, first.next(), 10));
     assertThat(second.ids()).containsExactlyElementsOf(others.subList(0, 10));
     var third = page(feed(me, second.next(), 10));
@@ -160,25 +154,23 @@ class FeedIntegrationTest extends FeedTestSupport {
   }
 
   @Test
-  void aPersonWithNothingToSeeInTheCircleGoesStraightToEveryoneElse() {
+  void aPersonWithNothingToSeeFromAcquaintancesGetsEveryoneElse() {
     var me = named("Tôi");
     var stranger = named("Lạ");
 
     var nothing = page(feed(me, null, 10));
-    assertThat(nothing).isEqualTo(new Page("PUBLIC", List.of(), null, true));
+    assertThat(nothing).isEqualTo(new Page(List.of(), List.of(), null, true));
 
     var theirs = written(stranger, PUBLIC, 50);
     assertThat(page(feed(me, null, 10)))
-        .isEqualTo(new Page("PUBLIC", List.of(theirs), null, true));
+        .isEqualTo(new Page(List.of(theirs), List.of(true), null, true));
 
-    // Có bài của mình: phần CIRCLE trước, rồi con trỏ dẫn sang PUBLIC.
+    // Có bài của mình: bài người quen đứng trước, rồi tới bài người chưa quen.
     var mine = written(me, ONLY_ME, 90);
     var first = page(feed(me, null, 10));
-    assertThat(first.section()).isEqualTo("CIRCLE");
-    assertThat(first.ids()).containsExactly(mine);
+    assertThat(first.ids()).containsExactly(mine, theirs);
+    assertThat(first.followable()).containsExactly(false, true);
     assertThat(first.emptyCircle()).isTrue();
-    assertThat(page(feed(me, first.next(), 10)))
-        .isEqualTo(new Page("PUBLIC", List.of(theirs), null, true));
   }
 
   @Test
@@ -188,11 +180,11 @@ class FeedIntegrationTest extends FeedTestSupport {
     var theirs = written(named("Lạ"), PUBLIC, 50);
 
     assertThat(page(feed(me, null, 10)))
-        .isEqualTo(new Page("PUBLIC", List.of(theirs), null, false));
+        .isEqualTo(new Page(List.of(theirs), List.of(true), null, false));
   }
 
   @Test
-  void aLastPageExactlyFullStillLeadsOn() {
+  void aLastPageExactlyFullEndsTheList() {
     var me = named("Tôi");
     var mine = new ArrayList<UUID>();
     for (int i = 0; i < 20; i++) {
@@ -201,8 +193,8 @@ class FeedIntegrationTest extends FeedTestSupport {
 
     var pages = rest(me, null, 10);
 
-    assertThat(ids(pages, "CIRCLE")).containsExactlyElementsOf(mine);
-    assertThat(pages).extracting(Page::section).containsExactly("CIRCLE", "CIRCLE", "PUBLIC");
+    assertThat(ids(pages)).containsExactlyElementsOf(mine);
+    assertThat(pages).hasSize(2);
     // Cỡ mặc định là 10.
     assertThat(page(call("GET", FEED, me.token())).ids()).hasSize(10);
   }
@@ -230,7 +222,8 @@ class FeedIntegrationTest extends FeedTestSupport {
     var shown = later.stream().flatMap(it -> it.ids().stream()).toList();
     assertThat(shown).doesNotContainAnyElementsOf(friendsOnly).doesNotHaveDuplicates();
     assertThat(first.ids()).doesNotContainAnyElementsOf(shown);
-    assertThat(ids(later, "CIRCLE")).containsAll(mine.subList(3, 20));
+    // Sáu bài đầu gồm ba bài người quen, trong đó một bài của mình.
+    assertThat(shown).containsAll(mine.subList(1, 20));
   }
 
   @Test

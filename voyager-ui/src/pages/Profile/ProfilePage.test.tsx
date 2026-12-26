@@ -26,7 +26,14 @@ const profile = {
   phone: null,
   birthDate: null,
   avatar: { status: 'NONE' as const, url512: null, url128: null, error: null },
-  preferences: { styles: [], interests: [], budgetMinor: null, budgetCurrency: null },
+  preferences: {
+    styles: [],
+    interests: [],
+    budgetMinor: null,
+    budgetCurrency: null,
+    personalized: true,
+    inviteDismissed: false,
+  },
 }
 
 async function open() {

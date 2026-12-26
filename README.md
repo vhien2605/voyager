@@ -30,9 +30,9 @@ api-gateway/    Spring Cloud Gateway: JWT, CORS, thu hồi phiên
 user-service/   Hồ sơ người dùng (domain, application, adapter)
 media-worker/   Xử lý ảnh đại diện và ảnh trong tin nhắn (domain, application, adapter)
 notification-service/  Chuông thông báo (domain, application, adapter)
-community-service/     Bài viết, bình luận, bảng tin, kiểm duyệt (domain, application, adapter)
+community-service/     Bài viết, bình luận, bảng tin trộn, tìm bài, kiểm duyệt (domain, application, adapter)
 messaging-service/     Nhắn tin, dữ liệu trên MongoDB (domain, application, adapter)
-recommend-service/     Tìm trong tin nhắn trên Elasticsearch (domain, application, adapter)
+recommend-service/     Tìm tin nhắn, bài viết, hashtag và chọn bài đề xuất, trên Elasticsearch (domain, application, adapter)
 voyager-ui/     Frontend React + TypeScript + Vite
 infra/          PostgreSQL, MongoDB, Elasticsearch, Redis, Keycloak, RabbitMQ, RustFS, CDN cho development
 ```
@@ -63,6 +63,12 @@ cd voyager-ui && npm install && npm run dev    # http://localhost:5173
 Keycloak chỉ import realm khi tạo container mới. Sau khi sửa realm: `cd infra && docker compose rm -sf keycloak && docker compose up -d`.
 
 Tin nhắn nằm trong MongoDB của messaging-service. Tin nhắn thử gửi trước khi tách vẫn nằm trong các bảng cũ của community-service: không được chuyển sang và không còn hiện trong ứng dụng. recommend-service chỉ giữ bản sao để tìm và tự dựng lại được; khi nó hoặc Elasticsearch ngừng thì vẫn nhắn tin, chỉ không tìm được trong nội dung tin.
+
+### Đăng bài và chỉ mục tìm kiếm
+
+Bài mới, bài chia sẻ và bản sửa chữ chỉ hiện với người khác khi recommend-service đã đưa vào Elasticsearch, thường trong 2 giây. community-service điều phối việc này (saga qua RabbitMQ): quá 20 giây hoặc bị từ chối thì bài mới bị huỷ, người đăng còn nguyên nội dung để đăng lại; bản sửa thì bài giữ bản cũ. Vì vậy muốn đăng bài phải có RabbitMQ, Elasticsearch và recommend-service đang chạy; đọc, cảm xúc, bình luận thì không cần.
+
+Chỉ mục là bản sao, mất thì recommend-service tự đọc lại toàn bộ từ community-service. Elasticsearch chuyển sang chỉ đọc khi ổ đĩa còn dưới 1 GB, lúc đó không đăng bài được.
 
 ### Đăng nhập Google và thư đặt lại mật khẩu
 

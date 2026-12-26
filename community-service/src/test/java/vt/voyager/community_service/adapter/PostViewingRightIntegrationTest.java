@@ -1,5 +1,6 @@
 package vt.voyager.community_service.adapter;
 
+import vt.voyager.community_service.application.dto.FeedSlice;
 import vt.voyager.community_service.application.usecase.MentionUseCase;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -187,7 +188,8 @@ class PostViewingRightIntegrationTest extends PostTestSupport {
                 directoryWithout(present ? Set.of() : Set.of(new UserId(author))),
                 query,
                 new MentionUseCase(directoryWithout(Set.of())),
-                reactions);
+                reactions,
+                publishings);
         var listed =
             views
                 .of(viewer, query.findVisible(
@@ -210,6 +212,7 @@ class PostViewingRightIntegrationTest extends PostTestSupport {
   }
 
   @Autowired FeedQueryPort lists;
+  @Autowired vt.voyager.community_service.domain.repository.PublishingRepository publishings;
 
   /** Ba câu của bảng tin và trang cá nhân, từng câu một, theo cùng bảng. */
   @Test
@@ -230,16 +233,20 @@ class PostViewingRightIntegrationTest extends PostTestSupport {
       var writer = Set.of(new UserId(author));
       // Người đăng ở trong số người quen hay không thì bài thuộc phần CIRCLE hay PUBLIC.
       boolean acquainted = known.contains(new UserId(author));
+      var all = written.stream().map(it -> it.id().value()).collect(Collectors.toSet());
       var queries =
           Map.of(
               "bước 1",
-              lists.amongNewest(viewer, acquainted ? known : writer, null, 6),
+              lists.amongNewest(viewer, acquainted ? known : writer, FeedSlice.ALL, null, 6),
               "bước 2",
-              lists.byAuthors(viewer, acquainted ? known : writer, null, 50),
+              lists.byAuthors(viewer, acquainted ? known : writer, FeedSlice.ALL, null, 50),
+              "theo mã",
+              lists.byIds(viewer, writer, all, FeedSlice.ALL, null, 50),
               "trang cá nhân",
-              lists.byAuthors(viewer, writer, null, 50),
+              lists.byAuthors(viewer, writer, FeedSlice.ALL, null, 50),
               "người khác",
-              lists.fromOthers(viewer, acquainted ? Set.of(viewer.user()) : known, null, 50));
+              lists.fromOthers(
+                  viewer, acquainted ? Set.of(viewer.user()) : known, FeedSlice.ALL, null, 50));
       for (var query : queries.entrySet()) {
         var listed = query.getValue().stream().map(Post::id).collect(Collectors.toSet());
         for (var post : written) {
@@ -336,7 +343,7 @@ class PostViewingRightIntegrationTest extends PostTestSupport {
             new ReactionCounts(Map.of(ReactionKind.LIKE, 1, ReactionKind.ANGRY, 6)),
             7,
             8,
-            9);
+            9, true, 1);
 
     posts.save(changed);
     assertThat(posts.find(post.id()))

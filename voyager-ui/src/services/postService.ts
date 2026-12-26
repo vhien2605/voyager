@@ -52,6 +52,15 @@ export const postService = {
   /** Người đang có trong bài, để nhắc tên. */
   people: async (id: string, q: string) =>
     (await http.post<{ items: ChatPerson[] }>(`${at(id)}/people`, { q })).data.items,
+  /** Đăng lại bài bị huỷ, hoặc thử lại bản sửa hỏng. */
+  retryPublishing: async (id: string) => (await http.post<Post>(`${at(id)}/publishing`)).data,
+  /** Bỏ bài bị huỷ, hoặc bản sửa hỏng. */
+  discardPublishing: async (id: string) => {
+    await http.delete(`${at(id)}/publishing`)
+  },
+  /** Thu hẹp người xem: có hiệu lực ngay, kể cả khi bản sửa đang chờ. */
+  narrow: async (id: string, visibility: PostVisibility) =>
+    (await http.put<Post>(`${at(id)}/visibility`, { visibility })).data,
   remove: async (id: string) => {
     await http.delete(at(id))
   },

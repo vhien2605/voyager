@@ -8,26 +8,28 @@ import java.util.UUID;
 import org.springframework.stereotype.Component;
 import vt.voyager.community_service.domain.exception.InvalidFieldException;
 import vt.voyager.community_service.domain.value.FeedCursor;
-import vt.voyager.community_service.domain.value.FeedSection;
 import vt.voyager.community_service.domain.value.PostPosition;
 
 /**
  * Con trỏ của các danh sách bài. Trang cá nhân và trang hashtag: base64 của "micro giây:id". Bảng
- * tin thêm chữ đầu của phần ("C:…", "P:…"); "P" trơn là đầu phần PUBLIC. Chỉ nhận đúng chuỗi mà
- * service sinh ra.
+ * tin: "F|lần mở|nhóm|vị trí người quen|số mã đề xuất đã đọc|vị trí phần nối|lượt", "-" là chưa có.
+ * Chỉ nhận đúng chuỗi mà service sinh ra.
  */
 @Component
 public class PostCursors {
   /** Đầu năm 10000: không giờ đăng thật nào tới đây. */
   private static final long MAX_MICROS = 253_402_300_800_000_000L;
 
+  private static final String NONE = "-";
+  /** Danh sách đề xuất chụp nhiều nhất từng này mã. */
+  private static final int MAX_LISTED = 500;
+
   String of(PostPosition position) {
     return encode(text(position));
   }
 
   String of(FeedCursor cursor) {
-    String section = letter(cursor.section());
-    return encode(cursor.after() == null ? section : section + ":" + text(cursor.after()));
+    return encode(text(cursor));
   }
 
   PostPosition position(String cursor) {
@@ -36,19 +38,41 @@ public class PostCursors {
 
   FeedCursor feed(String cursor) {
     var plain = decode(cursor);
-    for (var section : FeedSection.values()) {
-      if (section == FeedSection.PUBLIC && plain.equals(letter(section))) {
-        return new FeedCursor(section, null);
-      }
-      if (plain.startsWith(letter(section) + ":")) {
-        return new FeedCursor(section, parse(plain.substring(2)));
+    var parts = plain.split("\\|", -1);
+    if (parts.length == 7) {
+      try {
+        var read =
+            new FeedCursor(
+                parts[1].equals(NONE) ? null : UUID.fromString(parts[1]),
+                Integer.parseInt(parts[2]),
+                parts[3].equals(NONE) ? null : parse(parts[3]),
+                Integer.parseInt(parts[4]),
+                parts[5].equals(NONE) ? null : parse(parts[5]),
+                parts[6].equals("A"));
+        if (read.group() >= 0
+            && read.group() <= 2
+            && read.listed() >= 0
+            && read.listed() <= MAX_LISTED
+            && text(read).equals(plain)) {
+          return read;
+        }
+      } catch (IllegalArgumentException e) {
+        // Số hoặc UUID sai dạng: rơi xuống lỗi chung.
       }
     }
     throw new InvalidFieldException("cursor");
   }
 
-  private static String letter(FeedSection section) {
-    return section.name().substring(0, 1);
+  private static String text(FeedCursor cursor) {
+    return String.join(
+        "|",
+        "F",
+        cursor.opening() == null ? NONE : cursor.opening().toString(),
+        Integer.toString(cursor.group()),
+        cursor.acquaintance() == null ? NONE : text(cursor.acquaintance()),
+        Integer.toString(cursor.listed()),
+        cursor.rest() == null ? NONE : text(cursor.rest()),
+        cursor.acquaintanceTurn() ? "A" : "R");
   }
 
   private static String text(PostPosition position) {

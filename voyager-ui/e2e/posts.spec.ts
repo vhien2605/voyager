@@ -8,6 +8,8 @@ import {
   card,
   gone,
   lines,
+  LIVE,
+  live,
   myId,
   newModerator,
   newPerson,
@@ -83,6 +85,8 @@ test('TC-031 luồng chính: đăng, cảm xúc, bình luận, chia sẻ, chuôn
   await expect(composer).toHaveCount(0, { timeout: 60_000 })
   const mine = card(a.page, a.name, mark)
   await expect(mine.getByRole('link', { name: b.name })).toBeVisible()
+  // N28: người khác chỉ thấy bài và được báo sau khi nhãn mất.
+  await expect(mine.getByText('Đang đăng')).toHaveCount(0, LIVE)
   const address = (await mine.locator(`header a[href^="/posts/"]`).getAttribute('href'))!
   await noUnbuilt(mine)
   await mine.getByRole('button', { name: 'Tuỳ chọn bài viết' }).click()
@@ -152,7 +156,7 @@ test('TC-031 luồng chính: đăng, cảm xúc, bình luận, chia sẻ, chuôn
   await b.page.getByRole('button', { name: 'Chia sẻ lên trang của bạn' }).click()
   const share = b.page.getByRole('dialog', { name: 'Chia sẻ bài viết' })
   await share.getByRole('button', { name: 'Đăng', exact: true }).click()
-  await expect(b.page.getByText('Đã chia sẻ lên trang của bạn.')).toBeVisible()
+  await expect(b.page.getByText('Bài chia sẻ đang được đăng.')).toBeVisible()
   await seen.getByRole('button', { name: 'Chia sẻ', exact: true }).click()
   await b.page.getByRole('button', { name: 'Gửi trong tin nhắn' }).click()
   const send = b.page.getByRole('dialog', { name: 'Gửi trong tin nhắn' })
@@ -212,6 +216,9 @@ test('TC-031 luồng chính: đăng, cảm xúc, bình luận, chia sẻ, chuôn
   await edit.getByRole('textbox', { name: 'Nội dung bài viết' }).press('Control+End')
   await edit.getByRole('textbox', { name: 'Nội dung bài viết' }).pressSequentially(' (đã sửa)')
   await edit.getByRole('button', { name: 'Lưu', exact: true }).click()
+  // N30: người khác thấy bản mới khi nhãn "Đang lưu" đã mất.
+  await expect(edit).toHaveCount(0)
+  await expect(own.getByText('Đang lưu')).toHaveCount(0, LIVE)
   await expect(own.getByText('Đã chỉnh sửa')).toBeVisible()
   await c.page.reload()
   await expect(card(c.page, a.name, mark)).toContainText('(đã sửa)')
@@ -303,13 +310,17 @@ test('TC-026 dòng chuông của sáu loại tới trong 2 giây, gộp thì kh�
   const one = (rest: string) => new RegExp(`${b.name} ${rest}`)
   const send = (person: typeof a, path: string, text: string, more?: object) =>
     api(person.page, 'POST', path, { clientCommentId: crypto.randomUUID(), text, ...more })
-  const publish = (person: typeof a, text: string, more?: object) =>
-    api(person.page, 'POST', '/posts', {
+  // N28: chờ bài hiện rồi mới bình luận được; dòng nhắc tên cũng tính giờ từ lúc bài hiện.
+  const publish = async (person: typeof a, text: string, more?: object) => {
+    const answer = await api(person.page, 'POST', '/posts', {
       clientPostId: crypto.randomUUID(),
       text,
       visibility: 'PUBLIC',
       ...more,
     })
+    await live(person.page, answer.id)
+    return answer
+  }
   const react = (person: typeof a, path: string) => () =>
     api(person.page, 'PUT', `${path}/reaction`, { kind: 'LIKE' })
 
@@ -403,6 +414,7 @@ test('TC-032 trang chưa có gì; chỉ bằng bàn phím; chạm và giữ trê
 
   // Cả sáu cảm xúc: mũi tên lên mở hàng ở cái đang chọn, mũi tên phải sang cái kế.
   const post = card(page, d.name, mark)
+  await expect(post.getByText('Đang đăng')).toHaveCount(0, LIVE)
   const main = post.locator('button[aria-keyshortcuts="ArrowUp"]')
   await tabTo(page, main)
   const kinds = ['Thích', 'Yêu thích', 'Haha', 'Wow', 'Buồn', 'Phẫn nộ']
@@ -448,6 +460,7 @@ test('TC-032 trang chưa có gì; chỉ bằng bàn phím; chạm và giữ trê
   await sheet.getByRole('button', { name: 'Đăng', exact: true }).tap()
   await expect(sheet).toHaveCount(0)
   const touched = card(phone, d.name, tapped)
+  await expect(touched.getByText('Đang đăng')).toHaveCount(0, LIVE)
   const like = touched.locator('button[aria-keyshortcuts="ArrowUp"]')
   await like.scrollIntoViewIfNeeded()
   const at = (await like.boundingBox())!

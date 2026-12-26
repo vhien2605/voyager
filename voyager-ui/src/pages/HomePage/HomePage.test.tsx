@@ -16,6 +16,7 @@ vi.mock('@/services/feedService', () => ({ feedService: { feed: vi.fn() } }))
 vi.mock('@/services/socialService', () => ({ socialService: { getConnections: vi.fn() } }))
 vi.mock('@/services/userService', () => ({ userService: { getMe: vi.fn() } }))
 vi.mock('@/services/messageService', () => ({ messageService: { openDirect: vi.fn() } }))
+vi.mock('@/components/social/TrendingTags', () => ({ TrendingTags: () => <p>thịnh hành</p> }))
 vi.mock('@/components/post/ComposerBox', () => ({ ComposerBox: () => <p>ô đăng</p> }))
 
 const friend = (userId: string, displayName: string) => ({
@@ -47,13 +48,16 @@ describe('HomePage', () => {
   beforeEach(() => {
     vi.resetAllMocks()
     vi.mocked(feedService.feed).mockResolvedValue({
-      section: 'PUBLIC',
       items: [],
+      followable: [],
       nextCursor: null,
       emptyCircle: true,
     })
     vi.mocked(socialService.getConnections).mockResolvedValue({ items: [], total: 0 })
-    vi.mocked(userService.getMe).mockResolvedValue({ username: 'an.nguyen' } as never)
+    vi.mocked(userService.getMe).mockResolvedValue({
+      username: 'an.nguyen',
+      preferences: { interests: ['BEACH'], personalized: true, inviteDismissed: false },
+    } as never)
   })
   afterEach(cleanup)
 

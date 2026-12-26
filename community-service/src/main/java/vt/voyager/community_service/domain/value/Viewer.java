@@ -24,7 +24,8 @@ public record Viewer(UserId user, Circle circle, boolean moderator) {
     if (author.equals(user)) {
       return Access.FULL;
     }
-    if (!authorPresent || post.broken()) {
+    // Bài chưa vào chỉ mục tìm kiếm thì chỉ người đăng thấy, kiểm duyệt viên cũng không.
+    if (!authorPresent || post.broken() || !post.published()) {
       return Access.NONE;
     }
     boolean visible =

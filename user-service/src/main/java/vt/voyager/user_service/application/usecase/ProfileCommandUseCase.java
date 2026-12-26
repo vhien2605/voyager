@@ -4,8 +4,10 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import vt.voyager.user_service.application.dto.ChangeUsernameCommand;
 import vt.voyager.user_service.application.dto.ChangeVisibilityCommand;
@@ -122,6 +124,39 @@ public class ProfileCommandUseCase implements ProfileCommandPort {
     preferences.save(userId, preference);
     activities.append(userId, ActivityType.PREFERENCE_UPDATED, clock.instant());
     return PreferenceResult.from(preference);
+  }
+
+  @Override
+  public PreferenceResult putMyInterests(UUID id, List<String> interests) {
+    var wanted = TravelPreference.of(List.of(), interests, null, null).interests();
+    UserId userId = existing(id);
+    preferences.saveInterests(userId, wanted);
+    // N10: đã lưu thì thẻ mời không hiện lại. Cùng dòng user_preferences đã khoá ở trên.
+    profiles.dismissInvite(userId);
+    activities.append(userId, ActivityType.PREFERENCE_UPDATED, clock.instant());
+    return PreferenceResult.from(preferences.findById(userId).orElseThrow());
+  }
+
+  @Override
+  public void changeMyPersonalization(UUID id, Boolean enabled) {
+    if (enabled == null) {
+      throw new InvalidFieldException("enabled");
+    }
+    profiles.changePersonalized(existing(id), enabled);
+  }
+
+  @Override
+  public void dismissMyInvite(UUID id, Boolean dismissed) {
+    if (!Boolean.TRUE.equals(dismissed)) {
+      throw new InvalidFieldException("dismissed");
+    }
+    profiles.dismissInvite(existing(id));
+  }
+
+  private UserId existing(UUID id) {
+    UserId userId = new UserId(id);
+    profiles.findById(userId).orElseThrow(ProfileNotFoundException::new);
+    return userId;
   }
 
   @Override

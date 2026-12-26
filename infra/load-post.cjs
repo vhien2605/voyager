@@ -169,7 +169,7 @@ function rowsMatch(label = 'database') {
   const [posts, comments, orphans] = community(`with r as (select target_id, ${KINDS.map((k) => `count(*) filter (where kind = '${k}') as ${k.toLowerCase()}`).join(', ')} from reactions group by 1),
       c as (select post_id, count(*) n from post_comments group by 1),
       a as (select root_id, count(*) n from post_comments where root_id is not null group by 1),
-      s as (select shared_post_id, count(*) n from posts where shared_post_id is not null group by 1)
+      s as (select shared_post_id, count(*) n from posts where shared_post_id is not null and published group by 1)
     select
       (select count(*) from posts p left join r on r.target_id = p.id left join c on c.post_id = p.id left join s on s.shared_post_id = p.id
         where ${sums('p')} or p.comment_count <> coalesce(c.n, 0) or p.share_count <> coalesce(s.n, 0)),
@@ -243,19 +243,19 @@ async function feed() {
       i, id, kind,
       friends: new Set(slice(from, i * 37, n)),
       follows: new Set(kind === 'thường' ? [] : slice(from, i * 37 + n, DATA.follows)),
-      cursor: null, left: 0, seen: new Set(), section: null, last: Infinity, free: 0,
+      cursor: null, left: 0, seen: new Set(), at: 0, last: Infinity, free: 0,
     }
   })
   friends(people.flatMap((p) => [...p.friends].map((other) => [p.id, other])))
   follows(people.flatMap((p) => [...p.follows].map((other) => [p.id, other])))
   sql('analyze friendships; analyze user_follows;')
 
-  // Trang đầu đúng phải là gì, hỏi thẳng database, cho hai người mỗi kiểu. Trong lệnh này không ai đăng thêm.
+  // Nửa người quen của trang đầu đúng phải là gì (không ai ở đây đã tương tác nên chỉ còn mới nhất trước), hỏi thẳng database, cho hai người mỗi kiểu. Trong lệnh này không ai đăng thêm.
   const expected = new Map()
   for (const kind of ['rộng', 'vắng', 'thường']) {
     for (const p of people.filter((it) => it.kind === kind).slice(0, 2)) {
       expected.set(p.i, community(`select id from posts where (author_id = any(${uuids([...p.friends])}) and visibility in ('PUBLIC', 'FRIENDS'))
-        or (author_id = any(${uuids([...p.follows])}) and visibility = 'PUBLIC') order by created_at desc, id desc limit 10;`).split('\n').filter(Boolean))
+        or (author_id = any(${uuids([...p.follows])}) and visibility = 'PUBLIC') order by created_at desc, id desc limit 5;`).split('\n').filter(Boolean))
     }
   }
 
@@ -274,28 +274,32 @@ async function feed() {
 
   async function page(p, row) {
     const cursor = p.cursor
-    if (!cursor) Object.assign(p, { seen: new Set(), section: null, last: Infinity, left: 1 + Math.floor(Math.random() * 5) })
+    if (!cursor) Object.assign(p, { seen: new Set(), at: 0, last: Infinity, left: 1 + Math.floor(Math.random() * 5) })
     const { ms, status, data } = await call(p.i, 'GET', `/api/feed?size=10${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`)
     const good = status === 200 && Array.isArray(data?.items)
     add(row, ms, status, good)
     if (!good) return void (p.cursor = null)
-    if (data.section !== p.section) Object.assign(p, { section: data.section, last: Infinity })
-    for (const post of data.items) {
+    for (const { post, followable } of data.items) {
       const author = post.author.userId
       const mine = author === p.id
       const known = p.friends.has(author) || p.follows.has(author)
-      if (data.section === 'CIRCLE' ? !(mine || known) : mine || known || post.visibility !== 'PUBLIC') count('sai phần')
+      if (followable ? mine || known || post.visibility !== 'PUBLIC' : !(mine || known)) count('sai phần')
+      // Xen kẽ một bài người quen, một bài đề xuất, bắt đầu bằng người quen (N1); cả hai bên ở đây đều không cạn.
+      if (followable !== (p.at++ % 2 === 1)) count('sai xen kẽ')
       if (!mine && (post.visibility === 'ONLY_ME' || (post.visibility === 'FRIENDS' && !p.friends.has(author)))) count('không được xem')
-      const at = Date.parse(post.createdAt)
-      if (at > p.last) count('sai thứ tự')
-      p.last = at
+      // Chỉ nửa người quen xếp theo giờ đăng (N2); nửa đề xuất xếp theo điểm.
+      if (!followable) {
+        const at = Date.parse(post.createdAt)
+        if (at > p.last) count('sai thứ tự')
+        p.last = at
+      }
       if (p.seen.has(post.id)) count('lặp')
       p.seen.add(post.id)
     }
     const first = !cursor && expected.get(p.i)
     if (first) {
       checked++
-      const got = data.items.map((it) => it.id).slice(0, first.length)
+      const got = data.items.filter((it) => !it.followable).map((it) => it.post.id).slice(0, first.length)
       if (got.join() !== first.join()) count('trang đầu khác database')
     }
     p.cursor = --p.left > 0 ? data.nextCursor : null
@@ -379,8 +383,25 @@ async function upload(i, path, kind, contentType, body) {
   await put(slot.uploadUrl, body, contentType)
   return slot.attachmentId
 }
-const createPost = async (i, fields) =>
-  must(await call(i, 'POST', '/api/posts', { clientPostId: randomUUID(), text: '', visibility: 'FRIENDS', ...fields }), 201, 'đăng bài')
+// Bài mới và bản sửa chờ chỉ mục (N28, N30): người đăng hỏi tới khi hiện. Trả null khi bị huỷ, đã xoá hoặc quá 30 giây.
+async function settled(i, data) {
+  for (const end = Date.now() + 30_000; data.publishing; ) {
+    if (!['PUBLISHING', 'SAVING'].includes(data.publishing.state) || Date.now() > end) return null
+    await sleep(500)
+    const answer = await call(i, 'GET', `/api/posts/${data.id}`)
+    if (answer.status === 404) return null
+    if (answer.status === 200) data = answer.data
+  }
+  return data
+}
+// Trả bài đã hiện; sentAt là lúc API trả lời lần đăng.
+async function createPost(i, fields) {
+  const sent = must(await call(i, 'POST', '/api/posts', { clientPostId: randomUUID(), text: '', visibility: 'FRIENDS', ...fields }), 201, 'đăng bài')
+  const sentAt = performance.now()
+  const data = await settled(i, sent)
+  if (!data) throw new Error('bài đăng không hiện được')
+  return { ...data, sentAt }
+}
 async function openDirect(i, other) {
   return must(await call(i, 'POST', '/api/conversations/direct', { userId: ids[other] }), 200, 'mở cuộc trò chuyện').id
 }
@@ -427,6 +448,11 @@ async function api() {
   const createdPosts = []
   const createdComments = []
   const seenRows = new Set()
+  // Bài, bản sửa còn đang chờ chỉ mục; chỉ sau đó người khác mới thao tác lên bài.
+  const waits = []
+  let neverLive = 0
+  const whenLive = (i, data, then) =>
+    waits.push(settled(i, data).then((live) => (live ? then(live) : gone.has(data.id) || neverLive++)))
 
   function op(i, name, method, path, body, expected, { touch = [], ok } = {}) {
     const send = async () => {
@@ -475,7 +501,10 @@ async function api() {
     const visibility = any(['PUBLIC', 'FRIENDS'])
     const body = { clientPostId: randomUUID(), text: `${MARK.post} #${MARK.tag}`, visibility, attachmentIds: attachmentId ? [attachmentId] : [] }
     return op(i, attachmentId ? 'POST đăng bài kèm ảnh' : 'POST đăng bài', 'POST', '/api/posts', body, 201, {
-      ok: (data) => createdPosts.push(know(i, data, body.attachmentIds).id),
+      ok: (data) => {
+        createdPosts.push(data.id)
+        whenLive(i, data, (live) => know(i, live, body.attachmentIds))
+      },
     })
   }
   const pictured = (i) =>
@@ -490,10 +519,21 @@ async function api() {
       },
     })
   const edit = (i) => {
-    if (!byAuthor[i].length) return
-    const post = any(byAuthor[i])
+    const idle = byAuthor[i].filter((it) => !it.saving)
+    if (!idle.length) return
+    const post = any(idle)
     const body = { version: post.version, text: `${MARK.post} đã sửa #${MARK.tag}`, visibility: post.visibility, attachmentIds: post.files, mentions: [] }
-    return op(i, 'PUT sửa bài', 'PUT', `/api/posts/${post.id}`, body, 200, { touch: [post.id], ok: (data) => (post.version = data.version) })
+    post.saving = true
+    const [name, method, path, , expected, send] = op(i, 'PUT sửa bài', 'PUT', `/api/posts/${post.id}`, body, 200, {
+      touch: [post.id],
+      ok: (data) => whenLive(i, data, (live) => Object.assign(post, { version: live.version, saving: false })),
+    })
+    // Sửa không thành thì bài vẫn sửa tiếp được.
+    return [name, method, path, undefined, expected, async () => {
+      const answer = await send()
+      if (answer.data?.id !== post.id) post.saving = false
+      return answer
+    }]
   }
   const remove = (i) => {
     // Giữ lại vài bài để người khác còn chỗ tương tác.
@@ -546,7 +586,10 @@ async function api() {
   const sharePage = (i) => {
     const original = target(i)
     const body = { clientPostId: randomUUID(), text: MARK.share, visibility: 'FRIENDS', sharedPostId: original.id }
-    return op(i, 'POST chia sẻ lên trang', 'POST', '/api/posts', body, 201, { touch: [original.id], ok: (data) => createdPosts.push(data.id) })
+    return op(i, 'POST chia sẻ lên trang', 'POST', '/api/posts', body, 201, { touch: [original.id], ok: (data) => {
+      createdPosts.push(data.id)
+      whenLive(i, data, () => {})
+    } })
   }
   const shareChat = (i) => {
     // Người nhận là bạn (i + 1); bài có thể không thuộc quyền của họ, thẻ khi đó báo không xem được.
@@ -597,6 +640,8 @@ async function api() {
   const load = await watched(async () => ({
     ok: await measure(`${PEOPLE} người, nghỉ 3-7 giây, ${SECONDS} giây (ngưỡng p95 ≤ ${LIMIT_MS}ms)`, SECONDS, { active: PEOPLE, nextAction, limitMs: LIMIT_MS }),
   }), OWN_LAG_MS)
+  await Promise.all(waits)
+  console.log(`  ${verdict(!neverLive)} bài hoặc bản sửa bị huỷ, hoặc sau 30 giây chưa hiện: ${neverLive}`)
   console.log(`  tranh chấp thật (được phép, không tính lỗi): ${JSON.stringify(races)}`)
   console.log(`  đã đăng ${createdPosts.length} bài, ${createdComments.length} bình luận; ${machine()}`)
   const EXPECTED_ROWS = ['GET bảng tin', 'GET một bài', 'POST đăng bài', 'POST đăng bài kèm ảnh', 'PUT sửa bài', 'DELETE xoá bài', 'PUT cảm xúc bài',
@@ -615,7 +660,7 @@ async function api() {
   const kept = lostPosts === 0 && lostComments === 0 && alive === 0 && stuck === 0 && createdPosts.length > 0 && createdComments.length > 0
   console.log(`  ${verdict(kept)} bài đã trả 201 mà không có dòng ${lostPosts}, bình luận ${lostComments}; đã xoá mà còn dòng ${alive}; file còn PROCESSING sau 30 giây ${stuck}`)
   const counted = rowsMatch()
-  return { ok: load.ok && kept && counted && (TRIAL || !unseen.length), valid: load.reliable }
+  return { ok: load.ok && kept && counted && !neverLive && (TRIAL || !unseen.length), valid: load.reliable }
 }
 
 // ---- hot (TC-035, NFR-005, NFR-006) ----
@@ -803,8 +848,8 @@ async function media() {
 
   const inPost = async () => {
     const attachmentId = await upload(0, '/api/posts', 'IMAGE', 'image/jpeg', picture)
-    const { id } = await createPost(0, { attachmentIds: [attachmentId] })
-    return ready(() => fileOf(1, `/api/posts/${id}`), performance.now(), PICTURE_LIMIT_S)
+    const { id, sentAt } = await createPost(0, { attachmentIds: [attachmentId] })
+    return ready(() => fileOf(1, `/api/posts/${id}`), sentAt, PICTURE_LIMIT_S)
   }
   const inChat = async () => {
     const attachmentId = await upload(0, chat, 'IMAGE', 'image/jpeg', picture)
@@ -861,11 +906,11 @@ async function grant(i, prefix, role) {
 }
 
 const statusOf = async (i, id) => (await call(i, 'GET', `/api/posts/${id}`)).status
-// Bài có trong phần CIRCLE của trang đầu hay không; null khi không đọc được bảng tin.
+// Bài có trong nửa người quen của trang đầu hay không; null khi không đọc được bảng tin.
 async function inCircle(i, id) {
   const { status, data } = await call(i, 'GET', '/api/feed')
   if (status !== 200) return null
-  return data.section === 'CIRCLE' && data.items.some((it) => it.id === id)
+  return data.items.some((it) => !it.followable && it.post.id === id)
 }
 
 async function relations() {
@@ -991,7 +1036,7 @@ async function outage() {
     const one = await call(C, 'GET', `/api/posts/${secret}`)
     const feed = await call(C, 'GET', '/api/feed')
     fivehundred += [one, feed].filter((it) => it.status === 500).length
-    if (one.status === 200 || feed.data?.items?.some((it) => it.id === secret)) leaks++
+    if (one.status === 200 || feed.data?.items?.some((it) => it.post.id === secret)) leaks++
   }
 
   // Bài A đã gửi (bị 503 thì gửi lại cùng mã), bình luận và cảm xúc B đã làm xong: để đối chiếu sau cùng.
@@ -1088,6 +1133,7 @@ async function outage() {
     const answer = await newPost(`trước khi dừng ${name}`, [201])
     if (answer.status !== 201) continue
     const P = answer.data.id
+    if (!(await settled(A, answer.data))) fail(`${name}: bài đăng trước khi dừng không hiện`)
     await expect(`${name}: trước khi dừng, B đọc`, B, 'GET', `/api/posts/${P}`, undefined, [200])
     await stranger(P)
     await run(env[`DOWN_${name}`])

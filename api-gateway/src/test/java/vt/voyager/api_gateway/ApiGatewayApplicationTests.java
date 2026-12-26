@@ -58,7 +58,11 @@ class ApiGatewayApplicationTests {
           "/api/posts/cards?ids=a",
           "/api/comments/1",
           "/api/hashtags/posts",
-          "/api/moderation/posts/1");
+          "/api/hashtags/trending",
+          "/api/search/posts",
+          "/api/search/hashtags",
+          "/api/moderation/posts/1",
+          "/api/moderation/hashtags/hide");
   static final RSAKey KEY = key();
   static final HttpServer DOWNSTREAM = downstream();
   static final HttpServer NOTIFICATIONS = downstream();
@@ -155,6 +159,17 @@ class ApiGatewayApplicationTests {
   }
 
   @Test
+  void sendsPeopleSearchAndSearchHistoryToUserService() throws Exception {
+    for (String path :
+        List.of("/api/users/search", "/api/users/me/searches", "/api/users/me/searches/1")) {
+      assertThat(get(path, token()).headers().firstValue("X-Port"))
+          .as(path)
+          .contains(String.valueOf(DOWNSTREAM.getAddress().getPort()));
+      assertThat(get(path, null).statusCode()).as(path).isEqualTo(401);
+    }
+  }
+
+  @Test
   void sendsConversationRequestsToMessagingService() throws Exception {
     for (String path : List.of("/api/conversations", "/api/conversations/direct")) {
       assertThat(get(path, token()).headers().firstValue("X-Port"))
@@ -184,7 +199,15 @@ class ApiGatewayApplicationTests {
             "/internal/messages/changes",
             "/internal/conversations/removed",
             "/internal/search/messages",
-            "/internal/posts/1/original")) {
+            "/internal/posts/1/original",
+            "/internal/posts/copies",
+            "/internal/hashtags/activity",
+            "/internal/search/posts",
+            "/internal/search/hashtags",
+            "/internal/search/trending",
+            "/internal/recommendations/posts",
+            "/internal/users/1/feed-profile",
+            "/internal/users/locked")) {
       assertThat(get(path, token()).statusCode()).as(path).isEqualTo(404);
     }
   }

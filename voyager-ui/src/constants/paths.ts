@@ -12,6 +12,7 @@ export const PATHS = {
   blocked: '/friends/blocked',
   notifications: '/notifications',
   people: '/people',
+  search: '/search',
   publicProfile: '/u/:username',
   messages: '/messages',
   conversation: '/messages/:conversationId',
@@ -25,3 +26,12 @@ export const publicProfilePath = (username: string) => `/u/${encodeURIComponent(
 export const conversationPath = (id: string) => `/messages/${encodeURIComponent(id)}`
 export const postPath = (id: string) => `/posts/${encodeURIComponent(id)}`
 export const hashtagPath = (tag: string) => `/hashtag/${encodeURIComponent(tag)}`
+
+export type SearchTab = 'all' | 'posts' | 'people' | 'tags'
+/** Từ khoá và tab đặt sau dấu # để máy chủ không nhận chúng qua địa chỉ. */
+export const searchPath = (q: string, tab: SearchTab = 'all') => {
+  const hash = new URLSearchParams()
+  if (q) hash.set('q', q)
+  if (tab !== 'all') hash.set('tab', tab)
+  return hash.size ? `${PATHS.search}#${hash}` : PATHS.search
+}

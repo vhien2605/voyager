@@ -26,5 +26,6 @@ export const testPost = (more: Partial<Post> = {}): Post => ({
   mentions: [],
   sharedPost: null,
   readOnly: false,
+  publishing: null,
   ...more,
 })

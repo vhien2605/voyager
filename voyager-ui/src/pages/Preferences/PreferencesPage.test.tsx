@@ -4,7 +4,7 @@ import { PreferencesPage } from '@/pages/Preferences/PreferencesPage'
 import { userService } from '@/services/userService'
 
 vi.mock('@/services/userService', () => ({
-  userService: { getMe: vi.fn(), putPreferences: vi.fn() },
+  userService: { getMe: vi.fn(), putPreferences: vi.fn(), setPersonalization: vi.fn() },
 }))
 
 const users = vi.mocked(userService)
@@ -79,6 +79,31 @@ describe('PreferencesPage', () => {
     expect(users.putPreferences).toHaveBeenCalledWith(
       expect.objectContaining({ budgetMinor: 150050, budgetCurrency: 'USD' }),
     )
+  })
+
+  it('saves the personalisation switch at once, and puts it back when that fails', async () => {
+    users.getMe.mockResolvedValue({
+      currency: 'VND',
+      preferences: { ...preferences, personalized: true },
+    } as never)
+    users.setPersonalization.mockResolvedValueOnce()
+    users.setPersonalization.mockRejectedValueOnce({ status: 503 })
+    render(<PreferencesPage />)
+    const toggle = (await screen.findByRole('switch', {
+      name: /Cá nhân hoá bảng tin/,
+    })) as HTMLInputElement
+    expect(toggle.checked).toBe(true)
+
+    fireEvent.click(toggle)
+
+    expect(users.setPersonalization).toHaveBeenLastCalledWith(false)
+    await vi.waitFor(() => expect(toggle.checked).toBe(false))
+    expect(users.putPreferences).not.toHaveBeenCalled()
+
+    fireEvent.click(toggle)
+
+    expect((await screen.findByRole('alert')).textContent).toContain('Chưa lưu được')
+    expect(toggle.checked).toBe(false)
   })
 
   it('says so when saving or loading fails', async () => {

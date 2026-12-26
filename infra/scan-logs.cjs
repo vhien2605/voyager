@@ -5,7 +5,11 @@
 //   SCAN_VALUES cũng do load-chat.cjs ghi (từ khoá, tên nhóm, tên file, nội dung tin).
 // Tìm đúng các giá trị trong SCAN_VALUES và các biến môi trường *PASSWORD*, *SECRET*, cùng các mẫu:
 // JWT, địa chỉ email, tham số ticket=, q= và chữ ký s= trên URL.
-// Mỗi giá trị được tìm cả dạng mã hoá trên đường dẫn (%20 hoặc +) và dạng thoát trong JSON (\uXXXX).
+// Mỗi giá trị được tìm cả dạng mã hoá trên đường dẫn (%20 hoặc +), dạng thoát trong JSON (\uXXXX) và dạng bỏ dấu chữ thường
+// như chỉ mục tìm giữ.
+//   M18 (TC-024): load-feed.cjs và outage-feed.cjs ghi vào SCAN_VALUES chữ bài, hashtag, từ khoá, sở thích đánh dấu.
+//   SCAN_COMMUNITY_DB_CONTAINER, SCAN_USER_DB_CONTAINER: database của service khác với nơi giữ dữ liệu chỉ được không có loại đó
+//   (community không có từ khoá, sở thích; user không có chữ bài, hashtag).
 //   M17 (TC-037), tuỳ chọn thêm nguồn:
 //   RABBITMQ_API=http://localhost:15672 RABBITMQ_PASSWORD=<mật khẩu> [RABBITMQ_USER=voyager] đọc message đang nằm trong mọi
 //   hàng đợi (lấy ra rồi trả lại; chỉ trên stack dùng xong bỏ).
@@ -13,8 +17,8 @@
 const { spawnSync } = require('node:child_process')
 const { readFileSync } = require('node:fs')
 const files = process.argv.slice(2)
-const { CDN_CONTAINER, RABBITMQ_API, RABBITMQ_USER = 'voyager', RABBITMQ_PASSWORD, SCAN_DB_CONTAINER } = process.env
-if (!files.length && !CDN_CONTAINER && !RABBITMQ_API && !SCAN_DB_CONTAINER) {
+const { CDN_CONTAINER, RABBITMQ_API, RABBITMQ_USER = 'voyager', RABBITMQ_PASSWORD, SCAN_DB_CONTAINER, SCAN_COMMUNITY_DB_CONTAINER, SCAN_USER_DB_CONTAINER } = process.env
+if (!files.length && !CDN_CONTAINER && !RABBITMQ_API && !SCAN_DB_CONTAINER && !SCAN_COMMUNITY_DB_CONTAINER && !SCAN_USER_DB_CONTAINER) {
   console.error('Thiếu file log.')
   process.exit(2)
 }
@@ -49,14 +53,18 @@ if (CDN_CONTAINER) {
   }
   logs.push({ name: 'cdn (docker logs)', text: run.stdout + run.stderr, patterns: { ...PATTERNS, ...CDN_PATTERNS } })
 }
-if (SCAN_DB_CONTAINER) {
-  const run = spawnSync('docker', ['exec', SCAN_DB_CONTAINER, 'pg_dump', '-U', 'voyager', '-d', 'voyager_notification', '--data-only'], { encoding: 'utf8', maxBuffer: 256 * 2 ** 20 })
+function dump(container, db) {
+  const run = spawnSync('docker', ['exec', container, 'pg_dump', '-U', 'voyager', '-d', db, '--data-only'], { encoding: 'utf8', maxBuffer: 2 ** 29 })
   if (run.status !== 0) {
-    console.error(`Không đọc được database của container ${SCAN_DB_CONTAINER}.`)
+    console.error(`Không đọc được database của container ${container}.`)
     process.exit(2)
   }
-  logs.push({ name: 'bảng của notification-service', text: run.stdout, patterns: PATTERNS })
+  return run.stdout
 }
+if (SCAN_DB_CONTAINER) logs.push({ name: 'bảng của notification-service', text: dump(SCAN_DB_CONTAINER, 'voyager_notification'), patterns: PATTERNS })
+// Database có giữ dữ liệu riêng của chính nó (email, chữ bài…) nên chỉ tìm đúng các loại không được có ở đó.
+if (SCAN_COMMUNITY_DB_CONTAINER) logs.push({ name: 'bảng của community-service', text: dump(SCAN_COMMUNITY_DB_CONTAINER, 'voyager_community'), patterns: {}, kinds: ['từ khoá', 'sở thích'] })
+if (SCAN_USER_DB_CONTAINER) logs.push({ name: 'bảng của user-service', text: dump(SCAN_USER_DB_CONTAINER, 'voyager_user'), patterns: {}, kinds: ['chữ của bài', 'hashtag'] })
 
 // Message đang chờ trong RabbitMQ, qua management API; ack_requeue_true trả lại hàng đợi.
 async function waiting() {
@@ -87,16 +95,18 @@ function forms(value) {
   const lower = url.replace(/%[0-9A-F]{2}/g, (hex) => hex.toLowerCase())
   const json = JSON.stringify(value).slice(1, -1)
   const ascii = (digits) => json.replace(/[\u007f-\uffff]/g, (c) => `\\u${digits(c.charCodeAt(0).toString(16).padStart(4, '0'))}`)
-  return new Set([value, url, url.replaceAll('%20', '+'), lower, lower.replaceAll('%20', '+'), json, ascii((hex) => hex), ascii((hex) => hex.toUpperCase())])
+  const folded = value.normalize('NFD').replace(/\p{M}/gu, '').replaceAll('Đ', 'D').replaceAll('đ', 'd').toLowerCase()
+  return new Set([value, folded, url, url.replaceAll('%20', '+'), lower, lower.replaceAll('%20', '+'), json, ascii((hex) => hex), ascii((hex) => hex.toUpperCase())])
 }
 
 let total = 0
 let empty = false
-function scan({ name, text, patterns }) {
+function scan({ name, text, patterns, kinds }) {
   // CDN chưa phục vụ gì thì không có gì để quét: không tính là đạt.
-  if (patterns !== PATTERNS && !text.trim()) empty = true
+  if (patterns !== PATTERNS && !kinds && !text.trim()) empty = true
   const found = {}
   for (const [value, kind] of values) {
+    if (kinds && !kinds.includes(kind)) continue
     let n = 0
     for (const form of forms(value)) n += text.split(form).length - 1
     if (n) found[kind] = (found[kind] ?? 0) + n

@@ -95,6 +95,11 @@ public final class Mentions {
     return new MarkedText(stored, counted, List.copyOf(kept), added);
   }
 
+  /** Chữ để tìm: mỗi mã nhắc tên thành một khoảng trắng. */
+  public static String withoutCodes(String text) {
+    return TOKEN.matcher(text).replaceAll(" ");
+  }
+
   /** Trong những người mới được nhắc ở một bài, ai được báo: chỉ người xem được bài. */
   public static Set<UserId> toNotify(Post post, Viewer author, Set<UserId> added) {
     var people = new LinkedHashSet<UserId>();

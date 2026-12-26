@@ -14,6 +14,7 @@ import vt.voyager.community_service.domain.value.UserId;
 public class PostAttachment extends UploadedFile {
   private FilePlace place;
   private Integer position;
+  private boolean draft;
 
   private PostAttachment(
       AttachmentId id,
@@ -26,11 +27,13 @@ public class PostAttachment extends UploadedFile {
       Integer position,
       Instant processingStartedAt,
       ProcessedFile result,
-      AttachmentError error) {
+      AttachmentError error,
+      boolean draft) {
     super(
         id, owner, kind, objectKey, status, requestedAt, processingStartedAt, result, error);
     this.place = place;
     this.position = position;
+    this.draft = draft;
   }
 
   /** Khoá trong kho của một file mới; link tải lên được ký trước khi có dòng nào. */
@@ -52,7 +55,8 @@ public class PostAttachment extends UploadedFile {
         null,
         null,
         null,
-        null);
+        null,
+        false);
   }
 
   /** Cho repository đọc lại từ kho. */
@@ -67,7 +71,8 @@ public class PostAttachment extends UploadedFile {
       Integer position,
       Instant processingStartedAt,
       ProcessedFile result,
-      AttachmentError error) {
+      AttachmentError error,
+      boolean draft) {
     return new PostAttachment(
         id,
         owner,
@@ -79,7 +84,8 @@ public class PostAttachment extends UploadedFile {
         position,
         processingStartedAt,
         result,
-        error);
+        error,
+        draft);
   }
 
   /** Của người đăng, chưa dùng và còn trong 1 giờ. */
@@ -103,6 +109,20 @@ public class PostAttachment extends UploadedFile {
       throw new IllegalStateException("file chưa gắn vào đâu");
     }
     this.position = position;
+  }
+
+  /** File thêm trong bản sửa đang chờ: đã gắn vào bài, chưa ai khác thấy. */
+  public void stage() {
+    draft = true;
+  }
+
+  /** File đã là của bài đang hiện. */
+  public void unstage() {
+    draft = false;
+  }
+
+  public boolean draft() {
+    return draft;
   }
 
   public FilePlace place() {

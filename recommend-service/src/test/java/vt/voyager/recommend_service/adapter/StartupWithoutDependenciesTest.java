@@ -20,7 +20,9 @@ import org.springframework.test.annotation.DirtiesContext;
       "voyager.keycloak.base-url=http://localhost:1",
       "spring.elasticsearch.uris=http://localhost:1",
       "spring.rabbitmq.port=1",
-      "voyager.reconcile.tick=200ms"
+      "voyager.reconcile.tick=200ms",
+      "voyager.posts.tick=200ms",
+      "voyager.hashtags.tick=200ms"
     })
 @Import(TestKeys.class)
 @DirtiesContext
@@ -45,5 +47,31 @@ class StartupWithoutDependenciesTest {
 
     assertThat(response.statusCode()).isEqualTo(503);
     assertThat(response.body()).contains("SEARCH_UNAVAILABLE");
+  }
+
+  @Test
+  void postAndHashtagSearchAreUnavailableToo() throws Exception {
+    var http = HttpClient.newHttpClient();
+    var bodies =
+        java.util.Map.of(
+            "posts",
+            "{\"words\":[\"abc\"],\"viewerId\":\"00000000-0000-0000-0000-000000000001\","
+                + "\"friendIds\":[],\"excludedAuthorIds\":[],\"after\":null,\"size\":1}",
+            "trending",
+            "{\"excludedTags\":[],\"minPeople\":3,\"size\":5}");
+    for (var entry : bodies.entrySet()) {
+      var request =
+          HttpRequest.newBuilder(
+                  URI.create("http://localhost:" + port + "/internal/search/" + entry.getKey()))
+              .header("Authorization", "Bearer " + TestKeys.token("search.internal.read"))
+              .header("Content-Type", "application/json")
+              .POST(HttpRequest.BodyPublishers.ofString(entry.getValue()))
+              .build();
+
+      var response = http.send(request, HttpResponse.BodyHandlers.ofString());
+
+      assertThat(response.statusCode()).as(entry.getKey()).isEqualTo(503);
+      assertThat(response.body()).contains("SEARCH_UNAVAILABLE");
+    }
   }
 }

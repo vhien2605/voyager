@@ -11,8 +11,8 @@ if ((TRIAL_KC_URL || TRIAL_API_URL) && !(TRIAL === 'yes' && TRIAL_KC_URL && TRIA
   console.error('TRIAL_KC_URL và TRIAL_API_URL phải đi cùng nhau và chỉ dùng với TRIAL=yes.')
   process.exit(2)
 }
-const KC = TRIAL_KC_URL || 'http://localhost:8180'
-const API = TRIAL_API_URL || 'http://localhost:8080'
+const KC = TRIAL_KC_URL || process.env.KC_URL || 'http://localhost:8180'
+const API = TRIAL_API_URL || process.env.API_URL || 'http://localhost:8080'
 const WEB = 'http://localhost:5173'
 // Trễ vòng lặp của chính máy đo: quá mức này thì số đo không đáng tin.
 const LOOP_LIMIT_MS = 50

@@ -19,6 +19,7 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import vt.voyager.community_service.adapter.outbound.persistence.repository.FeedQueryAdapter;
+import vt.voyager.community_service.application.dto.FeedSlice;
 import vt.voyager.community_service.domain.aggregate.Post;
 import vt.voyager.community_service.domain.value.Circle;
 import vt.voyager.community_service.domain.value.PostPosition;
@@ -48,6 +49,7 @@ class FeedQueryPlanTest {
       var deep = new PostPosition(newest.minusSeconds(100_000), new UUID(0, 0));
       sizes(postgres, deep);
       plans(postgres, deep);
+      sliced(postgres, deep);
     }
   }
 
@@ -81,8 +83,8 @@ class FeedQueryPlanTest {
                 size,
                 cold ? " lâu không đăng" : "",
                 after == null ? "" : ", trang sâu",
-                time(() -> repository.amongNewest(viewer, ids(authors), after, PAGE)),
-                time(() -> repository.byAuthors(viewer, ids(authors), after, PAGE)));
+                time(() -> repository.amongNewest(viewer, ids(authors), FeedSlice.ALL, after, PAGE)),
+                time(() -> repository.byAuthors(viewer, ids(authors), FeedSlice.ALL, after, PAGE)));
           }
         }
       }
@@ -110,18 +112,44 @@ class FeedQueryPlanTest {
     var few = FeedData.authors(1, 3);
     for (var after : new PostPosition[] {null, deep}) {
       explain(postgres, "bước 1, 1.500 người", after,
-          r -> r.amongNewest(viewer(active), ids(active), after, PAGE));
+          r -> r.amongNewest(viewer(active), ids(active), FeedSlice.ALL, after, PAGE));
       explain(postgres, "bước 1, 1.500 người lâu không đăng", after,
-          r -> r.amongNewest(viewer(cold), ids(cold), after, PAGE));
+          r -> r.amongNewest(viewer(cold), ids(cold), FeedSlice.ALL, after, PAGE));
       var thousand = FeedData.authors(8501, 9500);
       explain(postgres, "bước 2, 1.000 người lâu không đăng", after,
-          r -> r.byAuthors(viewer(thousand), ids(thousand), after, PAGE));
+          r -> r.byAuthors(viewer(thousand), ids(thousand), FeedSlice.ALL, after, PAGE));
       explain(postgres, "bước 2, 1.500 người lâu không đăng", after,
-          r -> r.byAuthors(viewer(cold), ids(cold), after, PAGE));
+          r -> r.byAuthors(viewer(cold), ids(cold), FeedSlice.ALL, after, PAGE));
       explain(postgres, "bước 2, 3 người", after,
-          r -> r.byAuthors(viewer(few), ids(few), after, PAGE));
+          r -> r.byAuthors(viewer(few), ids(few), FeedSlice.ALL, after, PAGE));
       explain(postgres, "PUBLIC, trừ 1.500 người", after,
-          r -> r.fromOthers(viewer(active), ids(active), after, PAGE));
+          r -> r.fromOthers(viewer(active), ids(active), FeedSlice.ALL, after, PAGE));
+    }
+  }
+
+  /** Các câu có điều kiện của bảng tin trộn: nhóm theo giờ, bỏ 500 mã, đọc theo mã. */
+  private void sliced(PostgreSQLContainer postgres, PostPosition deep) {
+    var active = FeedData.authors(1, 1500);
+    var cold = FeedData.authors(8501, 10_000);
+    var some =
+        JdbcClient.create(single(postgres))
+            .sql("select id from posts where visibility = 'PUBLIC' order by created_at desc limit 500")
+            .query(UUID.class)
+            .set();
+    var recent = new FeedSlice(newest, newest.minusSeconds(150_000), some);
+    var old = new FeedSlice(newest.minusSeconds(150_000), null, Set.of());
+    for (var after : new PostPosition[] {null, deep}) {
+      for (var slice : List.of(recent, old)) {
+        var name = slice == recent ? ", trong mốc, bỏ 500 mã" : ", cũ hơn mốc";
+        explain(postgres, "bước 1, 1.500 người" + name, after,
+            r -> r.amongNewest(viewer(active), ids(active), slice, after, PAGE));
+        explain(postgres, "bước 2, 1.500 người lâu không đăng" + name, after,
+            r -> r.byAuthors(viewer(cold), ids(cold), slice, after, PAGE));
+        explain(postgres, "PUBLIC, trừ 1.500 người" + name, after,
+            r -> r.fromOthers(viewer(active), ids(active), slice, after, PAGE));
+      }
+      explain(postgres, "theo 500 mã", after,
+          r -> r.byIds(viewer(active), ids(active), some, FeedSlice.ALL, after, PAGE));
     }
   }
 

@@ -1,5 +1,6 @@
 package vt.voyager.community_service.adapter;
 
+import java.util.function.Supplier;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.net.http.HttpResponse;
@@ -119,8 +120,14 @@ class PostFileCommentIntegrationTest extends PostFileTestSupport {
     var list = call("GET", POSTS + "/" + post + "/comments", a.token());
     assertThat(list.body()).contains(asset.toString()).doesNotContain(broken);
     awaitOutbox();
-    await(() -> signals(post).size() == 2);
-    for (var signal : signals(post)) {
+    // Bỏ tín hiệu lúc bài hiện ra (N28), tín hiệu đó không mang mã bình luận.
+    Supplier<List<JsonNode>> ofComments =
+        () ->
+            signals(post).stream()
+                .filter(it -> !it.path("payload").path("commentId").isNull())
+                .toList();
+    await(() -> ofComments.get().size() == 2);
+    for (var signal : ofComments.get()) {
       var payload = signal.path("payload");
       assertThat(payload.path("commentId").asString()).isIn(comment, other);
       assertThat(payload.path("recipientIds").size()).isEqualTo(1);

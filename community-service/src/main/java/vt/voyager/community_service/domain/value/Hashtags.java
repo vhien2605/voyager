@@ -3,6 +3,7 @@ package vt.voyager.community_service.domain.value;
 import java.text.Normalizer;
 import java.util.LinkedHashSet;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
 import vt.voyager.community_service.domain.exception.InvalidFieldException;
@@ -29,6 +30,15 @@ public final class Hashtags {
    * @throws InvalidFieldException khi quá 30 thẻ
    */
   public static Set<String> of(String text) {
+    var tags = all(text);
+    if (tags.size() > MAX_PER_POST) {
+      throw new InvalidFieldException("text");
+    }
+    return tags;
+  }
+
+  /** Như {@link #of} nhưng không xét giới hạn: cho chữ đã lưu. */
+  public static Set<String> all(String text) {
     var tags = new LinkedHashSet<String>();
     if (text != null) {
       var found = TAG.matcher(text);
@@ -38,10 +48,17 @@ public final class Hashtags {
         }
       }
     }
-    if (tags.size() > MAX_PER_POST) {
-      throw new InvalidFieldException("text");
-    }
     return tags;
+  }
+
+  /** Đầu thẻ đã gõ, có hay không có {@code #}; rỗng khi không thẻ nào bắt đầu như vậy được. */
+  public static Optional<String> prefix(String typed) {
+    var word = typed.startsWith("#") ? typed.substring(1) : typed;
+    var composed = Normalizer.normalize(word, Normalizer.Form.NFC);
+    return WHOLE.matcher(word).matches()
+            && composed.codePointCount(0, composed.length()) <= MAX_LENGTH
+        ? Optional.of(fold(word))
+        : Optional.empty();
   }
 
   /** Thẻ cần tìm, không kèm {@code #}. */

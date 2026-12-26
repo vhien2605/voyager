@@ -31,7 +31,7 @@ export interface UserProfile {
   birthDate: string | null
   visibility: Visibility
   version: number
-  preferences: Preferences
+  preferences: ProfilePreferences
   avatar: Avatar
 }
 
@@ -109,6 +109,12 @@ export interface ActivityList {
   page: number
   size: number
   total: number
+}
+
+/** Sở thích trong hồ sơ; hai cờ sau có API ghi riêng. */
+export interface ProfilePreferences extends Preferences {
+  personalized: boolean
+  inviteDismissed: boolean
 }
 
 export interface Preferences {

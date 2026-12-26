@@ -19,6 +19,7 @@ import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.Formula;
 import vt.voyager.user_service.domain.aggregate.Profile;
 import vt.voyager.user_service.domain.value.DataGroup;
 import vt.voyager.user_service.domain.value.ProfileVisibility;
@@ -62,6 +63,17 @@ public class JpaProfile {
   private ProfileVisibility visibility;
 
   @Version private long version;
+
+  // Hai lựa chọn nằm ở user_preferences, có thể chưa có dòng. Chỉ đọc: ghi bằng câu lệnh riêng.
+  @Formula(
+      "not exists (select 1 from user_preferences p"
+          + " where p.user_id = user_id and not p.personalized)")
+  private boolean personalized;
+
+  @Formula(
+      "exists (select 1 from user_preferences p"
+          + " where p.user_id = user_id and p.invite_dismissed)")
+  private boolean inviteDismissed;
 
   public void apply(Profile profile) {
     displayName = profile.displayName();

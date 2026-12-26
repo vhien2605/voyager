@@ -5,7 +5,10 @@ import java.time.Duration;
 /** Một người làm tối đa {@code max} lần mỗi loại việc trong bất kỳ {@code window} nào. */
 public enum ActionLimit {
   COMMENT(30),
-  REACTION(60);
+  REACTION(60),
+  SEARCH(60),
+  /** Gợi ý khi gõ và tab Hashtag dùng chung. */
+  SUGGEST(120);
 
   private final int max;
 

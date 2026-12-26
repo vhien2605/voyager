@@ -28,4 +28,10 @@ public interface ProfileRepository extends Repository<Profile> {
 
   /** Trả false nếu mức đang dùng đã là mức này. Không đổi phiên bản của hồ sơ. */
   boolean changeVisibility(UserId userId, ProfileVisibility visibility);
+
+  /** Công tắc cá nhân hoá bảng tin. Không đổi phiên bản của hồ sơ. */
+  void changePersonalized(UserId userId, boolean personalized);
+
+  /** Không hiện lại thẻ mời chọn sở thích. Không đổi phiên bản của hồ sơ. */
+  void dismissInvite(UserId userId);
 }

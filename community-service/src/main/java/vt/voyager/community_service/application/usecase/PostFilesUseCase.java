@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import vt.voyager.community_service.application.dto.FileChange;
 import vt.voyager.community_service.application.dto.PostUploadBatch;
@@ -21,6 +22,7 @@ import vt.voyager.community_service.domain.aggregate.PostAttachment;
 import vt.voyager.community_service.domain.aggregate.VideoQuota;
 import vt.voyager.community_service.domain.event.ImageRequested;
 import vt.voyager.community_service.domain.event.MediaDeleteRequested;
+import vt.voyager.community_service.domain.event.PostIndexChanged;
 import vt.voyager.community_service.domain.event.PostFilesChanged;
 import vt.voyager.community_service.domain.event.VideoRequested;
 import vt.voyager.community_service.domain.exception.InvalidFieldException;
@@ -207,6 +209,42 @@ public class PostFilesUseCase implements PostFilePort {
    * chưa ai thấy); sửa chữ xong thì người gọi xét lại bài hỏng từ {@link Saved#statuses}.
    */
   public Saved save(Post post, FileChange change, VideoQuota quota) {
+    return arrange(post, change, quota, false);
+  }
+
+  /**
+   * File cho bản sửa đang chờ: file mới gắn vào bài với dấu "thuộc Draft" và được xử lý ngay, file
+   * đang hiện giữ nguyên chỗ; chỉ file của Draft cũ không còn dùng bị xoá.
+   */
+  public void stage(Post post, FileChange change, VideoQuota quota) {
+    arrange(post, change, quota, true);
+  }
+
+  /** Bỏ file chỉ thuộc Draft; người gọi đã khoá dòng bài. */
+  public void dropStaged(PostId post) {
+    var staged =
+        files.lock(new FilePlace(post, null)).stream()
+            .filter(PostAttachment::draft)
+            .map(PostAttachment::id)
+            .toList();
+    if (!staged.isEmpty()) {
+      askToDelete(files.remove(staged));
+    }
+  }
+
+  /** Các file đang hiện của bài có đúng là {@code ids}, đúng thứ tự không. */
+  public boolean unchanged(PostId post, List<UUID> ids) {
+    return live(files.lock(new FilePlace(post, null)))
+        .map(it -> it.id().value())
+        .toList()
+        .equals(ids);
+  }
+
+  private static Stream<PostAttachment> live(List<PostAttachment> ofPost) {
+    return ofPost.stream().filter(it -> !it.draft());
+  }
+
+  private Saved arrange(Post post, FileChange change, VideoQuota quota, boolean staged) {
     var author = post.authorId();
     var place = new FilePlace(post.id(), null);
     var ids = change.ids().stream().map(AttachmentId::new).toList();
@@ -214,7 +252,7 @@ public class PostFilesUseCase implements PostFilePort {
       throw new InvalidFieldException("attachmentIds");
     }
     var current = files.lock(place);
-    var before = current.stream().map(PostAttachment::id).toList();
+    var before = live(current).map(PostAttachment::id).toList();
     var byId = new LinkedHashMap<AttachmentId, PostAttachment>();
     current.forEach(it -> byId.put(it.id(), it));
     var addedIds = ids.stream().filter(it -> !byId.containsKey(it)).toList();
@@ -231,21 +269,30 @@ public class PostFilesUseCase implements PostFilePort {
       var file = after.get(i);
       if (addedIds.contains(file.id())) {
         file.attach(place, author, i + 1, now);
-      } else {
+        if (staged) {
+          file.stage();
+        }
+      } else if (!staged) {
         file.moveTo(i + 1);
+        file.unstage();
       }
     }
     if (!AttachmentKind.fitOnePost(after.stream().map(PostAttachment::kind).toList())) {
       throw new InvalidFieldException("attachmentIds");
     }
-    var removed = before.stream().filter(it -> !ids.contains(it)).toList();
+    var removed =
+        current.stream()
+            .filter(it -> (!staged || it.draft()) && !ids.contains(it.id()))
+            .map(PostAttachment::id)
+            .toList();
     if (!removed.isEmpty()) {
       // Kết quả xử lý ghi cùng lúc (file mồ côi): đang khoá dòng bài nên kết quả phải chờ, rồi
       // thấy dòng đã mất và tự xin xoá.
       askToDelete(files.remove(removed));
     }
-    if (!after.isEmpty()) {
-      files.save(after);
+    var written = after.stream().filter(it -> !staged || addedIds.contains(it.id())).toList();
+    if (!written.isEmpty()) {
+      files.save(written);
     }
     for (var file : after) {
       if (!addedIds.contains(file.id())) {
@@ -365,7 +412,12 @@ public class PostFilesUseCase implements PostFilePort {
 
   private void refresh(Post post) {
     var ofPost = files.lock(new FilePlace(post.id(), null));
-    post.refreshBroken(ofPost.stream().map(PostAttachment::status).toList());
+    boolean broken = post.broken();
+    post.refreshBroken(live(ofPost).map(PostAttachment::status).toList());
+    if (broken != post.broken()) {
+      post.reindex();
+      events.publish(new PostIndexChanged(post.id().value(), post.indexVersion()));
+    }
     posts.save(post);
   }
 

@@ -31,7 +31,7 @@ describe('MainLayout', () => {
 
   it('gives the community look to the signed-in home, a post and a hashtag', () => {
     const user = { profile: { sub: 'me', name: 'An' } }
-    for (const path of ['/', '/posts/1', '/hashtag/bien'])
+    for (const path of ['/', '/posts/1', '/hashtag/bien', '/search'])
       expect(canvas(path, user), path).toBe(true)
     expect(canvas('/', null)).toBe(false)
     expect(canvas('/profile', user)).toBe(false)

@@ -16,6 +16,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import vt.voyager.community_service.adapter.inbound.facade.PostWriteFacade;
+import vt.voyager.community_service.adapter.inbound.facade.PublishingFacade;
+import vt.voyager.community_service.adapter.inbound.restful.dto.request.VisibilityRequest;
 import vt.voyager.community_service.adapter.inbound.restful.Moderators;
 import vt.voyager.community_service.adapter.inbound.restful.dto.request.CreatePostRequest;
 import vt.voyager.community_service.adapter.inbound.restful.dto.request.EditPostRequest;
@@ -26,6 +28,7 @@ import vt.voyager.community_service.adapter.inbound.restful.dto.response.PostRes
 @RequiredArgsConstructor
 public class PostWriteController {
   private final PostWriteFacade facade;
+  private final PublishingFacade publishing;
 
   @PostMapping
   public ResponseEntity<PostResponse> create(
@@ -51,6 +54,28 @@ public class PostWriteController {
   public void delete(
       @AuthenticationPrincipal Jwt jwt, HttpServletRequest request, @PathVariable UUID id) {
     facade.delete(me(jwt), Moderators.includes(request), id);
+  }
+
+  @PostMapping("/{id}/publishing")
+  public PostResponse retry(
+      @AuthenticationPrincipal Jwt jwt, HttpServletRequest request, @PathVariable UUID id) {
+    return publishing.retry(me(jwt), Moderators.includes(request), id);
+  }
+
+  @DeleteMapping("/{id}/publishing")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  public void discard(
+      @AuthenticationPrincipal Jwt jwt, HttpServletRequest request, @PathVariable UUID id) {
+    publishing.discard(me(jwt), Moderators.includes(request), id);
+  }
+
+  @PutMapping("/{id}/visibility")
+  public PostResponse narrow(
+      @AuthenticationPrincipal Jwt jwt,
+      HttpServletRequest request,
+      @PathVariable UUID id,
+      @RequestBody VisibilityRequest body) {
+    return publishing.narrow(me(jwt), Moderators.includes(request), id, body);
   }
 
   private static UUID me(Jwt jwt) {

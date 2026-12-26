@@ -37,7 +37,22 @@ export interface Mention {
   person: ChatPerson | null
 }
 
+/** Bản sửa đang chờ hoặc đã hỏng; các trường khác của bài vẫn là bản đang hiện. */
+export interface PostDraft {
+  text: string
+  visibility: PostVisibility
+  attachments: PostFile[]
+  mentions: Mention[]
+}
+
+/** Chỉ người đăng nhận được, khi bài hay bản sửa chưa hiện với người khác. */
+export interface Publishing {
+  state: 'PUBLISHING' | 'CANCELLED' | 'SAVING' | 'SAVE_FAILED'
+  draft: PostDraft | null
+}
+
 export interface Post {
+  publishing: Publishing | null
   id: string
   author: ChatPerson
   text: string
@@ -62,8 +77,10 @@ export interface PostPage {
   nextCursor: string | null
 }
 
-export interface FeedPage extends PostPage {
-  section: 'CIRCLE' | 'PUBLIC'
+export interface FeedPage {
+  /** `followable`: người đăng chưa phải người quen. */
+  items: { post: Post; followable: boolean }[]
+  nextCursor: string | null
   /** Chưa có bạn và chưa theo dõi ai. */
   emptyCircle: boolean
 }

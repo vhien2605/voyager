@@ -2,14 +2,19 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { useLocation } from 'react-router'
 import { useAuth } from '@/hooks/useAuth'
 import type { ApiError } from '@/types/api'
-import type { FeedPage, Post, PostPage } from '@/types/post'
+import type { Post, PostPage } from '@/types/post'
 
-export type ListedPage = PostPage & Partial<FeedPage>
+export type ListedPage = PostPage & {
+  /** Chưa có bạn và chưa theo dõi ai. */
+  emptyCircle?: boolean
+  /** Bài của người chưa quen: thẻ có nút Theo dõi. */
+  followable?: string[]
+}
 
 export interface Entry {
   post: Post
-  /** NEW: bài vừa viết trên màn này. */
-  section?: FeedPage['section'] | 'NEW'
+  /** Vắng thì thẻ không có nút Theo dõi. */
+  follow?: 'offer' | 'done'
 }
 
 interface List {
@@ -89,7 +94,10 @@ export function usePostList(name: string, load: (cursor?: string) => Promise<Lis
         const seen = new Set(shown.entries.map((it) => it.post.id))
         const fresh = page.items
           .filter((post) => !seen.has(post.id))
-          .map((post) => ({ post, section: page.section }))
+          .map((post) => ({
+            post,
+            follow: page.followable?.includes(post.id) ? ('offer' as const) : undefined,
+          }))
         return {
           entries: [...shown.entries, ...fresh],
           next: page.nextCursor,
@@ -112,7 +120,7 @@ export function usePostList(name: string, load: (cursor?: string) => Promise<Lis
   const add = useCallback((post: Post) => {
     setList((shown) => ({
       ...shown,
-      entries: [{ post, section: 'NEW' }, ...shown.entries.filter((it) => it.post.id !== post.id)],
+      entries: [{ post }, ...shown.entries.filter((it) => it.post.id !== post.id)],
     }))
   }, [])
   // Danh sách đã rời cũng phải đổi theo, không thì bấm quay lại là thấy bài cũ.
@@ -130,5 +138,23 @@ export function usePostList(name: string, load: (cursor?: string) => Promise<Lis
     setList((shown) => ({ ...shown, entries: shown.entries.filter((it) => it.post.id !== id) }))
   }, [])
 
-  return { ...list, failure, loading, more, add, change, remove }
+  /** Nút theo người đăng: mọi bài của họ đổi cùng lúc. */
+  const setFollowing = useCallback((authorId: string, following: boolean) => {
+    setList((shown) => ({
+      ...shown,
+      entries: shown.entries.map((it) =>
+        it.follow && it.post.author.userId === authorId
+          ? { ...it, follow: following ? 'done' : 'offer' }
+          : it,
+      ),
+    }))
+  }, [])
+  /** Bỏ hết rồi tải lại từ trang đầu. */
+  const reload = useCallback(() => {
+    asked.current = null
+    setFailure(undefined)
+    setList({ entries: [] })
+  }, [])
+
+  return { ...list, failure, loading, more, add, change, remove, setFollowing, reload }
 }

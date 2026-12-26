@@ -6,6 +6,10 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.annotation.EnableScheduling;
+import vt.voyager.user_service.application.port.inbound.SearchHistoryPort;
+import vt.voyager.user_service.application.usecase.SearchHistoryUseCase;
+import vt.voyager.user_service.domain.port.SearchQuotaPort;
+import vt.voyager.user_service.domain.repository.SearchHistoryRepository;
 import vt.voyager.user_service.application.port.inbound.ActivityPort;
 import vt.voyager.user_service.application.port.inbound.AdministrationPort;
 import vt.voyager.user_service.application.port.inbound.AiProfileQueryPort;
@@ -89,8 +93,17 @@ public class UseCaseConfig {
 
   @Bean
   PublicProfilePort publicProfilePort(
-      PublicProfileQueryPort people, PreferenceRepository preferences) {
-    return new PublicProfileUseCase(people, preferences);
+      PublicProfileQueryPort people,
+      PreferenceRepository preferences,
+      SearchQuotaPort quota,
+      Clock clock) {
+    return new PublicProfileUseCase(people, preferences, quota, clock);
+  }
+
+  @Bean
+  SearchHistoryPort searchHistoryPort(
+      SearchHistoryRepository histories, PublicProfileQueryPort people, Clock clock) {
+    return new SearchHistoryUseCase(histories, people, clock);
   }
 
   @Bean
@@ -166,7 +179,11 @@ public class UseCaseConfig {
       PublicProfileQueryPort people,
       SocialGraphRepository graph,
       CircleQueryPort circles,
+      ProfileRepository profiles,
+      PreferenceRepository preferences,
+      AccountDirectoryPort accounts,
       Clock clock) {
-    return new InternalSocialUseCase(people, graph, circles, clock);
+    return new InternalSocialUseCase(
+        people, graph, circles, profiles, preferences, accounts, clock);
   }
 }

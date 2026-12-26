@@ -50,7 +50,7 @@ abstract class PostTestSupport extends ApiTestSupport {
         ReactionCounts.NONE,
         0,
         0,
-        0);
+        0, true, 1);
   }
 
   /** Lưu thẳng một bài: API đăng bài thuộc phần sau. */

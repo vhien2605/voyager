@@ -13,6 +13,8 @@ import vt.voyager.community_service.application.dto.AttachmentView;
 import vt.voyager.community_service.application.dto.PostView;
 import vt.voyager.community_service.domain.aggregate.Post;
 import vt.voyager.community_service.domain.port.UserDirectoryPort;
+import vt.voyager.community_service.domain.repository.PublishingRepository;
+import vt.voyager.community_service.domain.value.AttachmentId;
 import vt.voyager.community_service.application.port.outbound.PostQueryPort;
 import vt.voyager.community_service.application.port.outbound.ReactionQueryPort;
 import vt.voyager.community_service.domain.value.Access;
@@ -32,6 +34,7 @@ public class PostViewUseCase {
   private final PostQueryPort queries;
   private final MentionUseCase mentionRules;
   private final ReactionQueryPort reactionStore;
+  private final PublishingRepository publishings;
 
   /** Giữ thứ tự; bỏ bài của người đăng đang bị khoá. */
   public List<PostView> of(Viewer viewer, List<Post> posts) {
@@ -46,6 +49,7 @@ public class PostViewUseCase {
     var reactions = myReactions(viewer, shown);
     var mentions = mentions(viewer, shown);
     var originals = originals(viewer, shown);
+    var progress = progress(viewer, shown);
     var views = new ArrayList<PostView>();
     for (var post : shown) {
       var author = people.getOrDefault(post.authorId(), Person.unknown(post.authorId()));
@@ -57,7 +61,8 @@ public class PostViewUseCase {
               reactions.get(post.id().value()),
               files.getOrDefault(post.id().value(), List.of()),
               mentions.getOrDefault(post.id().value(), List.of()),
-              originals.get(post.id().value())));
+              originals.get(post.id().value()),
+              progress.get(post.id().value())));
     }
     return views;
   }
@@ -77,6 +82,52 @@ public class PostViewUseCase {
       }
     }
     return found;
+  }
+
+  /** Lượt đang chờ hoặc đã hỏng, chỉ cho bài của chính người xem. */
+  private Map<UUID, PostView.Progress> progress(Viewer viewer, List<Post> posts) {
+    var mine =
+        posts.stream()
+            .filter(it -> it.authorId().equals(viewer.user()))
+            .map(Post::id)
+            .toList();
+    if (mine.isEmpty()) {
+      return Map.of();
+    }
+    var found = publishings.find(mine);
+    var drafts = found.stream().filter(it -> it.draft() != null).toList();
+    var ids =
+        drafts.stream()
+            .flatMap(it -> it.draft().attachmentIds().stream())
+            .map(AttachmentId::value)
+            .toList();
+    Map<UUID, AttachmentView> draftFiles = ids.isEmpty() ? Map.of() : queries.filesById(ids);
+    var draftMentions =
+        drafts.isEmpty()
+            ? Map.<UUID, List<PostView.Mention>>of()
+            : mentionRules.views(
+                viewer,
+                drafts.stream()
+                    .collect(
+                        Collectors.toMap(it -> it.id().value(), it -> it.draft().mentions())));
+    return found.stream()
+        .collect(
+            Collectors.toMap(
+                it -> it.id().value(),
+                it ->
+                    new PostView.Progress(
+                        it.kind(),
+                        it.state(),
+                        it.draft() == null
+                            ? null
+                            : new PostView.DraftView(
+                                it.draft().text(),
+                                it.draft().visibility(),
+                                it.draft().attachmentIds().stream()
+                                    .map(id -> draftFiles.get(id.value()))
+                                    .filter(Objects::nonNull)
+                                    .toList(),
+                                draftMentions.getOrDefault(it.id().value(), List.of())))));
   }
 
   // Các phần dưới đây hỏi một lần cho cả trang; khoá của Map là mã bài.

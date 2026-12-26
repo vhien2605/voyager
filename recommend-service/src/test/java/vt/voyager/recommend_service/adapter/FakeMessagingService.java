@@ -50,6 +50,9 @@ class FakeMessagingService {
 
   volatile Runnable beforeChangesReply = () -> {};
   private final AtomicInteger pages = new AtomicInteger();
+  /** Số token đã cấp cho recommend-service. */
+  final AtomicInteger tokens = new AtomicInteger();
+
   private final JsonMapper json = JsonMapper.builder().build();
   private final HttpServer server;
 
@@ -112,6 +115,7 @@ class FakeMessagingService {
   }
 
   private void token(HttpExchange exchange) throws IOException {
+    tokens.incrementAndGet();
     reply(
         exchange,
         200,

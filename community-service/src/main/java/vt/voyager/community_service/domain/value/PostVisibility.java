@@ -7,6 +7,10 @@ public enum PostVisibility {
   FRIENDS,
   ONLY_ME;
 
+  public boolean narrowerThan(PostVisibility other) {
+    return compareTo(other) > 0;
+  }
+
   public static PostVisibility of(String name) {
     for (var it : values()) {
       if (it.name().equals(name)) {

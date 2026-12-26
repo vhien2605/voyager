@@ -39,8 +39,9 @@ class MediaResultIntegrationTest extends PostFileTestSupport {
     assertThat(deletions(afterFailure)).isEqualTo(1);
     assertThat(media("media.delete.requested")).hasSize(2);
     assertThat(fileRow(ids.getFirst()).get("error_code")).isEqualTo("TOO_MANY_PIXELS");
-    await(() -> !signals(post).isEmpty());
-    assertThat(signals(post)).hasSize(1);
+    await(() -> signals(post).size() == 2);
+    // Một tín hiệu lúc bài hiện ra (N28), một cho kết quả file.
+    assertThat(signals(post)).hasSize(2);
 
     // Event lặp của kết quả lạ cũng không xin xoá lần hai.
     ready(one, UUID.randomUUID().toString(), unknown);

@@ -19,7 +19,10 @@ public interface PostRepository extends Repository<Post> {
   /** Khoá dòng bài tới hết giao dịch. */
   Optional<Post> lock(PostId id);
 
-  /** Ghi chữ, mức xem, bình luận đóng mở, bài hỏng, version và giờ sửa; số đếm không đụng tới. */
+  /**
+   * Ghi chữ, mức xem, bình luận đóng mở, bài hỏng, version, giờ sửa, giờ đăng, đã hiện chưa và Index
+   * version; số đếm không đụng tới.
+   */
   void save(Post post);
 
   /** Ghi các số đếm và revision; chữ không đụng tới. */

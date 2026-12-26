@@ -87,7 +87,7 @@ function mainAction(i) {
   if (dice < 0.49) return ['GET số chưa đọc', 'GET', '/api/notifications/unread-count', undefined, [200]]
   if (dice < 0.6) return ['GET hồ sơ theo id', 'GET', `/api/users/${ids[Math.floor(Math.random() * USERS)]}`, undefined, [200]]
   if (dice < 0.65) return ['GET hồ sơ theo tên', 'GET', `/api/users/by-username/gia_${1 + Math.floor(Math.random() * 100000)}`, undefined, [200]]
-  if (dice < 0.78) return ['GET tìm người', 'GET', `/api/users?q=${encodeURIComponent(WORDS[Math.floor(Math.random() * WORDS.length)])}`, undefined, [200]]
+  if (dice < 0.78) return ['POST tìm người', 'POST', '/api/users/search', { q: WORDS[Math.floor(Math.random() * WORDS.length)], page: 0, size: 20 }, [200]]
   if (dice < 0.86) {
     // Mỗi người chỉ mời vài người kề bên, nên có cả mời mới, mời chéo và gửi lặp.
     const other = ids[(i + 1 + Math.floor(Math.random() * 5)) % USERS]
@@ -422,7 +422,7 @@ async function burstTwice() {
   // Một lần tìm với từ khoá không trùng gì, để quét log có chuỗi chắc chắn chỉ đến từ tìm kiếm.
   const canary = `canhtim${Date.now()}`
   note('từ khoá', canary)
-  await call(0, 'GET', `/api/users?q=${canary}`)
+  await call(0, 'POST', '/api/users/search', { q: canary, page: 0, size: 20 })
   const modes = { burst: burstTwice, latency, full, api: () => measure(`${USERS} người, nghỉ 3-7 giây, 60 giây`, 60) }
   const passed = await modes[MODE]()
   console.log(`KẾT QUẢ ${MODE}: ${passed ? 'ĐẠT' : 'KHÔNG ĐẠT'}`)

@@ -62,6 +62,8 @@ public class RedisActionQuotaAdapter implements ActionQuotaPort {
     return switch (limit) {
       case COMMENT -> "community:comment-quota:";
       case REACTION -> "community:reaction-quota:";
+      case SEARCH -> "community:search-quota:";
+      case SUGGEST -> "community:suggest-quota:";
     };
   }
 
@@ -70,6 +72,8 @@ public class RedisActionQuotaAdapter implements ActionQuotaPort {
         + switch (limit) {
           case COMMENT -> " bình luận một phút";
           case REACTION -> " cảm xúc một phút";
+          case SEARCH -> " lượt tìm bài một phút";
+          case SUGGEST -> " lượt tìm hashtag một phút";
         };
   }
 }

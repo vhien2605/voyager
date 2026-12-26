@@ -63,6 +63,13 @@ public class AccountDirectoryAdapter implements AccountDirectoryPort {
   }
 
   @Override
+  public List<UserId> lockedIds() {
+    return jdbc.query(
+        "select user_id from users where locked",
+        (row, number) -> new UserId(row.getObject("user_id", UUID.class)));
+  }
+
+  @Override
   public void recordRoleLevel(UserId userId, RoleLevel level) {
     update(
         "update users set role_level = :level where user_id = :id and role_level <> :level",

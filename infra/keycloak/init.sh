@@ -50,7 +50,8 @@ service_client() { # <client> <secret> <scope>...
 }
 
 service_client notification-service "$KEYCLOAK_NOTIFICATION_CLIENT_SECRET" social.internal.read
-service_client community-service "$KEYCLOAK_COMMUNITY_CLIENT_SECRET" social.internal.read
+service_client community-service "$KEYCLOAK_COMMUNITY_CLIENT_SECRET" \
+  social.internal.read search.internal.read profile.internal.read
 service_client messaging-service "$KEYCLOAK_MESSAGING_CLIENT_SECRET" \
   social.internal.read posts.internal.read search.internal.read
-service_client recommend-service "$KEYCLOAK_RECOMMEND_CLIENT_SECRET" messages.internal.read
+service_client recommend-service "$KEYCLOAK_RECOMMEND_CLIENT_SECRET" messages.internal.read posts.index.read

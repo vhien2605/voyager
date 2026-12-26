@@ -44,18 +44,30 @@ export function PostComposer({
   const [me, setMe] = useState<UserProfile>()
   /** Bản đang sửa; đổi khi máy chủ báo đã có bản mới hơn. */
   const [base, setBase] = useState(post)
+  /** Bài lúc mở hộp; prop có thể đổi khi thẻ hỏi lại bài. */
+  const [first] = useState(post)
   const [newer, setNewer] = useState<Post>()
-  const [draft, setDraft] = useState(() => draftOf(post?.text ?? '', post?.mentions))
+  /** Lưu hỏng thì hộp mở sẵn bằng bản sửa đó, không phải bản đang hiện. */
+  const [start] = useState(
+    () =>
+      post && {
+        ...post,
+        ...(post.publishing?.state === 'SAVE_FAILED' ? post.publishing.draft : undefined),
+      },
+  )
+  const [draft, setDraft] = useState(() => draftOf(start?.text ?? '', start?.mentions))
   const text = draft.text
   /** Các nội dung đã gửi tạo bài trong lần mở này. */
   const tried = useRef(new Set<string>())
-  const [picked, setPicked] = useState<PostVisibility | undefined>(post?.visibility)
+  const [picked, setPicked] = useState<PostVisibility | undefined>(start?.visibility)
   const [busy, setBusy] = useState(false)
   const [asking, setAsking] = useState(false)
   const [error, setError] = useState<string>()
   const sending = useRef(false)
   const gone = useRef(false)
-  const files = usePostFiles(base?.attachments ?? [])
+  /** Cái đang so để biết người viết đã đổi gì. */
+  const compared = base === first ? start : base
+  const files = usePostFiles(compared?.attachments ?? [])
   const picker = useRef<HTMLInputElement>(null)
   const textBox = useRef<HTMLTextAreaElement>(null)
   // Bài chia sẻ không nhận file; đang gửi thì không thêm nữa.
@@ -74,7 +86,8 @@ export function PostComposer({
     !files.checking &&
     (valid || (hasOther && !visible && length <= MAX_POST))
   const changed =
-    files.changed || (base ? text !== base.text || visibility !== base.visibility : text !== '')
+    files.changed ||
+    (compared ? text !== compared.text || visibility !== compared.visibility : text !== '')
   const note =
     (length > MAX_POST && `Vượt quá ${length - MAX_POST} ký tự`) ||
     (length >= NEAR && `Còn ${MAX_POST - length} ký tự`)
@@ -140,7 +153,13 @@ export function PostComposer({
         !stale &&
         saved.visibility === visibility &&
         saved.attachments.map((it) => it.id).join() === added.join()
-      return same ? saved : update(saved, added)
+      if (same) return saved
+      // Bài của lần gửi trước còn đang chờ thì chưa sửa được: đưa nó lên rồi báo.
+      if (saved.publishing) {
+        onSaved(saved)
+        return Promise.reject<Post>({ status: 409, code: 'POST_PUBLISHING' })
+      }
+      return update(saved, added)
     }
     try {
       const saved = await save().catch((failure: ApiError) => {
@@ -165,10 +184,15 @@ export function PostComposer({
         setNewer(found)
         setBase(found)
         // Mức xem chưa đụng tới thì theo bản mới, để không mở rộng lại bài vừa được thu hẹp.
-        if (visibility === base.visibility) setPicked(found.visibility)
+        if (visibility === compared?.visibility) setPicked(found.visibility)
         onSaved(found)
         setError(
           'Bài này vừa được sửa trên thiết bị khác. Xem bản mới bên dưới, rồi bấm Lưu nếu vẫn muốn ghi đè.',
+        )
+      } else if (code === 'POST_PUBLISHING') {
+        if (base) await postService.get(base.id).then(onSaved, () => {})
+        setError(
+          'Bài này đang được đăng hoặc đang lưu bản sửa trước, nên chưa nhận thay đổi mới. Đợi xong rồi bấm lại.',
         )
       } else if (code === 'POST_LIMIT') {
         const when = retryAt ? `lúc ${messageTime(retryAt)}` : 'sau'

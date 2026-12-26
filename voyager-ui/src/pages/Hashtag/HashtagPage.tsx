@@ -3,6 +3,8 @@ import { useParams } from 'react-router'
 import { PostList } from '@/components/post/PostList'
 import { EmptyState } from '@/components/social/EmptyState'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
+import { useRoleLevel } from '@/hooks/useRoleLevel'
+import { TrendingControl } from '@/pages/Hashtag/TrendingControl'
 import { feedService } from '@/services/feedService'
 import { isTag } from '@/utils/richText'
 
@@ -10,6 +12,8 @@ import { isTag } from '@/utils/richText'
 export function HashtagPage() {
   const { tag = '' } = useParams()
   useDocumentTitle(`#${tag}`)
+  // Chỉ để ẩn hiện nút; máy chủ tự kiểm quyền.
+  const moderator = useRoleLevel() !== 'USER'
   const load = useCallback((cursor?: string) => feedService.byTag(tag, cursor), [tag])
   // Cùng một câu dù chưa ai dùng thẻ hay không có bài nào cho người này.
   const empty = (
@@ -26,6 +30,7 @@ export function HashtagPage() {
         <h1 className="rounded-3xl bg-white p-5 font-display text-2xl font-bold wrap-anywhere shadow-card">
           <bdi>#{tag}</bdi>
         </h1>
+        {moderator && isTag(tag) && <TrendingControl key={`trending-${tag}`} tag={tag} />}
         {isTag(tag) ? <PostList key={tag} name={`tag:${tag}`} load={load} empty={empty} /> : empty}
       </div>
     </>

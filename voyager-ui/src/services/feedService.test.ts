@@ -18,6 +18,26 @@ describe('feedService', () => {
     })
   })
 
+  it('gives the feed as posts, with the ones whose author can be followed', async () => {
+    vi.mocked(http.get).mockResolvedValue({
+      data: {
+        items: [
+          { post: { id: 'a' }, followable: false },
+          { post: { id: 'b' }, followable: true },
+        ],
+        nextCursor: 'n',
+        emptyCircle: false,
+      },
+    })
+
+    await expect(feedService.feed()).resolves.toEqual({
+      items: [{ id: 'a' }, { id: 'b' }],
+      followable: ['b'],
+      nextCursor: 'n',
+      emptyCircle: false,
+    })
+  })
+
   it('asks for the posts of a hashtag with the tag in the body', async () => {
     vi.mocked(http.post).mockResolvedValue({ data: { items: [] } })
     await feedService.byTag('biển', 'c4')

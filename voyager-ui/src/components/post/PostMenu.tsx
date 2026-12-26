@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ConfirmDialog } from '@/components/common/ConfirmDialog'
 import { ShortNotice } from '@/components/common/ShortNotice'
+import { NarrowDialog } from '@/components/post/NarrowDialog'
 import { PostComposer } from '@/components/post/PostComposer'
 import { useAuth } from '@/hooks/useAuth'
 import { useRoleLevel } from '@/hooks/useRoleLevel'
@@ -31,7 +32,7 @@ export function PostMenu({
   /** Gỡ mà máy chủ báo bài đã mất từ trước. */
   const missing = useRef(false)
   const [open, setOpen] = useState(false)
-  const [action, setAction] = useState<'edit' | 'delete' | 'takedown'>()
+  const [action, setAction] = useState<'edit' | 'narrow' | 'delete' | 'takedown'>()
   const [error, setError] = useState<string>()
   const dismiss = useCallback(() => setError(undefined), [])
   const switching = useRef(false)
@@ -60,8 +61,11 @@ export function PostMenu({
       await commentService.setCommenting(post.id, commentsOpen)
       onChange((it) => ({ ...it, commentsOpen }))
     } catch (failure) {
-      if ((failure as ApiError).status === 404) onGone()
-      else {
+      const { status, code } = failure as ApiError
+      if (status === 404) onGone()
+      else if (code === 'POST_PUBLISHING') {
+        setError('Bài đang được đăng nên chưa đổi được bình luận. Đợi xong rồi thử lại.')
+      } else {
         const verb = commentsOpen ? 'bật' : 'tắt'
         setError(`Chưa ${verb} được bình luận. Vui lòng thử lại.`)
       }
@@ -70,9 +74,20 @@ export function PostMenu({
   }
 
   const own = user?.profile.sub === post.author.userId
-  if (own ? post.readOnly : !moderates) return null
+  const state = post.publishing?.state
+  // Bài bị huỷ chỉ có hai nút ngay trên thẻ: Đăng lại và Bỏ.
+  if (own ? post.readOnly || state === 'CANCELLED' : !moderates) return null
+  const remove = { icon: 'delete', label: 'Xoá bài viết', run: () => setAction('delete') }
+  const narrow = { icon: 'lock', label: 'Thu hẹp người xem', run: () => setAction('narrow') }
+  // Đang chờ thì chỉ xoá được; đang chờ lưu bản sửa thì còn thu hẹp được người xem.
+  const waiting =
+    state === 'PUBLISHING'
+      ? [remove]
+      : state === 'SAVING'
+        ? [...(post.visibility === 'ONLY_ME' ? [] : [narrow]), remove]
+        : undefined
   const items = own
-    ? [
+    ? (waiting ?? [
         { icon: 'edit', label: 'Sửa bài viết', run: () => setAction('edit') },
         post.commentsOpen
           ? {
@@ -81,8 +96,8 @@ export function PostMenu({
               run: () => void setCommenting(false),
             }
           : { icon: 'chat_bubble', label: 'Bật bình luận', run: () => void setCommenting(true) },
-        { icon: 'delete', label: 'Xoá bài viết', run: () => setAction('delete') },
-      ]
+        remove,
+      ])
     : [{ icon: 'gavel', label: 'Gỡ vì vi phạm', run: () => setAction('takedown') }]
 
   return (
@@ -139,6 +154,14 @@ export function PostMenu({
           onClose={() => setAction(undefined)}
           onSaved={(saved) => onChange(() => saved)}
           onGone={onRemove}
+        />
+      )}
+      {action === 'narrow' && (
+        <NarrowDialog
+          post={post}
+          onClose={() => setAction(undefined)}
+          onSaved={(saved) => onChange(() => saved)}
+          onGone={onGone}
         />
       )}
       {action === 'delete' && (

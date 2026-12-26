@@ -14,6 +14,9 @@ import vt.voyager.community_service.application.port.inbound.ReactionPort;
 import vt.voyager.community_service.application.port.inbound.SessionPort;
 import vt.voyager.community_service.application.port.inbound.SocialEventPort;
 import vt.voyager.community_service.application.port.outbound.CommentQueryPort;
+import vt.voyager.community_service.application.port.outbound.FeedProfilePort;
+import vt.voyager.community_service.application.port.outbound.FeedSignalsPort;
+import vt.voyager.community_service.application.port.outbound.OpeningStorePort;
 import vt.voyager.community_service.application.port.outbound.FeedQueryPort;
 import vt.voyager.community_service.application.port.outbound.PostQueryPort;
 import vt.voyager.community_service.application.port.outbound.ReactionQueryPort;
@@ -21,6 +24,7 @@ import vt.voyager.community_service.application.usecase.CommentAccessUseCase;
 import vt.voyager.community_service.application.usecase.CommentRemovalUseCase;
 import vt.voyager.community_service.application.usecase.CommentUseCase;
 import vt.voyager.community_service.application.usecase.CommentersUseCase;
+import vt.voyager.community_service.application.usecase.FeedOpeningUseCase;
 import vt.voyager.community_service.application.usecase.FeedUseCase;
 import vt.voyager.community_service.application.usecase.HashtagUseCase;
 import vt.voyager.community_service.application.usecase.MentionUseCase;
@@ -35,6 +39,7 @@ import vt.voyager.community_service.application.usecase.PostTagsUseCase;
 import vt.voyager.community_service.application.usecase.PostUseCase;
 import vt.voyager.community_service.application.usecase.PostViewUseCase;
 import vt.voyager.community_service.application.usecase.PostWriteUseCase;
+import vt.voyager.community_service.application.usecase.PublishingUseCase;
 import vt.voyager.community_service.application.usecase.ReactionUseCase;
 import vt.voyager.community_service.application.usecase.SessionUseCase;
 import vt.voyager.community_service.application.usecase.SocialEventUseCase;
@@ -49,8 +54,22 @@ import vt.voyager.community_service.domain.repository.ContentRemovalRepository;
 import vt.voyager.community_service.domain.repository.PostAttachmentRepository;
 import vt.voyager.community_service.domain.repository.PostQuotaRepository;
 import vt.voyager.community_service.domain.repository.PostRepository;
+import vt.voyager.community_service.domain.repository.PublishingRepository;
 import vt.voyager.community_service.domain.repository.ReactionRepository;
 import vt.voyager.community_service.domain.repository.VideoQuotaRepository;
+import vt.voyager.community_service.application.port.inbound.HashtagModerationPort;
+import vt.voyager.community_service.application.port.inbound.HashtagSearchPort;
+import vt.voyager.community_service.application.port.inbound.IndexSourcePort;
+import vt.voyager.community_service.application.port.inbound.PostSearchPort;
+import vt.voyager.community_service.application.port.outbound.IndexSourceQueryPort;
+import vt.voyager.community_service.application.port.outbound.SearchIndexPort;
+import vt.voyager.community_service.application.port.outbound.SearchReadPort;
+import vt.voyager.community_service.application.usecase.HashtagModerationUseCase;
+import vt.voyager.community_service.application.usecase.HashtagSearchUseCase;
+import vt.voyager.community_service.application.usecase.IndexSourceUseCase;
+import vt.voyager.community_service.application.usecase.PostSearchUseCase;
+import vt.voyager.community_service.domain.port.LockedUsersPort;
+import vt.voyager.community_service.domain.repository.HashtagModerationRepository;
 
 @Configuration
 public class UseCaseConfig {
@@ -92,8 +111,9 @@ public class UseCaseConfig {
       UserDirectoryPort directory,
       PostQueryPort queries,
       MentionUseCase mentions,
-      ReactionQueryPort reactions) {
-    return new PostViewUseCase(directory, queries, mentions, reactions);
+      ReactionQueryPort reactions,
+      PublishingRepository publishings) {
+    return new PostViewUseCase(directory, queries, mentions, reactions, publishings);
   }
 
   @Bean
@@ -156,8 +176,9 @@ public class UseCaseConfig {
       PostRepository posts,
       PostQueryPort query,
       PostAccessUseCase access,
-      PostViewUseCase views) {
-    return new PostShareUseCase(posts, query, access, views);
+      PostViewUseCase views,
+      EventPublisherPort events) {
+    return new PostShareUseCase(posts, query, access, views, events);
   }
 
   @Bean
@@ -166,8 +187,9 @@ public class UseCaseConfig {
       ReactionRepository reactions,
       CommentRepository comments,
       PostFilesUseCase files,
-      PostShareUseCase shares) {
-    return new PostRemovalUseCase(posts, reactions, comments, files, shares);
+      PostShareUseCase shares,
+      EventPublisherPort events) {
+    return new PostRemovalUseCase(posts, reactions, comments, files, shares, events);
   }
 
   @Bean
@@ -208,9 +230,27 @@ public class UseCaseConfig {
       PostTagsUseCase tags,
       PostShareUseCase shares,
       Clock clock,
-      CommentersUseCase commenters) {
+      CommentersUseCase commenters,
+      PublishingUseCase publishing) {
     return new PostWriteUseCase(
-        posts, quotas, access, views, removal, files, tags, shares, clock, commenters);
+        posts, quotas, access, views, removal, files, tags, shares, clock, commenters, publishing);
+  }
+
+  @Bean
+  PublishingUseCase publishing(
+      PostRepository posts,
+      PublishingRepository publishings,
+      PostQuotaRepository quotas,
+      PostAccessUseCase access,
+      PostViewUseCase views,
+      PostFilesUseCase files,
+      PostTagsUseCase tags,
+      PostShareUseCase shares,
+      PostRemovalUseCase removal,
+      EventPublisherPort events,
+      Clock clock) {
+    return new PublishingUseCase(
+        posts, publishings, quotas, access, views, files, tags, shares, removal, events, clock);
   }
 
   @Bean
@@ -239,12 +279,27 @@ public class UseCaseConfig {
   }
 
   @Bean
+  FeedOpeningUseCase feedOpening(
+      FeedProfilePort profiles,
+      FeedSignalsPort signals,
+      SearchIndexPort index,
+      LockedUsersPort lockedUsers,
+      PostQueryPort posts,
+      Clock clock) {
+    return new FeedOpeningUseCase(profiles, signals, index, lockedUsers, posts, clock);
+  }
+
+  @Bean
   FeedPort feedPort(
       PostAccessUseCase access,
       PostListUseCase pages,
+      PostViewUseCase views,
       FeedQueryPort feed,
-      UserDirectoryPort directory) {
-    return new FeedUseCase(access, pages, feed, directory);
+      PostQueryPort posts,
+      UserDirectoryPort directory,
+      FeedOpeningUseCase opening,
+      OpeningStorePort openings) {
+    return new FeedUseCase(access, pages, views, feed, posts, directory, opening, openings);
   }
 
   @Bean
@@ -275,5 +330,41 @@ public class UseCaseConfig {
   HashtagPort hashtagPort(
       PostAccessUseCase access, PostListUseCase pages, PostQueryPort queries) {
     return new HashtagUseCase(access, pages, queries);
+  }
+
+  // Tìm bài, hashtag và nội dung cho chỉ mục.
+
+  @Bean
+  PostSearchPort postSearchPort(
+      PostAccessUseCase access,
+      PostViewUseCase views,
+      SearchIndexPort index,
+      SearchReadPort read,
+      ActionQuotaPort quota,
+      Clock clock) {
+    return new PostSearchUseCase(access, views, index, read, quota, clock);
+  }
+
+  @Bean
+  HashtagSearchPort hashtagSearchPort(
+      SearchIndexPort index,
+      SearchReadPort read,
+      HashtagModerationRepository moderations,
+      LockedUsersPort lockedUsers,
+      ActionQuotaPort quota,
+      Clock clock) {
+    return new HashtagSearchUseCase(index, read, moderations, lockedUsers, quota, clock);
+  }
+
+  @Bean
+  HashtagModerationPort hashtagModerationPort(
+      HashtagModerationRepository moderations, Clock clock) {
+    return new HashtagModerationUseCase(moderations, clock);
+  }
+
+  @Bean
+  IndexSourcePort indexSourcePort(
+      IndexSourceQueryPort queries, LockedUsersPort lockedUsers, Clock clock) {
+    return new IndexSourceUseCase(queries, lockedUsers, clock);
   }
 }

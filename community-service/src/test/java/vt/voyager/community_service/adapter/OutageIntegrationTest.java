@@ -171,6 +171,27 @@ class OutageIntegrationTest extends HttpTestSupport {
     assertThat(output.getOut()).doesNotContain(" ERROR ");
   }
 
+  /** TC-012 và TC-018: kiểm duyệt từ chối, giới hạn lượt tìm cho qua; chưa có recommend-service. */
+  @Test
+  void redisDownRefusesHashtagModerationAndLetsSearchThrough() {
+    var id = UUID.randomUUID();
+    var moderator = token(id, KEY, List.of("USER", "MODERATOR"), 300);
+
+    stop(CACHE);
+    try {
+      var hidden =
+          send("POST", "/api/moderation/hashtags/hide", moderator, "{\"tag\":\"danang\"}");
+      assertThat(hidden.statusCode()).isEqualTo(503);
+      assertThat(code(hidden)).isEqualTo("DEPENDENCY_UNAVAILABLE");
+      var found = send("POST", "/api/search/posts", member().token(), "{\"q\":\"da lat\"}");
+      assertThat(found.statusCode()).isEqualTo(503);
+      assertThat(code(found)).isEqualTo("SEARCH_UNAVAILABLE");
+    } finally {
+      start(CACHE);
+    }
+    await(Duration.ofSeconds(30), this::reachable);
+  }
+
   @Test
   void redisDownStillAnswersPostsFromUserService() {
     var a = member();
@@ -237,6 +258,44 @@ class OutageIntegrationTest extends HttpTestSupport {
       start(CACHE);
     }
     await(Duration.ofSeconds(30), this::reachable);
+  }
+
+  /** TC-015, TC-021: không có Redis thì không chụp Opening, hai dòng đều mới nhất trước. */
+  @Test
+  void redisDownTheFeedIsNewestFirstAndItsCursorGoesOnWorkingAfterwards() throws Exception {
+    var a = member();
+    var b = member();
+    var friend = member();
+    USERS.befriend(a.id(), friend.id());
+    for (var it : List.of(a, friend, b)) {
+      USERS.name(it.id(), "Người");
+    }
+    jdbc.update("delete from posts");
+    var mine = stored(friend);
+    var theirs = stored(b);
+    var later = stored(friend);
+
+    String cursor;
+    stop(CACHE);
+    try {
+      var first = call("GET", "/api/feed?size=2", a.token());
+      assertThat(first.statusCode()).as(first.body()).isEqualTo(200);
+      assertThat(body(first).path("items").valueStream()
+              .map(it -> it.path("post").path("id").asString()))
+          .containsExactly(later.toString(), theirs.toString());
+      cursor = body(first).path("nextCursor").asString();
+    } finally {
+      start(CACHE);
+    }
+    await(Duration.ofSeconds(30), this::reachable);
+
+    var second = call("GET", "/api/feed?size=2&cursor=" + cursor, a.token());
+    assertThat(second.statusCode()).as(second.body()).isEqualTo(200);
+    assertThat(body(second).path("items").valueStream()
+            .map(it -> it.path("post").path("id").asString()))
+        .containsExactly(mine.toString());
+    assertThat(body(second).path("nextCursor").isNull()).isTrue();
+    assertThat(redis.keys("community:feed:*")).isEmpty();
   }
 
   @Test

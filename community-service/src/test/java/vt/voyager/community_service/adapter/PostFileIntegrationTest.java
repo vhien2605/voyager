@@ -269,7 +269,8 @@ class PostFileIntegrationTest extends PostFileTestSupport {
     broke(ids.get(1));
     awaitOutbox();
 
-    await(() -> signals(id).size() == 2);
+    // Thêm một tín hiệu lúc bài hiện ra (N28).
+    await(() -> signals(id).size() == 3);
     for (var signal : signals(id)) {
       assertThat(signal.path("type").asString()).isEqualTo("signal.post.changed");
       var payload = signal.path("payload");
@@ -304,7 +305,7 @@ class PostFileIntegrationTest extends PostFileTestSupport {
     awaitOutbox();
     assertThat(fileRow(ids.get(0)).get("status")).isEqualTo("READY");
     assertThat(deletions(asset)).isZero();
-    assertThat(signals(id)).hasSize(2);
+    assertThat(signals(id)).hasSize(3);
   }
 
   @Test
@@ -328,6 +329,9 @@ class PostFileIntegrationTest extends PostFileTestSupport {
     var ids = pictures(a, 2);
     var id = published(a, "hai", ids);
     assertThat(editFiles(a, id, 1, "một", List.of(ids.get(1))).statusCode()).isEqualTo(200);
+    // Hai tín hiệu của hai lần bài hiện ra (đăng, sửa chữ); kết quả file đã xoá không báo ai.
+    awaitOutbox();
+    await(() -> signals(id).size() == 2);
     var removed = processed(ids.get(0));
     assertThat(deletePost(a, id).statusCode()).isEqualTo(204);
     var deleted = processed(ids.get(1));
@@ -335,7 +339,7 @@ class PostFileIntegrationTest extends PostFileTestSupport {
 
     assertThat(deletions(removed)).isEqualTo(1);
     assertThat(deletions(deleted)).isEqualTo(1);
-    assertThat(signals(id)).isEmpty();
+    assertThat(signals(id)).hasSize(2);
   }
 
   /** EC-005. */
@@ -532,9 +536,10 @@ class PostFileIntegrationTest extends PostFileTestSupport {
     assertThat(postRow(waiting).get("broken")).isEqualTo(false);
     assertThat(body(viewPost(a, waiting)).path("attachments").get(0).path("status").asString())
         .isEqualTo("PROCESSING");
-    await(() -> !signals(id).isEmpty());
-    assertThat(signals(id)).hasSize(1);
-    assertThat(signals(waiting)).isEmpty();
+    // Mỗi bài có sẵn một tín hiệu lúc hiện ra (N28).
+    await(() -> signals(id).size() == 2);
+    assertThat(signals(id)).hasSize(2);
+    assertThat(signals(waiting)).hasSize(1);
     var late = processed(ids.get(0));
     awaitOutbox();
     assertThat(deletions(late)).isEqualTo(1);

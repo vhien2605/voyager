@@ -138,6 +138,6 @@ class MentionsTest {
   private Post post(PostVisibility visibility, boolean broken) {
     return Post.reconstitute(
         new PostId(UUID.randomUUID()), an, UUID.randomUUID(), "", visibility, null, true, broken,
-        1, Instant.EPOCH, null, ReactionCounts.NONE, 0, 0, 0);
+        1, Instant.EPOCH, null, ReactionCounts.NONE, 0, 0, 0, true, 1);
   }
 }

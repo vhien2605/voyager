@@ -13,6 +13,9 @@ import vt.voyager.community_service.application.dto.PostWrite;
 import vt.voyager.community_service.application.port.inbound.PostWritePort;
 import vt.voyager.community_service.domain.aggregate.Post;
 import vt.voyager.community_service.domain.aggregate.PostQuota;
+import vt.voyager.community_service.domain.aggregate.VideoQuota;
+import vt.voyager.community_service.domain.value.AttachmentId;
+import vt.voyager.community_service.domain.value.Draft;
 import vt.voyager.community_service.domain.exception.InvalidFieldException;
 import vt.voyager.community_service.domain.exception.PostUnavailableException;
 import vt.voyager.community_service.domain.repository.PostQuotaRepository;
@@ -37,6 +40,7 @@ public class PostWriteUseCase implements PostWritePort {
   private final PostShareUseCase shares;
   private final Clock clock;
   private final CommentersUseCase commenters;
+  private final PublishingUseCase publishing;
 
   @Override
   public PostWrite prepareCreate(UUID me, boolean moderator, NewPost request) {
@@ -59,7 +63,7 @@ public class PostWriteUseCase implements PostWritePort {
     var visibility = PostVisibility.of(request.visibility());
     var draft =
         request.sharedPostId() == null
-            ? Post.published(request.clientPostId(), author, text, visibility, clock.instant())
+            ? Post.written(request.clientPostId(), author, text, visibility, clock.instant())
             : Post.sharing(
                 request.clientPostId(),
                 author,
@@ -81,17 +85,22 @@ public class PostWriteUseCase implements PostWritePort {
     if (stored.isPresent()) {
       return stored(write.viewer(), stored.get());
     }
-    quota.take(clock.instant());
+    var now = clock.instant();
+    quota.take(now);
     var videos = files.lockVideo(author, write.files());
-    shares.count(write.viewer(), draft);
+    shares.verify(write.viewer(), draft);
     posts.add(draft);
     posts.saveMarks(draft, write.marked().mentions());
-    tags.announce(write.viewer(), draft, write.marked().added());
     if (!write.files().ids().isEmpty()) {
       // Mọi file vừa gắn đều đang xử lý nên bài mới chưa thể hỏng.
       files.save(draft, write.files(), videos);
     }
-    quotas.save(quota);
+    publishing.start(
+        draft,
+        null,
+        tags.toNotify(
+            write.viewer(), draft.whenLive(draft.visibility()), write.marked().added()));
+    quotas.save(quota, draft.id());
     return write;
   }
 
@@ -128,19 +137,88 @@ public class PostWriteUseCase implements PostWritePort {
     // Khoá người (video mới) trước, dòng bài sau, các dòng file cuối cùng.
     var videos = files.lockVideo(edit.viewer().user(), edit.files());
     var post = posts.lock(new PostId(edit.postId())).orElseThrow(PostUnavailableException::new);
+    // Đang chờ thì chưa nhận bản sửa khác (N30); xét dưới khoá dòng bài nên hai bản không cùng chờ.
+    publishing.requireNoneWaiting(post.id());
     post.requireVersion(seenVersion);
-    var saved = files.save(post, edit.files(), videos);
-    post.edit(seenVersion, edit.text(), edit.visibility(), saved.changed(), clock.instant());
-    post.refreshBroken(saved.statuses());
-    posts.save(post);
-    posts.saveMarks(post, edit.marked().mentions());
-    tags.announce(edit.viewer(), post, edit.marked().added());
+    boolean narrowed = edit.visibility().narrowerThan(post.visibility());
+    if (needsIndex(post, edit)) {
+      stage(post, edit, videos, narrowed);
+    } else {
+      applyNow(post, edit, videos, seenVersion, narrowed);
+    }
     return new PostWrite(edit.viewer(), post, false, edit.marked(), edit.files());
+  }
+
+  /** Chữ, người được nhắc đổi hay mức xem rộng ra thì người khác chỉ thấy khi đã vào chỉ mục. */
+  private boolean needsIndex(Post post, PostEdit edit) {
+    return !edit.text().equals(post.text())
+        || post.visibility().narrowerThan(edit.visibility())
+        || !Set.copyOf(posts.mentionsOf(post.id()))
+            .equals(Set.copyOf(edit.marked().mentions()));
+  }
+
+  /** Lưu thành Draft; bài đang hiện giữ nguyên, trừ mức xem hẹp lại ngay (N31). */
+  private void stage(
+      Post post, PostEdit edit, VideoQuota videos, boolean narrowed) {
+    files.stage(post, edit.files(), videos);
+    if (narrowed) {
+      post.narrow(edit.visibility());
+    }
+    post.reindex();
+    posts.save(post);
+    var draft =
+        new Draft(
+            edit.text(),
+            edit.visibility(),
+            edit.files().ids().stream().map(AttachmentId::new).toList(),
+            edit.marked().mentions());
+    publishing.start(
+        post,
+        draft,
+        tags.toNotify(edit.viewer(), post.whenLive(edit.visibility()), edit.marked().added()));
+    if (narrowed) {
+      publishing.changed(post);
+    }
+  }
+
+  /** Chỉ file đổi hoặc mức xem hẹp lại: không chờ chỉ mục. */
+  private void applyNow(
+      Post post,
+      PostEdit edit,
+      VideoQuota videos,
+      long seenVersion,
+      boolean narrowed) {
+    boolean broken = post.broken();
+    // Không đổi file thì không đụng tới, để file của Draft hỏng còn nguyên.
+    var saved =
+        files.unchanged(post.id(), edit.files().ids())
+            ? null
+            : files.save(post, edit.files(), videos);
+    post.edit(seenVersion, edit.text(), edit.visibility(), saved != null, clock.instant());
+    if (saved != null) {
+      post.refreshBroken(saved.statuses());
+    }
+    boolean changed = narrowed || broken != post.broken();
+    if (changed) {
+      post.reindex();
+    }
+    posts.save(post);
+    if (saved != null) {
+      // Sửa file thành công thì Draft hỏng mất, để Thử lại không đưa về nội dung cũ.
+      publishing.forget(post.id());
+    } else if (narrowed) {
+      publishing.narrowed(post, edit.viewer().circle());
+    }
+    if (changed) {
+      publishing.changed(post);
+    }
   }
 
   @Override
   public void authorizeDelete(UUID me, boolean moderator, UUID postId) {
-    authored(access.viewer(new UserId(me), moderator), postId);
+    // Bài chưa đăng xong vẫn xoá được.
+    var viewer = access.viewer(new UserId(me), moderator);
+    access.requireEvenUnpublished(viewer, postId).requireAuthor(viewer.user());
   }
 
   @Override

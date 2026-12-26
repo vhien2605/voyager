@@ -1,5 +1,6 @@
 import { expect, test, type APIRequestContext, type Browser, type Page } from '@playwright/test'
 import { expectAvatarFiles } from './avatar'
+import { account } from './people'
 
 const PASSWORD = 'matkhau8'
 const newEmail = () => `e2e-${Date.now()}-${Math.floor(Math.random() * 1e6)}@example.test`
@@ -48,7 +49,7 @@ test('TC-001 đăng ký, xem hồ sơ, đăng xuất và đăng nhập lại', a
   const email = newEmail()
   await fillRegistration(page, email)
 
-  await page.getByRole('link', { name: 'An Nguyen' }).click()
+  await account(page).click()
   await expect(page.getByText(email)).toBeVisible()
   await page.screenshot({ path: 'test-results/ho-so.png' })
   await signOut(page)
@@ -57,7 +58,7 @@ test('TC-001 đăng ký, xem hồ sơ, đăng xuất và đăng nhập lại', a
   await expect(page.locator('#username')).toBeVisible()
   await page.screenshot({ path: 'test-results/dang-nhap.png' })
   await signIn(page, email, PASSWORD)
-  await expect(page.getByRole('link', { name: 'An Nguyen' })).toBeVisible()
+  await expect(account(page)).toBeVisible()
 })
 
 test('TC-002 mật khẩu 7 ký tự bị từ chối', async ({ page }) => {
@@ -210,7 +211,7 @@ test('TC-006 đổi mật khẩu chặn phiên khác trong vòng 2 phút', async
   const other = await secondSession(browser, request, email)
   expect(await other.apiStatus()).toBe(200)
 
-  await page.getByRole('link', { name: 'An Nguyen' }).click()
+  await account(page).click()
   await page.getByRole('button', { name: 'Đổi mật khẩu' }).click()
   // FR-003: vừa đăng nhập xong vẫn phải nhập mật khẩu hiện tại.
   await expect(page.locator('#password')).toBeVisible()
@@ -288,7 +289,7 @@ test('FR-002 nút Google chuyển sang Google với redirect URI được chấp
 
 test('TC-009 sửa hồ sơ, tải lại vẫn còn', async ({ page }) => {
   await fillRegistration(page, newEmail())
-  await page.getByRole('link', { name: 'An Nguyen' }).click()
+  await account(page).click()
   await page.getByLabel('Giới thiệu').fill('Thích biển và cà phê')
   await page.getByLabel('Đơn vị tiền tệ').selectOption('USD')
   await page.getByRole('button', { name: 'Lưu hồ sơ' }).click()
@@ -302,7 +303,7 @@ test('TC-009 sửa hồ sơ, tải lại vẫn còn', async ({ page }) => {
 
 test('TC-010 lưu sở thích và ngân sách, tải lại vẫn còn', async ({ page }) => {
   await fillRegistration(page, newEmail())
-  await page.getByRole('link', { name: 'An Nguyen' }).click()
+  await account(page).click()
   await page.getByRole('link', { name: 'Sở thích và ngân sách' }).click()
   await page.getByLabel('Thiên nhiên').check()
   await page.getByLabel('Cà phê').check()
@@ -358,7 +359,7 @@ async function aiToken(request: APIRequestContext) {
 test('TC-011 AI chỉ đọc được nhóm đang bật', async ({ page, request }) => {
   const email = newEmail()
   await fillRegistration(page, email)
-  await page.getByRole('link', { name: 'An Nguyen' }).click()
+  await account(page).click()
   await expect(page.getByText(email)).toBeVisible()
   const user = await storedTokens(page)
   const userId = JSON.parse(Buffer.from(user.access_token.split('.')[1], 'base64url').toString())
@@ -385,7 +386,7 @@ test('TC-011 AI chỉ đọc được nhóm đang bật', async ({ page, request
 
 test('TC-013 đổi ảnh đại diện qua RustFS và media-worker', async ({ page }) => {
   await fillRegistration(page, newEmail())
-  await page.getByRole('link', { name: 'An Nguyen' }).click()
+  await account(page).click()
   const input = page.getByLabel('Đổi ảnh đại diện')
   const picture = page.getByRole('img', { name: 'Ảnh đại diện' })
   const fixtures = '../media-worker/src/test/resources/images/'
@@ -417,7 +418,7 @@ test('TC-017 lịch sử gồm đăng nhập từ Keycloak và thay đổi hồ 
   // Sự kiện Keycloak được đọc theo chu kỳ, phải hiện trong 2 phút.
   test.setTimeout(180_000)
   await fillRegistration(page, newEmail())
-  await page.getByRole('link', { name: 'An Nguyen' }).click()
+  await account(page).click()
   await page.getByRole('textbox', { name: 'Nơi ở' }).fill('Đà Nẵng')
   await page.getByRole('button', { name: 'Lưu hồ sơ' }).click()
   await expect(page.getByText('Đã lưu hồ sơ.')).toBeVisible()
@@ -425,7 +426,7 @@ test('TC-017 lịch sử gồm đăng nhập từ Keycloak và thay đổi hồ 
   await signOut(page)
   await page.getByRole('button', { name: 'Đăng nhập' }).click()
   await signIn(page, address!, PASSWORD)
-  await page.getByRole('link', { name: 'An Nguyen' }).click()
+  await account(page).click()
   await page.getByRole('link', { name: 'Lịch sử' }).click()
 
   const history = page.getByRole('listitem')
@@ -459,7 +460,7 @@ test('TC-019 admin cấp quyền, khoá và mở khoá trên Keycloak thật', a
     socket.on('close', () => sockets.delete(socket))
   })
   await fillRegistration(target, email)
-  await target.getByRole('link', { name: 'An Nguyen' }).click()
+  await account(target).click()
   await expect(target.getByText(email)).toBeVisible()
 
   const admin = await signInAs(browser, 'superadmin@voyager.test', process.env.SEED_PASSWORD!)

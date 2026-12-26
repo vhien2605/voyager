@@ -75,14 +75,17 @@ export function PostPage() {
               thread.current?.querySelector<HTMLElement>('[data-comment-field]')?.focus()
             }
           />
-          <div className="flex flex-col rounded-3xl bg-white px-4 py-3 shadow-card">
-            <Comments
-              post={post}
-              focusId={focusId}
-              onChange={(update) => change(post.id, update)}
-              onGone={() => drop(post.id)}
-            />
-          </div>
+          {/* Bài chưa hiện thì chưa bình luận được. */}
+          {post.publishing?.state !== 'PUBLISHING' && post.publishing?.state !== 'CANCELLED' && (
+            <div className="flex flex-col rounded-3xl bg-white px-4 py-3 shadow-card">
+              <Comments
+                post={post}
+                focusId={focusId}
+                onChange={(update) => change(post.id, update)}
+                onGone={() => drop(post.id)}
+              />
+            </div>
+          )}
         </div>
       )}
       {current?.failure === 'gone' && (

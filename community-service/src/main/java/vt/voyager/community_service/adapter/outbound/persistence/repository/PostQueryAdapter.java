@@ -13,6 +13,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -35,7 +36,7 @@ public class PostQueryAdapter implements PostQueryPort {
         .sql(
             "select post_id, id as file_id, kind as file_kind, status as file_status, asset_id,"
                 + " width, height, duration_ms, error_code from post_attachments"
-                + " where post_id = any(:ids::uuid[]) and comment_id is null"
+                + " where post_id = any(:ids::uuid[]) and comment_id is null and not draft"
                 + " order by post_id, position")
         .param("ids", postIds.stream().map(UUID::toString).toArray(String[]::new))
         .query(
@@ -49,6 +50,20 @@ public class PostQueryAdapter implements PostQueryPort {
                 Owned::postId,
                 LinkedHashMap::new,
                 Collectors.mapping(Owned::file, Collectors.toList())));
+  }
+
+  @Override
+  public Map<UUID, AttachmentView> filesById(Collection<UUID> ids) {
+    return jdbc
+        .sql(
+            "select id as file_id, kind as file_kind, status as file_status, asset_id, width,"
+                + " height, duration_ms, error_code from post_attachments"
+                + " where id = any(:ids::uuid[])")
+        .param("ids", ids.stream().map(UUID::toString).toArray(String[]::new))
+        .query((rs, row) -> attachment(rs))
+        .list()
+        .stream()
+        .collect(Collectors.toMap(AttachmentView::id, Function.identity()));
   }
 
   @Override

@@ -16,12 +16,18 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 import vt.voyager.community_service.domain.exception.DependencyUnavailableException;
+import vt.voyager.community_service.domain.exception.FeedExpiredException;
 import vt.voyager.community_service.domain.exception.InvalidFieldException;
 import vt.voyager.community_service.domain.exception.NotFoundException;
 import vt.voyager.community_service.domain.exception.NotPostAuthorException;
+import vt.voyager.community_service.domain.exception.NothingToRetryException;
+import vt.voyager.community_service.domain.exception.PostPublishingException;
 import vt.voyager.community_service.domain.exception.PostLimitException;
 import vt.voyager.community_service.domain.exception.PostUnavailableException;
 import vt.voyager.community_service.domain.exception.ReactionLimitException;
+import vt.voyager.community_service.domain.exception.SearchLimitException;
+import vt.voyager.community_service.domain.exception.SearchUnavailableException;
+import vt.voyager.community_service.domain.exception.SuggestLimitException;
 import vt.voyager.community_service.domain.exception.UploadMissingException;
 import vt.voyager.community_service.domain.exception.VersionConflictException;
 import vt.voyager.community_service.domain.exception.VideoLimitException;
@@ -55,6 +61,11 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     return problem(HttpStatus.NOT_FOUND, "NOT_FOUND", e.getMessage());
   }
 
+  @ExceptionHandler(FeedExpiredException.class)
+  ProblemDetail feedExpired(FeedExpiredException e) {
+    return problem(HttpStatus.GONE, "FEED_EXPIRED", e.getMessage());
+  }
+
   @ExceptionHandler(PostUnavailableException.class)
   ProblemDetail postUnavailable(PostUnavailableException e) {
     var problem = problem(HttpStatus.NOT_FOUND, "POST_UNAVAILABLE", e.getMessage());
@@ -78,6 +89,16 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
   @ExceptionHandler(VersionConflictException.class)
   ProblemDetail versionConflict(VersionConflictException e) {
     return problem(HttpStatus.CONFLICT, "VERSION_CONFLICT", e.getMessage());
+  }
+
+  @ExceptionHandler(PostPublishingException.class)
+  ProblemDetail postPublishing(PostPublishingException e) {
+    return problem(HttpStatus.CONFLICT, "POST_PUBLISHING", e.getMessage());
+  }
+
+  @ExceptionHandler(NothingToRetryException.class)
+  ProblemDetail nothingToRetry(NothingToRetryException e) {
+    return problem(HttpStatus.CONFLICT, "NOTHING_TO_RETRY", e.getMessage());
   }
 
   @ExceptionHandler(ReactionLimitException.class)
@@ -110,6 +131,25 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
   @ExceptionHandler(DependencyUnavailableException.class)
   ProblemDetail dependencyDown(DependencyUnavailableException e) {
     return problem(HttpStatus.SERVICE_UNAVAILABLE, "DEPENDENCY_UNAVAILABLE", e.getMessage());
+  }
+
+  @ExceptionHandler(SearchLimitException.class)
+  ProblemDetail searchLimit(SearchLimitException e) {
+    var problem = problem(HttpStatus.TOO_MANY_REQUESTS, "SEARCH_LIMIT", e.getMessage());
+    problem.setProperty("retryAt", e.getRetryAt());
+    return problem;
+  }
+
+  @ExceptionHandler(SuggestLimitException.class)
+  ProblemDetail suggestLimit(SuggestLimitException e) {
+    var problem = problem(HttpStatus.TOO_MANY_REQUESTS, "SUGGEST_LIMIT", e.getMessage());
+    problem.setProperty("retryAt", e.getRetryAt());
+    return problem;
+  }
+
+  @ExceptionHandler(SearchUnavailableException.class)
+  ProblemDetail searchDown(SearchUnavailableException e) {
+    return problem(HttpStatus.SERVICE_UNAVAILABLE, "SEARCH_UNAVAILABLE", e.getMessage());
   }
 
   @ExceptionHandler({DataAccessResourceFailureException.class, TransactionException.class})

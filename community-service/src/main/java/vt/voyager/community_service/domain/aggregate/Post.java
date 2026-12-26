@@ -3,6 +3,7 @@ package vt.voyager.community_service.domain.aggregate;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.UUID;
+import vt.voyager.community_service.domain.exception.InvalidFieldException;
 import vt.voyager.community_service.domain.exception.NotPostAuthorException;
 import vt.voyager.community_service.domain.exception.VersionConflictException;
 import vt.voyager.community_service.domain.value.PostId;
@@ -16,13 +17,17 @@ import vt.voyager.community_service.domain.value.AttachmentStatus;
 /**
  * Một bài viết. {@code broken}: bài không có chữ mà mọi file đều hỏng, chỉ người đăng thấy. {@code
  * version} là bản của nội dung, người sửa phải đọc đúng bản; {@code revision} là bản của các số đếm.
+ * {@code published}: bài mới chỉ hiện với người khác khi đã vào chỉ mục; {@code indexVersion} tăng
+ * mỗi lần nội dung cần tìm đổi.
  */
 public class Post implements Aggregate<PostId> {
   private final PostId id;
   private final UserId authorId;
   private final UUID clientPostId;
   private final UUID sharedPostId;
-  private final Instant createdAt;
+  private Instant createdAt;
+  private boolean published;
+  private long indexVersion;
   private String text;
   private PostVisibility visibility;
   private long version;
@@ -49,7 +54,9 @@ public class Post implements Aggregate<PostId> {
       ReactionCounts reactions,
       int commentCount,
       int shareCount,
-      long revision) {
+      long revision,
+      boolean published,
+      long indexVersion) {
     this.id = id;
     this.authorId = authorId;
     this.clientPostId = clientPostId;
@@ -65,9 +72,12 @@ public class Post implements Aggregate<PostId> {
     this.commentCount = commentCount;
     this.shareCount = shareCount;
     this.revision = revision;
+    this.published = published;
+    this.indexVersion = indexVersion;
   }
 
-  public static Post published(
+  /** Bài vừa viết: chưa hiện với ai khác. */
+  public static Post written(
       UUID clientPostId, UserId author, String text, PostVisibility visibility, Instant now) {
     return new Post(
         new PostId(UUID.randomUUID()),
@@ -85,7 +95,9 @@ public class Post implements Aggregate<PostId> {
         ReactionCounts.NONE,
         0,
         0,
-        0);
+        0,
+        false,
+        1);
   }
 
   /** Bài chia sẻ: một bài mới như mọi bài, trỏ tới {@code original} (luôn là bài không chia sẻ). */
@@ -111,7 +123,9 @@ public class Post implements Aggregate<PostId> {
         ReactionCounts.NONE,
         0,
         0,
-        0);
+        0,
+        false,
+        1);
   }
 
   /** Cho repository đọc lại từ kho. */
@@ -130,7 +144,9 @@ public class Post implements Aggregate<PostId> {
       ReactionCounts reactions,
       int commentCount,
       int shareCount,
-      long revision) {
+      long revision,
+      boolean published,
+      long indexVersion) {
     return new Post(
         id,
         authorId,
@@ -146,7 +162,9 @@ public class Post implements Aggregate<PostId> {
         reactions,
         commentCount,
         shareCount,
-        revision);
+        revision,
+        published,
+        indexVersion);
   }
 
   public void requireAuthor(UserId user) {
@@ -175,12 +193,67 @@ public class Post implements Aggregate<PostId> {
       boolean filesChanged,
       Instant now) {
     requireVersion(seenVersion);
+    apply(text, visibility, filesChanged, now);
+  }
+
+  /** Ghi nội dung mới vào bài; số đếm và bình luận đóng mở giữ nguyên. */
+  public void apply(String text, PostVisibility visibility, boolean filesChanged, Instant now) {
     if (filesChanged || !text.equals(this.text)) {
       editedAt = now.truncatedTo(ChronoUnit.MICROS);
     }
     this.text = text;
     this.visibility = visibility;
     version++;
+  }
+
+  /**
+   * Thu hẹp mức xem, không đụng tới gì khác; không hẹp hơn thì từ chối. Mở version mới để form sửa
+   * mở trước đó không ghi lại được mức rộng (lost update).
+   */
+  public void narrow(PostVisibility narrower) {
+    if (!narrower.narrowerThan(visibility)) {
+      throw new InvalidFieldException("visibility");
+    }
+    visibility = narrower;
+    version++;
+  }
+
+  /** Bài đã vào chỉ mục. */
+  public void publish() {
+    published = true;
+    reindex();
+  }
+
+  /** Đăng lại bài đã huỷ: giờ đăng mới. */
+  public void republish(Instant now) {
+    createdAt = now.truncatedTo(ChronoUnit.MICROS);
+    reindex();
+  }
+
+  public void reindex() {
+    indexVersion++;
+  }
+
+  /** Bản của bài như khi đã hiện với mức xem này, để xét trước ai sẽ xem được. */
+  public Post whenLive(PostVisibility visible) {
+    return new Post(
+        id,
+        authorId,
+        clientPostId,
+        text,
+        visible,
+        sharedPostId,
+        commentsOpen,
+        broken,
+        version,
+        createdAt,
+        editedAt,
+        reactions,
+        commentCount,
+        shareCount,
+        revision,
+        true,
+        indexVersion);
   }
 
   /** Tắt hoặc bật bình luận; version của nội dung không đổi. */
@@ -284,6 +357,14 @@ public class Post implements Aggregate<PostId> {
 
   public long revision() {
     return revision;
+  }
+
+  public boolean published() {
+    return published;
+  }
+
+  public long indexVersion() {
+    return indexVersion;
   }
 
   @Override

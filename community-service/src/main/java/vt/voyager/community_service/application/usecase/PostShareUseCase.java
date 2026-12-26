@@ -10,7 +10,11 @@ import vt.voyager.community_service.application.dto.PostView;
 import vt.voyager.community_service.application.port.inbound.PostCardPort;
 import vt.voyager.community_service.application.port.outbound.PostQueryPort;
 import vt.voyager.community_service.domain.aggregate.Post;
+import vt.voyager.community_service.domain.event.PostIndexChanged;
 import vt.voyager.community_service.domain.exception.InvalidFieldException;
+import vt.voyager.community_service.domain.exception.PostPublishingException;
+import vt.voyager.community_service.domain.exception.PostUnavailableException;
+import vt.voyager.community_service.domain.port.EventPublisherPort;
 import vt.voyager.community_service.domain.repository.PostRepository;
 import vt.voyager.community_service.domain.value.PostId;
 import vt.voyager.community_service.domain.value.UserId;
@@ -25,6 +29,7 @@ public class PostShareUseCase implements PostCardPort {
   private final PostQueryPort query;
   private final PostAccessUseCase access;
   private final PostViewUseCase views;
+  private final EventPublisherPort events;
 
   /** Bài chia sẻ không mang file. */
   public void refuseFiles(UUID sharedPostId, List<UUID> attachmentIds) {
@@ -35,7 +40,12 @@ public class PostShareUseCase implements PostCardPort {
 
   @Override
   public UUID originalToSend(UUID me, UUID postId) {
-    return originalOf(access.viewer(new UserId(me), false), postId);
+    try {
+      return originalOf(access.viewer(new UserId(me), false), postId);
+    } catch (PostPublishingException e) {
+      // messaging-service nhận 404 với mọi người, người đăng cũng vậy.
+      throw new PostUnavailableException();
+    }
   }
 
   /**
@@ -49,30 +59,39 @@ public class PostShareUseCase implements PostCardPort {
         : access.requireFull(viewer, post.sharedPostId()).id().value();
   }
 
-  /** Trong giao dịch đăng, sau khoá người đăng: kiểm lại bài gốc rồi cộng một lượt. */
-  public void count(Viewer viewer, Post draft) {
-    if (draft.sharedPostId() == null) {
-      return;
+  /** Trong giao dịch đăng, sau khoá người đăng: bài gốc phải còn xem được. */
+  public void verify(Viewer viewer, Post draft) {
+    if (draft.sharedPostId() != null) {
+      // Bài gốc vừa bị xoá hay thu hẹp: khoá dòng rồi kiểm lại quyền.
+      access.lock(viewer, draft.sharedPostId());
     }
-    // Đếm sót khi nhiều người cùng chia sẻ (lost update), cộng vào bài vừa xoá hay vừa thu hẹp:
-    // khoá dòng bài gốc, kiểm lại quyền rồi mới đọc số.
-    var original = access.lock(viewer, draft.sharedPostId());
-    original.countShares(1);
-    posts.saveCounts(original);
   }
 
-  /** Trong giao dịch xoá, đã khoá bài sắp xoá (bài chia sẻ khoá trước, bài gốc khoá sau). */
+  /** Trong giao dịch, đã khoá bài chia sẻ vừa hiện (bài chia sẻ khoá trước, bài gốc khoá sau). */
+  public void count(Post published) {
+    change(published, 1);
+  }
+
+  /** Trong giao dịch xoá, đã khoá bài sắp xoá. Bài chưa từng hiện thì chưa được cộng. */
   public void release(Post removed) {
-    if (removed.sharedPostId() == null) {
+    if (removed.published()) {
+      change(removed, -1);
+    }
+  }
+
+  private void change(Post share, int step) {
+    if (share.sharedPostId() == null) {
       return;
     }
-    // Hai bài chia sẻ xoá cùng lúc (lost update): khoá dòng bài gốc rồi mới đọc số.
+    // Hai bài chia sẻ cùng hiện hay cùng xoá (lost update): khoá dòng bài gốc rồi mới đọc số.
     posts
-        .lock(new PostId(removed.sharedPostId()))
+        .lock(new PostId(share.sharedPostId()))
         .ifPresent(
             original -> {
-              original.countShares(-1);
+              original.countShares(step);
               posts.saveCounts(original);
+              events.publish(
+                  new PostIndexChanged(original.id().value(), original.indexVersion()));
             });
   }
 
