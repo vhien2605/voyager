@@ -108,7 +108,12 @@ export function MainLayout() {
           </Link>
           {user && (
             <>
-              <SearchBox className="hidden w-48 bg-canvas md:flex lg:w-64" />
+              {pathname === PATHS.search ? (
+                // Trang tìm kiếm có ô lớn của nó; chỗ này giữ trống để các tab không xê dịch.
+                <div className="w-48 max-md:hidden lg:w-64" />
+              ) : (
+                <SearchBox className="hidden w-48 bg-canvas md:flex lg:w-64" />
+              )}
               <nav
                 aria-label="Chính"
                 className="order-last flex h-12 w-full items-stretch gap-1 md:order-none md:mx-auto md:h-full md:w-auto"

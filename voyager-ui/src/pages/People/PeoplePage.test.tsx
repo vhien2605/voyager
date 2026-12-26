@@ -35,7 +35,6 @@ function open(q = '') {
     </MemoryRouter>,
   )
 }
-// Từ md trở lên ô tìm nằm trên thanh đầu trang; trong test chỉ có ô của trang.
 const box = () => screen.getByRole('combobox')
 const enter = (value: string) => {
   fireEvent.change(box(), { target: { value } })
@@ -49,7 +48,6 @@ describe('People tab of the search page', () => {
     api.history.mockResolvedValue([])
     api.remember.mockResolvedValue()
     api.trending.mockResolvedValue([])
-    // Enter trong ô tìm mở tab Tất cả: hai phần kia trống để chỉ còn phần người.
     api.hashtags.mockResolvedValue([])
     api.posts.mockResolvedValue({ items: [], nextCursor: null })
   })
@@ -69,7 +67,7 @@ describe('People tab of the search page', () => {
     search.mockClear()
     enter('@an')
 
-    await waitFor(() => expect(search.mock.calls).toEqual([['@an', 0, 3]]))
+    await waitFor(() => expect(search.mock.calls).toEqual([['@an', 0]]))
     const link = await screen.findByRole('link', { name: /Tên an/ })
     expect(link.getAttribute('href')).toBe('/u/an')
     expect(screen.queryByText('Bạn muốn tìm ai?')).toBeNull()

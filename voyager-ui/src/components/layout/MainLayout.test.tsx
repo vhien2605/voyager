@@ -39,4 +39,23 @@ describe('MainLayout', () => {
     expect(canvas('/', null)).toBe(false)
     expect(canvas('/khong-co', user)).toBe(false)
   })
+
+  it('leaves searching to the box inside the search page', () => {
+    vi.mocked(useAuth).mockReturnValue({
+      user: { profile: { sub: 'me', name: 'An' } },
+      loading: false,
+    } as unknown as ReturnType<typeof useAuth>)
+    for (const [path, boxes] of [
+      ['/friends', 1],
+      ['/search', 0],
+    ] as const) {
+      render(
+        <MemoryRouter initialEntries={[path]}>
+          <MainLayout />
+        </MemoryRouter>,
+      )
+      expect(screen.queryAllByRole('combobox', { name: 'Tìm kiếm' }), path).toHaveLength(boxes)
+      cleanup()
+    }
+  })
 })

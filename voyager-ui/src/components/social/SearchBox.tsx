@@ -1,8 +1,14 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router'
+import { Link, useLocation, useNavigate, useNavigationType } from 'react-router'
 import { PersonAvatar } from '@/components/common/PersonAvatar'
 import { SearchProblem } from '@/components/social/SearchProblem'
-import { hashtagPath, PATHS, publicProfilePath, searchPath } from '@/constants/paths'
+import {
+  hashtagPath,
+  PATHS,
+  publicProfilePath,
+  searchPath,
+  type SearchTab,
+} from '@/constants/paths'
 import { searchService, type PastSearch } from '@/services/searchService'
 import type { ApiError } from '@/types/api'
 import { cn } from '@/utils/cn'
@@ -46,10 +52,20 @@ function useSuggestions<T>(term: string, ask: (term: string) => Promise<T[]>) {
 
 const OPTION = 'flex min-w-0 cursor-pointer items-center gap-3 rounded-xl p-2 hover:bg-canvas'
 
-/** Ô tìm người, bài viết, hashtag: chưa gõ thì hiện lịch sử, đang gõ thì gợi ý, Enter ra kết quả. */
-export function SearchBox({ className }: { className: string }) {
-  const { pathname, hash, key } = useLocation()
+/**
+ * Ô tìm người, bài viết, hashtag: chưa gõ thì hiện lịch sử, đang gõ thì gợi ý, Enter ra kết quả.
+ * `page`: ô lớn trong trang tìm kiếm, có nút Tìm và ở lại tab đang mở.
+ */
+export function SearchBox({
+  className,
+  page,
+}: {
+  className: string
+  page?: { tab: SearchTab; placeholder: string }
+}) {
+  const { pathname, hash, key, state } = useLocation()
   const navigate = useNavigate()
+  const arrived = useNavigationType()
   const id = useId()
   const input = useRef<HTMLInputElement>(null)
   const asked = pathname === PATHS.search ? (new URLSearchParams(hash.slice(1)).get('q') ?? '') : ''
@@ -95,10 +111,23 @@ export function SearchBox({ className }: { className: string }) {
     }
   }, [showHistory])
 
+  // Trang tìm chưa có từ khoá, hoặc vừa Enter ở ô trên thanh đầu trang: con trỏ nằm sẵn trong ô.
+  // Mở kết quả từ một liên kết hay bằng Back thì không, để màn hẹp khỏi bật bàn phím.
+  const typed = arrived === 'PUSH' && !!(state as { typed?: boolean } | null)?.typed
+  const ready = !!page && (!asked || typed)
+  const quiet = useRef(false)
+  useEffect(() => {
+    if (!ready) return
+    quiet.current = true
+    input.current?.focus({ preventScroll: true })
+    quiet.current = false
+  }, [ready])
+
   const search = (word: string) => {
     setOpen(false)
     setText(word)
-    void navigate(searchPath(word, word.startsWith('#') ? 'tags' : 'all'))
+    const tab = word.startsWith('#') ? 'tags' : (page?.tab ?? 'all')
+    void navigate(searchPath(word, tab), { state: { typed: true } })
     // Không ghi được lịch sử thì việc tìm vẫn chạy.
     searchService.remember(word).catch(() => {})
   }
@@ -172,7 +201,8 @@ export function SearchBox({ className }: { className: string }) {
         close()
       }}
       className={cn(
-        'relative h-10 items-center gap-2 rounded-full px-3 focus-within:shadow-focus',
+        'relative items-center gap-2 rounded-full focus-within:shadow-focus',
+        page ? 'h-14 pr-2 pl-5' : 'h-10 px-3',
         className,
       )}
     >
@@ -190,10 +220,10 @@ export function SearchBox({ className }: { className: string }) {
         aria-activedescendant={open && choices[active] ? option(active) : undefined}
         aria-autocomplete="list"
         autoComplete="off"
-        placeholder="Tìm trên Voyager"
+        placeholder={page?.placeholder ?? 'Tìm trên Voyager'}
         maxLength={100}
         value={text}
-        onFocus={() => setOpen(true)}
+        onFocus={() => !quiet.current && setOpen(true)}
         onClick={() => setOpen(true)}
         onKeyDown={move}
         onChange={({ target }) => {
@@ -202,8 +232,16 @@ export function SearchBox({ className }: { className: string }) {
           setActive(-1)
           setShort(false)
         }}
-        className="min-w-0 flex-1 bg-transparent text-sm outline-none"
+        className={cn('min-w-0 flex-1 bg-transparent outline-none', !page && 'text-sm')}
       />
+      {page && (
+        <button
+          type="submit"
+          className="h-10 shrink-0 cursor-pointer rounded-full bg-primary px-5 font-display text-sm font-semibold text-white focus-visible:shadow-focus focus-visible:outline-none"
+        >
+          Tìm
+        </button>
+      )}
       {open && (
         <div
           // Bấm vào bảng không lấy con trỏ khỏi ô chữ.

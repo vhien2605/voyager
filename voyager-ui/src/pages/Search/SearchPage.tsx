@@ -11,11 +11,11 @@ import { TagResults } from '@/pages/Search/TagResults'
 import { cn } from '@/utils/cn'
 import { searchable, termOf } from '@/utils/searchable'
 
-const TABS: { id: SearchTab; label: string; icon: string }[] = [
-  { id: 'all', label: 'Tất cả', icon: 'search' },
-  { id: 'posts', label: 'Bài viết', icon: 'article' },
-  { id: 'people', label: 'Mọi người', icon: 'group' },
-  { id: 'tags', label: 'Hashtag', icon: 'tag' },
+const TABS: { id: SearchTab; label: string; icon: string; placeholder: string }[] = [
+  { id: 'all', label: 'Tất cả', icon: 'search', placeholder: 'Tên người, bài viết, #hashtag' },
+  { id: 'posts', label: 'Bài viết', icon: 'article', placeholder: 'Vài từ trong bài viết' },
+  { id: 'people', label: 'Mọi người', icon: 'group', placeholder: 'Tên hoặc @username' },
+  { id: 'tags', label: 'Hashtag', icon: 'tag', placeholder: 'Tên hashtag, ví dụ danang' },
 ]
 
 /** Bài viết luôn một cột đọc, giữa phần nội dung. */
@@ -54,16 +54,21 @@ export function SearchPage() {
   const { hash, key } = useLocation()
   const params = new URLSearchParams(hash.slice(1))
   const q = (params.get('q') ?? '').trim()
-  const tab = TABS.find((it) => it.id === params.get('tab'))?.id ?? 'all'
+  const { id: tab, placeholder } = TABS.find((it) => it.id === params.get('tab')) ?? TABS[0]
   const term = termOf(q)
   useDocumentTitle('Tìm kiếm')
   const findingPeople = tab === 'people'
 
   return (
-    <div className="grid grid-cols-1 md:min-h-[calc(100svh-4rem)] md:grid-cols-[19rem_minmax(0,1fr)]">
-      <aside className="min-w-0 p-4 pb-0 md:bg-white md:p-3 md:shadow-soft">
-        {/* Từ md trở lên ô tìm nằm trên thanh đầu trang. */}
-        <SearchBox className="mb-4 flex bg-white shadow-soft md:hidden" />
+    <div className="grid grid-cols-1 md:min-h-[calc(100svh-4rem)] md:grid-cols-[19rem_minmax(0,1fr)] md:grid-rows-[auto_1fr]">
+      <div className="min-w-0 p-4 pb-0 md:col-start-2 md:p-6 md:pb-0">
+        <SearchBox
+          className={cn('flex bg-white shadow-card', READING)}
+          page={{ tab, placeholder }}
+        />
+      </div>
+
+      <aside className="min-w-0 p-4 pb-0 md:col-start-1 md:row-span-2 md:row-start-1 md:bg-white md:p-3 md:shadow-soft">
         <p className="px-2 font-display text-2xl font-extrabold tracking-tight max-md:hidden">
           Tìm kiếm
         </p>
@@ -96,8 +101,8 @@ export function SearchPage() {
         </nav>
       </aside>
 
-      <div className="min-w-0 p-4 md:p-6">
-        <div className={cn('flex flex-col gap-4', tab === 'posts' && READING)}>
+      <div className="min-w-0 p-4 md:col-start-2 md:px-6">
+        <div className={cn('flex flex-col gap-4', (tab === 'posts' || !q) && READING)}>
           {/* Chưa gõ gì thì từ md tiêu đề ở cột trái đã đủ. */}
           <h1
             className={cn(
