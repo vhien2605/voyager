@@ -1,5 +1,5 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { createMemoryRouter, RouterProvider } from 'react-router'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { createMemoryRouter, parsePath, RouterProvider, type InitialEntry } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { testPost } from '@/components/post/testPost'
 import { PATHS, searchPath } from '@/constants/paths'
@@ -34,7 +34,7 @@ const person = (username: string) => ({
   relationship: 'NONE' as const,
 })
 
-function open(path: string, user: unknown = { profile: { sub: 'me' } }) {
+function open(path: string | InitialEntry[], user: unknown = { profile: { sub: 'me' } }) {
   const memory = createMemoryRouter(
     [
       {
@@ -45,7 +45,7 @@ function open(path: string, user: unknown = { profile: { sub: 'me' } }) {
         ],
       },
     ],
-    { initialEntries: [path] },
+    { initialEntries: Array.isArray(path) ? path : [path] },
   )
   render(
     <AuthContext value={{ user: user as never, loading: false, refresh: async () => {} }}>
@@ -176,6 +176,19 @@ describe('SearchPage', () => {
     open(searchPath('zz', 'posts'))
 
     expect(await screen.findByText('Không tìm thấy bài viết')).toBeTruthy()
+  })
+
+  it('searches again when only the words after # are changed by hand', async () => {
+    // Sửa trên thanh địa chỉ thì trình duyệt không cho mã mới: hai địa chỉ cùng key.
+    const typed = (q: string) => ({ ...parsePath(searchPath(q, 'posts')), key: 'default' })
+    const memory = open([typed('khac'), typed('dalat')])
+    expect(await screen.findByText('bài về Đà Lạt')).toBeTruthy()
+    api.posts.mockResolvedValue({ items: [], nextCursor: null })
+
+    await act(async () => void memory.navigate(-1))
+
+    expect(await screen.findByText('Không tìm thấy bài viết')).toBeTruthy()
+    expect(api.posts).toHaveBeenLastCalledWith('khac', undefined)
   })
 
   it('offers the trending box before anything is typed', async () => {

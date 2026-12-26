@@ -61,9 +61,11 @@ export function SearchBox({ className }: { className: string }) {
   const [historyProblem, setHistoryProblem] = useState<string>()
 
   // Sang địa chỉ khác (Back, Enter, bấm gợi ý): ô chữ theo địa chỉ và bảng gợi ý đóng lại.
-  const [seen, setSeen] = useState(key)
-  if (seen !== key) {
-    setSeen(key)
+  // Kèm cả hash: sửa từ khoá ngay trên thanh địa chỉ thì `key` không đổi.
+  const address = key + hash
+  const [seen, setSeen] = useState(address)
+  if (seen !== address) {
+    setSeen(address)
     setText(asked)
     setOpen(false)
     setActive(-1)

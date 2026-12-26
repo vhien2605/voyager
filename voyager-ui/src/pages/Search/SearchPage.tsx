@@ -103,7 +103,8 @@ export function SearchPage() {
         </EmptyState>
       ) : (
         // Mỗi địa chỉ một lượt hỏi mới: Enter lại cùng từ cũng hỏi lại, câu trả lời cũ bị bỏ.
-        <div key={key} className="flex flex-col gap-4">
+        // Kèm cả hash: sửa từ khoá ngay trên thanh địa chỉ thì `key` không đổi.
+        <div key={key + hash} className="flex flex-col gap-4">
           {tab === 'all' && <Everything q={q} term={term} />}
           {tab === 'posts' && <PostResults term={term} />}
           {tab === 'people' && <PeopleResults q={q} term={term} />}

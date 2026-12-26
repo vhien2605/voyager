@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import { MemoryRouter, useLocation, useNavigate } from 'react-router'
+import { MemoryRouter, parsePath, useLocation, useNavigate, type InitialEntry } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SearchBox } from '@/components/social/SearchBox'
 import { searchPath } from '@/constants/paths'
@@ -38,9 +38,9 @@ function Place() {
     </>
   )
 }
-const open = (path: string) =>
+const open = (path: InitialEntry, before: InitialEntry = '/friends') =>
   render(
-    <MemoryRouter initialEntries={['/friends', path]} initialIndex={1}>
+    <MemoryRouter initialEntries={[before, path]} initialIndex={1}>
       <SearchBox className="" />
       <Place />
     </MemoryRouter>,
@@ -221,6 +221,15 @@ describe('SearchBox', () => {
     await act(async () => fireEvent.click(screen.getByText('back')))
 
     expect(box().value).toBe('')
+  })
+
+  it('follows an address changed by hand, which keeps the same key', async () => {
+    const typed = (q: string) => ({ ...parsePath(searchPath(q)), key: 'default' })
+    open(typed('an'), typed('binh'))
+
+    await act(async () => fireEvent.click(screen.getByText('back')))
+
+    expect(box().value).toBe('binh')
   })
 
   it('does not pull the user back after they went elsewhere', async () => {
