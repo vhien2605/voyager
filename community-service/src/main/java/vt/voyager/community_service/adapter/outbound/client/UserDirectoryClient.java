@@ -82,7 +82,7 @@ public class UserDirectoryClient implements UserDirectoryPort {
         found.put(ids.get(i), person(json.readValue(value, Summary.class)));
       }
     }
-    // API nhận tối đa 100 id; một trang có System line có thể cần nhiều hơn.
+    // API nhận tối đa 100 id; một trang có thể cần nhiều hơn.
     boolean all = true;
     for (int from = 0; from < missing.size(); from += MAX_IDS) {
       all &= ask(missing.subList(from, Math.min(from + MAX_IDS, missing.size())), found);

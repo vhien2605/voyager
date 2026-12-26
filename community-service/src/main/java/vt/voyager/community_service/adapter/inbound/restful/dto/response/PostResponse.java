@@ -8,7 +8,7 @@ import java.util.UUID;
 /** Một bài theo hợp đồng với trình duyệt: trường nào cũng luôn có mặt. */
 public record PostResponse(
     UUID id,
-    MessagePageResponse.PersonResponse author,
+    PersonResponse author,
     String text,
     String visibility,
     Instant createdAt,
@@ -38,7 +38,7 @@ public record PostResponse(
       String medium,
       String large) {}
 
-  public record Mention(int number, MessagePageResponse.PersonResponse person) {}
+  public record Mention(int number, PersonResponse person) {}
 
   public record SharedPost(boolean available, PostResponse post) {}
 }

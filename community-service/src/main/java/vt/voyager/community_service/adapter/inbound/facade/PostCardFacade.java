@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
+import vt.voyager.community_service.adapter.inbound.restful.dto.response.OriginalPostResponse;
 import vt.voyager.community_service.adapter.inbound.restful.dto.response.PostCardsResponse;
 import vt.voyager.community_service.application.port.inbound.PostCardPort;
 
@@ -23,5 +24,9 @@ public class PostCardFacade {
                         it.post() != null,
                         it.post() == null ? null : responses.of(it.post())))
             .toList());
+  }
+
+  public OriginalPostResponse original(UUID viewer, UUID postId) {
+    return new OriginalPostResponse(posts.originalToSend(viewer, postId));
   }
 }

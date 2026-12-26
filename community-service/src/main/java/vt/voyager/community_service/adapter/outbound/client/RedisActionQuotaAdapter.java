@@ -60,8 +60,6 @@ public class RedisActionQuotaAdapter implements ActionQuotaPort {
 
   private static String key(ActionLimit limit) {
     return switch (limit) {
-      // Khoá của tin nhắn giữ như cũ, để lượt đã đếm không mất khi nâng cấp.
-      case MESSAGE -> "community:send-quota:";
       case COMMENT -> "community:comment-quota:";
       case REACTION -> "community:reaction-quota:";
     };
@@ -70,7 +68,6 @@ public class RedisActionQuotaAdapter implements ActionQuotaPort {
   private static String name(ActionLimit limit) {
     return limit.max()
         + switch (limit) {
-          case MESSAGE -> " tin một phút";
           case COMMENT -> " bình luận một phút";
           case REACTION -> " cảm xúc một phút";
         };

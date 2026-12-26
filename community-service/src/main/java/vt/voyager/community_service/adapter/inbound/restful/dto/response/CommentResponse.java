@@ -9,7 +9,7 @@ public record CommentResponse(
     UUID id,
     UUID postId,
     UUID rootId,
-    MessagePageResponse.PersonResponse author,
+    PersonResponse author,
     String text,
     Instant createdAt,
     Instant editedAt,

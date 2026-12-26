@@ -1,5 +1,15 @@
 package vt.voyager.community_service.adapter;
 
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.context.ApplicationContext;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.amqp.core.MessageBuilder;
+import java.time.temporal.ChronoUnit;
+import java.time.ZoneOffset;
+import java.time.Instant;
+import java.net.http.HttpRequest;
+import java.net.URI;
+import java.io.IOException;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.net.http.HttpResponse;
@@ -13,9 +23,34 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import tools.jackson.databind.JsonNode;
 
-/** Xin link, đăng và sửa bài có file, nghe tín hiệu; dùng chung với các bước của chat. */
-abstract class PostFileTestSupport extends VideoTestSupport {
+/** Xin link, đăng và sửa bài có file, tải lên RustFS thật, đóng vai media-worker và nghe event. */
+abstract class PostFileTestSupport extends ApiTestSupport {
   static final String POSTS = "/api/posts";
+  static final byte[] PICTURE = new byte[64];
+  static final long HUNDRED_MIB = 100L * 1024 * 1024;
+
+  private String mediaQueue;
+  private final List<JsonNode> mediaSeen = new ArrayList<>();
+
+  @Autowired ApplicationContext context;
+
+  @BeforeEach
+  void tapMedia() {
+    mediaQueue = "test.media." + UUID.randomUUID();
+    rabbit.execute(
+        channel -> {
+          channel.exchangeDeclare("voyager.community", "topic", true);
+          channel.queueDeclare(mediaQueue, false, false, false, null);
+          channel.queueBind(mediaQueue, "voyager.community", "media.#");
+          return null;
+        });
+  }
+
+  @AfterEach
+  void untapMedia() {
+    rabbit.execute(channel -> channel.queueDelete(mediaQueue));
+    mediaSeen.clear();
+  }
 
   private String signalQueue;
   private final List<JsonNode> signalsSeen = new ArrayList<>();
@@ -53,6 +88,29 @@ abstract class PostFileTestSupport extends VideoTestSupport {
     var member = member();
     USERS.name(member.id(), "An");
     return member;
+  }
+
+  static String file(String kind, String contentType, long size) {
+    return "{\"kind\":\"%s\",\"contentType\":\"%s\",\"size\":%d}"
+        .formatted(kind, contentType, size);
+  }
+
+  static String video(long size) {
+    return file("VIDEO", "video/mp4", size);
+  }
+
+  /** PUT như trình duyệt: đúng hai header đã ký. */
+  int put(String url, String contentType, byte[] bytes) {
+    var request =
+        HttpRequest.newBuilder(URI.create(url))
+            .header("Content-Type", contentType)
+            .PUT(HttpRequest.BodyPublishers.ofByteArray(bytes))
+            .build();
+    try {
+      return http.send(request, HttpResponse.BodyHandlers.discarding()).statusCode();
+    } catch (IOException | InterruptedException e) {
+      throw new IllegalStateException(e);
+    }
   }
 
   static String picture() {
@@ -194,5 +252,116 @@ abstract class PostFileTestSupport extends VideoTestSupport {
         at,
         at.toString(),
         file);
+  }
+
+  private void result(UUID eventId, String type, String payload) {
+    String envelope =
+        ("{\"eventId\":\"%s\",\"type\":\"%s\",\"version\":1,"
+                + "\"occurredAt\":\"2026-12-25T00:00:00Z\",\"payload\":%s}")
+            .formatted(eventId, type, payload);
+    rabbit.send("voyager.media", type, MessageBuilder.withBody(envelope.getBytes()).build());
+  }
+
+  void ready(UUID eventId, String attachment, UUID asset) {
+    result(
+        eventId,
+        "media.attachment.ready",
+        ("{\"attachmentId\":\"%s\",\"assetId\":\"%s\",\"width\":2048,\"height\":1536,"
+                + "\"durationMs\":null}")
+            .formatted(attachment, asset));
+  }
+
+  void failed(UUID eventId, String attachment, String code) {
+    result(
+        eventId,
+        "media.attachment.failed",
+        "{\"attachmentId\":\"%s\",\"code\":\"%s\"}".formatted(attachment, code));
+  }
+
+  /** Chờ consumer xử lý xong: event đã vào inbox. */
+  void awaitHandled(UUID... eventIds) {
+    for (var id : eventIds) {
+      await(
+          () ->
+              jdbc.queryForObject(
+                      "select count(*) from inbox_messages where event_id = ?", Long.class, id)
+                  == 1);
+    }
+  }
+
+  void awaitOutbox() {
+    await(() -> jdbc.queryForObject("select count(*) from outbox_events", Long.class) == 0);
+    pause(200);
+  }
+
+  /** Mọi event media.* đã phát từ đầu test. */
+  List<JsonNode> media(String type) {
+    for (var message = rabbit.receive(mediaQueue);
+        message != null;
+        message = rabbit.receive(mediaQueue)) {
+      mediaSeen.add(json.readTree(message.getBody()));
+    }
+    return mediaSeen.stream().filter(it -> it.path("type").asString().equals(type)).toList();
+  }
+
+  /** Số lần assetId này được yêu cầu xoá. */
+  long deletions(UUID asset) {
+    return media("media.delete.requested").stream()
+        .filter(it -> it.path("payload").path("assetId").asString().equals(asset.toString()))
+        .count();
+  }
+
+  /** Lượt đã xin cách đây {@code askedAgo}; {@code sentAgo} null là chưa gửi. */
+  void uses(Member owner, int count, Duration askedAgo, Duration sentAgo) {
+    var now = CLOCK.instant().truncatedTo(ChronoUnit.MICROS);
+    for (int i = 0; i < count; i++) {
+      jdbc.update(
+          "insert into video_sends (attachment_id, owner_id, requested_at, sent_at)"
+              + " values (gen_random_uuid(), ?, ?, ?)",
+          owner.id(),
+          now.minus(askedAgo).atOffset(ZoneOffset.UTC),
+          sentAgo == null ? null : now.minus(sentAgo).atOffset(ZoneOffset.UTC));
+    }
+  }
+
+  void sentUses(Member owner, int count) {
+    uses(owner, count, Duration.ofHours(2), Duration.ofHours(2));
+  }
+
+  long useCount(Member owner) {
+    return jdbc.queryForObject(
+        "select count(*) from video_sends where owner_id = ?", Long.class, owner.id());
+  }
+
+  Map<String, Object> use(String attachment) {
+    var rows =
+        jdbc.queryForList(
+            "select requested_at, sent_at from video_sends where attachment_id = ?::uuid",
+            attachment);
+    return rows.isEmpty() ? null : rows.getFirst();
+  }
+
+  Instant useTime(String attachment, String column) {
+    var time = (java.sql.Timestamp) use(attachment).get(column);
+    return time == null ? null : time.toInstant();
+  }
+
+  Instant retryAt(HttpResponse<String> response) {
+    assertThat(response.statusCode()).as(response.body()).isEqualTo(429);
+    assertThat(code(response)).isEqualTo("VIDEO_LIMIT");
+    return Instant.parse(body(response).path("retryAt").asString());
+  }
+
+  void cleanUp() {
+    ReflectionTestUtils.invokeMethod(context.getBean("attachmentCleanupJob"), "run");
+  }
+
+  long deadlocks() {
+    return jdbc.queryForObject(
+        "select deadlocks from pg_stat_database where datname = current_database()", Long.class);
+  }
+
+  static List<Integer> codes(List<HttpResponse<String>> answers) {
+    return answers.stream().map(HttpResponse::statusCode).toList();
   }
 }

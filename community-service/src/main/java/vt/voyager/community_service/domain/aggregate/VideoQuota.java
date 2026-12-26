@@ -10,7 +10,7 @@ import vt.voyager.community_service.domain.exception.VideoLimitException;
 import vt.voyager.community_service.domain.value.AttachmentId;
 import vt.voyager.community_service.domain.value.UserId;
 
-/** Các lượt video của một người, trên mọi cuộc trò chuyện. Nhớ lượt nào mới và lượt nào đã đổi. */
+/** Các lượt video của một người, trên mọi bài viết. Nhớ lượt nào mới và lượt nào đã đổi. */
 public class VideoQuota implements Aggregate<UserId> {
   public static final int MAX_IN_USE = 20;
 

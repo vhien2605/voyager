@@ -39,12 +39,11 @@ import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-/** Gọi API thật qua HTTP; khoá ký token, đồng hồ và các bước hay dùng của một cuộc trò chuyện. */
+/** Gọi API thật qua HTTP; khoá ký token, đồng hồ và các bước chờ, chạy song song. */
 abstract class HttpTestSupport {
   static final String ISSUER = "http://localhost:8180/realms/voyager";
   static final RSAKey KEY = key();
   static final RSAKey OTHER_KEY = key();
-  static final String BASE = "/api/conversations";
   static final String LINK_SECRET = "khoa-ky-link-chi-dung-trong-test-0123456789";
 
   /** Giờ của service: chạy như thật, test chỉnh tiến lùi được. */
@@ -113,134 +112,6 @@ abstract class HttpTestSupport {
 
   String code(HttpResponse<String> response) {
     return body(response).path("code").asString("");
-  }
-
-  HttpResponse<String> open(Member me, UUID other) {
-    return send("POST", BASE + "/direct", me.token(), "{\"userId\":\"" + other + "\"}");
-  }
-
-  HttpResponse<String> post(Member me, String conversation, UUID clientId, String text) {
-    return send(
-        "POST",
-        BASE + "/" + conversation + "/messages",
-        me.token(),
-        json.writeValueAsString(Map.of("clientMessageId", clientId, "text", text)));
-  }
-
-  HttpResponse<String> post(Member me, String conversation, String text) {
-    return post(me, conversation, UUID.randomUUID(), text);
-  }
-
-  /** Gửi kèm replyToSeq; giá trị được đưa thẳng vào JSON để thử cả chữ, số lẻ và null. */
-  HttpResponse<String> reply(
-      Member me, String conversation, UUID clientId, String text, String replyToSeq) {
-    return send(
-        "POST",
-        BASE + "/" + conversation + "/messages",
-        me.token(),
-        "{\"clientMessageId\":\"%s\",\"text\":%s,\"replyToSeq\":%s}"
-            .formatted(clientId, json.writeValueAsString(text), replyToSeq));
-  }
-
-  HttpResponse<String> reply(Member me, String conversation, String text, long replyToSeq) {
-    return reply(me, conversation, UUID.randomUUID(), text, String.valueOf(replyToSeq));
-  }
-
-  HttpResponse<String> recall(Member me, String conversation, long seq) {
-    return call("DELETE", BASE + "/" + conversation + "/messages/" + seq, me.token());
-  }
-
-  HttpResponse<String> message(Member me, String conversation, long seq) {
-    return call("GET", BASE + "/" + conversation + "/messages/" + seq, me.token());
-  }
-
-  /** Chèn một dòng bằng SQL, cho dữ liệu mà API không tạo được hoặc quá nhiều để gửi từng tin. */
-  void insert(String conversation, long seq, Member sender, String kind, String text) {
-    jdbc.update(
-        "insert into messages"
-            + " (conversation_id, seq, sender_id, client_message_id, kind, body, sent_at, action)"
-            + " values (?::uuid, ?, ?, gen_random_uuid(), ?, ?, now(), ?)",
-        conversation,
-        seq,
-        sender.id(),
-        kind,
-        text,
-        // Dòng hệ thống nào cũng phải có action.
-        "SYSTEM".equals(kind) ? "LEFT" : null);
-    jdbc.update(
-        "update conversations set last_seq = greatest(last_seq, ?), last_message_at = now()"
-            + " where id = ?::uuid",
-        seq,
-        conversation);
-  }
-
-  HttpResponse<String> view(Member me, String conversation) {
-    return call("GET", BASE + "/" + conversation, me.token());
-  }
-
-  HttpResponse<String> read(Member me, String conversation, String query) {
-    return call("GET", BASE + "/" + conversation + "/messages" + query, me.token());
-  }
-
-  HttpResponse<String> list(Member me, String query) {
-    return call("GET", BASE + query, me.token());
-  }
-
-  HttpResponse<String> markRead(Member me, String conversation, long seq) {
-    return send("PUT", BASE + "/" + conversation + "/read", me.token(), "{\"seq\":" + seq + "}");
-  }
-
-  HttpResponse<String> mute(Member me, String conversation, boolean muted) {
-    return send(
-        "PUT", BASE + "/" + conversation + "/mute", me.token(), "{\"muted\":" + muted + "}");
-  }
-
-  int unread(Member me) {
-    var response = call("GET", BASE + "/unread-count", me.token());
-    if (response.statusCode() != 200) {
-      throw new AssertionError("unread-count trả " + response.statusCode());
-    }
-    return body(response).path("count").asInt(-1);
-  }
-
-  /** Nhóm tạo thẳng bằng SQL: API tạo nhóm thuộc story sau. */
-  String group(List<Member> members) {
-    var id = UUID.randomUUID().toString();
-    jdbc.update(
-        "insert into conversations (id, kind, name, created_at)"
-            + " values (?::uuid, 'GROUP', 'Nhóm', now())",
-        id);
-    for (var member : members) {
-      jdbc.update(
-          "insert into conversation_members (conversation_id, user_id, role, joined_at)"
-              + " values (?::uuid, ?, 'MEMBER', now())",
-          id,
-          member.id());
-    }
-    return id;
-  }
-
-  /** Con trỏ của một thành viên trong database: [deliveredSeq, readSeq]. */
-  List<Long> pointers(Member member, String conversation) {
-    return jdbc.queryForObject(
-        "select delivered_seq, read_seq from conversation_members"
-            + " where conversation_id = ?::uuid and user_id = ?",
-        (rs, row) -> List.of(rs.getLong(1), rs.getLong(2)),
-        conversation,
-        member.id());
-  }
-
-  static List<Long> seqs(JsonNode page) {
-    var seqs = new ArrayList<Long>();
-    page.path("items").forEach(it -> seqs.add(it.path("seq").asLong()));
-    return seqs;
-  }
-
-  long count(String table, String conversation) {
-    return jdbc.queryForObject(
-        "select count(*) from " + table + " where conversation_id = ?::uuid",
-        Long.class,
-        conversation);
   }
 
   static void await(BooleanSupplier condition) {

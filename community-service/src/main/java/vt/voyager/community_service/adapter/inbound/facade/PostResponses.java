@@ -1,5 +1,7 @@
 package vt.voyager.community_service.adapter.inbound.facade;
 
+import vt.voyager.community_service.domain.value.Person;
+import vt.voyager.community_service.adapter.inbound.restful.dto.response.PersonResponse;
 import java.util.LinkedHashMap;
 import java.util.List;
 import org.springframework.stereotype.Component;
@@ -20,7 +22,7 @@ public class PostResponses {
     var shared = view.sharedPost();
     return new PostResponse(
         post.id().value(),
-        MessageFacade.person(view.author()),
+        person(view.author()),
         post.text(),
         post.visibility().name(),
         post.createdAt(),
@@ -36,7 +38,7 @@ public class PostResponses {
                 it ->
                     new PostResponse.Mention(
                         it.number(),
-                        it.person() == null ? null : MessageFacade.person(it.person())))
+                        it.person() == null ? null : person(it.person())))
             .toList(),
         shared == null
             ? null
@@ -59,5 +61,14 @@ public class PostResponses {
       counts.put(kind.name(), totals.of(kind));
     }
     return new PostResponse.Reactions(totals.total(), counts, mine == null ? null : mine.name());
+  }
+
+  /** Chỗ duy nhất dựng {@link PersonResponse}. */
+  static PersonResponse person(Person it) {
+    return new PersonResponse(
+        it.userId().value(),
+        it.username(),
+        it.displayName(),
+        new PersonResponse.AvatarResponse(it.url512(), it.url128()));
   }
 }

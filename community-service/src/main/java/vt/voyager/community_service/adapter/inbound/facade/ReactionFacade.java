@@ -78,7 +78,7 @@ public class ReactionFacade {
             .map(
                 it ->
                     new ReactionPeopleResponse.Item(
-                        MessageFacade.person(it.person()), it.kind().name()))
+                        PostResponses.person(it.person()), it.kind().name()))
             .toList(),
         page.next() == null ? null : encode(page.next()));
   }

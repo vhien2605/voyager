@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.stream.IntStream;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.bind.Bindable;
@@ -15,15 +16,22 @@ import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.cloud.loadbalancer.cache.LoadBalancerCacheProperties;
 import org.springframework.cloud.netflix.eureka.EurekaClientConfigBean;
 import org.springframework.core.env.Environment;
+import vt.voyager.community_service.domain.value.PostVisibility;
 
 /** Token client credentials gọi API nội bộ của user-service. */
-class ServiceTokenIntegrationTest extends ApiTestSupport {
+class ServiceTokenIntegrationTest extends PostTestSupport {
+  private UUID post;
+
+  @BeforeEach
+  void friendsOnlyPost() {
+    post = stored(member(), PostVisibility.FRIENDS);
+  }
 
   @Test
   void callsCarryTheServiceTokenAndLearnOfANewInstanceWithinSeconds(
       @Autowired Environment environment, @Autowired LoadBalancerCacheProperties cache) {
     USERS.authorizations.clear();
-    chat();
+    ask();
 
     assertThat(USERS.authorizations).isNotEmpty().containsOnly("Bearer service-token");
     var eureka =
@@ -41,7 +49,7 @@ class ServiceTokenIntegrationTest extends ApiTestSupport {
     USERS.rejections.set(1);
 
     assertThat(ask().statusCode()).isEqualTo(503);
-    assertThat(ask().statusCode()).isEqualTo(403);
+    assertThat(ask().statusCode()).isEqualTo(404);
 
     assertThat(USERS.tokens.get()).isEqualTo(issued + 1);
   }
@@ -77,12 +85,12 @@ class ServiceTokenIntegrationTest extends ApiTestSupport {
     assertThat(since(started)).isLessThan(Duration.ofSeconds(3));
 
     USERS.tokenDelayMillis = 0;
-    assertThat(ask().statusCode()).isEqualTo(403);
+    assertThat(ask().statusCode()).isEqualTo(404);
   }
 
-  /** Người lạ mới mỗi lần nên luôn phải hỏi user-service: 403 là đã hỏi được. */
+  /** Người xem mới mỗi lần nên luôn phải hỏi user-service: 404 (không phải bạn) là đã hỏi được. */
   private HttpResponse<String> ask() {
-    return open(member(), UUID.randomUUID());
+    return view(member(), post);
   }
 
   private void dropToken() {

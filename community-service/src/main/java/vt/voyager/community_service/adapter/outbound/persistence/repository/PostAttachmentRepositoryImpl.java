@@ -37,6 +37,16 @@ public class PostAttachmentRepositoryImpl implements PostAttachmentRepository {
   private final JdbcClient jdbc;
 
   @Override
+  public boolean firstTime(UUID eventId) {
+    // Event kết quả giao lặp: khoá chính của inbox chặn lần hai.
+    return jdbc.sql(
+                "insert into inbox_messages (event_id) values (:id) on conflict do nothing")
+            .param("id", eventId)
+            .update()
+        > 0;
+  }
+
+  @Override
   public void add(List<PostAttachment> files) {
     // Các file của một yêu cầu cùng người và giờ xin; loại thì mỗi file một khác.
     var first = files.getFirst();
