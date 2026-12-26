@@ -15,4 +15,5 @@ public record Draft(
     String text,
     Long replyToSeq,
     List<UUID> attachmentIds,
-    boolean video) {}
+    boolean video,
+    UUID sharedPostId) {}

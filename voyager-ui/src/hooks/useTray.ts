@@ -21,13 +21,25 @@ export interface Tray {
   full: boolean
 }
 
+/** Bài viết trộn được ảnh với một video; `count`, `video` là những gì bài đã có sẵn. */
+export interface PostRoom {
+  count: number
+  video: boolean
+  /** Bình luận: chỉ một mục, và phải là ảnh. */
+  single?: boolean
+}
+
 const EMPTY: Tray = { pictures: [], refused: [], full: false }
 let keys = 0
 
 /** Các ảnh đang chờ gửi của bản nháp. Object URL thuộc về khay cho tới khi `take` giao đi. */
-export function useTray() {
+export function useTray(post?: PostRoom) {
   const [tray, setTray] = useState(EMPTY)
   const latest = useRef(EMPTY)
+  const room = useRef(post)
+  useEffect(() => {
+    room.current = post
+  })
   const change = useCallback((next: (old: Tray) => Tray) => {
     latest.current = next(latest.current)
     setTray(latest.current)
@@ -40,14 +52,23 @@ export function useTray() {
         const { name } = file
         const video = isVideo(file)
         const held = latest.current.pictures
-        // Một video đi một mình: không kèm ảnh, không kèm video thứ hai.
-        const mixed = held.length > 0 && (video || held.some((it) => isVideo(it.file)))
-        const reason = (video ? refuseVideo(file) : refuseByFile(file)) ?? (mixed && ONE_KIND)
+        const hasVideo = held.some((it) => isVideo(it.file)) || room.current?.video
+        // Trong tin nhắn một video đi một mình; bài chỉ cấm video thứ hai.
+        const spare = !!room.current?.single && held.length + room.current.count > 0
+        const mixed = room.current?.single
+          ? (video && 'Bình luận chỉ kèm được ảnh') || (spare && 'Mỗi bình luận chỉ kèm một ảnh')
+          : room.current
+            ? video && hasVideo && 'Mỗi bài chỉ có một video'
+            : held.length > 0 && (video || hasVideo) && ONE_KIND
+        // Bình luận không nhận video nên không cần kiểm gì thêm về video.
+        const own =
+          room.current?.single && video ? undefined : video ? refuseVideo(file) : refuseByFile(file)
+        const reason = own ?? mixed
         if (reason) {
           change((old) => ({ ...old, refused: [...old.refused, { key, name, reason }] }))
           continue
         }
-        if (latest.current.pictures.length >= MAX_PICTURES) {
+        if (latest.current.pictures.length + (room.current?.count ?? 0) >= MAX_PICTURES) {
           change((old) => ({ ...old, full: true }))
           continue
         }

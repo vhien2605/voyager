@@ -1,11 +1,19 @@
 import { useRef, useState, type SyntheticEvent } from 'react'
 import { flushSync } from 'react-dom'
 import { RemoteImage } from '@/components/chat/RemoteImage'
-import type { Attachment, ChatMessage } from '@/types/api'
+import type { Attachment } from '@/types/api'
 import { cn } from '@/utils/cn'
 import { durationText, durationWords } from '@/utils/video'
 
 const FILL = 'absolute inset-0 size-full object-contain'
+
+/** Phần của một mục mà trình phát và hộp xem cần: tin nhắn, bài, bình luận đều có. */
+export type Viewable = Pick<
+  Attachment,
+  'id' | 'kind' | 'width' | 'height' | 'durationMs' | 'small' | 'large'
+>
+/** Lấy lại chỗ chứa file để có link mới. */
+export type Renew = () => Promise<{ attachments: Pick<Attachment, 'id' | 'large'>[] } | undefined>
 
 export const PlaySign = ({ className }: { className?: string }) => (
   <span
@@ -34,9 +42,8 @@ export function VideoPlayer({
   hidePoster,
   onPoster,
 }: {
-  attachment: Attachment
-  /** Lấy lại tin để có link mới. */
-  renew: () => Promise<ChatMessage | undefined>
+  attachment: Viewable
+  renew: Renew
   tabIndex?: number
   /** Ảnh bìa đang tải ngầm dưới ảnh trên máy. */
   hidePoster?: boolean

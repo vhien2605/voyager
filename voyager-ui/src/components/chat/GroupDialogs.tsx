@@ -1,8 +1,9 @@
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { useState, type FormEvent } from 'react'
 import { NAME_RULE } from '@/components/chat/NewGroupDialog'
 import { PeoplePicker } from '@/components/chat/PeoplePicker'
-import { Button } from '@/components/common/Button'
 import { Dialog } from '@/components/common/Dialog'
+import { DialogButtons } from '@/components/common/DialogButtons'
+import { DialogProblem } from '@/components/common/DialogProblem'
 import { Field, inputClass } from '@/components/common/Field'
 import { messageService } from '@/services/messageService'
 import type { ApiError, Conversation, Person } from '@/types/api'
@@ -10,53 +11,6 @@ import { checkName, isolate } from '@/utils/chat'
 
 /** Nhiều nhất chừng này người trong một nhóm. */
 const GROUP_SIZE = 50
-
-function Buttons({
-  busy,
-  off,
-  label,
-  onClose,
-  onConfirm,
-  safe,
-}: {
-  busy: boolean
-  off?: boolean
-  label: string
-  onClose: () => void
-  /** Không có thì nút gửi biểu mẫu. */
-  onConfirm?: () => void
-  /** Huỷ nhận tiêu điểm đầu tiên. */
-  safe?: boolean
-}) {
-  return (
-    <div className="mt-4 flex justify-end gap-2">
-      <Button
-        data-safe={safe || undefined}
-        variant="ghost"
-        aria-disabled={busy}
-        onClick={() => !busy && onClose()}
-      >
-        Huỷ
-      </Button>
-      <Button
-        type={onConfirm ? 'button' : 'submit'}
-        aria-disabled={busy || off}
-        onClick={onConfirm}
-      >
-        {label}
-      </Button>
-    </div>
-  )
-}
-
-function Problem({ children }: { children?: string }) {
-  if (!children) return null
-  return (
-    <p role="alert" className="mt-2 text-sm text-danger">
-      {children}
-    </p>
-  )
-}
 
 export function AddPeopleDialog({
   conversationId,
@@ -123,8 +77,8 @@ export function AddPeopleDialog({
         <p className="mt-3 rounded-2xl bg-pc p-3 text-sm">
           Người mới sẽ đọc được toàn bộ tin nhắn cũ của nhóm.
         </p>
-        <Problem>{error}</Problem>
-        <Buttons busy={busy} off={!selected.length} label="Thêm" onClose={onClose} />
+        <DialogProblem>{error}</DialogProblem>
+        <DialogButtons busy={busy} off={!selected.length} label="Thêm" onClose={onClose} />
       </form>
     </Dialog>
   )
@@ -187,58 +141,9 @@ export function RenameDialog({
           />
         </Field>
         {!checked.valid && <p className="mt-1 text-xs text-danger">{NAME_RULE}</p>}
-        <Problem>{error}</Problem>
-        <Buttons busy={busy} off={!checked.valid} label="Lưu" onClose={onClose} />
+        <DialogProblem>{error}</DialogProblem>
+        <DialogButtons busy={busy} off={!checked.valid} label="Lưu" onClose={onClose} />
       </form>
-    </Dialog>
-  )
-}
-
-/** Hỏi lại trước khi rời nhóm hay xoá người. */
-export function ConfirmDialog({
-  title,
-  action,
-  run,
-  onClose,
-  onDone,
-  children,
-}: {
-  title: string
-  action: string
-  run: () => Promise<void>
-  onClose: () => void
-  onDone: () => void
-  children: ReactNode
-}) {
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string>()
-
-  const confirm = async () => {
-    if (busy) return
-    setBusy(true)
-    setError(undefined)
-    try {
-      await run()
-    } catch (failure) {
-      const { status } = failure as ApiError
-      // 404: mình hay người kia không còn trong nhóm, việc muốn làm đã xong.
-      if (status !== 404) {
-        setError(
-          status === 403
-            ? 'Bạn không còn là quản trị viên nhóm.'
-            : 'Chưa làm được. Vui lòng thử lại.',
-        )
-        return setBusy(false)
-      }
-    }
-    onDone()
-  }
-
-  return (
-    <Dialog title={title} busy={busy} onClose={onClose}>
-      <p className="mt-2 text-sm text-ink-2">{children}</p>
-      <Problem>{error}</Problem>
-      <Buttons safe busy={busy} label={action} onClose={onClose} onConfirm={() => void confirm()} />
     </Dialog>
   )
 }

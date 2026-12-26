@@ -44,6 +44,11 @@ spring:
               uri: lb://community-service
               predicates:
                 - Path=/api/conversations/**
+            # Bài viết (M17), một khối riêng để tắt được khi quay lại bản trước.
+            - id: community-posts
+              uri: lb://community-service
+              predicates:
+                - Path=/api/feed,/api/posts/**,/api/comments/**,/api/hashtags/**,/api/moderation/**
             - id: user-service
               uri: lb://user-service
               predicates:

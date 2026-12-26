@@ -4,11 +4,16 @@
 //   SCAN_VALUES cũng do load-chat.cjs ghi (từ khoá, tên nhóm, tên file, nội dung tin).
 // Tìm đúng các giá trị trong SCAN_VALUES và các biến môi trường *PASSWORD*, *SECRET*, cùng các mẫu:
 // JWT, địa chỉ email, tham số ticket=, q= và chữ ký s= trên URL.
+// Mỗi giá trị được tìm cả dạng mã hoá trên đường dẫn (%20 hoặc +) và dạng thoát trong JSON (\uXXXX).
+//   M17 (TC-037), tuỳ chọn thêm nguồn:
+//   RABBITMQ_API=http://localhost:15672 RABBITMQ_PASSWORD=<mật khẩu> [RABBITMQ_USER=voyager] đọc message đang nằm trong mọi
+//   hàng đợi (lấy ra rồi trả lại; chỉ trên stack dùng xong bỏ).
+//   SCAN_DB_CONTAINER=<postgres của notification-service> đọc mọi bảng bằng pg_dump.
 const { spawnSync } = require('node:child_process')
 const { readFileSync } = require('node:fs')
 const files = process.argv.slice(2)
-const { CDN_CONTAINER } = process.env
-if (!files.length && !CDN_CONTAINER) {
+const { CDN_CONTAINER, RABBITMQ_API, RABBITMQ_USER = 'voyager', RABBITMQ_PASSWORD, SCAN_DB_CONTAINER } = process.env
+if (!files.length && !CDN_CONTAINER && !RABBITMQ_API && !SCAN_DB_CONTAINER) {
   console.error('Thiếu file log.')
   process.exit(2)
 }
@@ -43,14 +48,56 @@ if (CDN_CONTAINER) {
   }
   logs.push({ name: 'cdn (docker logs)', text: run.stdout + run.stderr, patterns: { ...PATTERNS, ...CDN_PATTERNS } })
 }
+if (SCAN_DB_CONTAINER) {
+  const run = spawnSync('docker', ['exec', SCAN_DB_CONTAINER, 'pg_dump', '-U', 'voyager', '-d', 'voyager_notification', '--data-only'], { encoding: 'utf8', maxBuffer: 256 * 2 ** 20 })
+  if (run.status !== 0) {
+    console.error(`Không đọc được database của container ${SCAN_DB_CONTAINER}.`)
+    process.exit(2)
+  }
+  logs.push({ name: 'bảng của notification-service', text: run.stdout, patterns: PATTERNS })
+}
+
+// Message đang chờ trong RabbitMQ, qua management API; ack_requeue_true trả lại hàng đợi.
+async function waiting() {
+  const api = async (path, body) => {
+    const r = await fetch(`${RABBITMQ_API}/api${path}`, {
+      method: body ? 'POST' : 'GET',
+      headers: { Authorization: `Basic ${Buffer.from(`${RABBITMQ_USER}:${RABBITMQ_PASSWORD}`).toString('base64')}`, 'Content-Type': 'application/json' },
+      body: body && JSON.stringify(body),
+    })
+    if (!r.ok) throw new Error(`RabbitMQ ${path}: ${r.status}`)
+    return r.json()
+  }
+  const lines = []
+  const queues = await api('/queues')
+  for (const { name, vhost } of queues) {
+    const messages = await api(`/queues/${encodeURIComponent(vhost)}/${encodeURIComponent(name)}/get`, { count: 100000, ackmode: 'ack_requeue_true', encoding: 'auto' })
+    for (const { payload, payload_encoding, routing_key, properties } of messages) {
+      lines.push(`${name} ${routing_key} ${JSON.stringify(properties)} ${payload_encoding === 'base64' ? Buffer.from(payload, 'base64').toString('utf8') : payload}`)
+    }
+  }
+  console.log(`RabbitMQ: ${queues.length} hàng đợi, ${lines.length} message đang chờ`)
+  return lines.map((line) => `${line}\n`).join('')
+}
+
+// Các dạng một giá trị có thể nằm trong log.
+function forms(value) {
+  const url = encodeURIComponent(value)
+  const lower = url.replace(/%[0-9A-F]{2}/g, (hex) => hex.toLowerCase())
+  const json = JSON.stringify(value).slice(1, -1)
+  const ascii = (digits) => json.replace(/[\u007f-\uffff]/g, (c) => `\\u${digits(c.charCodeAt(0).toString(16).padStart(4, '0'))}`)
+  return new Set([value, url, url.replaceAll('%20', '+'), lower, lower.replaceAll('%20', '+'), json, ascii((hex) => hex), ascii((hex) => hex.toUpperCase())])
+}
+
 let total = 0
 let empty = false
-for (const { name, text, patterns } of logs) {
+function scan({ name, text, patterns }) {
   // CDN chưa phục vụ gì thì không có gì để quét: không tính là đạt.
   if (patterns !== PATTERNS && !text.trim()) empty = true
   const found = {}
   for (const [value, kind] of values) {
-    const n = text.split(value).length - 1
+    let n = 0
+    for (const form of forms(value)) n += text.split(form).length - 1
     if (n) found[kind] = (found[kind] ?? 0) + n
   }
   for (const [kind, pattern] of Object.entries(patterns)) {
@@ -60,6 +107,14 @@ for (const { name, text, patterns } of logs) {
   total += Object.values(found).reduce((a, b) => a + b, 0)
   console.log(`${name}: ${text.split('\n').length - 1} dòng, tìm thấy ${JSON.stringify(found)}`)
 }
-if (empty) console.log('KHÔNG ĐẠT: log của CDN trống, chưa quét được gì')
-console.log(total ? `KHÔNG ĐẠT: ${total} lần xuất hiện` : empty ? 'KHÔNG ĐẠT' : 'ĐẠT: 0 lần xuất hiện')
-process.exit(total || empty ? 1 : 0)
+
+;(async () => {
+  if (RABBITMQ_API) logs.push({ name: 'message trong RabbitMQ', text: await waiting(), patterns: PATTERNS })
+  logs.forEach(scan)
+  if (empty) console.log('KHÔNG ĐẠT: log của CDN trống, chưa quét được gì')
+  console.log(total ? `KHÔNG ĐẠT: ${total} lần xuất hiện` : empty ? 'KHÔNG ĐẠT' : 'ĐẠT: 0 lần xuất hiện')
+  process.exitCode = total || empty ? 1 : 0
+})().catch((e) => {
+  console.error(e.message)
+  process.exit(2)
+})

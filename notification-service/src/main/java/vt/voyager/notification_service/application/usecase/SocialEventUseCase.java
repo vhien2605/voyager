@@ -9,6 +9,7 @@ import vt.voyager.notification_service.domain.repository.InboxRepository;
 import vt.voyager.notification_service.domain.repository.NotificationRepository;
 import vt.voyager.notification_service.domain.repository.SocialHistoryRepository;
 import vt.voyager.notification_service.domain.value.BellChange;
+import vt.voyager.notification_service.domain.value.Deed;
 import vt.voyager.notification_service.domain.value.NotificationKind;
 import vt.voyager.notification_service.domain.value.UserId;
 
@@ -57,10 +58,13 @@ public class SocialEventUseCase implements SocialEventPort {
             to,
             event.occurredAt());
       }
-      case FOLLOWED -> notifications.addFollower(to, from, event.eventId(), event.occurredAt());
+      case FOLLOWED ->
+          notifications.join(
+              to, Deed.follower(), "followers:" + event.eventId(), from, event.occurredAt());
       case BLOCKED -> {
         history.cutOff(from, to, event.occurredAt());
-        yield notifications.removeBetween(from, to, event.occurredAt());
+        yield notifications.removeBetween(
+            from, to, event.occurredAt(), event.occurredAt().plus(Deed.BLOCK_GRACE));
       }
       // Huỷ kết bạn không báo cho ai.
       case REMOVED -> List.of();

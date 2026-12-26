@@ -3,6 +3,7 @@ import { Button } from '@/components/common/Button'
 import { PersonAvatar } from '@/components/common/PersonAvatar'
 import { EmptyState } from '@/components/social/EmptyState'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
+import { forgetKeptLists } from '@/hooks/usePostList'
 import { usePeopleList } from '@/hooks/usePeopleList'
 import { socialService } from '@/services/socialService'
 
@@ -31,6 +32,7 @@ export function BlockedPage() {
     setStuck(false)
     try {
       await socialService.unblock(userId)
+      forgetKeptLists()
       const items = list?.items ?? []
       const at = items.findIndex((it) => it.userId === userId)
       if (focused) focusTo.current = (items[at + 1] ?? items[at - 1])?.userId ?? ''

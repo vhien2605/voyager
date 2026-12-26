@@ -150,7 +150,10 @@ test('TC-007 mời, chấp nhận rồi huỷ kết bạn giữa hai người', 
   await other.keyboard.press('Enter')
   await expect(other.getByRole('button', { name: 'Huỷ lời mời' })).toBeVisible()
 
-  await page.getByRole('link', { name: 'Bạn bè' }).click()
+  await page
+    .getByRole('navigation', { name: 'Chính' })
+    .getByRole('link', { name: 'Bạn bè' })
+    .click()
   await expect(page.getByText('Lời mời kết bạn (1)')).toBeVisible()
   await page.screenshot({ path: 'test-results/loi-moi.png' })
   await page.getByRole('button', { name: 'Chấp nhận' }).click()

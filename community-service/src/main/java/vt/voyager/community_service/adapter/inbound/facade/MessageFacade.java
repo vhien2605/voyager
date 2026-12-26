@@ -12,6 +12,7 @@ import vt.voyager.community_service.adapter.inbound.restful.dto.response.SystemR
 import vt.voyager.community_service.application.dto.MessageView;
 import vt.voyager.community_service.application.dto.SentMessage;
 import vt.voyager.community_service.application.port.inbound.MessagePort;
+import vt.voyager.community_service.domain.value.AttachmentKind;
 import vt.voyager.community_service.domain.value.Person;
 import vt.voyager.community_service.domain.value.SystemLine;
 import vt.voyager.community_service.domain.value.UserId;
@@ -32,9 +33,11 @@ public class MessageFacade {
       UUID clientMessageId,
       String text,
       Long replyToSeq,
-      List<UUID> attachmentIds) {
+      List<UUID> attachmentIds,
+      UUID sharedPostId) {
     var check =
-        messages.check(me, conversation, clientMessageId, text, replyToSeq, attachmentIds);
+        messages.check(
+            me, conversation, clientMessageId, text, replyToSeq, attachmentIds, sharedPostId);
     var sent =
         check.stored() != null
             ? new SentMessage(check.stored(), false)
@@ -77,10 +80,19 @@ public class MessageFacade {
                 quote.senderId().value(),
                 quote.text(),
                 quote.recalled(),
-                quote.attachment() == null ? null : quote.attachment().name()),
+                marker(quote.attachment(), quote.post())),
         it.recalled(),
         links.attachments(it.attachments()),
-        system(it.system()));
+        system(it.system()),
+        it.sharedPostId());
+  }
+
+  /** Thứ đứng thay chữ ở trích dẫn và dòng cuối: loại file đầu, hoặc {@code POST} khi mang bài. */
+  static String marker(AttachmentKind file, boolean post) {
+    if (post) {
+      return "POST";
+    }
+    return file == null ? null : file.name();
   }
 
   static MessagePageResponse.PersonResponse person(Person it) {

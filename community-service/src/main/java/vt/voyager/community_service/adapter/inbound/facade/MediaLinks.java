@@ -15,6 +15,7 @@ import vt.voyager.community_service.adapter.inbound.restful.dto.response.Attachm
 import vt.voyager.community_service.application.dto.AttachmentView;
 import vt.voyager.community_service.domain.value.AttachmentKind;
 import vt.voyager.community_service.domain.value.AttachmentStatus;
+import vt.voyager.community_service.adapter.inbound.restful.dto.response.PostResponse;
 
 /**
  * Signed link, nơi duy nhất giữ luật giờ và chữ ký; {@code infra/cdn/s3.js} kiểm đúng luật này. Link
@@ -47,6 +48,23 @@ public class MediaLinks {
         it.error() == null ? null : it.error().name(),
         ready ? link(it.assetId(), video ? "poster.jpg" : "480.jpg") : null,
         ready ? link(it.assetId(), video ? "720.mp4" : "2048.jpg") : null);
+  }
+
+  /** File của bài viết có thêm cỡ 1080 cho bảng tin; video không có cỡ giữa. */
+  public PostResponse.File postFile(AttachmentView it) {
+    var chat = attachment(it);
+    boolean picture = it.status() == AttachmentStatus.READY && it.kind() == AttachmentKind.IMAGE;
+    return new PostResponse.File(
+        chat.id(),
+        chat.kind(),
+        chat.status(),
+        chat.width(),
+        chat.height(),
+        chat.durationMs(),
+        chat.error(),
+        chat.small(),
+        picture ? link(it.assetId(), "1080.jpg") : null,
+        chat.large());
   }
 
   public String link(UUID assetId, String variant) {

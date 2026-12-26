@@ -226,7 +226,8 @@ test('TC-041 gửi lại khi lỗi, bị huỷ kết bạn và bị chặn thì 
   await expect(failed).toBeVisible()
   await again.click()
   await expect(failed).toHaveCount(0)
-  expect(keys).toHaveLength(2)
+  // Dòng báo lỗi mất ngay khi bấm, yêu cầu gửi lại đi sau đó một chút.
+  await expect.poll(() => keys.length).toBe(2)
   expect(keys[1]).toBe(keys[0])
   await an.page.unroute(/\/messages(\?|$)/)
   await exactlyOnce('mất phản hồi')
@@ -250,7 +251,8 @@ test('TC-041 gửi lại khi lỗi, bị huỷ kết bạn và bị chặn thì 
   await an.page.context().setOffline(false)
   await again.click()
   await expect(failed).toHaveCount(0)
-  expect(keys).toHaveLength(2)
+  // Dòng báo lỗi mất ngay khi bấm, yêu cầu gửi lại đi sau đó một chút.
+  await expect.poll(() => keys.length).toBe(2)
   expect(keys[1]).toBe(keys[0])
   await exactlyOnce('mất mạng')
 

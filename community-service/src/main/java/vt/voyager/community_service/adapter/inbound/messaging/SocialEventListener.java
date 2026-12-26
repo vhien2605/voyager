@@ -91,6 +91,16 @@ public class SocialEventListener {
     String type = envelope.required("type").asString();
     JsonNode it = envelope.required("payload");
     return switch (type) {
+      case "social.friend.accepted" -> {
+        UUID from = id(it, "fromId");
+        UUID to = id(it, "toId");
+        yield () -> events.relationshipBegan(from, to);
+      }
+      case "social.user.followed" -> {
+        UUID follower = id(it, "followerId");
+        UUID followee = id(it, "followeeId");
+        yield () -> events.relationshipBegan(follower, followee);
+      }
       case "social.friend.removed" -> {
         UUID one = id(it, "userA");
         UUID other = id(it, "userB");

@@ -31,6 +31,7 @@ const TYPES = [
   'chat.changed',
   'chat.conversation',
   'chat.receipts',
+  'post.changed',
 ]
 const REMEMBERED = 200
 

@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import vt.voyager.user_service.adapter.inbound.facade.InternalSocialFacade;
+import vt.voyager.user_service.adapter.inbound.restful.dto.response.CircleResponse;
 import vt.voyager.user_service.adapter.inbound.restful.dto.response.MessageableResponse;
 import vt.voyager.user_service.adapter.inbound.restful.dto.response.UserSummaryResponse;
 
@@ -27,6 +28,11 @@ public class InternalSocialController {
   @GetMapping("/social/users/{userId}/friend-ids")
   public List<UUID> friendIds(@PathVariable UUID userId) {
     return facade.friendIds(userId);
+  }
+
+  @GetMapping("/social/users/{userId}/circle")
+  public CircleResponse circle(@PathVariable UUID userId) {
+    return facade.circle(userId);
   }
 
   @GetMapping("/social/users/{userId}/messageable")

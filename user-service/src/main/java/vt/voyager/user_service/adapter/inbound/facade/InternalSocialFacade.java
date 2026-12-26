@@ -5,10 +5,12 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
+import vt.voyager.user_service.adapter.inbound.restful.dto.response.CircleResponse;
 import vt.voyager.user_service.adapter.inbound.restful.dto.response.MessageableResponse;
 import vt.voyager.user_service.adapter.inbound.restful.dto.response.PublicAvatarResponse;
 import vt.voyager.user_service.adapter.inbound.restful.dto.response.UserSummaryResponse;
 import vt.voyager.user_service.application.port.inbound.InternalSocialPort;
+import vt.voyager.user_service.domain.value.UserId;
 
 @Component
 @RequiredArgsConstructor
@@ -34,6 +36,13 @@ public class InternalSocialFacade {
   }
 
   @Transactional(readOnly = true)
+  public CircleResponse circle(UUID user) {
+    var circle = social.circle(user);
+    return new CircleResponse(
+        values(circle.friends()), values(circle.following()), values(circle.blocked()));
+  }
+
+  @Transactional(readOnly = true)
   public List<MessageableResponse> messageable(UUID user, List<UUID> others) {
     return social.messageable(user, others).stream()
         .map(it -> new MessageableResponse(it.userId().value(), it.allowed(), it.blockedByMe()))
@@ -43,5 +52,9 @@ public class InternalSocialFacade {
   @Transactional
   public void purgeInvitationLog() {
     social.purgeInvitationLog();
+  }
+
+  private static List<UUID> values(List<UserId> users) {
+    return users.stream().map(UserId::value).toList();
   }
 }

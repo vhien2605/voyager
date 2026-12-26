@@ -9,6 +9,7 @@ import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.node.ObjectNode;
 
 /** TC-020 và TC-021 của M16, phần phía server. */
 class RealtimeIntegrationTest extends RealtimeTestSupport {
@@ -66,8 +67,10 @@ class RealtimeIntegrationTest extends RealtimeTestSupport {
       assertThat(created).hasSize(1);
       assertThat(created.getFirst().get("v").asInt()).isEqualTo(1);
       assertThat(created.getFirst().get("id").asString()).isNotBlank();
-      // Cùng hình dạng với một dòng của GET /api/notifications.
-      assertThat(created.getFirst().get("data")).isEqualTo(items(bell(binh, "")).getFirst());
+      // Cùng hình dạng với một dòng của GET /api/notifications, thêm merged.
+      var data = (ObjectNode) created.getFirst().get("data").deepCopy();
+      assertThat(data.remove("merged").asBoolean()).isFalse();
+      assertThat(data).isEqualTo(items(bell(binh, "")).getFirst());
     }
     assertThat(tabs.get(0).messages.getFirst().get("id"))
         .isEqualTo(tabs.get(1).messages.getFirst().get("id"));

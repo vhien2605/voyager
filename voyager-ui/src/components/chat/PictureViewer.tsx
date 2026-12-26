@@ -1,8 +1,10 @@
-import { useLayoutEffect, useRef, type KeyboardEvent } from 'react'
+import { useLayoutEffect, useRef, type KeyboardEvent, type TouchEvent } from 'react'
 import { RemoteImage } from '@/components/chat/RemoteImage'
-import { VideoPlayer } from '@/components/chat/VideoPlayer'
-import type { Attachment, ChatMessage } from '@/types/api'
+import { VideoPlayer, type Renew, type Viewable } from '@/components/chat/VideoPlayer'
 import { messageTime } from '@/utils/chat'
+
+/** Vuốt ngang xa chừng này (px của ngón tay) thì sang mục khác. */
+const SWIPE = 50
 
 const BUTTON =
   'grid size-10 shrink-0 cursor-pointer place-items-center rounded-full text-white hover:bg-white/15 focus-visible:shadow-focus focus-visible:outline-none aria-disabled:cursor-default aria-disabled:opacity-30'
@@ -19,13 +21,14 @@ export function PictureViewer({
   onJump,
   opener,
   fallback,
+  swipe,
 }: {
-  items: Attachment[]
+  items: Viewable[]
   /** Ảnh đang xem, phải có trong `items`. */
   id: string
   sender?: string
   sentAt?: string
-  renew: () => Promise<ChatMessage | undefined>
+  renew: Renew
   onShow: (id: string) => void
   onClose: () => void
   onJump?: () => void
@@ -33,6 +36,8 @@ export function PictureViewer({
   opener: HTMLElement
   /** Khi ảnh đã bấm không còn. */
   fallback: () => HTMLElement | null | undefined
+  /** Vuốt ngang để sang mục khác. */
+  swipe?: boolean
 }) {
   const box = useRef<HTMLDialogElement>(null)
   const at = items.findIndex((it) => it.id === id)
@@ -70,6 +75,23 @@ export function PictureViewer({
     event.preventDefault()
   }
 
+  const touched = useRef<{ x: number; y: number }>(undefined)
+  const touchStart = (event: TouchEvent) => {
+    const finger = event.touches[0]
+    // Hai ngón là phóng to; trên video thì vuốt là tua.
+    const free = event.touches.length === 1 && (event.target as Element).tagName !== 'VIDEO'
+    touched.current = free ? { x: finger.clientX, y: finger.clientY } : undefined
+  }
+  const touchEnd = (event: TouchEvent) => {
+    const from = touched.current
+    if (!from) return
+    const { clientX, clientY } = event.changedTouches[0]
+    const across = clientX - from.x
+    if (Math.abs(across) > SWIPE && Math.abs(across) > Math.abs(clientY - from.y)) {
+      move(across < 0 ? 1 : -1)
+    }
+  }
+
   const arrow = (step: number, label: string, icon: string) =>
     items.length > 1 && (
       <button
@@ -91,6 +113,8 @@ export function PictureViewer({
       ref={box}
       aria-label={video ? 'Xem video' : 'Xem ảnh'}
       onKeyDown={key}
+      onTouchStart={swipe ? touchStart : undefined}
+      onTouchEnd={swipe ? touchEnd : undefined}
       onCancel={(event) => {
         event.preventDefault()
         onClose()

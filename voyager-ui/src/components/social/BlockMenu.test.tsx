@@ -1,8 +1,10 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BlockMenu } from '@/components/social/BlockMenu'
+import { forgetKeptLists } from '@/hooks/usePostList'
 import { socialService } from '@/services/socialService'
 
+vi.mock('@/hooks/usePostList', () => ({ forgetKeptLists: vi.fn() }))
 vi.mock('@/services/socialService', () => ({ socialService: { block: vi.fn() } }))
 const block = vi.mocked(socialService.block)
 const done = vi.fn()
@@ -26,6 +28,7 @@ describe('BlockMenu', () => {
 
     await waitFor(() => expect(done).toHaveBeenCalled())
     expect(block).toHaveBeenCalledWith('7')
+    expect(forgetKeptLists).toHaveBeenCalled()
   })
 
   it('closes with Escape without blocking', () => {

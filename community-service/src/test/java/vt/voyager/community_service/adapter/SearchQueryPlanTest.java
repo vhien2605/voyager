@@ -1,7 +1,10 @@
 package vt.voyager.community_service.adapter;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 import com.zaxxer.hikari.HikariDataSource;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -16,11 +19,13 @@ import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.testcontainers.postgresql.PostgreSQLContainer;
-import static org.assertj.core.api.Assertions.assertThat;
 import vt.voyager.community_service.adapter.outbound.persistence.repository.ConversationQueryAdapter;
 import vt.voyager.community_service.adapter.outbound.persistence.repository.ConversationRepositoryImpl;
 import vt.voyager.community_service.adapter.outbound.persistence.repository.SearchQueryAdapter;
 import vt.voyager.community_service.application.usecase.SearchUseCase;
+import vt.voyager.community_service.domain.port.UserDirectoryPort;
+import vt.voyager.community_service.domain.value.Person;
+import vt.voyager.community_service.domain.value.UserId;
 
 /**
  * TC-034: tìm trong 1 triệu tin của 5.000 cuộc, đúng các câu lệnh của use case. Chỉ chạy khi gọi
@@ -100,7 +105,18 @@ class SearchQueryPlanTest {
         new ConversationRepositoryImpl(jdbc),
         new ConversationQueryAdapter(jdbc),
         new SearchQueryAdapter(jdbc, new DataSourceTransactionManager(dataSource)),
-        ids -> Map.of());
+        // Tìm kiếm chỉ dùng find.
+        new UserDirectoryPort() {
+          @Override
+          public Map<UserId, Person> find(Collection<UserId> users) {
+            return Map.of();
+          }
+
+          @Override
+          public Map<UserId, Person> require(Collection<UserId> users) {
+            throw new UnsupportedOperationException();
+          }
+        });
   }
 
   /** Một người, một kết nối, 12 lần: PostgreSQL có thể đổi sang kế hoạch chung sau lần thứ 10. */

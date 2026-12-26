@@ -88,6 +88,8 @@ abstract class RealtimeTestSupport extends NotificationTestSupport {
     final List<JsonNode> messages = new CopyOnWriteArrayList<>();
     /** Tin presence.* giữ riêng, để test chuông chỉ đếm tin chuông. */
     final List<JsonNode> presence = new CopyOnWriteArrayList<>();
+    /** Giờ nhận từng tin notification.created, cùng thứ tự với {@code of("notification.created")}. */
+    final List<Long> createdTimes = new CopyOnWriteArrayList<>();
     final CompletableFuture<Integer> closed = new CompletableFuture<>();
     private final StringBuilder part = new StringBuilder();
 
@@ -103,6 +105,9 @@ abstract class RealtimeTestSupport extends NotificationTestSupport {
       part.append(data);
       if (last) {
         JsonNode message = BROWSER.readTree(part.toString());
+        if (message.get("type").asString().equals("notification.created")) {
+          createdTimes.add(System.nanoTime());
+        }
         (message.get("type").asString().startsWith("presence.") ? presence : messages).add(message);
         part.setLength(0);
       }

@@ -12,7 +12,7 @@ import {
   tray,
   viewer,
 } from './pictures'
-import { clip, playButton, sendVideo, tooHeavy, videoTray } from './videos'
+import { clip, moving, playButton, sendVideo, tooHeavy, videoTray } from './videos'
 
 /** Cần cả stack: community-service, media-worker, RustFS và CDN. */
 const WIDTHS = [390, 900, 1366, 1920, 2560]
@@ -288,16 +288,6 @@ test('TC-037 và TC-042 khay, ảnh lớn và cột ảnh ở năm bề rộng, 
     if (narrow) await an.page.keyboard.press('Escape')
   }
 })
-
-/** Chờ tới khi hình chạy quá giây `past`. */
-async function moving(player: Locator, past: number) {
-  await expect
-    .poll(() => player.evaluate((it: HTMLVideoElement) => (it.seeking ? 0 : it.currentTime)), {
-      intervals: [50],
-      timeout: 15_000,
-    })
-    .toBeGreaterThan(past)
-}
 
 test('TC-020 video quá nặng, quá dài bị từ chối trước khi tải; video tốt phát được', async ({
   page,

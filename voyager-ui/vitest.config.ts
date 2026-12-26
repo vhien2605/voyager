@@ -11,7 +11,7 @@ export default defineConfig({
     maxWorkers: 4,
     coverage: {
       provider: 'v8',
-      // Mã mới của TASK-002; khung sẵn có được đo khi sửa tới.
+      // Mã mới từ TASK-002; khung sẵn có được đo khi sửa tới.
       include: [
         'src/services/**',
         'src/contexts/**',
@@ -31,6 +31,12 @@ export default defineConfig({
         'src/hooks/useChatStore.ts',
         'src/components/common/ShortNotice.tsx',
         'src/utils/chat.ts',
+        'src/components/common/ConfirmDialog.tsx',
+        'src/components/post/**',
+        'src/hooks/useComments.ts',
+        'src/hooks/usePostList.ts',
+        'src/hooks/useReaction.ts',
+        'src/pages/Post/**',
       ],
       thresholds: { lines: 90 },
     },

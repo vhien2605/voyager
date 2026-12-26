@@ -20,19 +20,21 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import tools.jackson.databind.json.JsonMapper;
+import vt.voyager.community_service.domain.exception.DependencyUnavailableException;
 import vt.voyager.community_service.domain.port.UserDirectoryPort;
 import vt.voyager.community_service.domain.value.Person;
 import vt.voyager.community_service.domain.value.UserId;
 
 /**
- * Tên và ảnh từ API nội bộ của user-service, cache Redis 60 giây. Redis ngừng thì hỏi thẳng;
- * user-service không trả lời thì thiếu tên chứ không lỗi.
+ * Tên và ảnh từ API nội bộ của user-service, cache Redis 55 giây (cộng thời gian gọi vẫn dưới 60).
+ * Redis ngừng thì hỏi thẳng. user-service không trả lời thì {@link #find} thiếu tên chứ không lỗi,
+ * còn {@link #require} báo lỗi.
  */
 @Slf4j
 @Component
 @RequiredArgsConstructor
 public class UserDirectoryClient implements UserDirectoryPort {
-  private static final Duration TTL = Duration.ofSeconds(60);
+  private static final Duration TTL = Duration.ofSeconds(55);
   private static final Duration MAX_WAIT = Duration.ofMillis(500);
   private static final String KEY = "community:user-summary:";
   private static final int MAX_IDS = 100;
@@ -54,6 +56,21 @@ public class UserDirectoryClient implements UserDirectoryPort {
   @Override
   public Map<UserId, Person> find(Collection<UserId> users) {
     var found = new HashMap<UserId, Person>();
+    lookUp(users, found);
+    return found;
+  }
+
+  @Override
+  public Map<UserId, Person> require(Collection<UserId> users) {
+    var found = new HashMap<UserId, Person>();
+    if (!lookUp(users, found)) {
+      throw new DependencyUnavailableException(new IllegalStateException("Chưa hỏi được tên"));
+    }
+    return found;
+  }
+
+  /** Điền người hỏi được vào {@code found}; {@code false} khi còn người chưa hỏi được. */
+  private boolean lookUp(Collection<UserId> users, Map<UserId, Person> found) {
     var missing = new ArrayList<UserId>();
     var ids = List.copyOf(users);
     List<String> cached = cached(ids);
@@ -66,16 +83,17 @@ public class UserDirectoryClient implements UserDirectoryPort {
       }
     }
     // API nhận tối đa 100 id; một trang có System line có thể cần nhiều hơn.
+    boolean all = true;
     for (int from = 0; from < missing.size(); from += MAX_IDS) {
-      ask(missing.subList(from, Math.min(from + MAX_IDS, missing.size())), found);
+      all &= ask(missing.subList(from, Math.min(from + MAX_IDS, missing.size())), found);
     }
-    return found;
+    return all;
   }
 
-  private void ask(List<UserId> ids, Map<UserId, Person> found) {
+  private boolean ask(List<UserId> ids, Map<UserId, Person> found) {
     List<Summary> answers = summaries(ids);
     if (answers == null) {
-      return;
+      return false;
     }
     var entries = new HashMap<UserId, String>();
     ids.forEach(id -> entries.put(id, ABSENT));
@@ -85,6 +103,7 @@ public class UserDirectoryClient implements UserDirectoryPort {
       entries.put(person.userId(), json.writeValueAsString(answer));
     }
     remember(entries);
+    return true;
   }
 
   /** {@code null} khi không hỏi được; lúc đó không nhớ gì. */

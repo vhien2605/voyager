@@ -56,7 +56,8 @@ public class MessageController {
             body.clientMessageId(),
             body.text(),
             body.replyToSeq(),
-            body.attachmentIds());
+            body.attachmentIds(),
+            body.sharedPostId());
     return ResponseEntity.status(sent.created() ? HttpStatus.CREATED : HttpStatus.OK)
         .body(sent.message());
   }
