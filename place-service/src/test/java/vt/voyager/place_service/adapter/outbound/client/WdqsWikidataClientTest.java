@@ -22,6 +22,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import vt.voyager.place_service.domain.exception.WikidataRateLimitedException;
 import vt.voyager.place_service.domain.exception.WikidataUnavailableException;
+import vt.voyager.place_service.domain.value.CommonsFileName;
 import vt.voyager.place_service.domain.value.WikidataEntity;
 
 /** TC-025, phần adapter: User-Agent, truy vấn theo lô, 429/503 và Retry-After, lỗi khác. */
@@ -106,6 +107,35 @@ class WdqsWikidataClientTest {
     assertThat(UA).startsWith("Voyager/");
     assertThat(queries).hasSize(1);
     assertThat(queries.getFirst()).contains("wd:Q10 wd:Q11 wd:Q12").contains("\"vi\"");
+  }
+
+  /** TC-007 kết quả 4 và 5 (place-coverage): truy vấn có P18; mọi giá trị P18 được giữ. */
+  @Test
+  void readsEveryP18ImageOfAnItem() {
+    next.set(
+        Response.ok(
+            """
+            {"results":{"bindings":[
+              {"item":{"type":"uri","value":"http://www.wikidata.org/entity/Q10"},
+               "labelVi":{"type":"literal","value":"Cầu Rồng"},
+               "image":{"type":"uri","value":"http://commons.wikimedia.org/wiki/Special:FilePath/A.jpg"}},
+              {"item":{"type":"uri","value":"http://www.wikidata.org/entity/Q10"},
+               "labelVi":{"type":"literal","value":"Cầu Rồng"},
+               "image":{"type":"uri","value":"http://commons.wikimedia.org/wiki/Special:FilePath/B%20c.jpg"}},
+              {"item":{"type":"uri","value":"http://www.wikidata.org/entity/Q10"},
+               "image":{"type":"uri","value":"http://example.com/x.jpg"}},
+              {"item":{"type":"uri","value":"http://www.wikidata.org/entity/Q11"},
+               "image":{"type":"uri","value":"http://commons.wikimedia.org/wiki/Special:FilePath/Only.png"}}
+            ]}}
+            """));
+
+    Map<String, WikidataEntity> found = client.fetch(new LinkedHashSet<>(List.of("Q10", "Q11")));
+
+    assertThat(queries.getFirst()).contains("wdt:P18");
+    assertThat(found.get("Q10").labelVi()).isEqualTo("Cầu Rồng");
+    assertThat(found.get("Q10").imageFiles()).extracting(CommonsFileName::title).containsExactly("A.jpg", "B c.jpg");
+    assertThat(found.get("Q11").labelVi()).isNull();
+    assertThat(found.get("Q11").imageFiles()).extracting(CommonsFileName::title).containsExactly("Only.png");
   }
 
   @Test

@@ -18,6 +18,30 @@ test.describe('place-coverage', () => {
     }
     await filters.getByRole('checkbox', { name: 'Làng bản' }).check()
     await expect(page).toHaveURL(/[?&]category=VILLAGE/)
-    await expect(page.getByRole('link', { name: /Lô Lô Chải/ })).toBeVisible()
+    const place = page.getByRole('link', { name: /Lô Lô Chải/ })
+    await expect(place).toBeVisible()
+
+    // (2) Ảnh tự soạn: resolver đọc metadata từ Commons giả, job ảnh tải về bucket (≤ 120 s).
+    await place.click()
+    await expect(page.getByRole('heading', { name: 'Lô Lô Chải' })).toBeVisible()
+    const credit = page.getByText(/Ảnh: NKSTTSSHNVN/)
+    await expect(async () => {
+      await page.reload()
+      await expect(credit).toBeVisible({ timeout: 2_000 })
+    }).toPass({ timeout: 120_000, intervals: [3_000] })
+    const figure = page.locator('figure').filter({ has: credit })
+    await expect(figure.getByRole('link', { name: 'CC BY-SA 4.0' })).toHaveAttribute(
+      'href',
+      'https://creativecommons.org/licenses/by-sa/4.0/',
+    )
+    await expect(figure.getByRole('link', { name: 'Nguồn' })).toHaveAttribute(
+      'href',
+      /^http:\/\/127\.0\.0\.1:18089\/wiki\/File:/,
+    )
+    await expect(figure.getByRole('img', { name: 'Lô Lô Chải' })).toHaveAttribute(
+      'src',
+      /voyager-places/,
+    )
+    await expect(page.getByRole('link', { name: '© OpenStreetMap contributors' })).toBeVisible()
   })
 })

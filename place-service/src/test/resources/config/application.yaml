@@ -8,3 +8,6 @@ voyager:
   wikidata:
     enabled: false
     endpoint: http://127.0.0.1:9/sparql
+  commons:
+    enabled: false
+    endpoint: http://127.0.0.1:9/w/api.php

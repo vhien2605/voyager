@@ -22,8 +22,10 @@ import vt.voyager.place_service.domain.exception.WikidataUnavailableException;
 import vt.voyager.place_service.domain.port.TransactionRunner;
 import vt.voyager.place_service.domain.port.WikidataClient;
 import vt.voyager.place_service.domain.repository.WikidataEnrichmentRepository;
+import vt.voyager.place_service.domain.value.CommonsFileName;
 import vt.voyager.place_service.domain.value.DataSource;
 import vt.voyager.place_service.domain.value.EnrichmentItem;
+import vt.voyager.place_service.domain.value.PhotoCandidateSource;
 import vt.voyager.place_service.domain.value.PlaceId;
 import vt.voyager.place_service.domain.value.WikidataEntity;
 
@@ -51,7 +53,24 @@ class WikidataEnrichmentUseCaseTest {
           return work.get();
         }
       };
-  final WikidataEnrichmentUseCase useCase = new WikidataEnrichmentUseCase(queue, client, tx, clock);
+  final CommonsPhotoResolverUseCaseTest.FakeQueue photos = new CommonsPhotoResolverUseCaseTest.FakeQueue();
+  final WikidataEnrichmentUseCase useCase = new WikidataEnrichmentUseCase(queue, photos, client, tx, clock);
+
+  /** TC-007 (place-coverage): mọi giá trị P18 thành Photo Candidate {@code WIKIDATA_P18}. */
+  @Test
+  void everyP18ImageBecomesAPhotoCandidate() {
+    queue.add(new EnrichmentItem(A, "Q10", 0, "Cầu Rồng", true, null));
+    var images = List.of(CommonsFileName.parse("A.jpg").orElseThrow(), CommonsFileName.parse("B.jpg").orElseThrow());
+    answer = qids -> Map.of("Q10", new WikidataEntity(null, null, images));
+
+    useCase.runOnce();
+
+    assertThat(photos.rows.values())
+        .extracting(r -> r.candidate.file().title(), r -> r.candidate.source(), r -> r.candidate.placeId())
+        .containsExactlyInAnyOrder(
+            org.assertj.core.groups.Tuple.tuple("A.jpg", PhotoCandidateSource.WIKIDATA_P18, A),
+            org.assertj.core.groups.Tuple.tuple("B.jpg", PhotoCandidateSource.WIKIDATA_P18, A));
+  }
 
   @Test
   void tc024_fillsDescriptionAndAccentedNameButNeverASeedField() {

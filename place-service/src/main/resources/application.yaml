@@ -34,6 +34,8 @@ voyager:
       interval: ${VOYAGER_PHOTOS_IMPORT_INTERVAL:10m}
       # Liên hệ cho User-Agent theo chính sách Wikimedia; đặt trong infra/.env.
       contact: ${PHOTO_IMPORT_CONTACT:}
+      # Rỗng: mọi nguồn. e2e đặt về server Commons giả (C-18).
+      allowed-url-prefixes: ${VOYAGER_PHOTOS_IMPORT_ALLOWED_URL_PREFIXES:}
   # Ảnh Google cho HOTEL, RESTAURANT, CAFE thiếu ảnh CC (ADR-006). Không có key thì tắt.
   google:
     api-key: ${GOOGLE_PLACES_API_KEY:}
@@ -59,6 +61,15 @@ voyager:
     endpoint: ${VOYAGER_WIKIDATA_ENDPOINT:https://query.wikidata.org/sparql}
     poll-interval: 5s
     timeout: 30s
+  # CommonsPhotoResolver (place-coverage ADR-019): metadata và giấy phép của ảnh Commons.
+  commons:
+    enabled: ${VOYAGER_COMMONS_ENABLED:true}
+    endpoint: ${VOYAGER_COMMONS_ENDPOINT:https://commons.wikimedia.org/w/api.php}
+    poll-interval: 5s
+    timeout: 30s
+    # Mọi URL ảnh phải bắt đầu bằng một tiền tố này (RULE-13). Chỉ e2e đổi sang server giả.
+    allowed-url-prefixes: ${VOYAGER_COMMONS_ALLOWED_URL_PREFIXES:https://commons.wikimedia.org/,https://upload.wikimedia.org/}
+    max-photos-per-place: ${VOYAGER_COMMONS_MAX_PHOTOS_PER_PLACE:20}
 server:
   port: ${PORT:8084}
   # Chỉ nghe trên máy này, giống các service khác: chỉ gateway gọi vào.

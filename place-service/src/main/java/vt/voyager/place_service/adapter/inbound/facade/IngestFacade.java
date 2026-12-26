@@ -2,13 +2,16 @@ package vt.voyager.place_service.adapter.inbound.facade;
 
 import java.util.function.Consumer;
 import org.springframework.stereotype.Component;
+import vt.voyager.place_service.application.port.inbound.CommonsPhotoPort;
 import vt.voyager.place_service.application.port.inbound.IngestAdminPort;
 import vt.voyager.place_service.application.port.inbound.IngestWorkerPort;
 import vt.voyager.place_service.application.port.inbound.OdblExportPort;
+import vt.voyager.place_service.application.port.inbound.PhotoCoveragePort;
 import vt.voyager.place_service.application.port.inbound.WikidataEnrichmentPort;
 import vt.voyager.place_service.domain.value.CandidatePage;
 import vt.voyager.place_service.domain.value.IngestRun;
 import vt.voyager.place_service.domain.value.OdblRecord;
+import vt.voyager.place_service.domain.value.PhotoCoverage;
 
 /** Cửa vào application cho lệnh nội bộ và job nạp (C-07). */
 @Component
@@ -17,16 +20,22 @@ public class IngestFacade {
   private final IngestWorkerPort worker;
   private final WikidataEnrichmentPort enrichment;
   private final OdblExportPort odbl;
+  private final CommonsPhotoPort photos;
+  private final PhotoCoveragePort coverage;
 
   public IngestFacade(
       IngestAdminPort admin,
       IngestWorkerPort worker,
       WikidataEnrichmentPort enrichment,
-      OdblExportPort odbl) {
+      OdblExportPort odbl,
+      CommonsPhotoPort photos,
+      PhotoCoveragePort coverage) {
     this.admin = admin;
     this.worker = worker;
     this.enrichment = enrichment;
     this.odbl = odbl;
+    this.photos = photos;
+    this.coverage = coverage;
   }
 
   public IngestRun start(String province) {
@@ -47,6 +56,14 @@ public class IngestFacade {
 
   public boolean enrichOnce() {
     return enrichment.runOnce();
+  }
+
+  public boolean resolvePhotosOnce() {
+    return photos.runOnce();
+  }
+
+  public PhotoCoverage photoCoverage() {
+    return coverage.coverage();
   }
 
   public void exportOdbl(Consumer<OdblRecord> sink) {

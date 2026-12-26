@@ -19,6 +19,7 @@ import vt.voyager.place_service.domain.port.PbfSource;
 import vt.voyager.place_service.domain.port.TransactionRunner;
 import vt.voyager.place_service.domain.repository.IngestCandidateRepository;
 import vt.voyager.place_service.domain.repository.IngestRunRepository;
+import vt.voyager.place_service.domain.repository.PhotoCandidateRepository;
 import vt.voyager.place_service.domain.repository.PlaceWriteRepository;
 import vt.voyager.place_service.domain.repository.RegionRepository;
 import vt.voyager.place_service.domain.repository.WikidataEnrichmentRepository;
@@ -38,6 +39,7 @@ import vt.voyager.place_service.domain.value.NearbyPlace;
 import vt.voyager.place_service.domain.value.OpeningHours;
 import vt.voyager.place_service.domain.value.OpeningHoursParser;
 import vt.voyager.place_service.domain.value.PbfFile;
+import vt.voyager.place_service.domain.value.PhotoCandidateSource;
 import vt.voyager.place_service.domain.value.PlaceField;
 import vt.voyager.place_service.domain.value.PlaceId;
 import vt.voyager.place_service.domain.value.PlaceIdV5;
@@ -63,6 +65,7 @@ public class IngestRunWorker implements IngestWorkerPort {
   private final PlaceWriteRepository places;
   private final RegionRepository regions;
   private final WikidataEnrichmentRepository enrichment;
+  private final PhotoCandidateRepository photos;
   private final PbfSource source;
   private final PbfReader reader;
   private final TransactionRunner tx;
@@ -77,6 +80,7 @@ public class IngestRunWorker implements IngestWorkerPort {
       PlaceWriteRepository places,
       RegionRepository regions,
       WikidataEnrichmentRepository enrichment,
+      PhotoCandidateRepository photos,
       PbfSource source,
       PbfReader reader,
       TransactionRunner tx,
@@ -88,6 +92,7 @@ public class IngestRunWorker implements IngestWorkerPort {
     this.places = places;
     this.regions = regions;
     this.enrichment = enrichment;
+    this.photos = photos;
     this.source = source;
     this.reader = reader;
     this.tx = tx;
@@ -244,6 +249,7 @@ public class IngestRunWorker implements IngestWorkerPort {
         places.insertPlace(id, candidate.name(), province, candidate.destinationCode(), dataDate);
         write(id, candidate, hours, offered, Set.of(), true);
         enrichment.enqueueIfNeeded(id, clock.instant());
+        enqueuePhoto(id, candidate);
         candidates.markOutcome(runId, ref, CandidateOutcome.CREATED, null, id, List.of(), null);
       }
       case MERGED -> {
@@ -253,12 +259,20 @@ public class IngestRunWorker implements IngestWorkerPort {
         write(match.target(), candidate, hours, fields, existing.providers(), false);
         places.touch(match.target());
         enrichment.enqueueIfNeeded(match.target(), clock.instant());
+        enqueuePhoto(match.target(), candidate);
         candidates.markOutcome(
             runId, ref, CandidateOutcome.MERGED, null, match.target(), match.matches(), null);
       }
       default ->
           candidates.markOutcome(
               runId, ref, CandidateOutcome.AMBIGUOUS, match.reason(), null, match.matches(), null);
+    }
+  }
+
+  /** place-coverage FR-003: tên file Commons từ thẻ OSM thành Photo Candidate {@code OSM_TAG}. */
+  private void enqueuePhoto(PlaceId id, IngestCandidate candidate) {
+    if (candidate.commonsFile() != null) {
+      photos.enqueue(id, PhotoCandidateSource.OSM_TAG, candidate.commonsFile(), null, clock.instant());
     }
   }
 

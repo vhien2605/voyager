@@ -116,7 +116,8 @@ public final class DanangMiniFixture {
     // Cầu Rồng là way; node của nó ở trung tâm Đà Nẵng.
     long[] bridge = {1_000_301, 1_000_302};
     w.node(bridge[0], 16.061100, 108.226000).node(bridge[1], 16.061100, 108.228400);
-    w.way(CAU_RONG_WAY, bridge, "man_made", "bridge", "tourism", "attraction", "name", "Cầu Rồng", "wikidata", "Q5305270");
+    w.way(CAU_RONG_WAY, bridge, "man_made", "bridge", "tourism", "attraction", "name", "Cầu Rồng", "wikidata", "Q5305270",
+        "wikimedia_commons", "File:Cau Rong.jpg");
 
     // POI tổng hợp (node thường, không dense).
     w.plainNode(BANH_TRANG_TRAN, 16.068000, 108.215000, "amenity", "restaurant", "name", "Bánh tráng cuốn thịt heo Trần");

@@ -23,6 +23,7 @@ import tools.jackson.databind.json.JsonMapper;
 import vt.voyager.place_service.domain.exception.WikidataRateLimitedException;
 import vt.voyager.place_service.domain.exception.WikidataUnavailableException;
 import vt.voyager.place_service.domain.port.WikidataClient;
+import vt.voyager.place_service.domain.value.CommonsFileName;
 import vt.voyager.place_service.domain.value.WikidataEntity;
 
 /**
@@ -75,10 +76,11 @@ public class WdqsWikidataClient implements WikidataClient {
 
   private static String query(String values) {
     return """
-        SELECT ?item ?labelVi ?descVi WHERE {
+        SELECT ?item ?labelVi ?descVi ?image WHERE {
           VALUES ?item { %s }
           OPTIONAL { ?item rdfs:label ?labelVi FILTER(LANG(?labelVi) = "vi") }
           OPTIONAL { ?item schema:description ?descVi FILTER(LANG(?descVi) = "vi") }
+          OPTIONAL { ?item wdt:P18 ?image }
         }"""
         .formatted(values);
   }
@@ -143,18 +145,25 @@ public class WdqsWikidataClient implements WikidataClient {
       WikidataEntity entity =
           new WikidataEntity(
               row.path("labelVi").path("value").asString(null),
-              row.path("descVi").path("value").asString(null));
-      if (entity.labelVi() != null || entity.descriptionVi() != null) {
+              row.path("descVi").path("value").asString(null),
+              CommonsFileName.fromWikidataUrl(row.path("image").path("value").asString(null)).stream().toList());
+      if (!entity.isEmpty()) {
         found.merge(qid, entity, WdqsWikidataClient::prefer);
       }
     }
     return Map.copyOf(found);
   }
 
-  /** Một mục có thể có nhiều nhãn {@code vi} (vi-VN…): giữ giá trị đầu, bổ sung trường còn thiếu. */
+  /**
+   * Một mục có thể có nhiều nhãn {@code vi} (vi-VN…) và nhiều P18, mỗi tổ hợp là một dòng: giữ nhãn
+   * và mô tả đầu, gộp mọi ảnh theo thứ tự gặp.
+   */
   private static WikidataEntity prefer(WikidataEntity first, WikidataEntity other) {
+    var images = new java.util.ArrayList<>(first.imageFiles());
+    images.addAll(other.imageFiles());
     return new WikidataEntity(
         first.labelVi() != null ? first.labelVi() : other.labelVi(),
-        first.descriptionVi() != null ? first.descriptionVi() : other.descriptionVi());
+        first.descriptionVi() != null ? first.descriptionVi() : other.descriptionVi(),
+        images);
   }
 }

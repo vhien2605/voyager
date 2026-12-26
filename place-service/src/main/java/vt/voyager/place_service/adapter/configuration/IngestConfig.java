@@ -10,15 +10,21 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 import vt.voyager.place_service.adapter.outbound.client.GeofabrikPbfSource;
+import vt.voyager.place_service.adapter.outbound.client.MediaWikiCommonsClient;
 import vt.voyager.place_service.adapter.outbound.client.WdqsWikidataClient;
+import vt.voyager.place_service.application.port.inbound.CommonsPhotoPort;
 import vt.voyager.place_service.application.port.inbound.IngestAdminPort;
 import vt.voyager.place_service.application.port.inbound.IngestWorkerPort;
 import vt.voyager.place_service.application.port.inbound.OdblExportPort;
+import vt.voyager.place_service.application.port.inbound.PhotoCoveragePort;
 import vt.voyager.place_service.application.port.inbound.WikidataEnrichmentPort;
+import vt.voyager.place_service.application.usecase.CommonsPhotoResolverUseCase;
 import vt.voyager.place_service.application.usecase.IngestAdminUseCase;
 import vt.voyager.place_service.application.usecase.IngestRunWorker;
 import vt.voyager.place_service.application.usecase.OdblExportUseCase;
+import vt.voyager.place_service.application.usecase.PhotoCoverageUseCase;
 import vt.voyager.place_service.application.usecase.WikidataEnrichmentUseCase;
+import vt.voyager.place_service.domain.port.CommonsClient;
 import vt.voyager.place_service.domain.port.PbfReader;
 import vt.voyager.place_service.domain.port.PbfSource;
 import vt.voyager.place_service.domain.port.TransactionRunner;
@@ -26,6 +32,8 @@ import vt.voyager.place_service.domain.port.WikidataClient;
 import vt.voyager.place_service.domain.repository.IngestCandidateRepository;
 import vt.voyager.place_service.domain.repository.IngestRunRepository;
 import vt.voyager.place_service.domain.repository.OdblExportRepository;
+import vt.voyager.place_service.domain.repository.PhotoCandidateRepository;
+import vt.voyager.place_service.domain.repository.PhotoCoverageRepository;
 import vt.voyager.place_service.domain.repository.PlaceWriteRepository;
 import vt.voyager.place_service.domain.repository.RegionRepository;
 import vt.voyager.place_service.domain.repository.WikidataEnrichmentRepository;
@@ -37,7 +45,7 @@ import vt.voyager.place_service.domain.value.MatchPolicy;
  * bất kỳ sẽ làm Spring Boot không tạo scheduler mặc định nữa.
  */
 @Configuration
-@EnableConfigurationProperties({IngestProperties.class, WikidataProperties.class})
+@EnableConfigurationProperties({IngestProperties.class, WikidataProperties.class, CommonsProperties.class})
 public class IngestConfig {
   private static final Logger log = LoggerFactory.getLogger(IngestConfig.class);
 
@@ -49,11 +57,14 @@ public class IngestConfig {
     return scheduler;
   }
 
-  /** Một luồng cho Ingest Run, một cho Wikidata Enrichment. */
+  /**
+   * Bốn luồng: Ingest Run, Wikidata Enrichment, CommonsPhotoResolver, Google Link (ADR-023). Một
+   * job chạy lâu không chặn job khác (NFR-002).
+   */
   @Bean
   ThreadPoolTaskScheduler ingestTaskScheduler() {
     var scheduler = new ThreadPoolTaskScheduler();
-    scheduler.setPoolSize(2);
+    scheduler.setPoolSize(4);
     scheduler.setThreadNamePrefix("ingest-");
     return scheduler;
   }
@@ -80,6 +91,7 @@ public class IngestConfig {
       PlaceWriteRepository places,
       RegionRepository regions,
       WikidataEnrichmentRepository enrichment,
+      PhotoCandidateRepository photos,
       PbfSource source,
       PbfReader reader,
       TransactionRunner tx,
@@ -87,7 +99,7 @@ public class IngestConfig {
       MatchPolicy policy,
       IngestProperties ingest) {
     return new IngestRunWorker(
-        runs, candidates, places, regions, enrichment, source, reader, tx, clock, policy, ingest.staleAfter());
+        runs, candidates, places, regions, enrichment, photos, source, reader, tx, clock, policy, ingest.staleAfter());
   }
 
   @Bean
@@ -112,8 +124,33 @@ public class IngestConfig {
 
   @Bean
   WikidataEnrichmentPort wikidataEnrichmentPort(
-      WikidataEnrichmentRepository queue, WikidataClient client, TransactionRunner tx, Clock clock) {
-    return new WikidataEnrichmentUseCase(queue, client, tx, clock);
+      WikidataEnrichmentRepository queue,
+      PhotoCandidateRepository photos,
+      WikidataClient client,
+      TransactionRunner tx,
+      Clock clock) {
+    return new WikidataEnrichmentUseCase(queue, photos, client, tx, clock);
+  }
+
+  @Bean
+  CommonsClient commonsClient(CommonsProperties commons, IngestProperties ingest) {
+    return new MediaWikiCommonsClient(commons.endpoint(), ingest.userAgent(), commons.timeout());
+  }
+
+  @Bean
+  CommonsPhotoPort commonsPhotoPort(
+      PhotoCandidateRepository queue,
+      CommonsClient client,
+      TransactionRunner tx,
+      Clock clock,
+      CommonsProperties commons) {
+    return new CommonsPhotoResolverUseCase(
+        queue, client, tx, clock, commons.maxPhotosPerPlace(), commons.allowedUrlPrefixes(), UUID::randomUUID);
+  }
+
+  @Bean
+  PhotoCoveragePort photoCoveragePort(PhotoCoverageRepository repository, GoogleProperties google) {
+    return new PhotoCoverageUseCase(repository, google.enabled());
   }
 
   @Bean

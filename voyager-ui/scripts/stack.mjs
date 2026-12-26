@@ -17,6 +17,9 @@
  * của /internal/ingest-runs được sinh ngẫu nhiên cho mỗi lần `up`, không lấy INGEST_ADMIN_TOKEN của
  * infra/.env, và được lưu ở .stack/ingest-token để `e2e` chuyển cho Playwright.
  *
+ * place-coverage: script bật thêm Commons giả (scripts/fake-commons.mjs, cổng 18089) và trỏ
+ * CommonsPhotoResolver cùng job tải ảnh của place-service về đó.
+ *
  * STACK_SKIP (biến môi trường, tuỳ chọn): tên service cách nhau bằng dấu phẩy để không bật, ví dụ
  * STACK_SKIP=media-worker khi máy chưa cài FFmpeg. Test cần service bị bỏ qua sẽ fail.
  */
@@ -40,6 +43,8 @@ const INGEST_FIXTURE = join(
   'danang-mini.osm.pbf',
 )
 const IS_WIN = process.platform === 'win32'
+const FAKE_COMMONS_PORT = '18089'
+const FAKE_COMMONS = `http://127.0.0.1:${FAKE_COMMONS_PORT}`
 
 /** Thứ tự khởi động có ý nghĩa: registry trước, rồi các service đăng ký vào nó. */
 const SERVICES = [
@@ -49,12 +54,27 @@ const SERVICES = [
     ready: 'http://localhost:8761/eureka/apps/USER-SERVICE',
     env: { SPRING_PROFILES_ACTIVE: 'development' }, // tài khoản mẫu, như README
   },
+  // Commons giả (place-coverage): metadata, category và ảnh cho e2e, không gọi Commons thật.
+  {
+    name: 'fake-commons',
+    ready: `${FAKE_COMMONS}/health`,
+    command: [process.execPath, [join(UI_DIR, 'scripts', 'fake-commons.mjs'), FAKE_COMMONS_PORT]],
+  },
   {
     name: 'place-service',
     ready: 'http://localhost:8761/eureka/apps/PLACE-SERVICE',
-    // E2E không tải ảnh từ Commons và không gọi Google, kể cả khi infra/.env có key
-    // (ADR-005, ADR-006, C-18): trang chỉ thấy ảnh mặc định.
-    env: { VOYAGER_PHOTOS_IMPORT_ENABLED: 'false', GOOGLE_PLACES_API_KEY: '' },
+    // E2E không gọi Commons thật hay Google, kể cả khi infra/.env có key (ADR-005, ADR-006,
+    // C-18). Resolver và job tải ảnh chỉ được gọi Commons giả; ảnh seed trỏ Commons thật nên
+    // không tải được và trang của chúng vẫn dùng ảnh mặc định.
+    env: {
+      GOOGLE_PLACES_API_KEY: '',
+      VOYAGER_PHOTOS_IMPORT_ENABLED: 'true',
+      VOYAGER_PHOTOS_IMPORT_INTERVAL: '3s',
+      VOYAGER_PHOTOS_IMPORT_ALLOWED_URL_PREFIXES: `${FAKE_COMMONS}/`,
+      VOYAGER_COMMONS_ENABLED: 'true',
+      VOYAGER_COMMONS_ENDPOINT: `${FAKE_COMMONS}/w/api.php`,
+      VOYAGER_COMMONS_ALLOWED_URL_PREFIXES: `${FAKE_COMMONS}/`,
+    },
     prepare: prepareIngest,
   },
   { name: 'media-worker', ready: 'http://localhost:8761/eureka/apps/MEDIA-WORKER' },
@@ -226,16 +246,17 @@ async function start() {
     }
     const extraEnv = svc.prepare ? svc.prepare(childEnv) : {}
     const out = openSync(join(STATE_DIR, 'logs', `${svc.name}.log`), 'w')
-    const cwd = join(ROOT, svc.name)
+    const cwd = svc.command ? UI_DIR : join(ROOT, svc.name)
     // Đường dẫn tuyệt đối: cmd có thể bị cấm tìm lệnh trong thư mục hiện tại
     // (NoDefaultCurrentDirectoryInExePath).
     const mvnw = IS_WIN ? `"${join(cwd, 'mvnw.cmd')}"` : join(cwd, 'mvnw')
-    const child = spawn(mvnw, ['-q', '-ntp', 'spring-boot:run'], {
+    const [cmd, args] = svc.command ?? [mvnw, ['-q', '-ntp', 'spring-boot:run']]
+    const child = spawn(cmd, args, {
       cwd,
       env: { ...childEnv, ...svc.env, ...extraEnv },
       stdio: ['ignore', out, out],
       detached: true,
-      shell: IS_WIN,
+      shell: IS_WIN && !svc.command,
       windowsHide: true,
     })
     child.unref()

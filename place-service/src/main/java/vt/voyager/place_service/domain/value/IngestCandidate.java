@@ -9,7 +9,8 @@ import java.util.regex.Pattern;
 /**
  * POI OSM đã chuẩn hoá, chưa gộp vào danh mục (FR-006). Dữ liệu ngoài là đầu vào không tin cậy
  * (RULE-09): tên, địa chỉ bị giới hạn độ dài, website chỉ {@code http(s)}, ký tự điều khiển bị bỏ.
- * {@code destinationCode} được gán sau khi kiểm ranh giới.
+ * {@code destinationCode} được gán sau khi kiểm ranh giới. {@code commonsFile} là tên file Commons
+ * lấy từ thẻ (place-coverage ADR-020), có thể {@code null}.
  */
 public record IngestCandidate(
     OsmRef osmRef,
@@ -20,7 +21,8 @@ public record IngestCandidate(
     String openingHoursRaw,
     String website,
     String wikidata,
-    String destinationCode) {
+    String destinationCode,
+    CommonsFileName commonsFile) {
 
   public static final int MAX_NAME = 200;
   public static final int MAX_ADDRESS = 300;
@@ -46,7 +48,7 @@ public record IngestCandidate(
 
   public IngestCandidate withDestination(String code) {
     return new IngestCandidate(
-        osmRef, name, categories, coordinates, address, openingHoursRaw, website, wikidata, code);
+        osmRef, name, categories, coordinates, address, openingHoursRaw, website, wikidata, code, commonsFile);
   }
 
   /** {@code coordinates} {@code null} nghĩa là không xác định được toạ độ (way không có node nào). */
@@ -74,7 +76,8 @@ public record IngestCandidate(
             raw,
             website(tags),
             wikidata != null && QID.matcher(wikidata).matches() ? wikidata : null,
-            null));
+            null,
+            CommonsFileName.fromOsmTags(tags).orElse(null)));
   }
 
   /** Toạ độ của way là trung bình các node có toạ độ; không node nào thì {@code null} (EC-006). */

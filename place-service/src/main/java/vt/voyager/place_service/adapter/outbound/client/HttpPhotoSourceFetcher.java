@@ -7,6 +7,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import org.springframework.stereotype.Component;
@@ -28,8 +29,10 @@ public class HttpPhotoSourceFetcher implements PhotoSourceFetcher {
   private final HttpClient http =
       HttpClient.newBuilder().connectTimeout(TIMEOUT).followRedirects(HttpClient.Redirect.NORMAL).build();
   private final String userAgent;
+  private final List<String> allowedPrefixes;
 
   public HttpPhotoSourceFetcher(PhotoImportProperties properties) {
+    this.allowedPrefixes = properties.allowedUrlPrefixes();
     String contact = properties.contact();
     this.userAgent =
         "Voyager-PlaceImporter/1.0" + (contact == null || contact.isBlank() ? "" : " (" + contact + ")");
@@ -37,6 +40,10 @@ public class HttpPhotoSourceFetcher implements PhotoSourceFetcher {
 
   @Override
   public FetchedImage fetch(URI source) {
+    String url = source.toString();
+    if (!allowedPrefixes.isEmpty() && allowedPrefixes.stream().noneMatch(url::startsWith)) {
+      throw new PhotoUnavailableException("Nguồn ảnh không được phép theo cấu hình");
+    }
     var request =
         HttpRequest.newBuilder(source).timeout(TIMEOUT).header("User-Agent", userAgent).GET().build();
     try {

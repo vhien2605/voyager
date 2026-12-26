@@ -12,8 +12,10 @@ import vt.voyager.place_service.domain.exception.WikidataRateLimitedException;
 import vt.voyager.place_service.domain.exception.WikidataUnavailableException;
 import vt.voyager.place_service.domain.port.TransactionRunner;
 import vt.voyager.place_service.domain.port.WikidataClient;
+import vt.voyager.place_service.domain.repository.PhotoCandidateRepository;
 import vt.voyager.place_service.domain.repository.WikidataEnrichmentRepository;
 import vt.voyager.place_service.domain.value.EnrichmentItem;
+import vt.voyager.place_service.domain.value.PhotoCandidateSource;
 import vt.voyager.place_service.domain.value.WikidataEntity;
 
 /**
@@ -29,14 +31,20 @@ public class WikidataEnrichmentUseCase implements WikidataEnrichmentPort {
   static final int MAX_ERROR = 1_000;
 
   private final WikidataEnrichmentRepository queue;
+  private final PhotoCandidateRepository photos;
   private final WikidataClient client;
   private final TransactionRunner tx;
   private final Clock clock;
   private Instant lastRequest;
 
   public WikidataEnrichmentUseCase(
-      WikidataEnrichmentRepository queue, WikidataClient client, TransactionRunner tx, Clock clock) {
+      WikidataEnrichmentRepository queue,
+      PhotoCandidateRepository photos,
+      WikidataClient client,
+      TransactionRunner tx,
+      Clock clock) {
     this.queue = queue;
+    this.photos = photos;
     this.client = client;
     this.tx = tx;
     this.clock = clock;
@@ -68,7 +76,7 @@ public class WikidataEnrichmentUseCase implements WikidataEnrichmentPort {
     }
     for (EnrichmentItem item : batch) {
       try {
-        tx.run(() -> apply(item, found.get(item.qid())));
+        tx.run(() -> apply(item, found.get(item.qid()), now));
       } catch (RuntimeException e) {
         countFailure(item, now, e.getClass().getSimpleName() + ": " + e.getMessage());
       }
@@ -77,8 +85,11 @@ public class WikidataEnrichmentUseCase implements WikidataEnrichmentPort {
   }
 
   /** RULE-01: chỉ điền mô tả còn trống, chỉ đổi tên OSM chưa có dấu; trường seed không đổi. */
-  private void apply(EnrichmentItem item, WikidataEntity entity) {
+  private void apply(EnrichmentItem item, WikidataEntity entity, Instant now) {
     if (entity != null) {
+      // place-coverage FR-004: mọi P18 thành Photo Candidate; cặp đã có thì bỏ qua.
+      entity.imageFiles()
+          .forEach(file -> photos.enqueue(item.placeId(), PhotoCandidateSource.WIKIDATA_P18, file, null, now));
       if (!item.hasDescription() && entity.descriptionVi() != null) {
         queue.fillDescription(item.placeId(), entity.descriptionVi());
       }

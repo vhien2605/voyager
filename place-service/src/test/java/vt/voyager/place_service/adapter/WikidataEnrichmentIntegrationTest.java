@@ -27,6 +27,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import vt.voyager.place_service.adapter.outbound.client.WdqsWikidataClient;
 import vt.voyager.place_service.application.usecase.WikidataEnrichmentUseCase;
 import vt.voyager.place_service.domain.port.TransactionRunner;
+import vt.voyager.place_service.domain.repository.PhotoCandidateRepository;
 import vt.voyager.place_service.domain.repository.PlaceWriteRepository;
 import vt.voyager.place_service.domain.repository.WikidataEnrichmentRepository;
 import vt.voyager.place_service.domain.value.DataSource;
@@ -44,11 +45,14 @@ class WikidataEnrichmentIntegrationTest extends IngestTestSupport {
   @Autowired WikidataEnrichmentRepository queue;
   @Autowired PlaceWriteRepository places;
   @Autowired TransactionRunner tx;
+  @Autowired org.flywaydb.core.Flyway flyway;
+  @Autowired PhotoCandidateRepository photos;
 
   HttpServer wdqs;
   final AtomicReference<String> body = new AtomicReference<>("{\"results\":{\"bindings\":[]}}");
   final AtomicInteger status = new AtomicInteger(200);
   final List<String> userAgents = new ArrayList<>();
+  final List<String> queries = new ArrayList<>();
   final MovableClock clock = new MovableClock(Instant.parse("2026-12-26T01:00:00Z"));
   WikidataEnrichmentUseCase useCase;
 
@@ -59,6 +63,7 @@ class WikidataEnrichmentIntegrationTest extends IngestTestSupport {
         "/sparql",
         exchange -> {
           userAgents.add(exchange.getRequestHeaders().getFirst("User-Agent"));
+          queries.add(java.net.URLDecoder.decode(exchange.getRequestURI().getRawQuery(), StandardCharsets.UTF_8));
           byte[] bytes = body.get().getBytes(StandardCharsets.UTF_8);
           if (status.get() == 429) {
             exchange.getResponseHeaders().add("Retry-After", "120");
@@ -73,7 +78,7 @@ class WikidataEnrichmentIntegrationTest extends IngestTestSupport {
             URI.create("http://127.0.0.1:" + wdqs.getAddress().getPort() + "/sparql"),
             "Voyager/1.0 (place-ingest)",
             Duration.ofSeconds(5));
-    useCase = new WikidataEnrichmentUseCase(queue, client, tx, clock);
+    useCase = new WikidataEnrichmentUseCase(queue, photos, client, tx, clock);
   }
 
   @AfterEach
@@ -156,6 +161,84 @@ class WikidataEnrichmentIntegrationTest extends IngestTestSupport {
     var detail = get("/api/places/" + CAU_RONG_OSM);
     assertThat(detail.statusCode()).isEqualTo(200);
     assertThat(detail.body()).contains("\"name\":\"Cầu Rồng\"", "\"description\":\"cầu ở Đà Nẵng\"");
+  }
+
+  private List<Map<String, Object>> photoCandidates() {
+    return jdbc.queryForList(
+        "select place_id, source, file_title, status from photo_candidates order by file_title");
+  }
+
+  /** TC-007 kết quả 1, 4 (place-coverage). */
+  @Test
+  void tc007_aP18ImageBecomesAPhotoCandidate() {
+    ingestedPlaceWithoutAccents();
+    body.set(
+        """
+        {"results":{"bindings":[
+          {"item":{"value":"http://www.wikidata.org/entity/Q10"},"labelVi":{"value":"Cầu Rồng"},
+           "image":{"value":"http://commons.wikimedia.org/wiki/Special:FilePath/Ch%C3%B9a%20C%E1%BA%A7u.jpg"}}
+        ]}}
+        """);
+
+    useCase.runOnce();
+
+    assertThat(photoCandidates()).singleElement().satisfies(r -> {
+      assertThat(r).containsEntry("place_id", CAU_RONG_OSM.value()).containsEntry("source", "WIKIDATA_P18")
+          .containsEntry("file_title", "Chùa Cầu.jpg").containsEntry("status", "PENDING");
+    });
+    assertThat(queries).singleElement().asString().contains("wdt:P18");
+    assertThat(row(CAU_RONG_OSM.toString())).containsEntry("status", "DONE");
+  }
+
+  /** TC-007 kết quả 2 và 5 (place-coverage). */
+  @Test
+  void tc007_foreignImagesAreIgnored_andEveryCommonsImageCounts() {
+    ingestedPlaceWithoutAccents();
+    body.set(
+        """
+        {"results":{"bindings":[
+          {"item":{"value":"http://www.wikidata.org/entity/Q10"},"image":{"value":"http://example.com/x.jpg"}}
+        ]}}
+        """);
+    useCase.runOnce();
+    assertThat(photoCandidates()).isEmpty();
+    assertThat(row(CAU_RONG_OSM.toString())).containsEntry("status", "DONE");
+
+    jdbc.update("update wikidata_enrichment set status = 'PENDING'");
+    clock.advance(Duration.ofSeconds(5));
+    body.set(
+        """
+        {"results":{"bindings":[
+          {"item":{"value":"http://www.wikidata.org/entity/Q10"},
+           "image":{"value":"http://commons.wikimedia.org/wiki/Special:FilePath/A.jpg"}},
+          {"item":{"value":"http://www.wikidata.org/entity/Q10"},
+           "image":{"value":"http://commons.wikimedia.org/wiki/Special:FilePath/B.jpg"}}
+        ]}}
+        """);
+    useCase.runOnce();
+    assertThat(photoCandidates()).extracting(r -> r.get("file_title")).containsExactly("A.jpg", "B.jpg");
+  }
+
+  /** TC-007 kết quả 3 (place-coverage): V10 đưa Enrichment DONE về PENDING một lần. */
+  @Test
+  void tc007_v10ResetsDoneRows() {
+    flyway.clean();
+    // Chỉ migration có phiên bản tới V9: repeatable (seed, ảnh tự soạn) cần bảng của V10.
+    org.flywaydb.core.Flyway.configure()
+        .configuration(flyway.getConfiguration())
+        .target("9")
+        .repeatableSqlMigrationPrefix("SKIP_")
+        .load()
+        .migrate();
+    tx.run(() -> places.insertPlace(CAU_RONG_OSM, "Cau Rong", "DA_NANG", null, LocalDate.of(2026, 12, 26)));
+    jdbc.update(
+        "insert into wikidata_enrichment (place_id, qid, status, attempts, next_attempt_at)"
+            + " values (?, 'Q10', 'DONE', 2, now() - interval '1 day')",
+        CAU_RONG_OSM.value());
+
+    flyway.migrate();
+
+    assertThat(row(CAU_RONG_OSM.toString())).containsEntry("status", "PENDING").containsEntry("attempts", 0);
   }
 
   @Test

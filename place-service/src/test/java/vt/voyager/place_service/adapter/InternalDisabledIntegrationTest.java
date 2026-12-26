@@ -12,6 +12,7 @@ class InternalDisabledIntegrationTest extends ApiTestSupport {
     assertThat(send("POST", "/internal/ingest-runs").statusCode()).isEqualTo(404);
     assertThat(get("/internal/ingest-runs/x").statusCode()).isEqualTo(404);
     assertThat(get("/internal").statusCode()).isEqualTo(404);
+    assertThat(get("/internal/photo-coverage").statusCode()).isEqualTo(404);
     assertThat(get("/api/places").statusCode()).isEqualTo(200);
   }
 }

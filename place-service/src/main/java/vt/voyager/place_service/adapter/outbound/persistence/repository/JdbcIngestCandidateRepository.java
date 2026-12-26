@@ -19,6 +19,7 @@ import vt.voyager.place_service.domain.value.CandidatePage;
 import vt.voyager.place_service.domain.value.CandidatePair;
 import vt.voyager.place_service.domain.value.CandidateReport;
 import vt.voyager.place_service.domain.value.Coordinates;
+import vt.voyager.place_service.domain.value.CommonsFileName;
 import vt.voyager.place_service.domain.value.IngestCandidate;
 import vt.voyager.place_service.domain.value.OsmRef;
 import vt.voyager.place_service.domain.value.PlaceCategory;
@@ -45,8 +46,8 @@ public class JdbcIngestCandidateRepository implements IngestCandidateRepository 
   public void insertBatch(UUID runId, List<IngestCandidate> candidates) {
     template.batchUpdate(
         "insert into ingest_candidates (run_id, osm_ref, name, categories, latitude, longitude,"
-            + " address, opening_hours_raw, website, wikidata, destination_code)"
-            + " values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) on conflict do nothing",
+            + " address, opening_hours_raw, website, wikidata, destination_code, commons_file)"
+            + " values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) on conflict do nothing",
         candidates,
         candidates.size(),
         (ps, c) -> {
@@ -64,6 +65,7 @@ public class JdbcIngestCandidateRepository implements IngestCandidateRepository 
           ps.setString(9, c.website());
           ps.setString(10, c.wikidata());
           ps.setString(11, c.destinationCode());
+          ps.setString(12, c.commonsFile() == null ? null : c.commonsFile().title());
         });
   }
 
@@ -94,7 +96,7 @@ public class JdbcIngestCandidateRepository implements IngestCandidateRepository 
   public List<StoredCandidate> nextUnprocessed(UUID runId, int limit) {
     return jdbc.sql(
             "select osm_ref, name, name_key, categories, latitude, longitude, address,"
-                + " opening_hours_raw, website, wikidata, destination_code from ingest_candidates"
+                + " opening_hours_raw, website, wikidata, destination_code, commons_file from ingest_candidates"
                 + " where run_id = ? and outcome is null order by osm_ref limit ?")
         .params(runId, limit)
         .query(
@@ -109,7 +111,10 @@ public class JdbcIngestCandidateRepository implements IngestCandidateRepository 
                         rs.getString("opening_hours_raw"),
                         rs.getString("website"),
                         rs.getString("wikidata"),
-                        rs.getString("destination_code")),
+                        rs.getString("destination_code"),
+                        rs.getString("commons_file") == null
+                            ? null
+                            : new CommonsFileName(rs.getString("commons_file"))),
                     rs.getString("name_key")))
         .list();
   }
