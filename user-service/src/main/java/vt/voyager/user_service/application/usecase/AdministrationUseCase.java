@@ -10,6 +10,8 @@ import vt.voyager.user_service.application.dto.ChangeAccountStatusCommand;
 import vt.voyager.user_service.application.dto.SearchAccountsQuery;
 import vt.voyager.user_service.application.port.inbound.AdministrationPort;
 import vt.voyager.user_service.domain.aggregate.AuditEntry;
+import vt.voyager.user_service.domain.event.UserSearchChanged;
+import vt.voyager.user_service.domain.port.EventPublisherPort;
 import vt.voyager.user_service.domain.criteria.AccountCriteria;
 import vt.voyager.user_service.domain.exception.AdminAccessRequiredException;
 import vt.voyager.user_service.domain.exception.IdentityProviderUnavailableException;
@@ -40,6 +42,7 @@ public class AdministrationUseCase implements AdministrationPort {
   private final ActivityRepository activities;
   private final TokenRevocationPort revocations;
   private final Clock clock;
+  private final EventPublisherPort events;
 
   @Override
   public AccountPageResult search(SearchAccountsQuery query) {
@@ -87,7 +90,11 @@ public class AdministrationUseCase implements AdministrationPort {
             locked ? AuditAction.LOCK : AuditAction.UNLOCK,
             null),
         () -> identity.setLocked(new UserId(command.targetId()), locked),
-        () -> accounts.recordLocked(new UserId(command.targetId()), locked),
+        () ->
+            accounts.recordLocked(
+                new UserId(command.targetId()),
+                locked,
+                () -> events.publish(new UserSearchChanged(command.targetId()))),
         locked ? ActivityType.ACCOUNT_LOCKED : ActivityType.ACCOUNT_UNLOCKED,
         locked,
         locked);

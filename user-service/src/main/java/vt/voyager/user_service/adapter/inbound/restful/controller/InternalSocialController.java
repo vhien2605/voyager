@@ -5,6 +5,8 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -14,6 +16,8 @@ import vt.voyager.user_service.adapter.inbound.facade.InternalSocialFacade;
 import vt.voyager.user_service.adapter.inbound.restful.dto.response.CircleResponse;
 import vt.voyager.user_service.adapter.inbound.restful.dto.response.MessageableResponse;
 import vt.voyager.user_service.adapter.inbound.restful.dto.response.UserSummaryResponse;
+import vt.voyager.user_service.adapter.inbound.restful.dto.response.UserCopiesResponse;
+import vt.voyager.user_service.adapter.inbound.restful.dto.request.UserCopiesRequest;
 
 /** Chỉ service gọi được, mỗi đường một scope; gateway không có đường tới đây. */
 @RestController
@@ -31,6 +35,19 @@ public class InternalSocialController {
   @GetMapping("/users/{userId}/feed-profile")
   public FeedProfileResponse feedProfile(@PathVariable UUID userId) {
     return facade.feedProfile(userId);
+  }
+
+  /** Scope riêng: {@code users.index.read}. */
+  @PostMapping("/users/copies")
+  public UserCopiesResponse copies(@RequestBody UserCopiesRequest request) {
+    return facade.userCopies(request.ids());
+  }
+
+  @GetMapping("/users/copies")
+  public UserCopiesResponse copyPage(
+      @RequestParam(required = false) UUID after,
+      @RequestParam(defaultValue = "500") int limit) {
+    return facade.userCopyPage(after, limit);
   }
 
   @GetMapping("/users/locked")

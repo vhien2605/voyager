@@ -18,6 +18,8 @@ import vt.voyager.user_service.application.dto.PutMyPreferencesCommand;
 import vt.voyager.user_service.application.dto.UpdateMyProfileCommand;
 import vt.voyager.user_service.application.port.inbound.ProfileCommandPort;
 import vt.voyager.user_service.domain.aggregate.Profile;
+import vt.voyager.user_service.domain.event.UserSearchChanged;
+import vt.voyager.user_service.domain.port.EventPublisherPort;
 import vt.voyager.user_service.domain.exception.InvalidFieldException;
 import vt.voyager.user_service.domain.exception.ProfileNotFoundException;
 import vt.voyager.user_service.domain.exception.UsernameTakenException;
@@ -45,6 +47,7 @@ public class ProfileCommandUseCase implements ProfileCommandPort {
   private final ProfileAssembler assembler;
   private final ActivityRepository activities;
   private final Clock clock;
+  private final EventPublisherPort events;
 
   @Override
   public ProfileResult updateMyProfile(UpdateMyProfileCommand command) {
@@ -67,6 +70,9 @@ public class ProfileCommandUseCase implements ProfileCommandPort {
       throw new VersionConflictException();
     }
     Profile updated = profiles.update(current.withDetails(details));
+    if (!updated.displayName().equals(current.displayName())) {
+      events.publish(new UserSearchChanged(userId.value()));
+    }
     activities.append(userId, ActivityType.PROFILE_UPDATED, clock.instant());
     return assembler.assemble(updated);
   }
@@ -88,6 +94,7 @@ public class ProfileCommandUseCase implements ProfileCommandPort {
         userId, owned.username(), wanted, now, now.plus(OwnedUsername.HOLD))) {
       throw new UsernameTakenException();
     }
+    events.publish(new UserSearchChanged(userId.value()));
     activities.append(userId, ActivityType.USERNAME_CHANGED, now);
     return assembler.assemble(profile);
   }

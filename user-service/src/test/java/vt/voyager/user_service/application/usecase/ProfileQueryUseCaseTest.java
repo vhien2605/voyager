@@ -118,7 +118,8 @@ class ProfileQueryUseCaseTest {
       new ProfileQueryUseCase(
           repository,
           new ProfileAssembler(
-              noPreferences(), noAvatars(), usernames, new Random(1), Clock.systemUTC()));
+              noPreferences(), noAvatars(), usernames, new Random(1), Clock.systemUTC(),
+              event -> {}));
 
   @Test
   void anEmailOwnedByAnotherUserIsRefused() {

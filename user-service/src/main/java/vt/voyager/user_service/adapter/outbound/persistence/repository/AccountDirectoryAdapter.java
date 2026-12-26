@@ -10,6 +10,8 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.TransactionException;
+import org.springframework.transaction.support.TransactionTemplate;
 import vt.voyager.user_service.domain.criteria.AccountCriteria;
 import vt.voyager.user_service.domain.exception.DirectoryUnavailableException;
 import vt.voyager.user_service.application.port.outbound.AccountDirectoryPort;
@@ -33,6 +35,7 @@ public class AccountDirectoryAdapter implements AccountDirectoryPort {
               row.getBoolean("locked"));
 
   private final NamedParameterJdbcTemplate jdbc;
+  private final TransactionTemplate transaction;
 
   @Override
   public AccountPage search(AccountCriteria criteria) {
@@ -77,10 +80,21 @@ public class AccountDirectoryAdapter implements AccountDirectoryPort {
   }
 
   @Override
-  public void recordLocked(UserId userId, boolean locked) {
-    update(
-        "update users set locked = :locked where user_id = :id",
-        Map.of("id", userId.value(), "locked", locked));
+  public void recordLocked(UserId userId, boolean locked, Runnable alsoInTheSameTransaction) {
+    try {
+      transaction.executeWithoutResult(
+          status -> {
+            int written =
+                jdbc.update(
+                    "update users set locked = :locked where user_id = :id",
+                    Map.of("id", userId.value(), "locked", locked));
+            if (written > 0) {
+              alsoInTheSameTransaction.run();
+            }
+          });
+    } catch (DataAccessException | TransactionException e) {
+      throw new DirectoryUnavailableException(e);
+    }
   }
 
   private void update(String sql, Map<String, Object> values) {

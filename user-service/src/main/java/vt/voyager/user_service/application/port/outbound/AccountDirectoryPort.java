@@ -21,5 +21,9 @@ public interface AccountDirectoryPort {
   // Không đọc rồi ghi nên không lost update; bản sao chỉ để tìm và lọc, không để phân quyền.
   void recordRoleLevel(UserId userId, RoleLevel level);
 
-  void recordLocked(UserId userId, boolean locked);
+  /**
+   * {@code alsoInTheSameTransaction} chạy khi có hồ sơ được ghi, cùng giao dịch: ném lỗi thì cờ
+   * khoá cũng không đổi.
+   */
+  void recordLocked(UserId userId, boolean locked, Runnable alsoInTheSameTransaction);
 }

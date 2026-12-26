@@ -4,12 +4,13 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import vt.voyager.user_service.application.dto.PublicProfile;
+import vt.voyager.user_service.application.dto.UserCopy;
 import vt.voyager.user_service.application.dto.UserSummary;
 import vt.voyager.user_service.domain.value.Connection;
 import vt.voyager.user_service.domain.value.Relationship;
 import vt.voyager.user_service.domain.value.UserId;
 
-/** Mọi truy vấn chỉ trả người mà {@code viewer} được phép tìm thấy. */
+/** Truy vấn nào nhận {@code viewer} thì chỉ trả người họ được phép tìm thấy. */
 public interface PublicProfileQueryPort {
   Optional<PublicProfile> findById(UserId viewer, UserId target);
 
@@ -21,6 +22,15 @@ public interface PublicProfileQueryPort {
    * thường và dấu; không có chính {@code viewer}. Username trùng hẳn đứng đầu, rồi theo tên.
    */
   List<PublicProfile> search(UserId viewer, String text, long offset, int limit);
+
+  /** Trong các mã này, những người {@code viewer} tìm thấy được, không theo thứ tự nào. */
+  List<PublicProfile> findAll(UserId viewer, Collection<UserId> users);
+
+  /** Người có username trong các mã này, kể cả đang bị khoá. */
+  List<UserCopy> copies(Collection<UserId> users);
+
+  /** Như {@link #copies}, theo mã User sau {@code after} nếu có. */
+  List<UserCopy> copiesAfter(UserId after, int limit);
 
   /** Lời mời đang chờ, mới nhất trước; {@code direction} là INCOMING hoặc OUTGOING. */
   List<PublicProfile> requests(UserId viewer, Relationship direction, long offset, int limit);

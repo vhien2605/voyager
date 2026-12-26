@@ -53,6 +53,7 @@ import vt.voyager.recommend_service.domain.repository.SyncMarkRepository;
       "voyager.hashtags.tick=1h",
       // Lượt nào test gọi cũng tới hạn.
       "voyager.hashtags.interval=0s",
+      "voyager.people.tick=1h",
       "voyager.publishing.retry-delay=200ms"
     })
 @Import(TestKeys.class)
@@ -73,6 +74,7 @@ abstract class SearchTestSupport {
   static final RabbitMQContainer RABBIT = new RabbitMQContainer("rabbitmq:4.1-management-alpine");
   static final FakeMessagingService MESSAGING = new FakeMessagingService();
   static final FakeCommunityService COMMUNITY = new FakeCommunityService();
+  static final FakeUserService USERS = new FakeUserService();
 
   static {
     ELASTICSEARCH.start();
@@ -92,6 +94,8 @@ abstract class SearchTestSupport {
         "spring.cloud.discovery.client.simple.instances.messaging-service[0].uri", MESSAGING::url);
     registry.add(
         "spring.cloud.discovery.client.simple.instances.community-service[0].uri", COMMUNITY::url);
+    registry.add(
+        "spring.cloud.discovery.client.simple.instances.user-service[0].uri", USERS::url);
   }
 
   @LocalServerPort int port;

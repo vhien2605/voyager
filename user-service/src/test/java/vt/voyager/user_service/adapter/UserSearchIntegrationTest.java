@@ -3,6 +3,7 @@ package vt.voyager.user_service.adapter;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 import java.net.http.HttpResponse;
@@ -235,7 +236,8 @@ class UserSearchIntegrationTest extends ApiTestSupport {
     assertThat(search(word).statusCode()).isEqualTo(200);
     ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
     ArgumentCaptor<Map<String, ?>> values = ArgumentCaptor.forClass(Map.class);
-    verify(named).query(sql.capture(), values.capture(), any(RowMapper.class));
+    // Câu đọc người đang chặn nhau, rồi câu tìm; captor giữ câu sau cùng.
+    verify(named, times(2)).query(sql.capture(), values.capture(), any(RowMapper.class));
     assertThat(sql.getValue()).contains("user_blocks", "friendships", "fold_text");
     String plan =
         String.join(

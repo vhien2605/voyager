@@ -1,0 +1,23 @@
+{
+  "aliases": {"people": {}},
+  "settings": {
+    "number_of_shards": 1,
+    "number_of_replicas": 0,
+    "refresh_interval": "500ms",
+    "analysis": {
+      "tokenizer": {"pairs": {"type": "ngram", "min_gram": 2, "max_gram": 2, "token_chars": []}},
+      "analyzer": {"pairs": {"type": "custom", "tokenizer": "pairs"}}
+    }
+  },
+  "mappings": {
+    "dynamic": "strict",
+    "_source": {"enabled": false},
+    "properties": {
+      "id": {"type": "keyword"},
+      "nameKey": {"type": "keyword", "fields": {"pairs": {"type": "text", "analyzer": "pairs", "norms": false}}},
+      "username": {"type": "keyword"},
+      "locked": {"type": "boolean"},
+      "writtenAt": {"type": "date"}
+    }
+  }
+}

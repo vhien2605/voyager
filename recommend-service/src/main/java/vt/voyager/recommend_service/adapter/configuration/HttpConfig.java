@@ -51,6 +51,14 @@ public class HttpConfig {
   }
 
   @Bean
+  RestClient userService(
+      BlockingLoadBalancerInterceptor balancer,
+      ClientRegistrationRepository registrations,
+      OAuth2AuthorizedClientService clients) {
+    return client(balancer, registrations, clients, READ_TIMEOUT);
+  }
+
+  @Bean
   RestClient communityActivity(
       BlockingLoadBalancerInterceptor balancer,
       ClientRegistrationRepository registrations,

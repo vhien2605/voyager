@@ -18,6 +18,7 @@ import vt.voyager.user_service.application.port.inbound.CredentialChangePort;
 import vt.voyager.user_service.application.port.inbound.EmailSyncPort;
 import vt.voyager.user_service.application.port.inbound.InternalSocialPort;
 import vt.voyager.user_service.application.port.outbound.CircleQueryPort;
+import vt.voyager.user_service.application.port.outbound.PeopleIndexPort;
 import vt.voyager.user_service.application.port.inbound.ProfileCommandPort;
 import vt.voyager.user_service.application.port.inbound.ProfileQueryPort;
 import vt.voyager.user_service.application.port.inbound.PublicProfilePort;
@@ -64,8 +65,10 @@ public class UseCaseConfig {
       PreferenceRepository preferences,
       AvatarRepository avatars,
       UsernameRepository usernames,
-      Clock clock) {
-    return new ProfileAssembler(preferences, avatars, usernames, new SecureRandom(), clock);
+      Clock clock,
+      EventPublisherPort events) {
+    return new ProfileAssembler(
+        preferences, avatars, usernames, new SecureRandom(), clock, events);
   }
 
   @Bean
@@ -86,9 +89,10 @@ public class UseCaseConfig {
       SocialGraphRepository graph,
       ProfileAssembler assembler,
       ActivityRepository activities,
-      Clock clock) {
+      Clock clock,
+      EventPublisherPort events) {
     return new ProfileCommandUseCase(
-        profiles, preferences, usernames, graph, assembler, activities, clock);
+        profiles, preferences, usernames, graph, assembler, activities, clock, events);
   }
 
   @Bean
@@ -96,8 +100,10 @@ public class UseCaseConfig {
       PublicProfileQueryPort people,
       PreferenceRepository preferences,
       SearchQuotaPort quota,
-      Clock clock) {
-    return new PublicProfileUseCase(people, preferences, quota, clock);
+      Clock clock,
+      CircleQueryPort circles,
+      PeopleIndexPort index) {
+    return new PublicProfileUseCase(people, preferences, quota, clock, circles, index);
   }
 
   @Bean
@@ -154,8 +160,10 @@ public class UseCaseConfig {
       AuditRepository audits,
       ActivityRepository activities,
       TokenRevocationPort revocations,
-      Clock clock) {
-    return new AdministrationUseCase(identity, accounts, audits, activities, revocations, clock);
+      Clock clock,
+      EventPublisherPort events) {
+    return new AdministrationUseCase(
+        identity, accounts, audits, activities, revocations, clock, events);
   }
 
   @Bean
