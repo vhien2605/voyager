@@ -9,6 +9,7 @@ import static vt.voyager.messaging_service.adapter.outbound.persistence.reposito
 import static vt.voyager.messaging_service.adapter.outbound.persistence.repository.MongoCollections.instant;
 import static vt.voyager.messaging_service.adapter.outbound.persistence.repository.MongoCollections.number;
 import static vt.voyager.messaging_service.adapter.outbound.persistence.repository.MongoCollections.putIfPresent;
+import static vt.voyager.messaging_service.adapter.outbound.persistence.repository.MongoCollections.read;
 
 import java.time.Clock;
 import java.util.ArrayList;
@@ -56,8 +57,9 @@ public class ConversationRepositoryImpl implements ConversationRepository {
   public Optional<Conversation> find(ConversationId id) {
     // Document và read_states phải cùng một thời điểm: một giao dịch đọc, hoặc nhập vào giao dịch
     // đang có.
-    return transaction.execute(
-        status ->
+    return read(
+        transaction,
+        () ->
             Optional.ofNullable(mongo.findOne(byId(id), Document.class, CONVERSATIONS))
                 .map(it -> conversation(id, it)));
   }

@@ -8,6 +8,7 @@ import static vt.voyager.messaging_service.adapter.outbound.persistence.reposito
 import static vt.voyager.messaging_service.adapter.outbound.persistence.repository.MongoCollections.READ_STATES;
 import static vt.voyager.messaging_service.adapter.outbound.persistence.repository.MongoCollections.instant;
 import static vt.voyager.messaging_service.adapter.outbound.persistence.repository.MongoCollections.number;
+import static vt.voyager.messaging_service.adapter.outbound.persistence.repository.MongoCollections.read;
 
 import java.util.Collection;
 import java.util.Comparator;
@@ -68,8 +69,9 @@ public class ConversationQueryAdapter implements ConversationQueryPort {
   }
 
   private List<ConversationSummary> summaries(UserId user, Query query) {
-    return transaction.execute(
-        status -> {
+    return read(
+        transaction,
+        () -> {
           var conversations = mongo.find(query, Document.class, CONVERSATIONS);
           if (conversations.isEmpty()) {
             return List.<ConversationSummary>of();
@@ -158,8 +160,9 @@ public class ConversationQueryAdapter implements ConversationQueryPort {
 
   @Override
   public int unreadCount(UserId user) {
-    return transaction.execute(
-        status -> {
+    return read(
+        transaction,
+        () -> {
           var mine = query(where("userId").is(user.value()).and("muted").is(false));
           Map<UUID, Long> read =
               mongo.find(mine, Document.class, READ_STATES).stream()
