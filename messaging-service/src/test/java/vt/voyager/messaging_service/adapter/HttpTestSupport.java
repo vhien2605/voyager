@@ -397,12 +397,21 @@ abstract class HttpTestSupport {
    * tăng, {@code writeConflicts} thì không.
    */
   long conflicts() {
-    var status =
-        mongoClient.getDatabase("admin").runCommand(new Document("serverStatus", 1));
-    return number(
-            status.get("metrics", Document.class).get("operation", Document.class),
-            "writeConflicts")
-        + number(status.get("transactions", Document.class), "totalAborted");
+    return conflicts(mongoClient);
+  }
+
+  /**
+   * Giao dịch chỉ đọc cũng kết thúc bằng abort, nên trừ các abort do client gửi thành công: còn lại
+   * là giao dịch server tự huỷ. Abort gửi cho giao dịch đã bị huỷ thì hỏng, không bị trừ.
+   */
+  static long conflicts(MongoClient client) {
+    var status = client.getDatabase("admin").runCommand(new Document("serverStatus", 1));
+    var metrics = status.get("metrics", Document.class);
+    var sent =
+        metrics.get("commands", Document.class).get("abortTransaction", Document.class);
+    return number(metrics.get("operation", Document.class), "writeConflicts")
+        + number(status.get("transactions", Document.class), "totalAborted")
+        - (number(sent, "total") - number(sent, "failed"));
   }
 
   /**

@@ -1,5 +1,6 @@
 package vt.voyager.messaging_service.adapter.outbound.messaging;
 
+import com.mongodb.ReadConcern;
 import jakarta.annotation.PreDestroy;
 import java.util.Date;
 import java.util.UUID;
@@ -69,11 +70,11 @@ public class RabbitOutboxRelay {
   }
 
   private boolean relayBatch() {
+    // Chỉ phát event đã bền: đọc local thì MongoDB chết ngay sau commit là phát tin rồi mất tin.
+    var oldest = new Query().with(Sort.by("createdAt")).limit(100);
     var pending =
         mongo.find(
-            new Query().with(Sort.by("createdAt")).limit(100),
-            Document.class,
-            MongoCollections.OUTBOX);
+            oldest.withReadConcern(ReadConcern.MAJORITY), Document.class, MongoCollections.OUTBOX);
     if (pending.isEmpty()) {
       return false;
     }

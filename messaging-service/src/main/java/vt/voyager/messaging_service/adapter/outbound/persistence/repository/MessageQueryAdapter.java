@@ -6,6 +6,7 @@ import static vt.voyager.messaging_service.adapter.outbound.persistence.reposito
 import static vt.voyager.messaging_service.adapter.outbound.persistence.repository.MongoCollections.MESSAGES;
 import static vt.voyager.messaging_service.adapter.outbound.persistence.repository.MongoCollections.instant;
 import static vt.voyager.messaging_service.adapter.outbound.persistence.repository.MongoCollections.number;
+import static vt.voyager.messaging_service.adapter.outbound.persistence.repository.MongoCollections.read;
 
 import java.util.Comparator;
 import java.util.List;
@@ -73,8 +74,9 @@ public class MessageQueryAdapter implements MessageQueryPort {
 
   /** Các tin của {@code page} thành màn hình, số tăng dần. */
   private List<MessageView> views(ConversationId conversation, Query page) {
-    return transaction.execute(
-        status -> {
+    return read(
+        transaction,
+        () -> {
           var found = mongo.find(page, Document.class, MESSAGES);
           if (found.isEmpty()) {
             return List.<MessageView>of();
