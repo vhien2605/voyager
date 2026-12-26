@@ -9,8 +9,9 @@ import vt.voyager.place_service.domain.value.PlaceId;
 /** Hàng đợi {@code wikidata_enrichment} và hai lệnh ghi mà Wikidata Enrichment được phép (ADR-016). */
 public interface WikidataEnrichmentRepository {
   /**
-   * Thêm dòng {@code PENDING} khi Place có ref {@code WIKIDATA} mà thiếu mô tả hoặc tên không dấu.
-   * Dòng đã có (kể cả {@code DONE}) thì giữ nguyên.
+   * Thêm dòng {@code PENDING} khi Place có ref {@code WIKIDATA} (place-coverage: để đọc P18, P373 cả
+   * cho Place đã đủ tên và mô tả; phần text vẫn theo RULE-01). Dòng đã có (kể cả {@code DONE}) thì
+   * giữ nguyên.
    */
   void enqueueIfNeeded(PlaceId id, Instant now);
 

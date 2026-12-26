@@ -115,17 +115,41 @@ class WikidataEnrichmentIntegrationTest extends IngestTestSupport {
     queue.enqueueIfNeeded(CAU_RONG_OSM, clock.instant());
   }
 
+  /**
+   * place-coverage FR-004, FR-011 (phase Test 2026-12-26): mọi Place của run có mã Q vào hàng
+   * Enrichment, kể cả seed đã đủ tên có dấu và mô tả (như Cầu Rồng), để P18 và P373 được đọc. Phần
+   * text vẫn theo RULE-01 của place-ingest (tc024). Trước đây chỉ Place thiếu mô tả hoặc tên không
+   * dấu mới vào hàng, nên ảnh của các điểm seed không bao giờ được lấy.
+   */
   @Test
-  void theWorkerQueuesAMergedPlaceThatLacksADescription_andNotOneThatHasEverything() {
-    jdbc.update("update places set description = null where id = ?::uuid", seed("0106"));
-
+  void theWorkerQueuesEveryIngestedPlaceWithAQid_soItsPhotosAreRead() {
     UUID run = ingestDaNang();
 
-    // counters.enriched: số Place của run có trong hàng Wikidata Enrichment.
-    assertThat(get("/internal/ingest-runs/" + run, TOKEN).body()).contains("\"enriched\":1");
     assertThat(row(seed("0106"))).containsEntry("qid", "Q5305270").containsEntry("status", "PENDING");
+    Integer withQid =
+        jdbc.queryForObject(
+            "select count(distinct c.place_id) from ingest_candidates c"
+                + " join place_provider_refs w on w.place_id = c.place_id and w.provider = 'WIKIDATA'"
+                + " where c.run_id = ? and c.outcome in ('CREATED', 'MERGED')",
+            Integer.class,
+            run);
     Integer rows = jdbc.queryForObject("select count(*) from wikidata_enrichment", Integer.class);
-    assertThat(rows).isEqualTo(1);
+    assertThat(rows).isEqualTo(withQid).isGreaterThan(0);
+    // counters.enriched: số Place của run có trong hàng Wikidata Enrichment.
+    assertThat(get("/internal/ingest-runs/" + run, TOKEN).body()).contains("\"enriched\":" + withQid);
+  }
+
+  /** V14 đưa một lần mọi Place có mã Q mà chưa có dòng Enrichment vào hàng. */
+  @Test
+  void v14QueuesPlacesWithAQidThatWereLeftOut() {
+    flyway.clean();
+    org.flywaydb.core.Flyway.configure().configuration(flyway.getConfiguration()).target("13").load().migrate();
+    // Seed Cầu Rồng (0106) có tên có dấu, có mô tả và mã Q, nên luật cũ chưa bao giờ đưa vào hàng.
+    assertThat(jdbc.queryForObject("select count(*) from wikidata_enrichment", Integer.class)).isZero();
+
+    flyway.migrate();
+
+    assertThat(row(seed("0106"))).containsEntry("qid", "Q5305270").containsEntry("status", "PENDING");
   }
 
   @Test

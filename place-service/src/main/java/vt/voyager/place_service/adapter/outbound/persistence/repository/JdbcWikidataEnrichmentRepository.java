@@ -31,7 +31,6 @@ public class JdbcWikidataEnrichmentRepository implements WikidataEnrichmentRepos
              where r.place_id = :id
                and r.provider = 'WIKIDATA'
                and r.external_id ~ '^Q[1-9][0-9]{0,11}$'
-               and (p.description is null or p.name !~ '[^\\x01-\\x7F]')
             on conflict (place_id) do nothing
             """)
         .param("id", id.value())
