@@ -1,5 +1,6 @@
 package vt.voyager.community_service.adapter.outbound.client;
 
+import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.oauth2.core.OAuth2AuthorizationException;
@@ -18,7 +19,7 @@ public class FeedProfileClient implements FeedProfilePort {
   private final RestClient feedServices;
 
   @Override
-  public FeedProfile of(UserId user) {
+  public Optional<FeedProfile> of(UserId user) {
     try {
       var answer =
           feedServices
@@ -27,12 +28,12 @@ public class FeedProfileClient implements FeedProfilePort {
               .retrieve()
               .body(FeedProfile.class);
       return answer == null || answer.interests() == null || answer.styles() == null
-          ? FeedProfile.OFF
-          : answer;
+          ? Optional.empty()
+          : Optional.of(answer);
     } catch (RestClientException | OAuth2AuthorizationException | IllegalStateException e) {
       // IllegalStateException: Eureka chưa có instance nào của user-service.
       log.debug("Chưa lấy được sở thích: {}", e.getClass().getSimpleName());
-      return FeedProfile.OFF;
+      return Optional.empty();
     }
   }
 }

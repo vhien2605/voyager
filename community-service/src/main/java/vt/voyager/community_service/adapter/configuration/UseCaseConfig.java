@@ -14,6 +14,7 @@ import vt.voyager.community_service.application.port.inbound.ReactionPort;
 import vt.voyager.community_service.application.port.inbound.SessionPort;
 import vt.voyager.community_service.application.port.inbound.SocialEventPort;
 import vt.voyager.community_service.application.port.outbound.CommentQueryPort;
+import vt.voyager.community_service.application.port.outbound.BackgroundRankingPort;
 import vt.voyager.community_service.application.port.outbound.FeedProfilePort;
 import vt.voyager.community_service.application.port.outbound.FeedSignalsPort;
 import vt.voyager.community_service.application.port.outbound.OpeningStorePort;
@@ -62,6 +63,7 @@ import vt.voyager.community_service.application.port.inbound.HashtagSearchPort;
 import vt.voyager.community_service.application.port.inbound.IndexSourcePort;
 import vt.voyager.community_service.application.port.inbound.PostSearchPort;
 import vt.voyager.community_service.application.port.outbound.IndexSourceQueryPort;
+import vt.voyager.community_service.application.port.outbound.RankedPostsStorePort;
 import vt.voyager.community_service.application.port.outbound.SearchIndexPort;
 import vt.voyager.community_service.application.port.outbound.SearchReadPort;
 import vt.voyager.community_service.application.usecase.HashtagModerationUseCase;
@@ -285,8 +287,12 @@ public class UseCaseConfig {
       SearchIndexPort index,
       LockedUsersPort lockedUsers,
       PostQueryPort posts,
-      Clock clock) {
-    return new FeedOpeningUseCase(profiles, signals, index, lockedUsers, posts, clock);
+      Clock clock,
+      PostAccessUseCase access,
+      RankedPostsStorePort rankings,
+      BackgroundRankingPort background) {
+    return new FeedOpeningUseCase(
+        profiles, signals, index, lockedUsers, posts, clock, access, rankings, background);
   }
 
   @Bean
