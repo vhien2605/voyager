@@ -4,7 +4,7 @@ spring:
   task:
     scheduling:
       pool:
-        # Vòng vớt outbox và vòng Receipt: RabbitMQ treo làm kẹt vòng này thì vòng kia vẫn chạy.
+        # Vòng vớt outbox và việc dọn hằng giờ: RabbitMQ treo làm kẹt vòng này thì việc kia vẫn chạy.
         size: 2
   jackson:
     factory:

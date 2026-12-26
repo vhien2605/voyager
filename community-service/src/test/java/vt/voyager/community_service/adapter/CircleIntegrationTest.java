@@ -197,9 +197,8 @@ class CircleIntegrationTest extends PostTestSupport {
   }
 
   @Test
-  void namesThatCannotBeAskedGive503AndNobodyIsTreatedAsLockedWhileTheChatStillWorks() {
+  void namesThatCannotBeAskedGive503AndNobodyIsTreatedAsLocked() {
     var scene = scene();
-    var chat = body(open(scene.friend(), scene.author().id())).path("id").asString();
     assertThat(view(scene.friend(), scene.post()).statusCode()).isEqualTo(200);
     redis.delete(List.of(nameKey(scene.author()), nameKey(scene.friend())));
     USERS.summariesDown = true;
@@ -212,9 +211,6 @@ class CircleIntegrationTest extends PostTestSupport {
     assertThat(post.body()).doesNotContain("bài FRIENDS");
     assertThat(unknown.statusCode()).isEqualTo(404);
     assertThat(redis.hasKey(nameKey(scene.author()))).isFalse();
-    var conversation = view(scene.friend(), chat);
-    assertThat(conversation.statusCode()).isEqualTo(200);
-    assertThat(body(conversation).path("members").get(0).path("displayName").isNull()).isTrue();
 
     USERS.summariesDown = false;
     assertThat(view(scene.friend(), scene.post()).statusCode()).isEqualTo(200);

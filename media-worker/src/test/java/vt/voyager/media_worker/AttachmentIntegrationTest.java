@@ -27,8 +27,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.amqp.core.Message;
+import org.springframework.amqp.rabbit.listener.RabbitListenerEndpointRegistry;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -49,6 +51,8 @@ import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import vt.voyager.media_worker.adapter.inbound.facade.MediaFacade;
+import vt.voyager.media_worker.domain.value.Requester;
+import vt.voyager.media_worker.domain.exception.ProcessingStoppedException;
 import vt.voyager.media_worker.domain.port.ImageProcessorPort;
 import vt.voyager.media_worker.domain.port.ObjectStoragePort;
 
@@ -63,6 +67,7 @@ import vt.voyager.media_worker.domain.port.ObjectStoragePort;
 @ExtendWith(OutputCaptureExtension.class)
 class AttachmentIntegrationTest {
   private static final String RESULTS = "community.media-result.q";
+  private static final String MESSAGING_RESULTS = "messaging.media-result.q";
 
   @ServiceConnection
   static final PostgreSQLContainer DATABASE = new PostgreSQLContainer("postgres:16-alpine");
@@ -99,6 +104,7 @@ class AttachmentIntegrationTest {
   @Autowired RabbitTemplate rabbit;
   @Autowired JdbcTemplate jdbc;
   @Autowired MediaFacade facade;
+  @Autowired RabbitListenerEndpointRegistry listeners;
   @MockitoSpyBean ObjectStoragePort objects;
   @MockitoSpyBean ImageProcessorPort processor;
 
@@ -220,9 +226,9 @@ class AttachmentIntegrationTest {
         .when(objects)
         .removeUpload(key);
 
-    facade.processAttachment(event, attachment, UUID.randomUUID(), key);
+    facade.processAttachment(event, attachment, UUID.randomUUID(), key, Requester.COMMUNITY_SERVICE);
     assertThat(uploaded(key)).isTrue();
-    facade.processAttachment(event, attachment, UUID.randomUUID(), key);
+    facade.processAttachment(event, attachment, UUID.randomUUID(), key, Requester.COMMUNITY_SERVICE);
 
     assertThat(uploaded(key)).isFalse();
     assertThat(result()).contains("media.attachment.ready");
@@ -239,13 +245,13 @@ class AttachmentIntegrationTest {
     doAnswer(
             call -> {
               doCallRealMethod().when(objects).readUpload(key);
-              facade.processAttachment(event, attachment, owner, key);
+              facade.processAttachment(event, attachment, owner, key, Requester.COMMUNITY_SERVICE);
               throw NoSuchKeyException.builder().message("gone").build();
             })
         .when(objects)
         .readUpload(key);
 
-    facade.processAttachment(event, attachment, owner, key);
+    facade.processAttachment(event, attachment, owner, key, Requester.COMMUNITY_SERVICE);
 
     assertThat(results(attachment)).isOne();
     result();
@@ -271,10 +277,10 @@ class AttachmentIntegrationTest {
               () -> {
                 together.await();
                 try {
-                  facade.processAttachment(event, attachment, owner, key);
+                  facade.processAttachment(event, attachment, owner, key, Requester.COMMUNITY_SERVICE);
                 } catch (NoSuchKeyException e) {
                   // Event khác, file gốc vừa bị xoá mà chưa kịp thấy kết quả: listener thử lại.
-                  facade.processAttachment(event, attachment, owner, key);
+                  facade.processAttachment(event, attachment, owner, key, Requester.COMMUNITY_SERVICE);
                 }
                 return null;
               });
@@ -310,13 +316,13 @@ class AttachmentIntegrationTest {
         Callable<Void> success =
             () -> {
               together.await();
-              facade.processAttachment(event, attachment, owner, key);
+              facade.processAttachment(event, attachment, owner, key, Requester.COMMUNITY_SERVICE);
               return null;
             };
         Callable<Void> abandon =
             () -> {
               together.await();
-              facade.abandonAttachment(event, attachment, owner, key);
+              facade.abandonAttachment(event, attachment, owner, key, Requester.COMMUNITY_SERVICE);
               return null;
             };
         for (var done : pool.invokeAll(List.of(success, abandon))) {
@@ -425,7 +431,7 @@ class AttachmentIntegrationTest {
     doAnswer(check).when(objects).remove(any());
     doAnswer(check).when(processor).processPicture(any());
 
-    facade.processAttachment(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), key);
+    facade.processAttachment(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), key, Requester.COMMUNITY_SERVICE);
 
     assertThat(inside).isEmpty();
     org.mockito.Mockito.verify(objects).removeUpload(key);
@@ -481,6 +487,128 @@ class AttachmentIntegrationTest {
                         seq,
                         attachment)))
         .hasMessageContaining("media_assets_kind_fields");
+  }
+
+  /** TC-004: kết quả chỉ về đúng service đã xin. */
+  @Test
+  void answersMessagingServiceOnItsOwnQueueWithTheSameTypes() {
+    String key = upload(photo("jpg", 600, 400, 1), "image/jpeg");
+    UUID attachment = UUID.randomUUID();
+
+    requestFrom("messaging-service", attachment, key);
+    String ready = messagingResult();
+
+    assertThat(ready)
+        .contains("\"type\":\"media.attachment.ready\"", attachment.toString())
+        .doesNotContain("requester");
+    UUID refused = UUID.randomUUID();
+    requestFrom("messaging-service", refused, upload(ascii("%PDF-1.7"), "image/jpeg"));
+    assertThat(messagingResult())
+        .contains("\"type\":\"media.attachment.failed\"", refused.toString());
+    assertThat(rabbit.receive(RESULTS, 1000)).isNull();
+
+    UUID asset = UUID.fromString(field(ready, "assetId"));
+    send(
+        "voyager.messaging",
+        "media.delete.requested",
+        "messaging-service",
+        UUID.randomUUID(),
+        "{\"assetId\":\"" + asset + "\"}");
+    await(() -> filesOf(asset) == 0);
+  }
+
+  @ParameterizedTest
+  @NullSource
+  @ValueSource(strings = "community-service")
+  void answersCommunityServiceWhenItAsksOrNobodyIsNamed(String source) {
+    UUID attachment = UUID.randomUUID();
+
+    requestFrom(source, attachment, upload(photo("jpg", 600, 400, 1), "image/jpeg"));
+
+    assertThat(result()).contains("media.attachment.ready", attachment.toString());
+    assertThat(rabbit.receive(MESSAGING_RESULTS, 1000)).isNull();
+  }
+
+  @Test
+  void deadLettersARequestFromAnUnknownSourceWithoutProcessingIt(CapturedOutput log) {
+    String key = upload(photo("jpg", 600, 400, 1), "image/jpeg");
+    int before = chatObjects();
+
+    requestFrom("trip-service", UUID.randomUUID(), key);
+
+    assertThat(rabbit.receive("media.q.dlq", 10_000)).isNotNull();
+    assertThat(rabbit.receive(RESULTS, 1000)).isNull();
+    assertThat(rabbit.receive(MESSAGING_RESULTS, 1000)).isNull();
+    assertThat(uploaded(key)).isTrue();
+    assertThat(chatObjects()).isEqualTo(before);
+    assertThat(log.getAll()).doesNotContain(key);
+  }
+
+  @Test
+  void aRetriedRequestKeepsItsRequesterUntilItSucceedsOrIsGivenUp() {
+    String key = upload(photo("jpg", 600, 400, 1), "image/jpeg");
+    doThrow(SdkClientException.create("storage down")).when(objects).readUpload(key);
+    requestFrom("messaging-service", UUID.randomUUID(), key);
+    assertThat(rabbit.receive(MESSAGING_RESULTS, 2000)).isNull();
+    doCallRealMethod().when(objects).readUpload(key);
+    assertThat(messagingResult()).contains("media.attachment.ready");
+
+    String lost = upload(photo("jpg", 600, 400, 1), "image/jpeg");
+    doThrow(SdkClientException.create("storage down")).when(objects).readUpload(lost);
+    requestFrom("messaging-service", UUID.randomUUID(), lost);
+    assertThat(messagingResult()).contains("PROCESSING_FAILED");
+    assertThat(rabbit.receive(RESULTS, 1000)).isNull();
+    assertThat(rabbit.receive("media.q.dlq", 5000)).isNotNull();
+  }
+
+  /** Dừng giữa chừng: yêu cầu trả về hàng và được làm lại sau khi chạy lại. */
+  @Test
+  void aRequestStoppedMidwayKeepsItsRequesterAfterARestart() {
+    String key = upload(photo("jpg", 600, 400, 1), "image/jpeg");
+    var stopped = new java.util.concurrent.CountDownLatch(1);
+    doAnswer(
+            call -> {
+              doCallRealMethod().when(objects).readUpload(key);
+              stopped.countDown();
+              throw new ProcessingStoppedException("dừng");
+            })
+        .when(objects)
+        .readUpload(key);
+    requestFrom("messaging-service", UUID.randomUUID(), key);
+    await(() -> stopped.getCount() == 0);
+
+    listeners.stop();
+    listeners.start();
+
+    assertThat(messagingResult()).contains("media.attachment.ready");
+    assertThat(rabbit.receive(RESULTS, 1000)).isNull();
+  }
+
+  private void requestFrom(String source, UUID attachment, String key) {
+    send(
+        source == null ? "voyager.community" : "voyager.messaging",
+        "media.attachment.image.requested",
+        source,
+        UUID.randomUUID(),
+        "{\"attachmentId\":\"%s\",\"ownerId\":\"%s\",\"objectKey\":\"%s\"}"
+            .formatted(attachment, UUID.randomUUID(), key));
+  }
+
+  private void send(String exchange, String type, String source, UUID event, String payload) {
+    String envelope =
+        "{\"eventId\":\"%s\",\"type\":\"%s\",\"version\":1,".formatted(event, type)
+            + "\"occurredAt\":\"2026-12-26T00:00:00Z\","
+            + (source == null ? "" : "\"source\":\"" + source + "\",")
+            + "\"payload\":"
+            + payload
+            + "}";
+    rabbit.send(exchange, type, new Message(envelope.getBytes(StandardCharsets.UTF_8)));
+  }
+
+  private String messagingResult() {
+    Message message = rabbit.receive(MESSAGING_RESULTS, 20_000);
+    assertThat(message).as("kết quả cho messaging-service").isNotNull();
+    return new String(message.getBody(), StandardCharsets.UTF_8);
   }
 
   private int results(UUID attachment) {

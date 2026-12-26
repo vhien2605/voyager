@@ -13,6 +13,9 @@ import vt.voyager.community_service.domain.value.CommentId;
 
 /** File của bài viết và bình luận. File đã gắn chỉ được đổi khi đang khoá dòng bài. */
 public interface PostAttachmentRepository extends Repository<PostAttachment> {
+  /** Trả {@code false} khi event kết quả này đã xử lý rồi. */
+  boolean firstTime(UUID eventId);
+
   /** Các file vừa xin trong cùng một yêu cầu. */
   void add(List<PostAttachment> files);
 

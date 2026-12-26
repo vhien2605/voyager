@@ -16,7 +16,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import vt.voyager.community_service.adapter.configuration.MediaResultRetryProperties;
 import vt.voyager.community_service.adapter.configuration.MessagingConfig;
-import vt.voyager.community_service.adapter.inbound.facade.AttachmentFacade;
+import vt.voyager.community_service.adapter.inbound.facade.PostFileFacade;
 import vt.voyager.community_service.domain.value.AttachmentError;
 
 /**
@@ -30,7 +30,7 @@ public class MediaResultListener {
   private static final String FIRST_FAILURE = "x-first-failure";
   private static final long CONFIRM_TIMEOUT_MS = 5_000;
 
-  private final AttachmentFacade attachments;
+  private final PostFileFacade attachments;
   private final JsonMapper json;
   private final RabbitTemplate rabbit;
   private final MediaResultRetryProperties retry;

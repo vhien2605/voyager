@@ -5,7 +5,7 @@ import { Button } from '@/components/common/Button'
 import { conversationPath } from '@/constants/paths'
 import { useAuth } from '@/hooks/useAuth'
 import { useChatSelector, useChatStore } from '@/hooks/useChatStore'
-import type { MessageSearch, SearchScope } from '@/hooks/useMessageSearch'
+import { UNAVAILABLE, type MessageSearch, type SearchScope } from '@/hooks/useMessageSearch'
 import type { SearchFound, SearchHit } from '@/types/api'
 import { listTime, messageTime, personName, RECALLED } from '@/utils/chat'
 
@@ -156,7 +156,7 @@ export function SearchResults({
   activeId?: string
   inputRef: RefObject<HTMLInputElement | null>
 }) {
-  const { status, conversations, messages, cursor, more } = search.results!
+  const { status, conversations, messages, cursor, more, unavailable } = search.results!
   const scroller = useRef<HTMLDivElement>(null)
   const end = useRef<HTMLDivElement | null>(null)
   const load = useRef(search.loadMore)
@@ -184,6 +184,12 @@ export function SearchResults({
     }
   }, [])
 
+  const retry = () => {
+    search.retry()
+    // Nút sắp biến mất.
+    inputRef.current?.focus()
+  }
+
   return (
     <div ref={scroller} className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto p-2">
       {status === 'loading' && <p className={NOTE}>Đang tìm…</p>}
@@ -191,20 +197,12 @@ export function SearchResults({
       {status === 'failed' && (
         <div role="alert" className="rounded-2xl bg-danger-c p-3 text-sm text-danger">
           <p>Chưa tìm được. Kiểm tra mạng rồi thử lại.</p>
-          <Button
-            variant="outline"
-            className="mt-2"
-            onClick={() => {
-              search.retry()
-              // Nút sắp biến mất.
-              inputRef.current?.focus()
-            }}
-          >
+          <Button variant="outline" className="mt-2" onClick={retry}>
             Thử lại
           </Button>
         </div>
       )}
-      {status === 'ready' && conversations.length + messages.length === 0 && (
+      {status === 'ready' && !unavailable && conversations.length + messages.length === 0 && (
         <p className={NOTE}>Không tìm thấy kết quả.</p>
       )}
       <nav aria-label="Kết quả tìm kiếm">
@@ -229,6 +227,14 @@ export function SearchResults({
           </>
         )}
       </nav>
+      {unavailable && (
+        <div className={NOTE}>
+          <p>{UNAVAILABLE}</p>
+          <Button variant="soft" className="mt-2" onClick={retry}>
+            Thử lại
+          </Button>
+        </div>
+      )}
       {next && (
         <div ref={moreBox} className="mt-2 flex justify-center">
           <Button variant="soft" aria-disabled={more === 'loading'} onClick={search.loadMore}>

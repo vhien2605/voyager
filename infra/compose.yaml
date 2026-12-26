@@ -86,6 +86,40 @@ services:
     volumes:
       - rustfs:/data
 
+  # Tin nhắn của messaging-service. Replica set một node để có giao dịch; chỉ nghe trên máy này nên không đặt mật khẩu.
+  mongodb:
+    image: mongo:7
+    command: ["--replSet", "rs0", "--bind_ip_all", "--oplogSize", "128", "--wiredTigerCacheSizeGB", "0.25"]
+    mem_limit: 512m
+    ports:
+      - "127.0.0.1:27017:27017"
+    volumes:
+      - mongodb:/data/db
+    healthcheck:
+      # Lần đầu thì lập replica set; chỉ khoẻ khi node đã ghi được.
+      test: ["CMD-SHELL", "mongosh --quiet --eval \"try { rs.status() } catch (e) { rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: 'localhost:27017' }] }) }; if (!db.hello().isWritablePrimary) quit(1)\""]
+      interval: 5s
+      timeout: 10s
+      retries: 20
+
+  # Bản sao để tìm của recommend-service, dựng lại được từ tin gốc; chỉ nghe trên máy này nên tắt bảo mật.
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:9.5.7
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: "false"
+      ES_JAVA_OPTS: "-Xms512m -Xmx512m"
+    mem_limit: 1280m
+    ports:
+      - "127.0.0.1:9200:9200"
+    volumes:
+      - elasticsearch:/usr/share/elasticsearch/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS 'http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=3s'"]
+      interval: 5s
+      timeout: 10s
+      retries: 30
+
   # Cửa xem ảnh, video riêng tư của cuộc trò chuyện: kiểm link có chữ ký, rồi cache, rồi mới đọc RustFS.
   cdn:
     image: nginx:1.30.9-alpine
@@ -134,7 +168,7 @@ services:
       - ./keycloak/voyager-realm.json:/opt/keycloak/data/import/voyager-realm.json:ro
       - ./keycloak/themes/voyager:/opt/keycloak/themes/voyager:ro
 
-  # Tạo scope và client cho ai-test, notification-service, community-service. Không khai trong file import realm được:
+  # Tạo scope và client cho ai-test, notification-service, community-service, messaging-service, recommend-service. Không khai trong file import realm được:
   # có clientScopes ở đó thì Keycloak bỏ luôn các scope dựng sẵn.
   keycloak-init:
     image: quay.io/keycloak/keycloak:26.8.1
@@ -145,6 +179,8 @@ services:
       KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD}
       KEYCLOAK_NOTIFICATION_CLIENT_SECRET: ${KEYCLOAK_NOTIFICATION_CLIENT_SECRET:?đặt KEYCLOAK_NOTIFICATION_CLIENT_SECRET trong infra/.env}
       KEYCLOAK_COMMUNITY_CLIENT_SECRET: ${KEYCLOAK_COMMUNITY_CLIENT_SECRET:?đặt KEYCLOAK_COMMUNITY_CLIENT_SECRET trong infra/.env}
+      KEYCLOAK_MESSAGING_CLIENT_SECRET: ${KEYCLOAK_MESSAGING_CLIENT_SECRET:?đặt KEYCLOAK_MESSAGING_CLIENT_SECRET trong infra/.env}
+      KEYCLOAK_RECOMMEND_CLIENT_SECRET: ${KEYCLOAK_RECOMMEND_CLIENT_SECRET:?đặt KEYCLOAK_RECOMMEND_CLIENT_SECRET trong infra/.env}
     volumes:
       - ./keycloak/init.sh:/init.sh:ro
 
@@ -155,3 +191,5 @@ volumes:
   postgres-community:
   rabbitmq:
   rustfs:
+  mongodb:
+  elasticsearch:

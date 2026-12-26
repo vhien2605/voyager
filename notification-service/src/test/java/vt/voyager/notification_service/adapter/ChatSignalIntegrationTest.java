@@ -97,6 +97,24 @@ class ChatSignalIntegrationTest extends RealtimeTestSupport {
     assertThat(processed()).isZero();
   }
 
+  /** TC-002: tin nhắn nay phát từ messaging-service. */
+  @Test
+  void aSignalFromTheMessagingExchangeReachesTheSocket() {
+    var id = "\"conversationId\":\"%s\",\"seq\":1".formatted(conversation);
+    var body =
+        event("chat.message.created", id + ",\"recipientIds\":[\"%s\"]".formatted(binh.id()));
+
+    rabbit.send(
+        "voyager.messaging",
+        "chat.message.created",
+        MessageBuilder.withBody(body.getBytes(StandardCharsets.UTF_8))
+            .setContentType("application/json")
+            .build());
+
+    await(() -> !binhTab.messages.isEmpty());
+    assertThat(received(binhTab)).containsExactly(Map.entry("chat.message", data(id)));
+  }
+
   @Test
   void anExtraFieldIsAcceptedAndNotPassedOn() {
     publishRaw(

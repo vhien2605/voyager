@@ -125,16 +125,13 @@ class PostFileIntegrationTest extends PostFileTestSupport {
     published(a, "đã dùng", List.of(used));
     var old = onePicture(a);
     aged(old, Duration.ofMinutes(61));
-    var chat = chat();
-    var inChat = uploaded(chat.a(), chat.id(), 1).getFirst();
     long posts = postsOf(a);
 
-    for (var bad : List.of(stranger, used, old, inChat, UUID.randomUUID().toString())) {
+    for (var bad : List.of(stranger, used, old, UUID.randomUUID().toString())) {
       refused(publishFiles(a, "x", List.of(good.getFirst(), bad)), "attachmentIds");
     }
     refused(publishFiles(a, "x", List.of(good.getFirst(), good.getFirst())), "attachmentIds");
     refused(publishFiles(a, "x", Collections.nCopies(11, good.getFirst())), "attachmentIds");
-    refused(publishFiles(chat.a(), "x", List.of(inChat)), "attachmentIds");
     refused(publishFiles(a, "", List.of()), "text");
 
     var notThere = postFiles(a, false, picture()).getFirst();
@@ -437,18 +434,18 @@ class PostFileIntegrationTest extends PostFileTestSupport {
         "select user_id from mentions where post_id = ?::uuid", UUID.class, post);
   }
 
-  /** File của chat vẫn đi đường cũ trên cùng hàng kết quả. */
+  /** media-worker trả kết quả theo nơi xin, nên mọi event phải ghi nguồn. */
   @Test
-  void resultsOfChatFilesStillReachTheMessage() {
-    var chat = chat();
-    var file = uploaded(chat.a(), chat.id(), 1).getFirst();
-    assertThat(sendFiles(chat.a(), chat.id(), null, List.of(file)).statusCode()).isEqualTo(201);
-    var asset = processed(file);
+  void everyFileRequestNamesThisServiceAsItsSource() {
+    var a = author();
+    onePicture(a);
+    published(a, "một", pictures(a, 1));
     awaitOutbox();
 
-    assertThat(row(file).get("status")).isEqualTo("READY");
-    assertThat(deletions(asset)).isZero();
-    await(() -> changes(chat.id(), 1) == 1);
+    var asked = media("media.attachment.image.requested");
+
+    assertThat(asked).hasSize(1);
+    assertThat(asked.getFirst().path("source").asString()).isEqualTo("community-service");
   }
 
   // TC-004, phần file

@@ -207,7 +207,7 @@ class VideoProcessorTest {
     var rabbit = mock(RabbitTemplate.class);
     doThrow(new ProcessingStoppedException("dừng"))
         .when(facade)
-        .processVideo(any(), any(), any(), any());
+        .processVideo(any(), any(), any(), any(), any());
     var listener =
         new MediaRequestListener(
             facade,

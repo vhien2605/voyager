@@ -119,7 +119,7 @@ public class CommentFacade {
         comment.id().value(),
         comment.postId().value(),
         comment.rootId() == null ? null : comment.rootId().value(),
-        MessageFacade.person(view.author()),
+        PostResponses.person(view.author()),
         comment.text(),
         comment.createdAt(),
         comment.editedAt(),
@@ -133,7 +133,7 @@ public class CommentFacade {
                 it ->
                     new PostResponse.Mention(
                         it.number(),
-                        it.person() == null ? null : MessageFacade.person(it.person())))
+                        it.person() == null ? null : PostResponses.person(it.person())))
             .toList());
   }
 

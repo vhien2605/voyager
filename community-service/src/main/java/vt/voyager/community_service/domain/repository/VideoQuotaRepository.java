@@ -6,7 +6,7 @@ import vt.voyager.community_service.domain.value.UserId;
 
 /** Các lượt video của từng người. */
 public interface VideoQuotaRepository extends Repository<VideoQuota> {
-  /** Khoá người này tới hết giao dịch rồi đọc. Luôn lấy trước khoá cuộc trò chuyện. */
+  /** Khoá người này tới hết giao dịch rồi đọc. Luôn lấy trước khoá dòng bài. */
   VideoQuota lock(UserId owner);
 
   /** Chỉ ghi lượt mới và lượt đã đổi. */

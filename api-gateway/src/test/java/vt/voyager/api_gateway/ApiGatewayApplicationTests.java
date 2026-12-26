@@ -63,6 +63,7 @@ class ApiGatewayApplicationTests {
   static final HttpServer DOWNSTREAM = downstream();
   static final HttpServer NOTIFICATIONS = downstream();
   static final HttpServer COMMUNITY = downstream();
+  static final HttpServer MESSAGING = downstream();
 
   @TestConfiguration
   static class TestKeys {
@@ -84,6 +85,9 @@ class ApiGatewayApplicationTests {
     registry.add(
         "spring.cloud.discovery.client.simple.instances.community-service[0].uri",
         () -> "http://localhost:" + COMMUNITY.getAddress().getPort());
+    registry.add(
+        "spring.cloud.discovery.client.simple.instances.messaging-service[0].uri",
+        () -> "http://localhost:" + MESSAGING.getAddress().getPort());
   }
 
   @ServiceConnection(name = "redis")
@@ -151,11 +155,12 @@ class ApiGatewayApplicationTests {
   }
 
   @Test
-  void sendsConversationRequestsToCommunityService() throws Exception {
+  void sendsConversationRequestsToMessagingService() throws Exception {
     for (String path : List.of("/api/conversations", "/api/conversations/direct")) {
       assertThat(get(path, token()).headers().firstValue("X-Port"))
           .as(path)
-          .contains(String.valueOf(COMMUNITY.getAddress().getPort()));
+          .contains(String.valueOf(MESSAGING.getAddress().getPort()));
+      assertThat(get(path, null).statusCode()).as(path).isEqualTo(401);
     }
   }
 
@@ -172,7 +177,16 @@ class ApiGatewayApplicationTests {
   /** TC-023: API nội bộ không có đường qua gateway. */
   @Test
   void internalApisAreNotReachable() throws Exception {
-    assertThat(get("/internal/users/summaries?ids=", token()).statusCode()).isEqualTo(404);
+    for (String path :
+        List.of(
+            "/internal/users/summaries?ids=",
+            "/internal/messages/lookup",
+            "/internal/messages/changes",
+            "/internal/conversations/removed",
+            "/internal/search/messages",
+            "/internal/posts/1/original")) {
+      assertThat(get(path, token()).statusCode()).as(path).isEqualTo(404);
+    }
   }
 
   @Test

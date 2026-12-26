@@ -10,6 +10,7 @@
 //           mở thì after, 300 ms sau PUT read; cuộc kia thì size=1. Đạt khi mọi lời gọi p95 ≤ 1 giây, lỗi < 1%, tin và Đã xem
 //           tới nơi p95 ≤ 2 giây, không mất, không lặp, không lạc người, con trỏ đúng (TC-031, TC-039, NFR-003, NFR-005 b).
 //           Mất: thành viên không có nội dung ở cuộc đang mở, hoặc ở cuộc kia không nhận trang nào có seq mới nhất tới tin đó.
+//           GROUPS=no: chỉ tin riêng, 50 tin một giây giữa 500 cặp, không nhóm nào, vẫn 1 triệu tin cũ.
 //   burst: chuẩn bị như steady; hai lượt, cách nhau 30 giây yên: 1000 người mỗi người 1 tin trong cùng 1 giây (800 riêng, 200
 //          nhóm); 409 CONFLICT hoặc 503 thì gửi lại cùng clientMessageId sau 1, 2, 4... giây, tối đa 60 giây. Đạt khi database
 //          thêm đúng 1000 tin mỗi lượt, seq liền nhau, ai cũng có mỗi tin mới của hai cuộc đúng một lần (TC-032, NFR-004).
@@ -19,8 +20,9 @@
 //          ffmpeg trong CLIPS (mặc định ~/.cache/voyager-load-clips), có rồi thì dùng lại. TRIAL: 5 giây, 2 clip xếp hàng.
 //   search: chèn 1 triệu tin trong 5.000 cuộc của riêng mình (stack có sẵn dữ liệu cũng được, kết quả chỉ chặt hơn); 20 người, mỗi người ở 200 cuộc; từ phổ biến (một phần ba số tin), hiếm
 //           (10 tin), không có, 2 ký tự; mỗi loại ít nhất 100 lượt với 1 người rồi 20 người cùng lúc; đạt khi p95 ≤ 1 giây,
-//           đủ kết quả và không câu trả lời nào có cuộc người tìm không ở trong (TC-034, NFR-007). Kế hoạch truy vấn của
-//           bốn loại ghi vào EXPLAIN_OUT (mặc định search-explain.txt).
+//           đủ kết quả và không câu trả lời nào có cuộc người tìm không ở trong (TC-034, NFR-007). Chèn xong thì chờ
+//           recommend-service đưa hết vào chỉ mục (vòng đối chiếu 10 phút một lần). Sau đó độ mới: 50 tin một giây vào các nhóm
+//           chung, 100 tin trong số đó được hỏi tới khi tìm thấy, đạt khi 95% không quá 2 giây (NFR-005, TC-015).
 // SCAN_VALUES=<file> ghi lại từ khoá, tên nhóm, tên file, nội dung tin đã dùng để scan-logs.cjs tìm trong log.
 // Máy đo không giữ được nhịp hoặc trễ quá 100 ms thì KHÔNG HỢP LỆ, mã thoát 3 (0 đạt, 1 không đạt, 2 gọi sai).
 // Tuỳ chọn: TRIAL=yes chạy số nhỏ để thử script (không phải bằng chứng); API_LIMIT_MS chỉ cho phép siết ngưỡng 1000 ms,
@@ -29,21 +31,22 @@
 // CHỈ chạy trên stack dùng xong bỏ (compose project riêng, xong thì `docker compose down -v`).
 //   LOADTEST_DISPOSABLE=yes ADMIN_PASSWORD=<mật khẩu admin Keycloak> \
 //   USER_DB_CONTAINER=<container postgres của user-service> \
-//   COMMUNITY_DB_CONTAINER=<container postgres của community-service> node infra/load-chat.cjs <api|latency|steady|burst|video|search>
+//   MESSAGING_DB_CONTAINER=<container mongodb của messaging-service> \
+//   [RECOMMEND_ES_CONTAINER=<container elasticsearch, chỉ search cần>] node infra/load-chat.cjs <api|latency|steady|burst|video|search>
 // steady, burst: mỗi lệnh chỉ chạy một lần trên một stack. Một stack chạy được lần lượt steady, burst, api, search, video.
 const { randomUUID } = require('node:crypto')
 const { execFileSync } = require('node:child_process')
-const { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } = require('node:fs')
+const { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync } = require('node:fs')
 const { cpus, homedir, totalmem } = require('node:os')
 const { monitorEventLoopDelay } = require('node:perf_hooks')
 const { join } = require('node:path')
 const { Worker, isMainThread, parentPort, workerData } = require('node:worker_threads')
 const { sleep, sql, pool, tokens, call, accounts, measure, watched, openSocket, quantiles, p95 } = require('./load-lib.cjs')
-const { ADMIN_PASSWORD, USER_DB_CONTAINER, COMMUNITY_DB_CONTAINER, LOADTEST_DISPOSABLE } = process.env
+const { ADMIN_PASSWORD, USER_DB_CONTAINER, MESSAGING_DB_CONTAINER, RECOMMEND_ES_CONTAINER, LOADTEST_DISPOSABLE } = process.env
 const MODE = process.argv[2]
 const TRIAL = process.env.TRIAL === 'yes'
-if (LOADTEST_DISPOSABLE !== 'yes' || !ADMIN_PASSWORD || !USER_DB_CONTAINER || !COMMUNITY_DB_CONTAINER || !['api', 'latency', 'steady', 'burst', 'video', 'search'].includes(MODE)) {
-  console.error('Đặt LOADTEST_DISPOSABLE=yes, ADMIN_PASSWORD, USER_DB_CONTAINER, COMMUNITY_DB_CONTAINER và chọn lệnh: api, latency, steady, burst, video, search.')
+if (LOADTEST_DISPOSABLE !== 'yes' || !ADMIN_PASSWORD || !USER_DB_CONTAINER || !MESSAGING_DB_CONTAINER || (MODE === 'search' && !RECOMMEND_ES_CONTAINER) || !['api', 'latency', 'steady', 'burst', 'video', 'search'].includes(MODE)) {
+  console.error('Đặt LOADTEST_DISPOSABLE=yes, ADMIN_PASSWORD, USER_DB_CONTAINER, MESSAGING_DB_CONTAINER (search thêm RECOMMEND_ES_CONTAINER) và chọn lệnh: api, latency, steady, burst, video, search.')
   process.exit(2)
 }
 // latency: người i và i + PAIRS là một cặp. 200 tin chia 10 người gửi, dưới hạn 60 tin một phút (FR-005).
@@ -56,10 +59,22 @@ const SECONDS = TRIAL ? 45 : 60
 const OLD_MESSAGES = 200
 // Nhóm có sẵn. steady, burst: người i ở nhóm floor(i / GROUP).
 const GROUP = MODE === 'api' ? (TRIAL ? 10 : 20) : TRIAL ? 5 : 50
-const GROUPS = CROWD ? USERS / GROUP : TRIAL ? 4 : 50
+// steady với GROUPS=no: chỉ tin riêng.
+const NO_GROUPS = MODE === 'steady' && process.env.GROUPS === 'no'
+const GROUPS = NO_GROUPS ? 0 : CROWD ? USERS / GROUP : TRIAL ? 4 : 50
 const LIMIT_MS = Math.min(Number(process.env.API_LIMIT_MS ?? 1000), 1000)
 const NOTIFY_LIMIT_MS = Math.min(Number(process.env.NOTIFY_LIMIT_MS ?? 2000), 2000)
-const community = (text) => sql(text, COMMUNITY_DB_CONTAINER, 'voyager_community')
+// Chạy thân hàm body trong mongosh của messaging-service, trả giá trị nó return (qua JSON). Script đi qua stdin nên dài
+// bao nhiêu cũng được.
+const mongo = (body) => JSON.parse(execFileSync('docker', ['exec', '-i', MESSAGING_DB_CONTAINER, 'sh', '-c',
+  'cat > /tmp/load.js && mongosh --quiet voyager_messaging /tmp/load.js'], {
+  input: `const U = (s) => UUID(s), L = (n) => Long.fromNumber(n), str = (u) => u.toUUID().toString()
+    const insert = (name, docs) => docs.length && db.getCollection(name).insertMany(docs, { ordered: false })
+    print(JSON.stringify((() => { ${body} })() ?? null))`,
+  encoding: 'utf8',
+  maxBuffer: 512 * 2 ** 20,
+}).trim().split('\n').at(-1))
+const list = (values) => `${JSON.stringify(values)}.map(U)`
 const any = (list) => list[Math.floor(Math.random() * list.length)]
 const upTo = (n) => 1 + Math.floor(Math.random() * n)
 
@@ -67,7 +82,7 @@ const upTo = (n) => 1 + Math.floor(Math.random() * n)
 const SEARCH_WORDS = { 'phổ biến': 'vịnhxanh', 'hiếm': 'đèolũng', 'không có': 'quỳnhzzkhông', '2 ký tự': 'ỹz' }
 const note = (kind, value) => process.env.SCAN_VALUES && appendFileSync(process.env.SCAN_VALUES, `${kind}\t${value}\n`, { mode: 0o600 })
 function noteValues() {
-  for (const text of ['tin cu so ', 'tin do tai', 'tin do tre ', 'tin tim so ']) note('nội dung tin', text)
+  for (const text of ['tin cu so ', 'tin do tai', 'tin do tre ', 'tin tim so ', 'tin tim moi ']) note('nội dung tin', text)
   for (const word of Object.values(SEARCH_WORDS)) {
     note('từ khoá', word)
     note('từ khoá', word.normalize('NFD').replace(/\p{M}/gu, '').replaceAll('đ', 'd'))
@@ -101,35 +116,48 @@ async function signIn() {
 }
 const uuids = () => ids.map((id) => `'${id}'::uuid`).join(',')
 // Cuộc trò chuyện có người của lượt chạy này: mọi phép đếm chỉ nhìn vào đó, không tính dữ liệu của lệnh chạy trước.
-const ourConversations = () => `(select conversation_id from conversation_members where user_id in (${uuids()}))`
+const OURS = () => `const ours = db.conversations.distinct('_id', { 'members.userId': { $in: ${list(ids)} } })`
 
 // Tin cũ: hai người gửi xen kẽ, con trỏ của mỗi người ít nhất tới tin cuối của chính họ.
-const oldMessages = (per) => `with fresh as (
-         update conversations set last_seq = ${per}, last_message_at = now() - interval '1 minute'
-         where last_seq = 0 and kind = 'DIRECT' returning id, direct_low, direct_high),
-       old as (
-         insert into messages (conversation_id, seq, sender_id, client_message_id, kind, body, sent_at)
-         select f.id, n, case when n % 2 = 0 then f.direct_low else f.direct_high end, gen_random_uuid(), 'TEXT',
-           'tin cu so ' || n, now() - make_interval(mins => ${per + 1} - n)
-         from fresh f, generate_series(1, ${per}) n)
-       update conversation_members m set delivered_seq = ${per},
-         read_seq = case when m.user_id = f.direct_low then ${per} else ${per - 1} end
-       from fresh f where m.conversation_id = f.id;
-       analyze;`
+const oldMessages = (per) => mongo(`
+  const now = Date.now()
+  let batch = []
+  for (const c of db.conversations.find({ kind: 'DIRECT', lastSeq: 0 }, { directKey: 1 }).toArray()) {
+    const users = c.directKey.split(':').map(U)
+    for (let n = 1; n <= ${per}; n++) {
+      const at = new Date(now - (${per + 1} - n) * 60000)
+      batch.push({ conversationId: c._id, seq: L(n), senderId: users[n % 2], clientMessageId: UUID(), kind: 'TEXT',
+        content: { text: 'tin cu so ' + n }, sentAt: at, changedAt: at })
+      if (batch.length === 10000) { insert('messages', batch); batch = [] }
+    }
+    users.forEach((userId, k) => db.read_states.updateOne({ conversationId: c._id, userId },
+      { $set: { deliveredSeq: L(${per}), readSeq: L(k ? ${per - 1} : ${per}) }, $setOnInsert: { muted: false } }, { upsert: true }))
+    db.conversations.updateOne({ _id: c._id }, { $set: { lastSeq: L(${per}), lastMessageAt: new Date(now - 60000) } })
+  }
+  insert('messages', batch)`)
 // Nhóm vào thẳng database: thành viên đầu là ADMIN, người gửi tin cũ xoay vòng, ai cũng còn đúng tin cuối chưa xem
 // (người gửi nó thì đã xem). Không cần dòng SYSTEM.
 function insertGroups(groups, per) {
-  const rows = groups.map(({ id, members }) => ({ id, users: members.map((u) => `'${ids[u]}'`) }))
-  community(`begin;
-    insert into conversations (id, kind, name, last_seq, last_message_at, created_at, created_by, client_request_id) values
-      ${rows.map((g, n) => `('${g.id}', 'GROUP', 'nhom ${n}', ${per}, now() - interval '1 minute', now(), ${g.users[0]}, gen_random_uuid())`).join(',')};
-    insert into conversation_members (conversation_id, user_id, role, joined_at, joined_seq, joined_position, delivered_seq, read_seq) values
-      ${rows.flatMap((g) => g.users.map((user, k) => `('${g.id}', ${user}, '${k ? 'MEMBER' : 'ADMIN'}', now(), 0, ${k}, ${per}, ${k === per % g.users.length ? per : per - 1})`)).join(',')};
-    insert into messages (conversation_id, seq, sender_id, client_message_id, kind, body, sent_at)
-      select g.id, n, g.users[1 + n % cardinality(g.users)], gen_random_uuid(), 'TEXT', 'tin cu so ' || n, now() - make_interval(mins => ${per + 1} - n)
-      from (values ${rows.map((g) => `('${g.id}'::uuid, array[${g.users.join(',')}]::uuid[])`).join(',')}) g (id, users), generate_series(1, ${per}) n;
-    commit;
-    analyze;`)
+  if (!groups.length) return
+  const rows = groups.map(({ id, members }) => ({ id, users: members.map((u) => ids[u]) }))
+  mongo(`
+    const now = Date.now()
+    ;${JSON.stringify(rows)}.forEach((g, n) => {
+      const id = U(g.id)
+      const users = g.users.map(U)
+      db.conversations.insertOne({ _id: id, kind: 'GROUP', name: 'nhom ' + n, version: L(0), rev: L(0), lastSeq: L(${per}),
+        lastMessageAt: new Date(now - 60000), createdAt: new Date(now), createdBy: users[0], clientRequestId: UUID(),
+        members: users.map((userId, k) => ({ userId, role: k ? 'MEMBER' : 'ADMIN', joinedSeq: L(0), joinedPosition: k, joinedAt: new Date(now) })) })
+      insert('read_states', users.map((userId, k) => ({ conversationId: id, userId, deliveredSeq: L(${per}),
+        readSeq: L(k === ${per} % users.length ? ${per} : ${per - 1}), muted: false })))
+      let batch = []
+      for (let s = 1; s <= ${per}; s++) {
+        const at = new Date(now - (${per + 1} - s) * 60000)
+        batch.push({ conversationId: id, seq: L(s), senderId: users[s % users.length], clientMessageId: UUID(), kind: 'TEXT',
+          content: { text: 'tin cu so ' + s }, sentAt: at, changedAt: at })
+        if (batch.length === 10000 || s === ${per}) { insert('messages', batch); batch = [] }
+      }
+    })`)
 }
 // Người i và i + half là một cặp bạn.
 const befriendPairs = (half) =>
@@ -157,7 +185,7 @@ async function prepare() {
     mine[from].push({ ...conversation, other: ids[to] })
     mine[to].push({ ...conversation, other: ids[from] })
   })
-  community(oldMessages(OLD_MESSAGES))
+  oldMessages(OLD_MESSAGES)
   // Nửa sau các nhóm lệch nửa nhóm để không trùng thành viên với nửa đầu; mỗi người ở hai nhóm.
   const groups = Array.from({ length: GROUPS }, (_, g) => ({
     id: randomUUID(),
@@ -165,7 +193,9 @@ async function prepare() {
   }))
   insertGroups(groups, OLD_MESSAGES)
   groups.forEach(({ id, members }) => members.forEach((u) => mine[u].push({ id, last: OLD_MESSAGES, group: true })))
-  console.log(`chuẩn bị: ${USERS} người đăng nhập, ${community(`select count(*) from conversations where id in ${ourConversations()};`)} cuộc trò chuyện, ${community(`select count(*) from messages where conversation_id in ${ourConversations()};`)} tin cũ`)
+  const [conversations, messages] = mongo(`${OURS()}
+    return [ours.length, db.messages.countDocuments({ conversationId: { $in: ours } })]`)
+  console.log(`chuẩn bị: ${USERS} người đăng nhập, ${conversations} cuộc trò chuyện, ${messages} tin cũ`)
 }
 
 // JPEG 32×32 (tạo một lần), thêm đoạn chú thích sau APP0 cho đủ khoảng 60 KB: vẫn là JPEG hợp lệ.
@@ -355,7 +385,7 @@ function done(i, { name, method, path, body, status, data }) {
   if ((data.replyTo?.seq ?? null) !== (body.replyToSeq ?? null)) wrongQuotes++
   if (body.attachmentIds) pictures++
   const id = path.split('/')[3]
-  sent.push(`('${id}'::uuid, '${ids[i]}'::uuid, '${body.clientMessageId}'::uuid, ${Number(data.seq)}::bigint)`)
+  sent.push([id, ids[i], body.clientMessageId, data.seq])
   saw(i, id, data.seq)
 }
 
@@ -364,30 +394,52 @@ function done(i, { name, method, path, body, status, data }) {
 // hoặc file; dòng SYSTEM chỉ có chữ khi là CREATED, RENAMED. Mỗi nhóm đúng một ADMIN, tối đa 50 người; ai đã bị xoá hoặc đã
 // rời thì không có tin nào sau dòng báo đó, cho tới dòng thêm lại.
 function stored() {
-  const ours = ourConversations()
-  const wrong = sent.length
-    ? Number(community(`select count(*) from (values ${sent.join(',')}) t (c, s, k, n)
-        where array(select m.seq::bigint from messages m where m.conversation_id = t.c and m.sender_id = t.s and m.client_message_id = t.k) <> array[t.n];`))
-    : 0
-  const [conversations, messages, broken] = community(`select count(*), coalesce(sum(m.n), 0),
-      count(*) filter (where c.last_seq <> coalesce(m.n, 0) or c.last_seq <> coalesce(m.high, 0) or coalesce(m.low, 1) <> 1)
-    from conversations c left join (select conversation_id, count(*) n, min(seq) low, max(seq) high from messages group by 1) m
-      on m.conversation_id = c.id where c.id in ${ours};`).split('|').map(Number)
-  const pointers = Number(community(`select count(*) from conversation_members m join conversations c on c.id = m.conversation_id
-    where c.id in ${ours} and (m.read_seq > m.delivered_seq or m.delivered_seq > c.last_seq);`))
-  const [allRecalled, uneven, system] = community(`select count(m.recalled_at),
-      count(*) filter (where m.kind = 'TEXT' and case when m.recalled_at is null then m.body = '' and a.seq is null else m.body <> '' or a.seq is not null end),
-      count(*) filter (where m.kind = 'SYSTEM' and ((m.body <> '') <> (m.action in ('CREATED', 'RENAMED')) or m.recalled_at is not null or a.seq is not null))
-    from messages m left join (select distinct conversation_id, seq from message_attachments where seq is not null) a using (conversation_id, seq)
-    where conversation_id in ${ours};`).split('|').map(Number)
-  const groups = Number(community(`select count(*) from conversations c where c.kind = 'GROUP' and c.id in ${ours}
-    and (select count(*) filter (where role = 'ADMIN') <> 1 or count(*) > 50 from conversation_members m where m.conversation_id = c.id);`))
-  // Đi từ các dòng xoá và rời (ít), không đi từ một triệu tin.
-  const ghosts = Number(community(`with gone as (select conversation_id c, seq, case action when 'LEFT' then sender_id else subjects[1] end u
-      from messages where action in ('LEFT', 'REMOVED') and conversation_id in ${ours})
-    select count(*) from gone g join messages m on m.conversation_id = g.c and m.seq > g.seq and m.sender_id = g.u
-    where not exists (select 1 from messages a where a.conversation_id = g.c and a.seq > g.seq and a.seq < m.seq
-      and a.action in ('ADDED', 'CREATED') and g.u = any(a.subjects));`))
+  const [wrong, conversations, messages, broken, pointers, allRecalled, uneven, system, groups, ghosts] = mongo(`${OURS()}
+    const inOurs = { conversationId: { $in: ours } }
+    const wrong = ${JSON.stringify(sent)}.filter(([c, s, k, n]) => {
+      const found = db.messages.find({ conversationId: U(c), senderId: U(s), clientMessageId: U(k) }, { seq: 1 }).toArray()
+      return found.length !== 1 || Number(found[0].seq) !== n
+    }).length
+    const stats = new Map(db.messages.aggregate([{ $match: inOurs },
+      { $group: { _id: '$conversationId', n: { $sum: 1 }, low: { $min: '$seq' }, high: { $max: '$seq' } } }], { allowDiskUse: true })
+      .toArray().map((it) => [str(it._id), it]))
+    const rows = db.conversations.find({ _id: { $in: ours } }, { kind: 1, lastSeq: 1, members: 1 }).toArray()
+    let messages = 0, broken = 0, groups = 0
+    const last = new Map(), members = new Set()
+    for (const c of rows) {
+      const id = str(c._id)
+      const m = stats.get(id) ?? { n: 0, low: 1, high: 0 }
+      const seq = Number(c.lastSeq)
+      messages += m.n
+      if (seq !== m.n || seq !== Number(m.high) || Number(m.low) !== 1) broken++
+      last.set(id, seq)
+      c.members.forEach((it) => members.add(id + str(it.userId)))
+      if (c.kind === 'GROUP' && (c.members.filter((it) => it.role === 'ADMIN').length !== 1 || c.members.length > 50)) groups++
+    }
+    let pointers = 0
+    db.read_states.find(inOurs).forEach((it) => {
+      const id = str(it.conversationId)
+      if (members.has(id + str(it.userId)) && (Number(it.readSeq) > Number(it.deliveredSeq) || Number(it.deliveredSeq) > last.get(id))) pointers++
+    })
+    const files = new Set(db.attachments.find({ ...inOurs, seq: { $exists: true } }).toArray().map((it) => str(it.conversationId) + '/' + Number(it.seq)))
+    const filed = (it) => files.has(str(it.conversationId) + '/' + Number(it.seq))
+    const recalled = db.messages.find({ ...inOurs, recalledAt: { $exists: true } }).toArray()
+    const empty = db.messages.find({ ...inOurs, kind: 'TEXT', recalledAt: { $exists: false }, 'content.text': { $in: [null, ''] } }).toArray()
+    const uneven = recalled.filter((it) => it.kind === 'TEXT' && (it.content?.text || it.content?.sharedPostId || filed(it))).length
+      + empty.filter((it) => !filed(it)).length
+    const lines = db.messages.find({ ...inOurs, kind: 'SYSTEM' }).toArray()
+    const system = lines.filter((it) => Boolean(it.content?.system?.name) !== ['CREATED', 'RENAMED'].includes(it.content?.system?.action)
+      || it.recalledAt || filed(it)).length
+    // Đi từ các dòng xoá và rời (ít), không đi từ một triệu tin.
+    let ghosts = 0
+    for (const g of lines.filter((it) => ['LEFT', 'REMOVED'].includes(it.content.system.action))) {
+      const u = g.content.system.action === 'LEFT' ? g.senderId : g.content.system.subjects[0]
+      const back = db.messages.find({ conversationId: g.conversationId, seq: { $gt: g.seq },
+        'content.system.action': { $in: ['ADDED', 'CREATED'] }, 'content.system.subjects': u }).sort({ seq: 1 }).limit(1).toArray()[0]
+      ghosts += db.messages.countDocuments({ conversationId: g.conversationId, senderId: u,
+        seq: { $gt: g.seq, ...(back && { $lt: back.seq }) } })
+    }
+    return [wrong, rows.length, messages, broken, pointers, recalled.length, uneven, system, groups, ghosts]`)
   const recalledNow = allRecalled - recalledBefore
   const ok = sent.length > 0 && wrong === 0 && broken === 0 && pointers === 0 && wrongQuotes === 0 && (MODE !== 'api' || TRIAL || recalls > 0)
     && recalledNow === recalls && uneven === 0 && system === 0 && groups === 0 && ghosts === 0
@@ -497,14 +549,15 @@ async function latency() {
 const RATE = TRIAL ? 5 : 50
 const WARMUP = TRIAL ? 3 : 15
 const STEADY = TRIAL ? 10 : 60
-const OLD_PER_PAIR = TRIAL ? 200 : 1600
+// Không nhóm thì các cặp nhận cả phần tin cũ của nhóm, để tổng vẫn 1 triệu.
+const OLD_PER_PAIR = TRIAL ? 200 : NO_GROUPS ? 2000 : 1600
 const OLD_PER_GROUP = TRIAL ? 500 : 10_000
 // Máy đo chậm quá mức này (vòng lặp, hoặc gửi trễ nhịp) thì số đo không dùng được.
 const OWN_LAG_MS = 100
 // Báo đã xem sau khi có tin, như READ_DELAY của chatStore.
 const READ_DELAY = 300
-// Đo trên PostgreSQL 16 với migration hiện tại: dòng messages cùng hai chỉ mục, sau khi chèn.
-const BYTES_PER_MESSAGE = 280
+// Đo trên mongo:7 với 300.000 tin: file của messages cùng các chỉ mục trên đĩa, sau khi chèn.
+const BYTES_PER_MESSAGE = 370
 // Đợt dồn: mỗi nhóm có ngần này người gửi vào nhóm (một phần năm), còn lại gửi vào cặp.
 const GROUP_SENDERS = GROUP / 5
 const QUIET_BETWEEN = TRIAL ? 3 : 30
@@ -528,14 +581,14 @@ async function prepareCrowd() {
     pairOf[n] = pairOf[n + half] = data.id
   })
   const total = half * OLD_PER_PAIR + GROUPS * OLD_PER_GROUP
-  console.log(`chèn ${total} tin cũ: cần khoảng ${Math.ceil((total * BYTES_PER_MESSAGE) / 1e6)} MB đĩa cho database, thêm tới 1 GB WAL`)
+  console.log(`chèn ${total} tin cũ: cần khoảng ${Math.ceil((total * BYTES_PER_MESSAGE) / 1e6)} MB cho database, thêm nhật ký sao chép tới 128 MB`)
   const started = performance.now()
-  community(oldMessages(OLD_PER_PAIR))
+  oldMessages(OLD_PER_PAIR)
   const groups = Array.from({ length: GROUPS }, (_, g) => ({ id: randomUUID(), members: Array.from({ length: GROUP }, (_, k) => g * GROUP + k) }))
   insertGroups(groups, OLD_PER_GROUP)
-  const groupOf = Array.from({ length: USERS }, (_, u) => groups[Math.floor(u / GROUP)].id)
-  const [old, size] = community(`select count(*), pg_database_size(current_database()) from messages
-    where conversation_id in (${[...new Set([...pairOf, ...groupOf])].map((id) => `'${id}'`).join(',')});`).split('|').map(Number)
+  const groupOf = NO_GROUPS ? [] : Array.from({ length: USERS }, (_, u) => groups[Math.floor(u / GROUP)].id)
+  const [old, size] = mongo(`const stats = db.stats()
+    return [db.messages.countDocuments({ conversationId: { $in: ${list([...new Set([...pairOf, ...groupOf])])} } }), stats.storageSize + stats.indexSize]`)
   console.log(`  xong trong ${((performance.now() - started) / 1000).toFixed(0)} giây, database ${(size / 1e6).toFixed(0)} MB; ${GROUPS} nhóm ${GROUP} người`)
   // Thiếu là chèn hỏng, thừa là stack này đã chạy steady hoặc burst: cả hai đều làm sai số seq mà máy đo giả định.
   if (old !== total) throw new Error(`có ${old} tin trong các cuộc trò chuyện, cần đúng ${total} tin cũ: cần stack mới`)
@@ -560,7 +613,8 @@ const now = () => Number(process.hrtime.bigint()) / 1e6
 function person(u, { pairOf, groupOf }) {
   const pair = { id: pairOf[u], kind: PAIR, old: OLD_PER_PAIR }
   const group = { id: groupOf[u], kind: CROWDED, old: OLD_PER_GROUP }
-  const [open, aside] = u % 2 ? [group, pair] : [pair, group]
+  // GROUPS=no: ai cũng mở cuộc riêng, không có cuộc thứ hai.
+  const [open, aside] = NO_GROUPS ? [pair, { kind: CROWDED, old: 0 }] : u % 2 ? [group, pair] : [pair, group]
   return {
     u,
     // loaded: tin liền nhau cuối cùng đã có của cuộc đang mở; top: seq mới nhất đã biết của cuộc kia.
@@ -602,7 +656,7 @@ async function crowdWorker() {
   workerData.ids.forEach((id, u) => (ids[u] = id))
   workerData.tokens.forEach((token, u) => (tokens[u] = token))
   const indexOf = new Map(ids.map((id, u) => [id, u]))
-  const openOf = (u) => (u % 2 ? prep.groupOf : prep.pairOf)[u]
+  const openOf = (u) => (u % 2 && !NO_GROUPS ? prep.groupOf : prep.pairOf)[u]
   const people = new Map(us.map((u) => [u, person(u, prep)]))
   const net = { calls: {}, strangers: 0, repeated: 0, dropped: 0, doubled: new Set(), from: Infinity, busy: new Set(), flying: 0, last: now() }
   net.timed = timer(net, 'calls')
@@ -808,8 +862,10 @@ const membersOf = (net, id) => net.people.filter((p) => p.open.id === id || p.as
 async function steady(prep) {
   const net = await connect(prep)
   const members = new Map([...new Set([...prep.pairOf, ...prep.groupOf])].map((id) => [id, membersOf(net, id)]))
+  const kinds = NO_GROUPS ? [PAIR] : [PAIR, CROWDED]
   // Năm tin thì bốn vào cặp, một vào nhóm; quay vòng người gửi và nhóm, nên không ai tới 60 tin một phút (FR-005).
   const pick = (n) => {
+    if (NO_GROUPS) return { from: n % USERS, id: prep.pairOf[n % USERS], kind: PAIR }
     const g = Math.floor(n / 5)
     if (n % 5 !== 4) {
       const from = (n - g) % USERS
@@ -846,7 +902,7 @@ async function steady(prep) {
     if (status !== 201) return
     message.answered = now()
     message.seq = data.seq
-    sent.push(`('${message.id}'::uuid, '${ids[message.from]}'::uuid, '${clientMessageId}'::uuid, ${Number(data.seq)}::bigint)`)
+    sent.push([message.id, ids[message.from], clientMessageId, data.seq])
     net.own(p, message.id, data.seq, message.text)
   }
 
@@ -895,7 +951,7 @@ async function steady(prep) {
     console.log(`lượt ${round}: nhịp gửi đạt ${rate.toFixed(1)}/${RATE} tin mỗi giây trong ${STEADY} giây, gửi trễ nhịp p95=${p95(late).toFixed(0)}ms max=${Math.max(...late).toFixed(0)}ms${kept ? '' : ' — MÁY ĐO KHÔNG GIỮ ĐƯỢC NHỊP'}`)
     const calls = Object.values(net.calls).reduce((sum, row) => sum + row.times.length, 0)
     console.log(`  tải: khoảng ${(calls / STEADY).toFixed(0)} lời gọi HTTP và ${frames.toFixed(0)} tin WebSocket mỗi giây`)
-    for (const name of ['POST gửi tin', 'GET after', 'GET size=1', 'PUT đã xem'].flatMap((it) => [`${it} ${PAIR}`, `${it} ${CROWDED}`])) {
+    for (const name of ['POST gửi tin', 'GET after', ...(NO_GROUPS ? [] : ['GET size=1']), 'PUT đã xem'].flatMap((it) => kinds.map((kind) => `${it} ${kind}`))) {
       const { times, bad } = net.calls[name] ?? { times: [], bad: {} }
       const errors = Object.values(bad).reduce((a, b) => a + b, 0) / times.length
       const ok = times.length > 0 && p95(times) <= LIMIT_MS && errors < 0.01
@@ -922,7 +978,7 @@ async function steady(prep) {
       }
     }
     for (const [key, label] of [['content', 'từ lúc POST trả lời tới lúc người nhận có tin'], ['receipt', 'từ lúc PUT read trả lời tới lúc người gửi có Đã xem']]) {
-      for (const kind of [PAIR, CROWDED]) {
+      for (const kind of kinds) {
         const times = count[kind][key]
         const ok = times.length > 0 && p95(times) <= NOTIFY_LIMIT_MS
         passed &&= ok
@@ -940,14 +996,14 @@ async function steady(prep) {
   const perMinute = Math.max(...sentAt.map((times) => Math.max(0, ...times.map((from, i) => times.filter((t, j) => j >= i && t - from < 60_000).length))))
   valid &&= perMinute <= 60
   const described = machine(lowest)
-  // Đối chiếu database gọi psql đồng bộ, chặn vòng lặp: chạy sau khi đã thôi đo trễ của máy đo.
+  // Đối chiếu database gọi mongosh đồng bộ, chặn vòng lặp: chạy sau khi đã thôi đo trễ của máy đo.
   const verify = () => {
-    const twice = Number(community(`select count(*) from (select 1 from messages where body like '${RUN} %' group by conversation_id, body having count(*) > 1) t;`))
-    const top = net.people.flatMap((p) => (p.reads.length ? [`('${p.open.id}'::uuid, '${ids[p.u]}'::uuid, ${p.open.readUp}::bigint)`] : []))
-    const behind = top.length
-      ? Number(community(`select count(*) from (values ${top.join(',')}) t (c, u, n)
-          left join conversation_members m on m.conversation_id = t.c and m.user_id = t.u where m.read_seq is null or m.read_seq < t.n;`))
-      : 0
+    const top = net.people.flatMap((p) => (p.reads.length ? [[p.open.id, ids[p.u], p.open.readUp]] : []))
+    const [twice, behind] = mongo(`
+      const twice = db.messages.aggregate([{ $match: { conversationId: { $in: ${list([...members.keys()].filter(Boolean))} }, 'content.text': /^${RUN} / } },
+        { $group: { _id: ['$conversationId', '$content.text'], n: { $sum: 1 } } }, { $match: { n: { $gt: 1 } } }], { allowDiskUse: true }).toArray().length
+      const behind = ${JSON.stringify(top)}.filter(([c, u, n]) => !(Number(db.read_states.findOne({ conversationId: U(c), userId: U(u) })?.readSeq) >= n)).length
+      return [twice, behind]`)
     const clean = net.doubled.size === 0 && twice === 0 && net.strangers === 0 && net.dropped === 0 && behind === 0
     console.log(`  ${clean ? 'ĐẠT ' : 'KHÔNG ĐẠT'} tin lặp: ở người nhận ${net.doubled.size}, trong database ${twice}; tín hiệu tới sai người ${net.strangers}; kết nối bị mất ${net.dropped}/${USERS}; con trỏ đã xem thấp hơn số đã được trả 204: ${behind}; tín hiệu chat.message lặp (được phép) ${net.repeated}`)
     const database = stored()
@@ -962,7 +1018,6 @@ async function burst(prep) {
   let lowest = freeMB()
   const memory = setInterval(() => (lowest = Math.min(lowest, freeMB())), 1000)
   const conversations = [...new Set([...prep.pairOf, ...prep.groupOf])]
-  const list = conversations.map((id) => `'${id}'`).join(',')
   let passed = true
   let valid = true
 
@@ -983,7 +1038,7 @@ async function burst(prep) {
         const { status, data, ms } = await net.timed('POST gửi tin', [200, 201], p, 'POST', `/api/conversations/${to.id}/messages`, { clientMessageId, text })
         answers.push(ms)
         if (status === 201 || status === 200) {
-          sent.push(`('${to.id}'::uuid, '${ids[p.u]}'::uuid, '${clientMessageId}'::uuid, ${Number(data.seq)}::bigint)`)
+          sent.push([to.id, ids[p.u], clientMessageId, data.seq])
           return net.own(p, to.id, data.seq, text)
         }
         const busy = status === 409 && data?.code === 'CONFLICT'
@@ -1029,8 +1084,8 @@ async function burst(prep) {
     const kept = took <= 1100
     valid &&= kept
     console.log(`lượt ${round}: ${USERS} lời gửi trong ${took.toFixed(0)} ms${kept ? '' : ' — MÁY ĐO KHÔNG GỬI KỊP TRONG 1 GIÂY'}`)
-    const rows = community(`select conversation_id, seq, body from messages where conversation_id in (${list}) and body not like 'tin cu so %';`)
-      .split('\n').filter(Boolean).map((line) => line.split('|')).map(([id, seq, text]) => ({ id, seq: Number(seq), text }))
+    const rows = mongo(`return db.messages.find({ conversationId: { $in: ${list(conversations)} }, 'content.text': { $not: /^tin cu so / } },
+      { conversationId: 1, seq: 1, content: 1 }).toArray().map((it) => ({ id: str(it.conversationId), seq: Number(it.seq), text: it.content.text }))`)
     const fresh = rows.filter((it) => it.text.startsWith(`${RUN} ${round} `))
     const distinct = new Set(fresh.map((it) => it.text)).size
     const exact = rows.length === USERS * round && fresh.length === USERS && distinct === USERS
@@ -1084,13 +1139,17 @@ async function burst(prep) {
 async function settled() {
   let waiting
   let stuck
+  let ready
+  let failed
   for (;;) {
-    ;[waiting, stuck] = community(`select count(*), count(*) filter (where processing_started_at is null or processing_started_at < now() - interval '30 seconds')
-      from message_attachments where status = 'PROCESSING' and conversation_id in ${ourConversations()};`).split('|').map(Number)
+    ;[waiting, stuck, ready, failed] = mongo(`${OURS()}
+      const count = (more) => db.attachments.countDocuments({ conversationId: { $in: ours }, ...more })
+      return [count({ status: 'PROCESSING' }),
+        count({ status: 'PROCESSING', $or: [{ processingStartedAt: null }, { processingStartedAt: { $lt: new Date(Date.now() - 30000) } }] }),
+        count({ status: 'READY' }), count({ status: 'FAILED' })]`)
     if (!waiting || stuck) break
     await sleep(1000)
   }
-  const [ready, failed] = community(`select count(*) filter (where status = 'READY'), count(*) filter (where status = 'FAILED') from message_attachments where conversation_id in ${ourConversations()};`).split('|').map(Number)
   const ok = stuck === 0 && failed === 0 && (TRIAL || ready > 0)
   console.log(`  ${ok ? 'ĐẠT ' : 'KHÔNG ĐẠT'} ảnh: ${pictures} tin ảnh được gửi; file READY ${ready}, FAILED ${failed}, còn PROCESSING ${waiting}, kẹt quá 30 giây ${stuck}`)
   return ok
@@ -1228,98 +1287,152 @@ const PER = TRIAL ? 50 : 200
 const TWO_EVERY = TRIAL ? 100 : 1000
 const ROUNDS = TRIAL ? 12 : 100
 const PAGE = 20
+// Độ mới: FRESH_RATE tin một giây, cứ FRESH_EVERY tin thì một tin được hỏi tới khi tìm thấy.
+const FRESH_RATE = TRIAL ? 5 : 50
+const FRESH_SAMPLES = TRIAL ? 10 : 100
+const FRESH_EVERY = TRIAL ? 5 : 10
+const FRESH_LIMIT_MS = 2000
 // Cuộc của riêng người tìm đứng sau nhóm chung; còn lại là của người khác, không ai trong số người tìm ở trong.
 const OWN_END = SHARED + (TRIAL ? 4 : 20) * (EACH - SHARED)
-const EXPLAIN_OUT = process.env.EXPLAIN_OUT || 'search-explain.txt'
 
 function prepareMessages() {
   const { 'phổ biến': common, 'hiếm': rare, '2 ký tự': two } = SEARCH_WORDS
   const total = CONVERSATIONS * PER
-  console.log(`chèn ${total} tin trong ${CONVERSATIONS} cuộc: cần khoảng ${Math.ceil((total * 600) / 1e6)} MB đĩa cho database kể cả chỉ mục tìm, thêm tới 1 GB WAL`)
+  console.log(`chèn ${total} tin trong ${CONVERSATIONS} cuộc: cần khoảng ${Math.ceil((total * BYTES_PER_MESSAGE) / 1e6)} MB cho database, thêm chỉ mục của Elasticsearch`)
   const started = performance.now()
   // Người trò chuyện cùng là tài khoản có thật trong user-service (không cần đăng nhập): tìm theo tên phải hỏi tên họ.
   const peers = Array.from({ length: EACH - SHARED }, () => randomUUID())
   sql(`insert into users (user_id, email, display_name, language, currency)
        values ${peers.map((id, n) => `('${id}', 'tim-${id}@example.test', 'Nguoi Tim ${n}', 'vi', 'VND')`).join(',')};`)
-  community(`begin;
-    create temp table c (n int primary key, id uuid, kind text, members uuid[]) on commit drop;
-    insert into c select n, gen_random_uuid(), 'GROUP', array[${uuids()}] from generate_series(1, ${SHARED}) n;
-    insert into c select ${SHARED} + (s.i - 1) * ${EACH - SHARED} + p.k, gen_random_uuid(), 'DIRECT', array[least(s.id, p.id), greatest(s.id, p.id)]
-      from unnest(array[${uuids()}]) with ordinality s (id, i), unnest(array[${peers.map((id) => `'${id}'::uuid`).join(',')}]) with ordinality p (id, k);
-    insert into c select n, gen_random_uuid(), 'GROUP', array[md5('a' || n)::uuid, md5('b' || n)::uuid] from generate_series(${OWN_END + 1}, ${CONVERSATIONS}) n;
-    insert into conversations (id, kind, name, direct_low, direct_high, created_by, client_request_id, created_at, last_seq, last_message_at)
-      select id, kind, case when kind = 'GROUP' then 'Nhóm tìm ' || case when n <= 3 or (n > ${OWN_END} and n % 2 = 0) then '${common} ' else '' end || n end,
-        case when kind = 'DIRECT' then members[1] end, case when kind = 'DIRECT' then members[2] end,
-        case when kind = 'GROUP' then members[1] end, case when kind = 'GROUP' then gen_random_uuid() end, now(), ${PER}, now() - n * interval '1 second' from c;
-    insert into conversation_members (conversation_id, user_id, role, joined_at, joined_position, delivered_seq, read_seq)
-      select c.id, m.u, case when c.kind = 'GROUP' and m.i = 1 then 'ADMIN' else 'MEMBER' end, now(), m.i - 1, ${PER}, ${PER}
-      from c, unnest(c.members) with ordinality m (u, i);
-    insert into messages (conversation_id, seq, sender_id, client_message_id, kind, body, sent_at)
-      select c.id, s, c.members[1 + s % cardinality(c.members)], gen_random_uuid(), 'TEXT',
-        concat('tin tim so ', (c.n - 1) * ${PER} + s, case when s % 3 = 0 then ' ${common}' end,
-          case when ((c.n - 1) * ${PER} + s) % ${TWO_EVERY} = 7 then ' ${two}' end,
-          case when s = ${PER / 2} and (c.n <= ${SHARED} or (c.n > ${OWN_END} and c.n <= ${OWN_END + SHARED})) then ' ${rare}' end),
-        now() - (${PER} - s) * interval '1 minute' - c.n * interval '1 second'
-      from c, generate_series(1, ${PER}) s;
-    commit;
-    analyze;`)
-  const size = Number(community('select pg_database_size(current_database());'))
-  console.log(`  xong trong ${((performance.now() - started) / 1000).toFixed(0)} giây, database ${(size / 1e6).toFixed(0)} MB; cả database có ${community('select count(*) from messages;')} tin trong ${community('select count(*) from conversations;')} cuộc`)
+  // changedAt là lúc chèn, không phải sentAt: recommend-service chỉ đọc tin đổi từ mốc đối chiếu trước đó.
+  const [shared, size, count, conversations] = mongo(`
+    const now = Date.now()
+    const me = ${JSON.stringify(ids)}
+    const peers = ${JSON.stringify(peers)}
+    const rows = []
+    for (let n = 1; n <= ${SHARED}; n++) rows.push({ kind: 'GROUP', users: me })
+    for (const id of me) for (const peer of peers) rows.push({ kind: 'DIRECT', users: [id, peer].sort() })
+    while (rows.length < ${CONVERSATIONS}) rows.push({ kind: 'GROUP', users: [str(UUID()), str(UUID())] })
+    const shared = []
+    let batch = []
+    rows.forEach((row, index) => {
+      const n = index + 1
+      const id = UUID()
+      const users = row.users.map(U)
+      const group = row.kind === 'GROUP'
+      if (n <= ${SHARED}) shared.push(str(id))
+      db.conversations.insertOne({ _id: id, kind: row.kind, version: L(0), rev: L(0), lastSeq: L(${PER}),
+        lastMessageAt: new Date(now - n * 1000), createdAt: new Date(now),
+        ...(group
+          ? { name: 'Nhóm tìm ' + (n <= 3 || (n > ${OWN_END} && n % 2 === 0) ? '${common} ' : '') + n, createdBy: users[0], clientRequestId: UUID() }
+          : { directKey: row.users.join(':') }),
+        members: users.map((userId, k) => ({ userId, role: group && !k ? 'ADMIN' : 'MEMBER', joinedSeq: L(0), joinedPosition: k, joinedAt: new Date(now) })) })
+      insert('read_states', users.map((userId) => ({ conversationId: id, userId, deliveredSeq: L(${PER}), readSeq: L(${PER}), muted: false })))
+      for (let s = 1; s <= ${PER}; s++) {
+        const text = 'tin tim so ' + ((n - 1) * ${PER} + s) + (s % 3 === 0 ? ' ${common}' : '')
+          + (((n - 1) * ${PER} + s) % ${TWO_EVERY} === 7 ? ' ${two}' : '')
+          + (s === ${PER / 2} && (n <= ${SHARED} || (n > ${OWN_END} && n <= ${OWN_END + SHARED})) ? ' ${rare}' : '')
+        batch.push({ conversationId: id, seq: L(s), senderId: users[s % users.length], clientMessageId: UUID(), kind: 'TEXT',
+          content: { text }, sentAt: new Date(now - (${PER} - s) * 60000 - n * 1000), changedAt: new Date() })
+        if (batch.length === 10000) { insert('messages', batch); batch = [] }
+      }
+    })
+    insert('messages', batch)
+    const stats = db.stats()
+    return [shared, stats.storageSize + stats.indexSize, db.messages.estimatedDocumentCount(), db.conversations.estimatedDocumentCount()]`)
+  console.log(`  xong trong ${((performance.now() - started) / 1000).toFixed(0)} giây, database ${(size / 1e6).toFixed(0)} MB; cả database có ${count} tin trong ${conversations} cuộc`)
+  return shared
 }
 
-// Hai câu lệnh chép theo SearchRepositoryImpl của community-service, giá trị ghi thẳng vào: tin nhắn (trang đầu, mọi cuộc)
-// và tên các cuộc của người tìm (service so tên trong Java).
-const searchSql = (user, word) => `select m.conversation_id, m.seq, m.sender_id, m.sent_at, m.body
-  from conversation_members me cross join lateral (
-    select conversation_id, seq, sender_id, sent_at, body from messages
-    where conversation_id = me.conversation_id and kind = 'TEXT' and recalled_at is null
-      and search_text like '%' || like_literal(fold_text('${word}')) || '%'
-    order by seq desc limit ${PAGE + 1}) m
-  where me.user_id = '${user}'
-  order by m.sent_at desc, m.conversation_id desc, m.seq desc limit ${PAGE + 1}`
-const titlesSql = (user) => `select c.id, c.name, peer.user_id as peer_id from conversation_members me
-  join conversations c on c.id = me.conversation_id
-  left join conversation_members peer on c.kind = 'DIRECT' and peer.conversation_id = c.id and peer.user_id <> me.user_id
-  where me.user_id = '${user}' and c.last_seq > 0
-  order by c.last_message_at desc, c.id desc`
-
-function explain() {
-  const lines = []
-  if (community(`select count(*) from pg_extension where extname = 'pg_stat_statements';`) === '1') {
-    lines.push('Câu lệnh service đã chạy, theo pg_stat_statements:', community(`select query from pg_stat_statements where query ilike '%search_text%';`), '')
-  } else lines.push('pg_stat_statements không bật.')
-  lines.push('Kế hoạch dưới đây của câu lệnh DỰNG LẠI theo V7__message_search.sql và SearchRepositoryImpl, người tìm thứ nhất:', searchSql(ids[0], '<từ khoá>'), '')
-  for (const [kind, word] of Object.entries(SEARCH_WORDS)) {
-    lines.push(`--- ${kind}`, community(`explain (analyze, buffers) ${searchSql(ids[0], word)}`), '')
+// Chờ tới khi Search index có đủ tin của các cuộc có người tìm (chỉ đếm cuộc của mình: stack có thể còn dữ liệu cũ).
+async function indexed(conversations, total) {
+  const query = JSON.stringify({ query: { terms: { conversationId: conversations } } })
+  const count = () => JSON.parse(execFileSync('docker', ['exec', '-i', RECOMMEND_ES_CONTAINER, 'curl', '-s',
+    '-H', 'Content-Type: application/json', '--data-binary', '@-', 'http://localhost:9200/messages/_count'], { input: query, encoding: 'utf8' })).count ?? 0
+  const started = performance.now()
+  for (let have = count(); have < total; have = count()) {
+    if (performance.now() - started > 3_600_000) throw new Error(`Search index mới có ${have}/${total} tin sau 60 phút`)
+    console.log(`  Search index: ${have}/${total} tin`)
+    await sleep(30_000)
   }
-  lines.push('--- tên các cuộc (chung cho bốn loại, chỉ trang đầu)', titlesSql(ids[0]), community(`explain (analyze, buffers) ${titlesSql(ids[0])}`), '')
-  writeFileSync(EXPLAIN_OUT, lines.join('\n'))
-  console.log(`  kế hoạch truy vấn của bốn loại (câu lệnh dựng lại từ repository): ${EXPLAIN_OUT}`)
+  console.log(`  Search index đủ ${total} tin sau ${((performance.now() - started) / 1000).toFixed(0)} giây chờ`)
 }
 
-// Chèn tin và đếm sẵn kết quả đúng: psql chạy đồng bộ nên làm trước khoảng đo.
-function prepareSearch() {
-  prepareMessages()
+// Chèn tin và đếm sẵn kết quả đúng: mongosh chạy đồng bộ nên làm trước khoảng đo.
+async function prepareSearch() {
+  const shared = prepareMessages()
   const { 'phổ biến': common, 'hiếm': rare, '2 ký tự': two } = SEARCH_WORDS
   // Mỗi người: cuộc mình ở trong, và số tin, số nhóm đúng ra phải tìm thấy.
-  const mineIds = ids.map(() => new Set())
-  const expected = ids.map(() => ({}))
-  for (const line of community(`select m.user_id, m.conversation_id from conversation_members m where m.user_id in (${uuids()});`).split('\n')) {
-    const [user, id] = line.split('|')
-    mineIds[ids.indexOf(user)].add(id)
-  }
-  const counts = community(`select m.user_id, ${[common, rare, two].map((w) => `count(*) filter (where t.body like '%${w}%')`).join(', ')},
-      (select count(*) from conversation_members g join conversations c on c.id = g.conversation_id where g.user_id = m.user_id and c.name like '%${common}%')
-    from conversation_members m join messages t on t.conversation_id = m.conversation_id where m.user_id in (${uuids()}) group by m.user_id;`)
-  for (const line of counts.split('\n')) {
-    const [user, a, b, c, groups] = line.split('|')
-    expected[ids.indexOf(user)] = { [common]: [Number(a), Number(groups)], [rare]: [Number(b), 0], [two]: [Number(c), 0], [SEARCH_WORDS['không có']]: [0, 0] }
-  }
+  const { own, counts, searchable, total } = mongo(`${OURS()}
+    const me = ${JSON.stringify(ids)}
+    const words = ${JSON.stringify([common, rare, two])}
+    const hits = new Map()
+    for (let w = 0; w < words.length; w++) {
+      for (const it of db.messages.aggregate([{ $match: { conversationId: { $in: ours }, 'content.text': { $regex: words[w] } } },
+        { $group: { _id: '$conversationId', n: { $sum: 1 } } }], { allowDiskUse: true }).toArray()) {
+        const id = str(it._id)
+        if (!hits.has(id)) hits.set(id, [0, 0, 0])
+        hits.get(id)[w] = it.n
+      }
+    }
+    const own = me.map(() => [])
+    const counts = me.map(() => [0, 0, 0, 0])
+    db.conversations.find({ _id: { $in: ours } }, { name: 1, 'members.userId': 1 }).forEach((c) => {
+      const id = str(c._id)
+      for (const member of c.members) {
+        const u = me.indexOf(str(member.userId))
+        if (u < 0) continue
+        own[u].push(id)
+        const found = hits.get(id) ?? [0, 0, 0]
+        for (let w = 0; w < 3; w++) counts[u][w] += found[w]
+        if (String(c.name ?? '').includes(words[0])) counts[u][3]++
+      }
+    })
+    return { own, counts, searchable: ours.map(str), total: db.messages.countDocuments({ conversationId: { $in: ours }, kind: 'TEXT', recalledAt: { $exists: false } }) }`)
+  const mineIds = own.map((list) => new Set(list))
+  const expected = counts.map(([a, b, c, groups]) => ({ [common]: [a, groups], [rare]: [b, 0], [two]: [c, 0], [SEARCH_WORDS['không có']]: [0, 0] }))
   console.log(`  mỗi người ở ${mineIds[0].size} cuộc; người thứ nhất phải thấy: ${Object.entries(SEARCH_WORDS).map(([kind, w]) => `${kind} ${expected[0][w][0]} tin`).join(', ')}`)
-  return { mineIds, expected }
+  await indexed(searchable, total)
+  return { mineIds, expected, shared }
 }
 
-async function search({ mineIds, expected }) {
+// Từ lúc POST trả lời tới lúc một lượt tìm thấy đúng tin đó; quá 30 giây coi là không tìm thấy.
+async function freshness(shared) {
+  const posts = []
+  const times = []
+  let missing = 0
+  let refused = 0
+  const run = Date.now()
+  async function once(n) {
+    const u = n % USERS
+    const token = `moi${run}n${String(n).padStart(4, '0')}z`
+    const { status } = await call(u, 'POST', `/api/conversations/${shared[n % shared.length]}/messages`, { clientMessageId: randomUUID(), text: `tin tim moi ${token}` })
+    const answered = performance.now()
+    if (status !== 201) return void refused++
+    if (n % FRESH_EVERY) return
+    while (performance.now() - answered < 30_000) {
+      const found = await call(u, 'POST', '/api/conversations/search', { q: token })
+      if (found.data?.messages?.length) return void times.push(performance.now() - answered)
+      await sleep(100)
+    }
+    missing++
+  }
+  const start = performance.now()
+  for (let n = 0; n < FRESH_SAMPLES * FRESH_EVERY; n++) {
+    const wait = start + (n * 1000) / FRESH_RATE - performance.now()
+    if (wait > 0) await sleep(wait)
+    posts.push(once(n))
+  }
+  const rate = (posts.length - 1) / ((performance.now() - start) / 1000)
+  await Promise.all(posts)
+  // Không tìm thấy là chậm vô hạn khi tính p95.
+  const all = [...times, ...Array(missing).fill(Infinity)]
+  const ok = refused === 0 && rate >= FRESH_RATE * 0.99 && all.length === FRESH_SAMPLES && p95(all) <= FRESH_LIMIT_MS
+  console.log(`  ${ok ? 'ĐẠT ' : 'KHÔNG ĐẠT'} độ mới ở ${rate.toFixed(1)}/${FRESH_RATE} tin mỗi giây: ${times.length}/${FRESH_SAMPLES} tin tìm thấy, không thấy ${missing}, gửi bị từ chối ${refused}; ${quantiles(times)} (ngưỡng p95 ≤ ${FRESH_LIMIT_MS}ms)`)
+  return ok
+}
+
+async function search({ mineIds, expected, shared }) {
   let leaked = 0
   let wrong = 0
   async function once(u, word, times, bad) {
@@ -1329,7 +1442,7 @@ async function search({ mineIds, expected }) {
     const seen = [...data.conversations.map((it) => it.id), ...data.messages.map((it) => it.conversation.id)]
     leaked += seen.filter((id) => !mineIds[u].has(id)).length
     const [messages, groups] = expected[u][word]
-    const right = data.messages.length === Math.min(PAGE, messages) && (data.nextCursor !== null) === messages > PAGE
+    const right = !data.messagesUnavailable && data.messages.length === Math.min(PAGE, messages) && (data.nextCursor !== null) === messages > PAGE
       && data.conversations.length === Math.min(PAGE, groups) && data.messages.every((it) => it.snippet.includes(word))
     if (!right) wrong++
   }
@@ -1350,8 +1463,9 @@ async function search({ mineIds, expected }) {
   }
   console.log(`  ${leaked === 0 ? 'ĐẠT ' : 'KHÔNG ĐẠT'} cuộc người tìm không ở trong mà có trong câu trả lời: ${leaked}`)
   console.log(`  ${wrong === 0 ? 'ĐẠT ' : 'KHÔNG ĐẠT'} câu trả lời thiếu, thừa kết quả hoặc đoạn trích không có từ khoá: ${wrong}`)
+  const fresh = await freshness(shared)
   console.log(`  ${cpus().length} CPU; ${machine(freeMB())}`)
-  return { ok: passed && leaked === 0 && wrong === 0, explain }
+  return { ok: passed && leaked === 0 && wrong === 0 && fresh }
 }
 
 ;(async () => {
@@ -1366,12 +1480,13 @@ async function search({ mineIds, expected }) {
     prep = prepareVideo()
   } else if (MODE === 'search') {
     await signIn()
-    prep = prepareSearch()
+    prep = await prepareSearch()
   }
   else await (MODE === 'api' ? prepare() : signIn())
-  // Phần chuẩn bị gọi ffmpeg, psql đồng bộ nhiều giây: để vòng lặp kịp nhận các kết nối máy chủ đã đóng trong lúc đó.
+  // Phần chuẩn bị gọi ffmpeg, psql, mongosh đồng bộ nhiều giây: để vòng lặp kịp nhận các kết nối máy chủ đã đóng trong lúc đó.
   await sleep(1000)
-  recalledBefore = Number(community(`select count(recalled_at) from messages where conversation_id in ${ourConversations()};`))
+  recalledBefore = mongo(`${OURS()}
+    return db.messages.countDocuments({ conversationId: { $in: ours }, recalledAt: { $exists: true } })`)
   console.log(`chuẩn bị mất ${((performance.now() - started) / 1000).toFixed(0)} giây`)
   let passed
   if (CROWD) {
@@ -1394,7 +1509,6 @@ async function search({ mineIds, expected }) {
     passed = result.ok
   } else if (MODE === 'search') {
     const result = await watched(() => search(prep), OWN_LAG_MS)
-    result.explain()
     if (!result.reliable) {
       console.log('KẾT QUẢ search: KHÔNG HỢP LỆ (máy đo), không tính đạt hay không đạt')
       process.exitCode = 3

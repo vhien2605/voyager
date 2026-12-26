@@ -8,7 +8,6 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
-import vt.voyager.community_service.domain.aggregate.Attachment;
 import vt.voyager.community_service.domain.aggregate.PostAttachment;
 import vt.voyager.community_service.domain.exception.InvalidFieldException;
 import vt.voyager.community_service.domain.value.AttachmentError;
@@ -16,7 +15,6 @@ import vt.voyager.community_service.domain.value.AttachmentId;
 import vt.voyager.community_service.domain.value.AttachmentKind;
 import vt.voyager.community_service.domain.value.AttachmentStatus;
 import vt.voyager.community_service.domain.value.CommentId;
-import vt.voyager.community_service.domain.value.ConversationId;
 import vt.voyager.community_service.domain.value.FilePlace;
 import vt.voyager.community_service.domain.value.NewFile;
 import vt.voyager.community_service.domain.value.PostId;
@@ -51,18 +49,6 @@ class PostAttachmentTest {
     assertThat(file.place()).isNull();
     assertThat(file.position()).isNull();
     assertThat(file).isEqualTo(file).isNotEqualTo(requested());
-  }
-
-  /** Cùng mã mà một bên là file của tin, một bên của bài thì vẫn là hai thứ. */
-  @Test
-  void aChatFileWithTheSameIdIsAnotherThing() {
-    var id = new AttachmentId(UUID.randomUUID());
-    var ofChat =
-        Attachment.request(
-            id, new ConversationId(UUID.randomUUID()), owner, AttachmentKind.IMAGE, NOW);
-
-    assertThat((Object) PostAttachment.request(id, owner, AttachmentKind.IMAGE, NOW))
-        .isNotEqualTo(ofChat);
   }
 
   @Test
@@ -146,9 +132,6 @@ class PostAttachmentTest {
         .isInstanceOf(InvalidFieldException.class);
     assertThat(NewFile.requireForPost(java.util.Collections.nCopies(10, picture))).hasSize(10);
     assertThatThrownBy(() -> NewFile.requireForPost(java.util.Collections.nCopies(11, picture)))
-        .isInstanceOf(InvalidFieldException.class);
-    // Chat giữ luật một loại cho mỗi tin.
-    assertThatThrownBy(() -> NewFile.requireAcceptable(List.of(picture, video)))
         .isInstanceOf(InvalidFieldException.class);
   }
 }

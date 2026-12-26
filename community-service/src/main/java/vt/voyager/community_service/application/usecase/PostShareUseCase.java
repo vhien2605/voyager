@@ -33,9 +33,9 @@ public class PostShareUseCase implements PostCardPort {
     }
   }
 
-  /** Ngoài giao dịch: mã bài gốc sẽ gửi vào cuộc trò chuyện. */
-  public UUID originalToSend(UserId me, UUID postId) {
-    return originalOf(access.viewer(me, false), postId);
+  @Override
+  public UUID originalToSend(UUID me, UUID postId) {
+    return originalOf(access.viewer(new UserId(me), false), postId);
   }
 
   /**

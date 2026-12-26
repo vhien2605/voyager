@@ -1,5 +1,10 @@
 package vt.voyager.community_service.adapter.outbound.persistence.repository;
 
+import vt.voyager.community_service.domain.value.AttachmentError;
+import vt.voyager.community_service.domain.value.AttachmentStatus;
+import vt.voyager.community_service.domain.value.AttachmentKind;
+import java.sql.SQLException;
+import java.sql.ResultSet;
 import java.util.Map;
 import vt.voyager.community_service.domain.value.Mention;
 import vt.voyager.community_service.domain.value.PostPosition;
@@ -36,7 +41,7 @@ public class PostQueryAdapter implements PostQueryPort {
         .query(
             (rs, row) ->
                 new Owned(
-                    rs.getObject("post_id", UUID.class), AttachmentQueryAdapter.attachment(rs)))
+                    rs.getObject("post_id", UUID.class), attachment(rs)))
         .list()
         .stream()
         .collect(
@@ -73,5 +78,19 @@ public class PostQueryAdapter implements PostQueryPort {
   @Override
   public Map<UUID, List<Mention>> mentions(Collection<UUID> sourceIds) {
     return MentionSql.of(jdbc, sourceIds);
+  }
+
+  /** Đọc các cột của một file, dùng chung cho mọi câu đọc. */
+  static AttachmentView attachment(ResultSet rs) throws SQLException {
+    var error = rs.getString("error_code");
+    return new AttachmentView(
+        rs.getObject("file_id", UUID.class),
+        AttachmentKind.valueOf(rs.getString("file_kind")),
+        AttachmentStatus.valueOf(rs.getString("file_status")),
+        rs.getObject("asset_id", UUID.class),
+        rs.getObject("width", Integer.class),
+        rs.getObject("height", Integer.class),
+        rs.getObject("duration_ms", Integer.class),
+        error == null ? null : AttachmentError.valueOf(error));
   }
 }

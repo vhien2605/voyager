@@ -3,9 +3,9 @@ package vt.voyager.community_service.domain.value;
 import java.time.Duration;
 import java.util.List;
 import java.util.Set;
-import vt.voyager.community_service.domain.aggregate.Attachment;
+import vt.voyager.community_service.domain.aggregate.UploadedFile;
 
-/** Luật của từng loại file, chỗ duy nhất: xin link tải và gửi tin cùng dùng. */
+/** Luật của từng loại file, chỗ duy nhất: xin link tải và đăng bài cùng dùng. */
 public enum AttachmentKind {
   IMAGE(Set.of("image/jpeg", "image/png", "image/webp"), 10, Duration.ofMinutes(10), 10),
   VIDEO(Set.of("video/mp4", "video/quicktime", "video/webm"), 100, Duration.ofMinutes(30), 1);
@@ -37,14 +37,7 @@ public enum AttachmentKind {
 
   /** Bài viết trộn được ảnh và video: tối đa 10 mục, trong đó một video. */
   public static boolean fitOnePost(List<AttachmentKind> kinds) {
-    return kinds.size() <= Attachment.MAX_PER_MESSAGE
+    return kinds.size() <= UploadedFile.MAX_PER_MESSAGE
         && kinds.stream().filter(VIDEO::equals).count() <= VIDEO.perMessage;
-  }
-
-  /** Một tin chỉ chứa một loại, không quá số file của loại đó. */
-  public static boolean fitOneMessage(List<AttachmentKind> kinds) {
-    return kinds.isEmpty()
-        || kinds.size() <= kinds.getFirst().perMessage
-            && kinds.stream().allMatch(kinds.getFirst()::equals);
   }
 }

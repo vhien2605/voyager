@@ -15,18 +15,14 @@ class PostFileRaceTest extends PostFileTestSupport {
   private static final int ROUNDS = 50;
 
   @Test
-  void threeRequestsInTheChatAndTwoAtPostsLetExactlyOneThrough() throws Exception {
+  void fiveRequestsAtOnceLetExactlyOneThrough() throws Exception {
     long deadlocks = deadlocks();
     for (int round = 0; round < ROUNDS; round++) {
-      var chat = chat();
-      var a = chat.a();
+      var a = author();
       sentUses(a, 19);
 
       var requests = new ArrayList<Callable<HttpResponse<String>>>();
-      for (int i = 0; i < 3; i++) {
-        requests.add(() -> requestVideo(a, chat.id()));
-      }
-      for (int i = 0; i < 2; i++) {
+      for (int i = 0; i < 5; i++) {
         requests.add(() -> requestPostFiles(a, movie()));
       }
       var answers = together(requests);

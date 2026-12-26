@@ -10,7 +10,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.test.annotation.DirtiesContext;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
-/** RabbitMQ, Redis, user-service và Keycloak đều chưa chạy: service vẫn khởi động và đọc được. */
+/** RabbitMQ, Redis, user-service và Keycloak đều chưa chạy: service vẫn khởi động và trả lời. */
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = {
@@ -35,9 +35,9 @@ class StartupWithoutDependenciesTest extends HttpTestSupport {
   void theServiceStartsAndAnswers() {
     var a = member();
 
-    assertThat(view(a, UUID.randomUUID().toString()).statusCode()).isEqualTo(404);
-    var open = open(a, UUID.randomUUID());
-    assertThat(open.statusCode()).isEqualTo(503);
-    assertThat(code(open)).isEqualTo("DEPENDENCY_UNAVAILABLE");
+    var view = call("GET", "/api/posts/" + UUID.randomUUID(), a.token());
+
+    assertThat(view.statusCode()).isEqualTo(503);
+    assertThat(code(view)).isEqualTo("DEPENDENCY_UNAVAILABLE");
   }
 }

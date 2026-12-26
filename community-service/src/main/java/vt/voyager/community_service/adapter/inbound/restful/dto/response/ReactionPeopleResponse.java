@@ -6,5 +6,5 @@ import java.util.Map;
 public record ReactionPeopleResponse(
     int total, Map<String, Integer> counts, List<Item> items, String nextCursor) {
 
-  public record Item(MessagePageResponse.PersonResponse person, String kind) {}
+  public record Item(PersonResponse person, String kind) {}
 }

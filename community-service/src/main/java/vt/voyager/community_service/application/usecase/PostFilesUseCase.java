@@ -16,7 +16,6 @@ import vt.voyager.community_service.application.dto.FileChange;
 import vt.voyager.community_service.application.dto.PostUploadBatch;
 import vt.voyager.community_service.application.dto.UploadSlot;
 import vt.voyager.community_service.application.port.inbound.PostFilePort;
-import vt.voyager.community_service.domain.aggregate.Attachment;
 import vt.voyager.community_service.domain.aggregate.Post;
 import vt.voyager.community_service.domain.aggregate.PostAttachment;
 import vt.voyager.community_service.domain.aggregate.VideoQuota;
@@ -50,6 +49,8 @@ import vt.voyager.community_service.domain.value.CommentId;
  */
 @RequiredArgsConstructor
 public class PostFilesUseCase implements PostFilePort {
+  private static final int BATCH = 500;
+
   private final PostAttachmentRepository files;
   private final PostRepository posts;
   private final ObjectStoragePort storage;
@@ -92,8 +93,8 @@ public class PostFilesUseCase implements PostFilePort {
 
   @Override
   public void storeUploads(PostUploadBatch batch) {
-    // Xin ở chat và ở bài cùng lúc vượt 20 video (write skew): chung một khoá theo người, giữ tới
-    // hết giao dịch, rồi mới đọc giờ, đếm và ghi.
+    // Xin song song vượt 20 video (write skew): khoá theo người, giữ tới hết giao dịch, rồi mới
+    // đọc giờ, đếm và ghi.
     var quota =
         batch.kinds().contains(AttachmentKind.VIDEO) ? videos.lock(batch.owner()) : null;
     var now = clock.instant().truncatedTo(ChronoUnit.MICROS);
@@ -114,7 +115,7 @@ public class PostFilesUseCase implements PostFilePort {
   /** Kiểm danh sách và hỏi kho, ngoài giao dịch. Id không dùng được thì lúc ghi sẽ bị từ chối. */
   public FileChange prepare(UserId me, List<UUID> requested) {
     var ids = requested == null ? List.<UUID>of() : requested;
-    Attachment.requireSendable(ids);
+    PostAttachment.requireSendable(ids);
     if (ids.isEmpty()) {
       return new FileChange(ids, false);
     }
@@ -269,11 +270,42 @@ public class PostFilesUseCase implements PostFilePort {
     askToDelete(files.removeAllOfPost(post));
   }
 
+  @Override
+  public void ready(
+      UUID eventId,
+      UUID attachmentId,
+      UUID assetId,
+      Integer width,
+      Integer height,
+      Integer durationMs) {
+    if (files.firstTime(eventId)
+        && !settleReady(attachmentId, new ProcessedFile(assetId, width, height, durationMs))) {
+      // Lạ, đã bị bớt hoặc đã thành lỗi: không ai còn dùng được file vừa tạo.
+      events.publish(new MediaDeleteRequested(assetId));
+    }
+  }
+
+  @Override
+  public void failed(UUID eventId, UUID attachmentId, AttachmentError error) {
+    if (files.firstTime(eventId)) {
+      settleFailed(attachmentId, error);
+    }
+  }
+
+  @Override
+  public boolean cleanUp() {
+    var now = clock.instant();
+    // Lượt còn tính không bao giờ cũ hơn mốc này: gửi tính 24 giờ, xin chưa gửi tính 1 giờ.
+    int uses = videos.removeOld(now.minus(PostAttachment.GIVE_UP_AFTER), BATCH);
+    boolean more = cleanUpFiles(now);
+    return more || uses == BATCH;
+  }
+
   /**
    * Kết quả xử lý một file. Trả {@code false} khi asset này không còn ai dùng: không phải file của
    * bài, đã bị bớt, bài đã xoá, hoặc file đã thành lỗi.
    */
-  public boolean ready(UUID id, ProcessedFile result) {
+  private boolean settleReady(UUID id, ProcessedFile result) {
     var key = new AttachmentId(id);
     var place = files.find(key).map(PostAttachment::place);
     if (place.isEmpty()) {
@@ -292,7 +324,7 @@ public class PostFilesUseCase implements PostFilePort {
         .orElse(false);
   }
 
-  public void failed(UUID id, AttachmentError error) {
+  private void settleFailed(UUID id, AttachmentError error) {
     var key = new AttachmentId(id);
     var place = files.find(key).map(PostAttachment::place);
     if (place.isEmpty()) {
@@ -305,12 +337,11 @@ public class PostFilesUseCase implements PostFilePort {
     }
   }
 
-  /** Một lô của việc dọn hằng giờ; trả {@code true} khi có thể còn việc. */
-  public boolean cleanUp(Instant now, int batch) {
+  private boolean cleanUpFiles(Instant now) {
     var before = now.minus(PostAttachment.GIVE_UP_AFTER);
-    int removed = files.removeAbandoned(before, batch);
+    int removed = files.removeAbandoned(before, BATCH);
     // Job và người sửa cùng lúc: khoá dòng bài trước (bỏ qua bài đang bị giữ), rồi mới tới file.
-    var locked = files.lockStuckPosts(before, batch);
+    var locked = files.lockStuckPosts(before, BATCH);
     if (!locked.isEmpty()) {
       var stuck =
           files.lockStuck(locked, before).stream().filter(it -> it.giveUp(now)).toList();
@@ -323,7 +354,7 @@ public class PostFilesUseCase implements PostFilePort {
           .distinct()
           .forEach(events::publish);
     }
-    return removed == batch || locked.size() == batch;
+    return removed == BATCH || locked.size() == BATCH;
   }
 
   private void settle(Post post, PostAttachment file) {

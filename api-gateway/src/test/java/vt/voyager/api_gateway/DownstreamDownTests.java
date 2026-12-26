@@ -73,6 +73,9 @@ class DownstreamDownTests {
     registry.add(
         "spring.cloud.discovery.client.simple.instances.community-service[0].uri",
         () -> "http://localhost:1");
+    registry.add(
+        "spring.cloud.discovery.client.simple.instances.messaging-service[0].uri",
+        () -> "http://localhost:1");
     registry.add("spring.data.redis.host", () -> ApiGatewayApplicationTests.REDIS.getHost());
     registry.add(
         "spring.data.redis.port", () -> ApiGatewayApplicationTests.REDIS.getMappedPort(6379));
@@ -97,10 +100,10 @@ class DownstreamDownTests {
   }
 
   @Test
-  void answers503WhenCommunityServiceIsDown(CapturedOutput output) throws Exception {
+  void answers503WhenMessagingServiceIsDown(CapturedOutput output) throws Exception {
     assertUnavailable(get("/api/conversations/direct", ApiGatewayApplicationTests.token()));
 
-    assertThat(output).contains(WARNING + "community-service").doesNotContain("\tat ");
+    assertThat(output).contains(WARNING + "messaging-service").doesNotContain("\tat ");
   }
 
   @Test

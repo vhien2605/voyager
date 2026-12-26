@@ -47,14 +47,13 @@ public class MessagingConfig {
 
   /** Khai cả queue của notification-service, để tín hiệu không bị bỏ khi bên đó chưa từng chạy. */
   @Bean
-  Declarables chatMessaging() {
+  Declarables signalMessaging() {
     var exchange = new TopicExchange("voyager.community");
     // Tín hiệu cũ quá 60 giây là vô ích (client nối lại thì tự lấy), nên không có DLQ.
     Queue queue = QueueBuilder.durable("notification.chat.q").ttl(60_000).build();
     return new Declarables(
         exchange,
         queue,
-        BindingBuilder.bind(queue).to(exchange).with("chat.#"),
         BindingBuilder.bind(queue).to(exchange).with("signal.#"));
   }
 

@@ -10,11 +10,9 @@ import java.io.UncheckedIOException;
 import java.net.ServerSocket;
 import java.net.http.HttpResponse;
 import java.time.Duration;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Supplier;
-import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.amqp.AmqpException;
@@ -107,27 +105,47 @@ class OutageIntegrationTest extends HttpTestSupport {
     container.getDockerClient().startContainerCmd(container.getContainerId()).exec();
   }
 
-  private String chat(Member a, Member b) {
-    USERS.befriend(a.id(), b.id());
-    return body(open(a, b.id())).path("id").asString();
+  /** Một bài Công khai ghi thẳng vào database; trả mã. */
+  private UUID stored(Member author) {
+    var id = UUID.randomUUID();
+    jdbc.update(
+        "insert into posts (id, author_id, client_post_id, body, visibility, created_at)"
+            + " values (?, ?, gen_random_uuid(), 'bài', 'PUBLIC', now())",
+        id,
+        author.id());
+    return id;
+  }
+
+  private HttpResponse<String> publish(Member me, String text) {
+    return send(
+        "POST",
+        "/api/posts",
+        me.token(),
+        "{\"clientPostId\":\"%s\",\"text\":\"%s\",\"visibility\":\"PUBLIC\"}"
+            .formatted(UUID.randomUUID(), text));
+  }
+
+  private HttpResponse<String> comment(Member me, UUID post, String text) {
+    return send(
+        "POST",
+        "/api/posts/" + post + "/comments",
+        me.token(),
+        "{\"clientCommentId\":\"%s\",\"text\":\"%s\"}".formatted(UUID.randomUUID(), text));
   }
 
   @Test
   void postgresDownGives503InAboutThreeSecondsAndComesBack(CapturedOutput output) {
     var a = member();
-    var b = member();
-    var id = chat(a, b);
-    post(a, id, "trước");
-    var other = member();
-    USERS.befriend(a.id(), other.id());
+    USERS.name(a.id(), "An");
+    var post = "/api/posts/" + stored(a);
     List<Supplier<HttpResponse<String>>> calls =
         List.of(
-            () -> open(a, b.id()),
-            () -> open(a, other.id()),
-            () -> view(a, id),
-            () -> read(a, id, ""),
-            () -> call("GET", BASE + "/" + id + "/messages/1", a.token()),
-            () -> post(a, id, "trong lúc ngừng"));
+            () -> call("GET", post, a.token()),
+            () -> call("GET", "/api/feed", a.token()),
+            () -> call("GET", post + "/comments", a.token()),
+            () -> publish(a, "trong lúc ngừng"),
+            () -> comment(a, UUID.fromString(post.substring(11)), "trong lúc ngừng"),
+            () -> call("DELETE", post, a.token()));
 
     stop(DATABASE);
     try {
@@ -144,8 +162,8 @@ class OutageIntegrationTest extends HttpTestSupport {
       start(DATABASE);
     }
 
-    await(Duration.ofSeconds(30), () -> view(a, id).statusCode() == 200);
-    assertThat(post(a, id, "sau").statusCode()).isEqualTo(201);
+    await(Duration.ofSeconds(30), () -> call("GET", post, a.token()).statusCode() == 200);
+    assertThat(publish(a, "sau").statusCode()).isEqualTo(201);
     // Mỗi request hỏng đúng một dòng cảnh báo, không có ERROR. (HikariCP tự ghi trace một lần cho
     // mỗi kết nối bị PostgreSQL cắt, không theo request.)
     assertThat(output.getOut().split("Database chưa trả lời", -1).length - 1)
@@ -214,7 +232,7 @@ class OutageIntegrationTest extends HttpTestSupport {
       var response = call("DELETE", path, moderator.token());
       assertThat(response.statusCode()).isEqualTo(503);
       assertThat(code(response)).isEqualTo("DEPENDENCY_UNAVAILABLE");
-      assertThat(call("GET", BASE, moderator.token()).statusCode()).isEqualTo(200);
+      assertThat(call("GET", "/api/feed", moderator.token()).statusCode()).isEqualTo(200);
     } finally {
       start(CACHE);
     }
@@ -222,57 +240,50 @@ class OutageIntegrationTest extends HttpTestSupport {
   }
 
   @Test
-  void rabbitDownDoesNotSlowSendingAndTheEventLeavesOnceWhenItIsBack(CapturedOutput output)
-      throws Exception {
-    var members = IntStream.range(0, 50).mapToObj(i -> member()).toList();
-    var id = group(members);
-    var sender = members.getFirst();
-    try (var events = new ChatEvents(rabbit)) {
-      broker("stop_app");
-      try {
-        long started = System.nanoTime();
-        var sent = post(sender, id, "khi RabbitMQ ngừng");
-        var waited = since(started);
-        System.out.println("ĐO RabbitMQ ngừng, gửi một tin mất " + waited);
-        assertThat(sent.statusCode()).isEqualTo(201);
-        assertThat(waited).isLessThan(Duration.ofSeconds(1));
-        for (var reader : members.subList(1, 50)) {
-          assertThat(markRead(reader, id, 1).statusCode()).isEqualTo(204);
-        }
-        // Đủ lâu cho vòng gửi Receipt chạy và hỏng.
-        pause(2500);
-        assertThat(
-                jdbc.queryForList(
-                    "select type from outbox_events where payload like ?",
-                    String.class,
-                    "%" + id + "%"))
-            .containsExactly("chat.message.created");
-      } finally {
-        broker("start_app");
-      }
-
-      await(
-          Duration.ofSeconds(60),
-          () -> {
-            try {
-              return !events.of(id).isEmpty();
-            } catch (AmqpException e) {
-              return false;
-            }
-          });
-      await(
-          () ->
-              jdbc.queryForObject("select count(*) from outbox_events", Integer.class) == 0);
-      pause(2000);
-      assertThat(events.of(id, "chat.message.created")).hasSize(1);
-      // Tín hiệu của vòng hỏng bị bỏ, nhưng con trỏ vẫn đúng.
-      assertThat(events.of(id, "chat.receipts.changed")).isEmpty();
-      var view = body(view(sender, id));
-      var reads = new ArrayList<Long>();
-      view.path("members").forEach(it -> reads.add(it.path("readSeq").asLong()));
-      assertThat(reads).hasSize(50).containsOnly(1L);
-      assertThat(output.getOut()).contains("Bỏ một vòng tín hiệu Receipt");
+  void rabbitDownDoesNotSlowCommentingAndTheEventLeavesOnceWhenItIsBack() throws Exception {
+    var a = member();
+    var b = member();
+    USERS.name(a.id(), "An");
+    var post = stored(a);
+    var queue = "test.comment." + UUID.randomUUID();
+    rabbit.execute(
+        channel -> {
+          channel.exchangeDeclare("voyager.community", "topic", true);
+          // Bền, để còn nguyên khi broker ngừng rồi chạy lại.
+          channel.queueDeclare(queue, true, false, false, null);
+          channel.queueBind(queue, "voyager.community", "post.comment.created");
+          return null;
+        });
+    broker("stop_app");
+    try {
+      long started = System.nanoTime();
+      var sent = comment(b, post, "khi RabbitMQ ngừng");
+      var waited = since(started);
+      System.out.println("ĐO RabbitMQ ngừng, bình luận mất " + waited);
+      assertThat(sent.statusCode()).as(sent.body()).isEqualTo(201);
+      assertThat(waited).isLessThan(Duration.ofSeconds(1));
+      assertThat(
+              jdbc.queryForList(
+                  "select type from outbox_events where payload like ?",
+                  String.class,
+                  "%" + post + "%"))
+          .containsExactly("post.comment.created");
+    } finally {
+      broker("start_app");
     }
+
+    await(
+        Duration.ofSeconds(60),
+        () -> {
+          try {
+            return ready(queue) == 1;
+          } catch (AmqpException e) {
+            return false;
+          }
+        });
+    await(() -> jdbc.queryForObject("select count(*) from outbox_events", Integer.class) == 0);
+    pause(2000);
+    assertThat(ready(queue)).isEqualTo(1);
     await(Duration.ofSeconds(60), () -> consumers("community.social.q") > 0);
   }
 
@@ -285,31 +296,22 @@ class OutageIntegrationTest extends HttpTestSupport {
   }
 
   @Test
-  void redisDownStillSendsAndEventsWaitInTheRetryQueue(CapturedOutput output) {
+  void redisDownStillTakesCommentsAndEventsWaitInTheRetryQueue(CapturedOutput output) {
     var a = member();
     var b = member();
-    var id = chat(a, b);
-    post(a, id, "trước");
-    String key =
-        "community:messageable:"
-            + (a.id().toString().compareTo(b.id().toString()) < 0
-                ? a.id() + ":" + b.id()
-                : b.id() + ":" + a.id());
-    assertThat(redis.hasKey(key)).isTrue();
+    USERS.name(a.id(), "An");
+    var post = stored(a);
 
     stop(CACHE);
     try {
       pause(500);
-      int asked = USERS.messageableCalls.get();
       long started = System.nanoTime();
-      var sent = post(a, id, "Redis ngừng");
+      var sent = comment(b, post, "Redis ngừng");
       var waited = since(started);
-      System.out.println("Redis ngừng, gửi một tin mất " + waited);
-      assertThat(sent.statusCode()).isEqualTo(201);
+      System.out.println("Redis ngừng, bình luận mất " + waited);
+      assertThat(sent.statusCode()).as(sent.body()).isEqualTo(201);
       assertThat(waited).isLessThan(Duration.ofMillis(900));
-      assertThat(USERS.messageableCalls.get()).isEqualTo(asked + 1);
-      assertThat(output.getOut()).contains("bỏ giới hạn 60 tin");
-      assertThat(view(a, id).statusCode()).isEqualTo(200);
+      assertThat(output.getOut()).contains("bỏ giới hạn 30 bình luận");
 
       publishRemoved(a, b, null);
       await(() -> ready("community.social.q.retry") + ready("community.social.q") >= 1);

@@ -77,7 +77,7 @@ public class CommentQueryAdapter implements CommentQueryPort {
             (rs, row) ->
                 found.put(
                     rs.getObject("comment_id", UUID.class),
-                    AttachmentQueryAdapter.attachment(rs)))
+                    PostQueryAdapter.attachment(rs)))
         .list();
     return found;
   }

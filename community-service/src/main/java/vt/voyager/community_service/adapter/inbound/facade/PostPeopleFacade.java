@@ -13,6 +13,6 @@ public class PostPeopleFacade {
 
   public PeopleResponse suggest(UUID me, boolean moderator, UUID post, String q) {
     return new PeopleResponse(
-        people.suggest(me, moderator, post, q).stream().map(MessageFacade::person).toList());
+        people.suggest(me, moderator, post, q).stream().map(PostResponses::person).toList());
   }
 }

@@ -4,7 +4,6 @@ import java.time.Duration;
 
 /** Một người làm tối đa {@code max} lần mỗi loại việc trong bất kỳ {@code window} nào. */
 public enum ActionLimit {
-  MESSAGE(60),
   COMMENT(30),
   REACTION(60);
 

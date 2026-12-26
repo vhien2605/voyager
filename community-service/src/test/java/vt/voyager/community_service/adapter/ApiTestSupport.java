@@ -82,14 +82,6 @@ abstract class ApiTestSupport extends HttpTestSupport {
 
   record Pair(Member a, Member b) {}
 
-  record Chat(Member a, Member b, String id) {}
-
-  Chat chat() {
-    var pair = friends();
-    return new Chat(
-        pair.a(), pair.b(), body(open(pair.a(), pair.b().id())).path("id").asString());
-  }
-
   void publish(String routingKey, String payload) {
     String envelope =
         ("{\"eventId\":\"%s\",\"type\":\"%s\",\"version\":1,"
@@ -113,11 +105,5 @@ abstract class ApiTestSupport extends HttpTestSupport {
   long ready(String queue) {
     var info = rabbit.execute(channel -> channel.queueDeclarePassive(queue));
     return info.getMessageCount();
-  }
-
-  static String messageableKey(Member one, Member other) {
-    String x = one.id().toString();
-    String y = other.id().toString();
-    return "community:messageable:" + (x.compareTo(y) < 0 ? x + ":" + y : y + ":" + x);
   }
 }

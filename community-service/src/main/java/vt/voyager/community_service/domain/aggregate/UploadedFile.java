@@ -2,6 +2,9 @@ package vt.voyager.community_service.domain.aggregate;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import vt.voyager.community_service.domain.exception.InvalidFieldException;
 import vt.voyager.community_service.domain.value.AttachmentError;
 import vt.voyager.community_service.domain.value.AttachmentId;
 import vt.voyager.community_service.domain.value.AttachmentKind;
@@ -18,6 +21,8 @@ public abstract class UploadedFile implements Aggregate<AttachmentId> {
   public static final Duration SEND_WITHIN = Duration.ofHours(1);
   /** Quá lâu hơn thế thì dòng chưa gửi bị xoá, file chờ xử lý thành lỗi. */
   public static final Duration GIVE_UP_AFTER = Duration.ofHours(24);
+
+  public static final int MAX_PER_MESSAGE = 10;
 
   private final AttachmentId id;
   private final UserId owner;
@@ -48,6 +53,15 @@ public abstract class UploadedFile implements Aggregate<AttachmentId> {
     this.processingStartedAt = processingStartedAt;
     this.result = result;
     this.error = error;
+  }
+
+  /** Các file muốn gắn một lần: tối đa 10, không trùng. */
+  public static void requireSendable(List<UUID> ids) {
+    if (ids.size() > MAX_PER_MESSAGE
+        || ids.stream().anyMatch(it -> it == null)
+        || ids.stream().distinct().count() != ids.size()) {
+      throw new InvalidFieldException("attachmentIds");
+    }
   }
 
   /** Của người này, chưa dùng vào đâu và còn trong 1 giờ. */
@@ -126,7 +140,6 @@ public abstract class UploadedFile implements Aggregate<AttachmentId> {
     return error;
   }
 
-  /** File của tin và file của bài nằm ở hai bảng nên cùng mã vẫn là hai thứ. */
   @Override
   public boolean equals(Object other) {
     return other != null && other.getClass() == getClass() && id.equals(((UploadedFile) other).id);

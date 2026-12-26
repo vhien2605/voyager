@@ -1,6 +1,7 @@
 package vt.voyager.community_service.adapter.configuration;
 
 import jakarta.servlet.DispatcherType;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.springframework.context.annotation.Bean;
@@ -28,7 +29,7 @@ public class SecurityConfig {
     AuthenticationEntryPoint unauthenticated =
         (request, response, exception) -> ProblemWriter.write(response, 401, "UNAUTHENTICATED");
     var converter = new JwtAuthenticationConverter();
-    converter.setJwtGrantedAuthoritiesConverter(SecurityConfig::realmRoles);
+    converter.setJwtGrantedAuthoritiesConverter(SecurityConfig::authorities);
     return http.csrf(csrf -> csrf.disable())
         .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
         .authorizeHttpRequests(
@@ -38,6 +39,8 @@ public class SecurityConfig {
                     // Kiểm duyệt: MODERATOR trở lên.
                     .requestMatchers(MODERATION)
                     .hasAnyRole("MODERATOR", "ADMIN", "SUPER_ADMIN")
+                    .requestMatchers("/internal/**")
+                    .hasAuthority("SCOPE_posts.internal.read")
                     .requestMatchers("/api/**")
                     .hasRole("USER")
                     .anyRequest()
@@ -56,6 +59,18 @@ public class SecurityConfig {
                 sessions, PathPatternRequestMatcher.withDefaults().matcher(MODERATION)),
             BearerTokenAuthenticationFilter.class)
         .build();
+  }
+
+  /** Role của realm cho User, scope cho bên gọi bằng client credentials. */
+  private static List<GrantedAuthority> authorities(Jwt jwt) {
+    var authorities = new ArrayList<GrantedAuthority>(realmRoles(jwt));
+    String scope = jwt.getClaimAsString("scope");
+    if (scope != null) {
+      for (String name : scope.split(" ")) {
+        authorities.add(new SimpleGrantedAuthority("SCOPE_" + name));
+      }
+    }
+    return authorities;
   }
 
   private static List<GrantedAuthority> realmRoles(Jwt jwt) {

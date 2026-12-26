@@ -1,0 +1,89 @@
+spring:
+  application:
+    name: recommend-service
+  task:
+    scheduling:
+      pool:
+        # Đối chiếu và dọn: lượt này lâu thì không làm kẹt lượt kia.
+        size: 2
+  jackson:
+    factory:
+      constraints:
+        read:
+          # Tối đa 10.000 mã cuộc trò chuyện trong một yêu cầu tìm.
+          max-document-length: 1048576
+    # Mặc định Jackson tự đổi "5", 1.5 thành số và "true", 1 thành boolean.
+    mapper:
+      allow-coercion-of-scalars: false
+    deserialization:
+      accept-float-as-int: false
+  elasticsearch:
+    uris: ${ELASTICSEARCH_URL:http://localhost:9200}
+    connection-timeout: 1s
+    # Gộp file và dựng lại lâu hơn một lần tìm; lời gọi lúc tìm có hạn riêng 1,5 giây.
+    socket-timeout: 60s
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:voyager}
+    password: ${RABBITMQ_PASSWORD:}
+    publisher-confirm-type: simple
+    listener:
+      simple:
+        # Một luồng ghi: lô tối đa 100 event, đúng bằng số mã hỏi được trong một lượt.
+        concurrency: 1
+        prefetch: 100
+        batch-size: 100
+        consumer-batch-enabled: true
+  cloud:
+    loadbalancer:
+      cache:
+        # 5 giây thay cho 35 giây: messaging-service khởi động lại thì gọi được sớm.
+        ttl: 5s
+  security:
+    oauth2:
+      client:
+        registration:
+          # Token client credentials để gọi API nội bộ của messaging-service.
+          keycloak:
+            client-id: recommend-service
+            client-secret: ${voyager.keycloak.client-secret}
+            client-authentication-method: client_secret_post
+            authorization-grant-type: client_credentials
+        provider:
+          keycloak:
+            # Ghi thẳng token-uri, không dùng issuer-uri: khởi động được khi chưa có Keycloak.
+            token-uri: ${voyager.keycloak.base-url}/realms/voyager/protocol/openid-connect/token
+      resourceserver:
+        jwt:
+          issuer-uri: ${KEYCLOAK_ISSUER:http://localhost:8180/realms/voyager}
+          jwk-set-uri: ${KEYCLOAK_JWKS:http://localhost:8180/realms/voyager/protocol/openid-connect/certs}
+server:
+  port: ${PORT:8086}
+  # Chỉ nghe trên máy này: registry và service nội bộ chưa được bảo vệ ở tầng mạng.
+  address: 127.0.0.1
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka}
+    registry-fetch-interval-seconds: 5
+  instance:
+    prefer-ip-address: true
+    ip-address: ${EUREKA_INSTANCE_IP:127.0.0.1}
+voyager:
+  keycloak:
+    base-url: ${KEYCLOAK_URL:http://localhost:8180}
+    client-secret: ${KEYCLOAK_RECOMMEND_CLIENT_SECRET:}
+  events:
+    retry:
+      delay: 30s
+      # Quá hạn này thì lượt đối chiếu lo phần còn thiếu.
+      limit: 15m
+  reconcile:
+    # Nhịp xem đã tới hạn chưa; một lượt cách lượt trước 10 phút.
+    tick: 1m
+    interval: 10m
+  purge:
+    interval: 6h
+    attempts: 10
+    pause: 8s

@@ -71,10 +71,14 @@ public class MessagingConfig {
   @Bean
   Declarables chatMessaging() {
     var exchange = new TopicExchange("voyager.community");
+    // Tín hiệu tin nhắn nay đến từ messaging-service.
+    var messaging = new TopicExchange("voyager.messaging");
     Queue queue = QueueBuilder.durable(CHAT_QUEUE).ttl(60_000).build();
     return new Declarables(
         exchange,
+        messaging,
         queue,
+        BindingBuilder.bind(queue).to(messaging).with("chat.#"),
         BindingBuilder.bind(queue).to(exchange).with("chat.#"),
         BindingBuilder.bind(queue).to(exchange).with("signal.#"));
   }
