@@ -13,12 +13,10 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Collection;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 import vt.voyager.recommend_service.adapter.configuration.RankingProperties;
@@ -32,22 +30,16 @@ import vt.voyager.recommend_service.domain.value.Signals;
 @RequiredArgsConstructor
 public class ElasticsearchPostRanker implements RankerPort {
   private static final Duration RANK_WAIT = Duration.ofMillis(800);
+  /**
+   * {@code _score} là tổng điểm của các tín hiệu khớp. Đoạn này chạy trên từng bài nên chỉ đọc hai
+   * cột số: đọc mã bài hay người đăng ở đây làm cả câu chậm gấp bốn (ADR-007).
+   */
   private static final String SCRIPT =
       """
       double age = Math.min(params.window,
           (params.now - doc['createdAt'].value.toInstant().toEpochMilli()) / 86400000.0);
-      double score = Math.log(doc['people'].value + 1.0) / Math.log(2)
+      return _score + Math.log(doc['people'].value + 1.0) / Math.log(2)
           + (params.window - age) / params.halfLife;
-      for (t in doc['topics']) {
-        if (params.interests.containsKey(t)) { score += params.interestWeight; }
-        if (params.styles.containsKey(t)) { score += params.styleWeight; }
-      }
-      for (h in doc['hashtags']) {
-        if (params.hashtags.containsKey(h)) { score += params.hashtagWeight; break; }
-      }
-      if (params.authors.containsKey(doc['author'].value)) { score += params.authorWeight; }
-      if (params.friendPosts.containsKey(doc['id'].value)) { score += params.friendWeight; }
-      return Math.max(0, score);
       """;
 
   private final ElasticsearchAsyncClient async;
@@ -72,47 +64,45 @@ public class ElasticsearchPostRanker implements RankerPort {
     Query all = eligible.build()._toQuery();
 
     // Nhiều người quan tâm: cùng công thức, không tín hiệu nào.
-    var popular =
-        search(all, Signals.of(List.of(), List.of(), List.of(), List.of(), List.of()), now, size);
+    var popular = search(all, now, size);
     var fitting =
         signals.isEmpty()
             ? CompletableFuture.completedFuture(List.<Recommendation.Candidate>of())
-            : search(withSignal(all, signals), signals, now, size);
+            : search(withSignal(all, signals), now, size);
     return within(fitting.thenCombine(popular, RankedPosts::new), RANK_WAIT);
   }
 
-  private static Query withSignal(Query eligible, Signals signals) {
-    var topics = new HashSet<>(signals.interests());
-    topics.addAll(signals.styles());
+  /** Một loại tín hiệu cộng trọng số một lần, dù khớp mấy giá trị; riêng chủ đề cộng từng cái. */
+  private Query withSignal(Query eligible, Signals signals) {
     return Query.of(
         q ->
             q.bool(
-                b ->
-                    b.filter(eligible)
-                        .should(terms("topics", topics))
-                        .should(terms("hashtags", signals.hashtags()))
-                        .should(terms("author", signals.authors()))
-                        .should(terms("id", signals.friendPosts()))
-                        .minimumShouldMatch("1")));
+                b -> {
+                  b.filter(eligible).minimumShouldMatch("1");
+                  signals
+                      .interests()
+                      .forEach(it -> b.should(worth("topics", List.of(it), weights.interest())));
+                  signals
+                      .styles()
+                      .forEach(it -> b.should(worth("topics", List.of(it), weights.style())));
+                  return b.should(worth("hashtags", signals.hashtags(), weights.hashtag()))
+                      .should(worth("author", signals.authors(), weights.author()))
+                      .should(worth("id", signals.friendPosts(), weights.friend()));
+                }));
+  }
+
+  private static Query worth(String field, Collection<?> values, double weight) {
+    return Query.of(
+        q -> q.constantScore(c -> c.filter(terms(field, values)).boost((float) weight)));
   }
 
   private CompletableFuture<List<Recommendation.Candidate>> search(
-      Query query, Signals signals, Instant now, int size) {
-    Map<String, JsonData> params =
-        Map.ofEntries(
-            Map.entry("now", JsonData.of(now.toEpochMilli())),
-            Map.entry("window", JsonData.of((double) weights.window().toDays())),
-            Map.entry("halfLife", JsonData.of(weights.halfLife())),
-            Map.entry("interestWeight", JsonData.of(weights.interest())),
-            Map.entry("styleWeight", JsonData.of(weights.style())),
-            Map.entry("hashtagWeight", JsonData.of(weights.hashtag())),
-            Map.entry("authorWeight", JsonData.of(weights.author())),
-            Map.entry("friendWeight", JsonData.of(weights.friend())),
-            Map.entry("interests", set(signals.interests())),
-            Map.entry("styles", set(signals.styles())),
-            Map.entry("hashtags", set(signals.hashtags())),
-            Map.entry("authors", set(signals.authors())),
-            Map.entry("friendPosts", set(signals.friendPosts())));
+      Query query, Instant now, int size) {
+    var params =
+        Map.of(
+            "now", JsonData.of(now.toEpochMilli()),
+            "window", JsonData.of((double) weights.window().toDays()),
+            "halfLife", JsonData.of(weights.halfLife()));
     var request =
         new SearchRequest.Builder()
             .index(ElasticsearchPostIndex.ALIAS)
@@ -150,11 +140,5 @@ public class ElasticsearchPostRanker implements RankerPort {
                             .asJsonArray()
                             .getString(0))))
         .toList();
-  }
-
-  /** Painless tra khoá của map nhanh hơn dò danh sách. */
-  private static JsonData set(Collection<?> values) {
-    return JsonData.of(
-        values.stream().collect(Collectors.toMap(Object::toString, it -> true)));
   }
 }
