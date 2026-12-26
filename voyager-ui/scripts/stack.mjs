@@ -68,6 +68,9 @@ const SERVICES = [
     // không tải được và trang của chúng vẫn dùng ảnh mặc định.
     env: {
       GOOGLE_PLACES_API_KEY: '',
+      // TC-016 (place-coverage): các endpoint đã tắt cũng không trỏ dịch vụ thật.
+      GOOGLE_PLACES_BASE_URL: 'http://127.0.0.1:9',
+      VOYAGER_WIKIDATA_ENDPOINT: 'http://127.0.0.1:9/sparql',
       VOYAGER_PHOTOS_IMPORT_ENABLED: 'true',
       VOYAGER_PHOTOS_IMPORT_INTERVAL: '3s',
       VOYAGER_PHOTOS_IMPORT_ALLOWED_URL_PREFIXES: `${FAKE_COMMONS}/`,

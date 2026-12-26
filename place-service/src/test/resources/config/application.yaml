@@ -11,3 +11,7 @@ voyager:
   commons:
     enabled: false
     endpoint: http://127.0.0.1:9/w/api.php
+  # place-coverage TC-016: key thật trong môi trường dev không lọt vào test; test cần key tự đặt.
+  google:
+    api-key: ""
+    base-url: http://127.0.0.1:9
