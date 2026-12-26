@@ -11,7 +11,7 @@ Tuỳ chọn:
   SCAN_VALUES              ghi chữ bài, hashtag, từ khoá, sở thích đánh dấu cho scan-logs.cjs
   TRIAL=yes                số nhỏ để thử script (không phải bằng chứng); với TRIAL_KC_URL, TRIAL_API_URL: máy chủ giả
 1.000 người lướt (một trang mỗi 10 giây, mở lại sau 5 trang), 200 người tìm mỗi 10 giây kèm 3 lượt gợi ý, 5 bài mới một giây;
-200.000 bài của 10.000 người; làm nóng 15 giây rồi đo 60 giây. Đạt khi từng loại p95 ≤ 1 giây và lỗi < 1%, 95% bài mới người
+200.000 bài của 10.000 người; làm nóng 15 giây rồi đo 180 giây (đủ để đề xuất phải tính lại sau 2 phút). Đạt khi từng loại p95 ≤ 1 giây và lỗi < 1%, 95% bài mới người
 khác tìm được trong 2 giây, không bài nào quá 60 giây, không bài hiện mà tìm không ra, không trang nào sai quyền (kể cả bài
 của tài khoản bị khoá, người đang chặn nhau) hay lặp bài, và chậm nhất 5 phút sau thì thịnh hành, số người khớp database.
 Mã thoát: 0 đạt, 1 không đạt, 2 gọi sai, 3 máy đo thiếu CPU (số đo không dùng được).`
@@ -36,7 +36,7 @@ const { sleep, sql, pool, call, accounts, watched, quantiles, p95 } = lib
 const TRIAL = env.TRIAL === 'yes'
 const N = TRIAL
   ? { authors: 200, posts: 2000, friends: 20, follows: 40, scrollers: 20, searchers: 4, newPerSecond: 1, period: 2, warmup: 3, steady: 6 }
-  : { authors: 10_000, posts: 200_000, friends: 500, follows: 1000, scrollers: 1000, searchers: 200, newPerSecond: 5, period: 10, warmup: 15, steady: 60 }
+  : { authors: 10_000, posts: 200_000, friends: 500, follows: 1000, scrollers: 1000, searchers: 200, newPerSecond: 5, period: 10, warmup: 15, steady: 180 }
 const LIMIT_MS = 1000
 const LIVE_MS = 2000
 const STUCK_MS = 60_000
@@ -59,6 +59,7 @@ async function es(method, path, body) {
   return r.status === 404 ? null : r.json()
 }
 const copies = async (index) => (await es('GET', `/${index}/_count`))?.count ?? 0
+const searched = async (index) => (await es('GET', `/${index}/_stats/search`))?._all?.primaries?.search?.query_total ?? 0
 const written = async (index) => (await es('GET', `/${index}/_stats/indexing`))?._all?.primaries?.indexing?.index_total ?? 0
 const command = (text) => spawn('bash', ['-c', text], { stdio: 'inherit' })
 
@@ -180,16 +181,21 @@ function seedPeople(people) {
 async function indexed() {
   const want = Number(community('select count(*) from posts;'))
   const started = performance.now()
-  if ((await copies('posts')) < want) {
-    for (const index of Object.keys((await es('GET', '/_alias/posts')) ?? {})) await es('DELETE', `/${index}`)
-    if (env.REINDEX_COMMAND) command(env.REINDEX_COMMAND)
+  const users = Number(sql('select count(*) from users;'))
+  let missing = false
+  for (const [alias, count] of [['posts', want], ['people', users]]) {
+    if ((await copies(alias)) >= count) continue
+    missing = true
+    for (const index of Object.keys((await es('GET', `/_alias/${alias}`)) ?? {})) await es('DELETE', `/${index}`)
   }
+  if (missing && env.REINDEX_COMMAND) command(env.REINDEX_COMMAND)
   for (;;) {
     const have = await copies('posts').catch(() => 0)
     const tags = await copies('hashtags').catch(() => 0)
-    const searching = have >= want && tags > 0 && (await call(0, 'POST', '/api/search/posts', { q: 'hiemco', size: 1 })).status === 200
-    if (searching) return console.log(`chỉ mục đủ ${have}/${want} bài, ${tags} hashtag sau ${((performance.now() - started) / 1000).toFixed(0)} giây`)
-    if (performance.now() - started > 900_000) throw new Error(`sau 15 phút chỉ mục có ${have}/${want} bài, ${tags} hashtag (cần đặt REINDEX_COMMAND?)`)
+    const known = await copies('people').catch(() => 0)
+    const searching = have >= want && tags > 0 && known >= users && (await call(0, 'POST', '/api/search/posts', { q: 'hiemco', size: 1 })).status === 200
+    if (searching) return console.log(`chỉ mục đủ ${have}/${want} bài, ${tags} hashtag, ${known}/${users} người sau ${((performance.now() - started) / 1000).toFixed(0)} giây`)
+    if (performance.now() - started > 900_000) throw new Error(`sau 15 phút chỉ mục có ${have}/${want} bài, ${tags} hashtag, ${known}/${users} người (cần đặt REINDEX_COMMAND?)`)
     await sleep(3000)
   }
 }
@@ -292,6 +298,7 @@ async function main() {
     return author === p.id || post.visibility === 'PUBLIC' || (post.visibility === 'FRIENDS' && p.friends.has(author))
   }
   let checked = 0
+  let asks = 0
   function checkPost(p, post) {
     checked++
     if (!allowed(p, post)) count('bài không được xem')
@@ -330,6 +337,15 @@ async function main() {
     return good ? answer.data.items : []
   }
 
+  async function suggestPeople(p, q) {
+    asks++
+    for (const { userId } of await timed(p, 'gợi ý người', 'POST', '/api/users/search', { q, page: 0, size: 5 })) {
+      if (userId === p.id) count('tìm người ra chính mình')
+      if (LOCKED.has(userId)) count('tìm người ra tài khoản bị khoá')
+      if (blocks(p.i).includes(userId)) count('tìm người ra người đang chặn nhau')
+    }
+  }
+
   // Gõ ba lần (mỗi lần gợi ý người và hashtag như ô tìm), rồi Enter tìm bài.
   async function search(p, k) {
     const turn = (p.i + k) % 3
@@ -337,7 +353,7 @@ async function main() {
     const typed = ['Người đăng', 'f18tag1', MARK.search][turn]
     for (const prefix of [typed.slice(0, 2), typed.slice(0, 4), typed]) {
       await Promise.all([
-        timed(p, 'gợi ý người', 'POST', '/api/users/search', { q: prefix, page: 0, size: 5 }),
+        suggestPeople(p, prefix),
         timed(p, 'gợi ý hashtag', 'POST', '/api/search/hashtags', { q: prefix, limit: 3 }),
       ])
       await sleep(300)
@@ -404,7 +420,7 @@ async function main() {
   }
 
   const stopSampling = sampler()
-  const before = { posts: await written('posts'), hashtags: await written('hashtags') }
+  const before = { posts: await written('posts'), hashtags: await written('hashtags'), people: await searched('people') }
   const result = await watched(async () => {
     start = performance.now()
     if (env.REREAD_COMMAND) command(env.REREAD_COMMAND)
@@ -415,7 +431,7 @@ async function main() {
     ])
     return {}
   }, OWN_LAG_MS)
-  const after = { posts: await written('posts'), hashtags: await written('hashtags') }
+  const after = { posts: await written('posts'), hashtags: await written('hashtags'), people: await searched('people') }
   const [wantPosts, wantTags] = [N.posts, await copies('hashtags')]
 
   console.log(`đo ${N.steady} giây sau ${N.warmup} giây làm nóng (${N.scrollers} người lướt, ${N.searchers} người tìm, ${N.newPerSecond} bài mới một giây):`)
@@ -442,6 +458,8 @@ async function main() {
   const recounted = after.hashtags - before.hashtags
   console.log(`  bản sao được ghi trong lúc đo: bài ${reread}, hashtag ${recounted}`)
   verdict(TRIAL || (reread >= wantPosts / 10 && recounted >= wantTags), 'trong lúc đo có đọc lại toàn bộ và đếm thịnh hành (NFR-003 đòi; chưa có thì đặt REREAD_COMMAND)')
+  // Không có dòng này thì lượt đo có thể xanh nhờ đường dự phòng bằng SQL chứ không phải nhờ chỉ mục.
+  verdict(asks > 0 && after.people - before.people >= asks * 0.99, `tìm người đi qua chỉ mục: ${after.people - before.people} lượt hỏi Elasticsearch cho ${asks} lần gõ`)
   stopSampling()
 
   // NFR-005: hộp thịnh hành và số người của khoảng 20 thẻ khớp database chậm nhất 5 phút sau lần ghi cuối.
