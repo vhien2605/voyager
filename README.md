@@ -8,8 +8,8 @@ Nền tảng du lịch AI-native: khám phá địa điểm, lập và quản l�
 
 | Nhóm | Thành phần |
 |---|---|
-| Business services | user, place, trip, booking, finance, community, notification |
-| Internal services | agent (1 Orchestrator + 3 agent chuyên trách), knowledge (ontology, Graph-first RAG) |
+| Business services | user, place, trip, booking, finance, community, messaging, notification |
+| Internal services | agent (1 Orchestrator + 3 agent chuyên trách), knowledge (ontology, Graph-first RAG), recommend (tìm kiếm, đề xuất) |
 | Workers | knowledge-worker, media-worker |
 | Hạ tầng | API Gateway, Eureka Server, Keycloak, RabbitMQ, PostgreSQL, MongoDB, Redis, Elasticsearch, Neo4j, RustFS, Nginx (CDN của ảnh, video riêng tư) |
 
