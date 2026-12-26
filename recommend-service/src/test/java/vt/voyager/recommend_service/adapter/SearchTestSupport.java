@@ -66,7 +66,9 @@ abstract class SearchTestSupport {
           .withEnv("xpack.security.enabled", "false")
           .withEnv("ES_JAVA_OPTS", "-Xms512m -Xmx512m")
           // Ổ đĩa máy test gần đầy không được làm chỉ mục chuyển sang chỉ đọc.
-          .withEnv("cluster.routing.allocation.disk.threshold_enabled", "false");
+          .withEnv("cluster.routing.allocation.disk.threshold_enabled", "false")
+          // Mặc định 60 giây, không đủ khi máy đang bận việc khác.
+          .withStartupTimeout(Duration.ofMinutes(3));
 
   static final RabbitMQContainer RABBIT = new RabbitMQContainer("rabbitmq:4.1-management-alpine");
   static final FakeMessagingService MESSAGING = new FakeMessagingService();

@@ -2,6 +2,7 @@ package vt.voyager.community_service.adapter.configuration;
 
 import java.net.http.HttpClient;
 import java.time.Duration;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantLock;
 import org.springframework.cloud.client.loadbalancer.BlockingLoadBalancerInterceptor;
@@ -15,6 +16,7 @@ import org.springframework.security.oauth2.client.AuthorizedClientServiceOAuth2A
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClientManager;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClientProviderBuilder;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClientService;
+import org.springframework.security.oauth2.client.RemoveAuthorizedClientOAuth2AuthorizationFailureHandler;
 import org.springframework.security.oauth2.client.endpoint.RestClientClientCredentialsTokenResponseClient;
 import org.springframework.security.oauth2.client.http.OAuth2ErrorResponseErrorHandler;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
@@ -121,9 +123,13 @@ public class HttpConfig {
         new AnonymousAuthenticationToken(
             REGISTRATION, "community-service", AuthorityUtils.createAuthorityList("SERVICE"));
     interceptor.setPrincipalResolver(request -> self);
-    // Token bị trả 401 thì bỏ, lần gọi sau xin token mới.
+    // Token bị trả 401 thì bỏ, lần gọi sau xin token mới. 403 cũng vậy (mặc định Spring giữ lại):
+    // token lấy trước khi Keycloak cấp thêm quyền sẽ thiếu quyền tới khi hết hạn.
     interceptor.setAuthorizationFailureHandler(
-        OAuth2ClientHttpRequestInterceptor.authorizationFailureHandler(clients));
+        new RemoveAuthorizedClientOAuth2AuthorizationFailureHandler(
+            (client, principal, attributes) ->
+                clients.removeAuthorizedClient(client, principal.getName()),
+            Set.of(OAuth2ErrorCodes.INVALID_TOKEN, OAuth2ErrorCodes.INSUFFICIENT_SCOPE)));
     return interceptor;
   }
 

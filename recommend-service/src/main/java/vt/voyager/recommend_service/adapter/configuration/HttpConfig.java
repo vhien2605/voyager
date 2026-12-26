@@ -2,6 +2,7 @@ package vt.voyager.recommend_service.adapter.configuration;
 
 import java.net.http.HttpClient;
 import java.time.Duration;
+import java.util.Set;
 import org.springframework.cloud.client.loadbalancer.BlockingLoadBalancerInterceptor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -12,10 +13,12 @@ import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.security.oauth2.client.AuthorizedClientServiceOAuth2AuthorizedClientManager;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClientProviderBuilder;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClientService;
+import org.springframework.security.oauth2.client.RemoveAuthorizedClientOAuth2AuthorizationFailureHandler;
 import org.springframework.security.oauth2.client.endpoint.RestClientClientCredentialsTokenResponseClient;
 import org.springframework.security.oauth2.client.http.OAuth2ErrorResponseErrorHandler;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.security.oauth2.client.web.client.OAuth2ClientHttpRequestInterceptor;
+import org.springframework.security.oauth2.core.OAuth2ErrorCodes;
 import org.springframework.security.oauth2.core.http.converter.OAuth2AccessTokenResponseHttpMessageConverter;
 import org.springframework.web.client.RestClient;
 
@@ -95,9 +98,13 @@ public class HttpConfig {
         new AnonymousAuthenticationToken(
             REGISTRATION, "recommend-service", AuthorityUtils.createAuthorityList("SERVICE"));
     interceptor.setPrincipalResolver(request -> self);
-    // Token bị trả 401 thì bỏ, lần gọi sau xin token mới.
+    // Token bị trả 401 thì bỏ, lần gọi sau xin token mới. 403 cũng vậy (mặc định Spring giữ lại):
+    // token lấy trước khi Keycloak cấp thêm quyền sẽ thiếu quyền tới khi hết hạn.
     interceptor.setAuthorizationFailureHandler(
-        OAuth2ClientHttpRequestInterceptor.authorizationFailureHandler(clients));
+        new RemoveAuthorizedClientOAuth2AuthorizationFailureHandler(
+            (client, principal, attributes) ->
+                clients.removeAuthorizedClient(client, principal.getName()),
+            Set.of(OAuth2ErrorCodes.INVALID_TOKEN, OAuth2ErrorCodes.INSUFFICIENT_SCOPE)));
     return interceptor;
   }
 

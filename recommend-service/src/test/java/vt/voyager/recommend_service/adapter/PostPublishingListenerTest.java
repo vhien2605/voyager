@@ -52,6 +52,21 @@ class PostPublishingListenerTest extends PostTestSupport {
     assertThat(searched(request)).containsExactly(post.id);
   }
 
+  /** Keycloak cấp quyền sau khi service đã lấy token: xin token mới, không chờ token cũ hết hạn. */
+  @Test
+  void aTokenWithoutTheScopeIsReplacedSoThePostStillGoesLive() {
+    command(waiting("trước"));
+    assertThat(reply(10_000)).isNotNull();
+    int issued = MESSAGING.tokens.get();
+    COMMUNITY.forbidden.set(1);
+    var post = waiting("quyền vừa cấp");
+
+    command(post);
+
+    assertThat(id(reply(10_000))).isEqualTo(post.id.toString());
+    assertThat(MESSAGING.tokens.get()).isEqualTo(issued + 1);
+  }
+
   @Test
   void aWaitingEditIsFoundByTheWordsOfBothTexts() {
     var post = new FakeCommunityService.Post().text("chữ cũ");

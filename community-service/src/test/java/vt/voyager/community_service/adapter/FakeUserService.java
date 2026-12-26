@@ -29,8 +29,9 @@ class FakeUserService {
   final AtomicInteger largestSummary = new AtomicInteger();
   final AtomicInteger messageableCalls = new AtomicInteger();
   final AtomicInteger tokens = new AtomicInteger();
-  /** Số lần gọi API nội bộ kế tiếp bị trả 401. */
+  /** Số lần gọi API nội bộ kế tiếp bị trả {@link #rejection}. */
   final AtomicInteger rejections = new AtomicInteger();
+  volatile int rejection = 401;
 
   final AtomicInteger circleCalls = new AtomicInteger();
 
@@ -141,6 +142,7 @@ class FakeUserService {
     tokenDelayMillis = 0;
     delayMillis = 0;
     rejections.set(0);
+    rejection = 401;
     gates.values().forEach(it -> it.release().countDown());
     gates.clear();
     circleGates.values().forEach(it -> it.release().countDown());
@@ -314,7 +316,7 @@ class FakeUserService {
     if (down) {
       reply(exchange, 503, "{}");
     } else if (rejections.getAndUpdate(it -> Math.max(0, it - 1)) > 0) {
-      reply(exchange, 401, "{}");
+      reply(exchange, rejection, "{}");
     } else {
       return false;
     }

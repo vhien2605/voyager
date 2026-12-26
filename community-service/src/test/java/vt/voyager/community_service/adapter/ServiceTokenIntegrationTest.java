@@ -10,6 +10,8 @@ import java.util.concurrent.Callable;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.bind.Bindable;
 import org.springframework.boot.context.properties.bind.Binder;
@@ -42,10 +44,13 @@ class ServiceTokenIntegrationTest extends PostTestSupport {
     assertThat(cache.getTtl()).isEqualTo(Duration.ofSeconds(5));
   }
 
-  @Test
-  void aTokenRejectedWith401IsDroppedSoTheNextCallRecovers() {
+  /** 403: token lấy trước khi Keycloak cấp thêm quyền. */
+  @ParameterizedTest
+  @ValueSource(ints = {401, 403})
+  void aRejectedTokenIsDroppedSoTheNextCallRecovers(int status) {
     ask();
     int issued = USERS.tokens.get();
+    USERS.rejection = status;
     USERS.rejections.set(1);
 
     assertThat(ask().statusCode()).isEqualTo(503);

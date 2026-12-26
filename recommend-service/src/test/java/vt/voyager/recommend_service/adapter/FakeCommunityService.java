@@ -58,6 +58,8 @@ class FakeCommunityService {
   final AtomicInteger largestLookup = new AtomicInteger();
   final AtomicInteger pages = new AtomicInteger();
   volatile boolean down;
+  /** Số lời gọi kế tiếp bị trả 403, như khi token chưa có quyền vừa cấp. */
+  final AtomicInteger forbidden = new AtomicInteger();
   /** Mỗi trang số người của hashtag trả lời chậm chừng này. */
   volatile long activityDelayMillis;
   /** Khác 0: trang đọc toàn bộ (bài hoặc hashtag) thứ này trở đi trả 500. */
@@ -84,6 +86,7 @@ class FakeCommunityService {
 
   void reset() {
     down = false;
+    forbidden.set(0);
     activityDelayMillis = 0;
     failFromPage = 0;
     posts.clear();
@@ -104,6 +107,10 @@ class FakeCommunityService {
   }
 
   private boolean failed(HttpExchange exchange, boolean page) throws IOException {
+    if (forbidden.getAndUpdate(it -> Math.max(0, it - 1)) > 0) {
+      reply(exchange, 403, Map.of());
+      return true;
+    }
     int number = page ? pages.incrementAndGet() : 0;
     boolean broken = down || failFromPage > 0 && page && number >= failFromPage;
     if (broken) {
