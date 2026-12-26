@@ -258,6 +258,8 @@ export interface SearchPage {
   /** Người gửi các tin và các `faces`. */
   people: ChatPerson[]
   nextCursor: string | null
+  /** Chưa tìm được trong tin nhắn: `messages` không nói được là có hay không. */
+  messagesUnavailable: boolean
 }
 
 export interface ChatReceipt {

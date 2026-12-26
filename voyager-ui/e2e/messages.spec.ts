@@ -1166,6 +1166,14 @@ test('TC-016 thu hồi tin có hai ảnh: người kia mất ảnh trong 2 giây
 const searchBox = (page: Page) => page.getByRole('searchbox', { name: 'Tìm trong tin nhắn' })
 const found = (page: Page) => page.getByRole('navigation', { name: 'Kết quả tìm kiếm' })
 const hits = (page: Page) => found(page).getByRole('link')
+// Tin vào bản sao để tìm sau khi gửi một lúc: chờ tới khi tìm thấy rồi mới gõ.
+const searchable = (page: Page, q: string) =>
+  expect
+    .poll(async () => {
+      const answer = await api(page, 'POST', '/api/conversations/search', { q })
+      return answer.body.messages.length
+    })
+    .toBeGreaterThan(0)
 const unseeable = (page: Page) => page.getByText('Bạn không còn xem được cuộc trò chuyện này.')
 const userId = (page: Page) =>
   page.evaluate(() => {
@@ -1195,6 +1203,7 @@ test('TC-030 ba cách gõ, 45 tin qua các trang, tới tin cũ nhất, nhóm đ
   })
   expect(made.status).toBe(201)
   await patiently(an.page, `/messages/${made.body.id}`, 'Hẹn ở Hội An')
+  await searchable(an.page, 'hoi an')
 
   await an.page.goto('/messages')
   for (const word of ['da nang', 'ĐÀ NẴNG', 'nan']) {
@@ -1237,6 +1246,7 @@ test('TC-037 và TC-042 tìm chỉ bằng bàn phím, năm bề rộng không cu
   await chatFromFriends(binh, an)
   await patiently(binh.page, path, `tìm ${'dài'.repeat(300)}`)
   await patiently(binh.page, path, 'tìm thấy rồi')
+  await searchable(an.page, 'tim thay')
   const reach = async (target: Locator, key: 'Tab' | 'Shift+Tab' = 'Tab') => {
     await expect(target).toBeVisible()
     const here = () => target.evaluate((it) => it === document.activeElement)
@@ -1293,4 +1303,57 @@ test('TC-037 và TC-042 tìm chỉ bằng bàn phím, năm bề rộng không cu
     ).toBeLessThanOrEqual(0)
     if (width === 390) await hits(an.page).first().click()
   }
+})
+
+test('TC-009 tìm trong tin nhắn đang ngừng: còn cuộc trùng tên, Thử lại thì ra tin', async ({
+  page,
+  browser,
+}) => {
+  const [an, binh] = await friends(page, browser)
+  const path = await chatFromProfile(an, binh)
+  await patiently(an.page, path, 'chào binh nhé')
+  await searchable(an.page, 'chao binh')
+
+  const searchUrl = /\/api\/conversations\/search$/
+  await an.page.route(searchUrl, async (route) => {
+    const answer = await route.fetch()
+    await route.fulfill({
+      response: answer,
+      json: {
+        ...(await answer.json()),
+        messages: [],
+        nextCursor: null,
+        messagesUnavailable: true,
+      },
+    })
+  })
+  await an.page.goto('/messages')
+  await searchBox(an.page).fill('binh')
+  const notice = an.page.getByText('Tạm thời chưa tìm được trong tin nhắn', { exact: true })
+  const retry = an.page.getByRole('button', { name: 'Thử lại' })
+  await expect(notice).toBeVisible()
+  await expect(hits(an.page)).toHaveCount(1)
+  await expect(hits(an.page)).toContainText(binh.name)
+  await expect(an.page.getByText('Không tìm thấy kết quả.')).toHaveCount(0)
+  for (const width of [390, 900, 1366, 1920, 2560]) {
+    await an.page.setViewportSize({ width, height: 800 })
+    await expect(retry).toBeVisible()
+    expect(
+      await an.page.evaluate(() => document.documentElement.scrollWidth - innerWidth),
+      `${width}: cuộn ngang trang`,
+    ).toBeLessThanOrEqual(0)
+    expect(
+      await found(an.page).evaluate((it) => {
+        const box = it.parentElement!
+        return box.scrollWidth - box.clientWidth
+      }),
+      `${width}: cuộn ngang trong kết quả`,
+    ).toBeLessThanOrEqual(0)
+  }
+
+  await an.page.unroute(searchUrl)
+  await retry.click()
+  await expect(hits(an.page)).toHaveCount(2)
+  await expect(hits(an.page).last()).toContainText('chào binh nhé')
+  await expect(notice).toHaveCount(0)
 })
