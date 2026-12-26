@@ -137,6 +137,8 @@ test('TC-020 đăng, chia sẻ, sửa, xoá: nhãn tự mất và tìm thấy ng
     .click()
   await expect(card(a.page, a.name, fresh)).toHaveCount(0)
   await found(b.page, fresh)
+  // Về lại địa chỉ đã mở thì trang hiện danh sách còn nhớ; tải lại mới là một lượt tìm mới.
+  await b.page.reload()
   await expect(nothing(b.page)).toBeVisible()
 })
 
@@ -220,7 +222,7 @@ test('TC-020 recommend-service ngừng: huỷ, giữ nội dung, đăng lại đ
     // Quá 20 giây: huỷ, còn nguyên chữ và ảnh; nhãn tự đổi.
     await expect(mine.getByText('Chưa đăng được', { exact: true })).toBeVisible({ timeout: 45_000 })
     await expect(mine).toContainText(mark)
-    await expect(mine.getByRole('button', { name: /^Xem ảnh 1/ })).toBeVisible()
+    await expect(mine.getByRole('button', { name: 'Xem ảnh', exact: true })).toBeVisible()
     await expect(mine.getByRole('button', { name: 'Đăng lại' })).toBeVisible()
     await expect(second.getByText(/^Chưa lưu được bản sửa/)).toBeVisible({ timeout: 45_000 })
     await b.page.goto(cancelled)
