@@ -66,6 +66,8 @@ public abstract class ApiTestSupport {
   public static final FakePlaceService PLACES = new FakePlaceService();
   public static final MutableClock CLOCK = new MutableClock();
   public static final FakeOsrm OSRM = new FakeOsrm();
+  public static final FakeUserService USERS = new FakeUserService();
+  public static final FakeKeycloakToken TOKENS = new FakeKeycloakToken();
 
   static {
     POSTGRES.start();
@@ -76,6 +78,9 @@ public abstract class ApiTestSupport {
     registry.add(
         "spring.cloud.discovery.client.simple.instances.place-service[0].uri", PLACES::url);
     registry.add("voyager.routing.osrm-url", OSRM::url);
+    registry.add("spring.cloud.discovery.client.simple.instances.user-service[0].uri", USERS::url);
+    registry.add("voyager.keycloak.base-url", TOKENS::url);
+    registry.add("voyager.keycloak.client-secret", () -> "test-secret");
   }
 
   @TestConfiguration
@@ -106,6 +111,8 @@ public abstract class ApiTestSupport {
     PLACES.reset();
     CLOCK.reset();
     OSRM.reset();
+    USERS.reset();
+    TOKENS.reset();
     routes.closeCircuit();
   }
 

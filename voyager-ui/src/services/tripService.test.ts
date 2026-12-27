@@ -140,4 +140,34 @@ describe('tripService', () => {
       ifMatch(8),
     )
   })
+
+  it('calls the member and invitation endpoints', async () => {
+    get.mockResolvedValueOnce({ data: ['friend'] }).mockResolvedValueOnce({ data: ['mine'] })
+    post
+      .mockResolvedValueOnce({ data: ['inv'] })
+      .mockResolvedValueOnce({ data: { id: 't1' } })
+      .mockResolvedValueOnce({ data: undefined })
+    patch.mockResolvedValueOnce({ data: ['member'] })
+    del.mockResolvedValue({ data: undefined })
+
+    expect(await tripService.invitableFriends('t1')).toEqual(['friend'])
+    expect(get).toHaveBeenLastCalledWith('/trips/t1/invitable-friends')
+    expect(await tripService.invite('t1', ['u1'], 'EDITOR')).toEqual(['inv'])
+    expect(post).toHaveBeenLastCalledWith('/trips/t1/invitations', {
+      userIds: ['u1'],
+      role: 'EDITOR',
+    })
+    await tripService.cancelInvitation('t1', 'i1')
+    expect(del).toHaveBeenLastCalledWith('/trips/t1/invitations/i1')
+    expect(await tripService.changeMemberRole('t1', 'u1', 'VIEWER')).toEqual(['member'])
+    expect(patch).toHaveBeenLastCalledWith('/trips/t1/members/u1', { role: 'VIEWER' })
+    await tripService.removeMember('t1', 'u1')
+    expect(del).toHaveBeenLastCalledWith('/trips/t1/members/u1')
+    expect(await tripService.myInvitations()).toEqual(['mine'])
+    expect(get).toHaveBeenLastCalledWith('/trip-invitations')
+    expect(await tripService.acceptInvitation('i/1')).toEqual({ id: 't1' })
+    expect(post).toHaveBeenLastCalledWith('/trip-invitations/i%2F1/accept')
+    await tripService.declineInvitation('i1')
+    expect(post).toHaveBeenLastCalledWith('/trip-invitations/i1/decline')
+  })
 })

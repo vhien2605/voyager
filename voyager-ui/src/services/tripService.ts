@@ -3,10 +3,15 @@ import type {
   ActivityInput,
   ActivityPatch,
   DestinationInput,
+  InvitablePerson,
+  Invitation,
+  InvitationForMe,
+  InviteRole,
   ItineraryView,
   Regions,
   TripDetail,
   TripInput,
+  TripMember,
   TripPage,
   TripPatch,
   TripStatus,
@@ -19,6 +24,9 @@ const tripUrl = (id: string) => `/trips/${encodeURIComponent(id)}`
 const ifMatch = (revision: number) => ({ headers: { 'If-Match': `"${revision}"` } })
 /** Revision mới trong `ETag` (dạng `"7"`) của lệnh ghi không trả lại Trip. */
 const revisionOf = (etag: unknown) => Number(String(etag).replaceAll('"', ''))
+const memberUrl = (id: string, userId: string) =>
+  `${tripUrl(id)}/members/${encodeURIComponent(userId)}`
+const invitationUrl = (id: string) => `/trip-invitations/${encodeURIComponent(id)}`
 const versionsUrl = (id: string) => `${tripUrl(id)}/itinerary/versions`
 
 /** trip-service qua gateway (ADR-035). Mọi Trip là riêng tư: cần đăng nhập. */
@@ -79,4 +87,22 @@ export const tripService = {
         ifMatch(revision),
       )
     ).data,
+  invitableFriends: async (id: string) =>
+    (await http.get<InvitablePerson[]>(`${tripUrl(id)}/invitable-friends`)).data,
+  invite: async (id: string, userIds: string[], role: InviteRole) =>
+    (await http.post<Invitation[]>(`${tripUrl(id)}/invitations`, { userIds, role })).data,
+  cancelInvitation: async (id: string, invitationId: string) => {
+    await http.delete(`${tripUrl(id)}/invitations/${encodeURIComponent(invitationId)}`)
+  },
+  changeMemberRole: async (id: string, userId: string, role: InviteRole) =>
+    (await http.patch<TripMember[]>(`${memberUrl(id, userId)}`, { role })).data,
+  removeMember: async (id: string, userId: string) => {
+    await http.delete(memberUrl(id, userId))
+  },
+  myInvitations: async () => (await http.get<InvitationForMe[]>('/trip-invitations')).data,
+  acceptInvitation: async (invitationId: string) =>
+    (await http.post<TripDetail>(`${invitationUrl(invitationId)}/accept`)).data,
+  declineInvitation: async (invitationId: string) => {
+    await http.post(`${invitationUrl(invitationId)}/decline`)
+  },
 }

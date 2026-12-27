@@ -7,6 +7,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import vt.voyager.trip_service.domain.exception.ForbiddenException;
+import vt.voyager.trip_service.domain.exception.InvalidInputException;
+import vt.voyager.trip_service.domain.exception.NotFoundException;
 import vt.voyager.trip_service.domain.exception.RuleViolationException;
 import vt.voyager.trip_service.domain.exception.StaleRevisionException;
 import vt.voyager.trip_service.domain.exception.TripNotFoundException;
@@ -24,6 +26,8 @@ import vt.voyager.trip_service.domain.value.TripStatus;
  */
 public final class Trip {
   public static final int MAX_DESTINATIONS = 20;
+  /** RULE-15: thành viên cộng lời mời chờ. */
+  public static final int MAX_MEMBERS = 20;
 
   private final UUID id;
   private TripDetails details;
@@ -168,6 +172,70 @@ public final class Trip {
       }
     }
     this.status = target;
+  }
+
+  /** Vai trò được giao qua lời mời hay đổi vai trò: chỉ EDITOR hoặc VIEWER. */
+  public static void requireMemberRole(TripRole role) {
+    if (role != TripRole.EDITOR && role != TripRole.VIEWER) {
+      throw new InvalidInputException("role", "INVALID");
+    }
+  }
+
+  /** RULE-15: thành viên cộng {@code pending} lời mời chờ cộng {@code adding} không quá 20. */
+  public void checkCapacity(int pending, int adding) {
+    if (members.size() + pending + adding > MAX_MEMBERS) {
+      throw RuleViolationException.unprocessable("LIMIT_EXCEEDED");
+    }
+  }
+
+  /** Chấp nhận lời mời: thêm thành viên nếu còn chỗ. */
+  public TripMember addMember(UUID user, TripRole role, Instant now) {
+    requireMemberRole(role);
+    if (roleOf(user).isPresent()) {
+      throw RuleViolationException.unprocessable("ALREADY_MEMBER");
+    }
+    checkCapacity(0, 1);
+    var member = new TripMember(user, role, now);
+    members.add(member);
+    return member;
+  }
+
+  /** OWNER cố định (RULE-01); chỉ đổi giữa EDITOR và VIEWER. */
+  public void changeRole(UUID user, TripRole role) {
+    requireMemberRole(role);
+    int at = indexOf(user);
+    var member = members.get(at);
+    if (member.role() == TripRole.OWNER) {
+      throw RuleViolationException.conflict("OWNER_ROLE_FIXED");
+    }
+    members.set(at, new TripMember(user, role, member.joinedAt()));
+  }
+
+  /** Rời hoặc bị bỏ khỏi Trip; OWNER không rời được (RULE-01). */
+  public void removeMember(UUID user) {
+    int at = indexOf(user);
+    if (members.get(at).role() == TripRole.OWNER) {
+      throw RuleViolationException.conflict("OWNER_CANNOT_LEAVE");
+    }
+    members.remove(at);
+  }
+
+  private int indexOf(UUID user) {
+    for (int i = 0; i < members.size(); i++) {
+      if (members.get(i).userId().equals(user)) {
+        return i;
+      }
+    }
+    throw new NotFoundException("MEMBER_NOT_FOUND");
+  }
+
+  /** OWNER duy nhất của Trip. */
+  public UUID owner() {
+    return members.stream()
+        .filter(m -> m.role() == TripRole.OWNER)
+        .map(TripMember::userId)
+        .findFirst()
+        .orElse(createdBy);
   }
 
   /** RULE-05: Trip ở trạng thái cuối thì chỉ đọc. */

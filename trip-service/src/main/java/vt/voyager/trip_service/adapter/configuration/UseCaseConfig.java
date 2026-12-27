@@ -7,6 +7,13 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.client.RestClient;
+import vt.voyager.trip_service.adapter.outbound.client.HttpSocialGraph;
+import vt.voyager.trip_service.adapter.outbound.client.HttpUserDirectory;
+import vt.voyager.trip_service.application.usecase.InvitationUseCase;
+import vt.voyager.trip_service.application.usecase.MembershipUseCase;
+import vt.voyager.trip_service.domain.port.SocialGraph;
+import vt.voyager.trip_service.domain.port.UserDirectory;
+import vt.voyager.trip_service.domain.repository.MembershipRepository;
 import vt.voyager.trip_service.adapter.outbound.client.EstimatedRoutePlanner;
 import vt.voyager.trip_service.adapter.outbound.client.FallbackRoutePlanner;
 import vt.voyager.trip_service.adapter.outbound.client.HttpPlaceDirectory;
@@ -43,6 +50,20 @@ public class UseCaseConfig {
   }
 
   @Bean
+  SocialGraph socialGraph(
+      @Qualifier("userService") RestClient http,
+      @Value("${voyager.user-service.base-url}") String baseUrl) {
+    return new HttpSocialGraph(http, baseUrl);
+  }
+
+  @Bean
+  UserDirectory userDirectory(
+      @Qualifier("userNames") RestClient http,
+      @Value("${voyager.user-service.base-url}") String baseUrl) {
+    return new HttpUserDirectory(http, baseUrl);
+  }
+
+  @Bean
   PlaceDirectory placeDirectory(
       @Qualifier("placeService") RestClient http,
       @Value("${voyager.place-service.base-url}") String baseUrl,
@@ -69,9 +90,32 @@ public class UseCaseConfig {
       TripRepository trips,
       ItineraryRepository itineraries,
       RegionDirectory regions,
+      MembershipRepository memberships,
+      UserDirectory users,
       TransactionRunner tx,
       Clock clock) {
-    return new TripUseCase(trips, itineraries, regions, tx, clock);
+    return new TripUseCase(trips, itineraries, regions, memberships, users, tx, clock);
+  }
+
+  @Bean
+  InvitationUseCase invitationUseCase(
+      TripRepository trips,
+      MembershipRepository memberships,
+      SocialGraph social,
+      UserDirectory users,
+      TripUseCase tripUseCase,
+      TransactionRunner tx,
+      Clock clock) {
+    return new InvitationUseCase(trips, memberships, social, users, tripUseCase, tx, clock);
+  }
+
+  @Bean
+  MembershipUseCase membershipUseCase(
+      TripRepository trips,
+      MembershipRepository memberships,
+      UserDirectory users,
+      TransactionRunner tx) {
+    return new MembershipUseCase(trips, memberships, users, tx);
   }
 
   @Bean

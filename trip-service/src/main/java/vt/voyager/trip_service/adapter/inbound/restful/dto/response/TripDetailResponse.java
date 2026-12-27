@@ -28,6 +28,6 @@ public record TripDetailResponse(
     String goalNote,
     long revision,
     List<MemberResponse> members,
-    @JsonInclude(JsonInclude.Include.NON_NULL) List<Object> pendingInvitations,
+    @JsonInclude(JsonInclude.Include.NON_NULL) List<InvitationResponse> pendingInvitations,
     int dayCount,
     @JsonInclude(JsonInclude.Include.NON_NULL) Integer movedToUnscheduled) {}

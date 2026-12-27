@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router'
 import { Button } from '@/components/common/Button'
 import { TripCard } from '@/components/trip/TripCard'
 import { TripFormDialog } from '@/components/trip/TripFormDialog'
+import { TripInvitations } from '@/components/trip/TripInvitations'
 import { tripPath } from '@/constants/paths'
 import { TRIP_TABS } from '@/constants/trips'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
@@ -53,6 +54,8 @@ export function TripsPage() {
           Tạo chuyến đi
         </Button>
       </div>
+
+      <TripInvitations />
 
       <div role="tablist" aria-label="Lọc theo trạng thái" className="flex gap-1 overflow-x-auto">
         {TRIP_TABS.map((t) => (

@@ -10,6 +10,7 @@ vi.mock('@/services/tripService', () => ({
     listTrips: vi.fn(),
     getRegions: vi.fn(),
     createTrip: vi.fn(),
+    myInvitations: vi.fn(),
   },
 }))
 
@@ -47,6 +48,7 @@ function renderPage() {
 describe('TripsPage', () => {
   beforeEach(() => {
     vi.resetAllMocks()
+    vi.mocked(tripService.myInvitations).mockResolvedValue([])
     getRegions.mockResolvedValue({
       provinces: [{ code: 'DA_NANG', name: 'Đà Nẵng' }],
       destinations: [{ code: 'HOI_AN', name: 'Hội An', provinceCode: 'DA_NANG' }],

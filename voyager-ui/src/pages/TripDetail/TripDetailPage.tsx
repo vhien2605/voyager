@@ -3,12 +3,14 @@ import { Link, useNavigate, useParams } from 'react-router'
 import { Button } from '@/components/common/Button'
 import { ConfirmDialog } from '@/components/common/ConfirmDialog'
 import { ActivityDialog, type ActivityFormValues } from '@/components/trip/ActivityDialog'
+import { MemberPanel } from '@/components/trip/MemberPanel'
 import { ItineraryViews } from '@/components/trip/ItineraryViews'
 import { StatusBar } from '@/components/trip/StatusBar'
 import { TripFormDialog } from '@/components/trip/TripFormDialog'
 import { VersionPanel } from '@/components/trip/VersionPanel'
 import { PATHS } from '@/constants/paths'
-import { TRIP_GOALS, TRIP_ROLE_LABELS } from '@/constants/trips'
+import { TRIP_GOALS } from '@/constants/trips'
+import { useAuth } from '@/hooks/useAuth'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { useItinerary } from '@/hooks/useItinerary'
 import { activityPatch } from '@/utils/itineraryFormat'
@@ -59,6 +61,7 @@ export function TripDetailPage() {
   const [activityOpen, setActivityOpen] = useState<ActivityOpen>()
   const [versionsOpen, setVersionsOpen] = useState(false)
   const itinerary = useItinerary(tripId)
+  const { user } = useAuth()
 
   useEffect(() => {
     let live = true
@@ -98,13 +101,17 @@ export function TripDetailPage() {
   const shown = trip
   const show = (next: TripDetail) => setLoaded({ id: tripId, trip: next })
 
+  function reload() {
+    tripService
+      .getTrip(tripId)
+      .then(show, (error: ApiError) => setLoaded(loadedFrom(tripId, error)))
+  }
+
   /** 412: người khác đã sửa trước; tải bản mới và báo. */
   function reloadStale() {
     setNotice(STALE)
     itinerary.reload()
-    tripService
-      .getTrip(tripId)
-      .then(show, (error: ApiError) => setLoaded(loadedFrom(tripId, error)))
+    reload()
   }
 
   async function move(target: TripStatus) {
@@ -355,19 +362,13 @@ export function TripDetailPage() {
           aria-label="Thành viên"
           className="rounded-3xl bg-white p-5 shadow-soft"
         >
-          <ul aria-label="Thành viên" className="divide-y divide-line">
-            {trip.members.map((m) => (
-              <li key={m.userId} className="flex items-center justify-between gap-3 py-2.5">
-                <span className="font-semibold text-ink">
-                  {m.displayName ?? 'Thành viên Voyager'}
-                  {m.username && (
-                    <span className="ml-1.5 font-normal text-ink-2">@{m.username}</span>
-                  )}
-                </span>
-                <span className="text-sm text-ink-2">{TRIP_ROLE_LABELS[m.role]}</span>
-              </li>
-            ))}
-          </ul>
+          <MemberPanel
+            trip={trip}
+            me={user?.profile.sub}
+            onMembers={(members) => show({ ...shown, members })}
+            onReload={reload}
+            onLeft={() => navigate(PATHS.trips)}
+          />
         </section>
       )}
 

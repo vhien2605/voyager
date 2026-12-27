@@ -1,5 +1,8 @@
 package vt.voyager.trip_service.adapter.inbound.facade;
 
+import vt.voyager.trip_service.adapter.inbound.restful.dto.response.InvitationResponse;
+import vt.voyager.trip_service.domain.aggregate.Invitation;
+import vt.voyager.trip_service.domain.value.Person;
 import java.util.Comparator;
 import java.util.List;
 import vt.voyager.trip_service.adapter.inbound.restful.dto.response.DestinationResponse;
@@ -22,8 +25,14 @@ final class TripResponses {
     var d = trip.details();
     var members =
         trip.members().stream()
-            .map(m -> new MemberResponse(m.userId(), m.role().name(), null, null, null))
+            .map(m -> member(view.person(m.userId()), m.role().name()))
             .toList();
+    var pending =
+        view.pendingInvitations() == null
+            ? null
+            : view.pendingInvitations().stream()
+                .map(i -> invitation(i, view.person(i.userId())))
+                .toList();
     return new TripDetailResponse(
         trip.id(),
         d.name(),
@@ -42,7 +51,7 @@ final class TripResponses {
         d.goalNote(),
         trip.revision(),
         members,
-        null,
+        pending,
         d.dayCount(),
         movedToUnscheduled);
   }
@@ -65,5 +74,20 @@ final class TripResponses {
         s.myRole().name(),
         PhotoResponse.of(s.cover()),
         s.updatedAt());
+  }
+
+  static MemberResponse member(Person person, String role) {
+    return new MemberResponse(
+        person.userId(), role, person.displayName(), person.username(), person.avatarUrl());
+  }
+
+  static InvitationResponse invitation(Invitation i, Person invitee) {
+    return new InvitationResponse(
+        i.id(),
+        i.userId(),
+        i.role().name(),
+        i.status().name(),
+        i.createdAt(),
+        member(invitee, i.role().name()));
   }
 }

@@ -55,6 +55,31 @@ export interface TripDetail extends TripCard {
   revision: number
   members: TripMember[]
   dayCount: number
+  /** Chỉ chủ chuyến đi nhận được. */
+  pendingInvitations?: Invitation[]
+}
+
+/** Bạn bè có thể mời; tên trống khi user-service không trả được. */
+export type InvitablePerson = Omit<TripMember, 'role'>
+
+export type InviteRole = Exclude<TripRole, 'OWNER'>
+
+export interface Invitation {
+  id: string
+  userId: string
+  role: InviteRole
+  status: 'PENDING' | 'ACCEPTED' | 'DECLINED' | 'CANCELLED'
+  createdAt: string
+  invitee: TripMember
+}
+
+/** Lời mời gửi tới chính mình. */
+export interface InvitationForMe {
+  id: string
+  role: InviteRole
+  createdAt: string
+  trip: { id: string; name: string }
+  owner: TripMember
 }
 
 export interface TripPage {

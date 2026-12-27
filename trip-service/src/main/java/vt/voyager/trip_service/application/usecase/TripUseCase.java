@@ -2,11 +2,14 @@ package vt.voyager.trip_service.application.usecase;
 
 import java.time.Clock;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 import vt.voyager.trip_service.application.dto.TripUpdate;
 import vt.voyager.trip_service.application.dto.TripView;
+import vt.voyager.trip_service.domain.aggregate.Invitation;
 import vt.voyager.trip_service.domain.aggregate.Itinerary;
 import vt.voyager.trip_service.domain.aggregate.Trip;
 import vt.voyager.trip_service.domain.exception.InvalidInputException;
@@ -14,7 +17,9 @@ import vt.voyager.trip_service.domain.exception.RuleViolationException;
 import vt.voyager.trip_service.domain.exception.TripNotFoundException;
 import vt.voyager.trip_service.domain.port.RegionDirectory;
 import vt.voyager.trip_service.domain.port.TransactionRunner;
+import vt.voyager.trip_service.domain.port.UserDirectory;
 import vt.voyager.trip_service.domain.repository.ItineraryRepository;
+import vt.voyager.trip_service.domain.repository.MembershipRepository;
 import vt.voyager.trip_service.domain.repository.TripRepository;
 import vt.voyager.trip_service.domain.value.DestinationCode;
 import vt.voyager.trip_service.domain.value.DestinationRef;
@@ -31,6 +36,8 @@ public class TripUseCase {
   private final TripRepository trips;
   private final ItineraryRepository itineraries;
   private final RegionDirectory regions;
+  private final MembershipRepository memberships;
+  private final UserDirectory users;
   private final TransactionRunner tx;
   private final Clock clock;
 
@@ -38,11 +45,15 @@ public class TripUseCase {
       TripRepository trips,
       ItineraryRepository itineraries,
       RegionDirectory regions,
+      MembershipRepository memberships,
+      UserDirectory users,
       TransactionRunner tx,
       Clock clock) {
     this.trips = trips;
     this.itineraries = itineraries;
     this.regions = regions;
+    this.memberships = memberships;
+    this.users = users;
     this.tx = tx;
     this.clock = clock;
   }
@@ -55,14 +66,22 @@ public class TripUseCase {
           trips.create(trip);
           return null;
         });
-    return new TripView(trip, TripRole.OWNER, new TripExtras(0, null));
+    return new TripView(
+        trip, TripRole.OWNER, new TripExtras(0, null), users.summaries(Set.of(user)), List.of());
   }
 
   /** Trip mà người gọi là thành viên; người ngoài nhận 404 (FR-008). */
   public TripView get(UUID user, UUID tripId) {
     Trip trip = load(tripId);
     TripRole role = trip.require(user, TripAction.VIEW);
-    return new TripView(trip, role, trips.extras(tripId));
+    // Chỉ OWNER thấy lời mời chờ (ADR-034).
+    List<Invitation> pending = role == TripRole.OWNER ? memberships.pendingOf(tripId) : null;
+    var ids = new HashSet<UUID>();
+    trip.members().forEach(m -> ids.add(m.userId()));
+    if (pending != null) {
+      pending.forEach(i -> ids.add(i.userId()));
+    }
+    return new TripView(trip, role, trips.extras(tripId), users.summaries(ids), pending);
   }
 
   /**

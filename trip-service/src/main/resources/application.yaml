@@ -31,6 +31,9 @@ voyager:
   keycloak:
     base-url: ${KEYCLOAK_URL:http://localhost:8180}
     client-secret: ${KEYCLOAK_TRIP_CLIENT_SECRET:}
+  user-service:
+    # API nội bộ circle và summaries (ADR-034), qua Eureka.
+    base-url: ${VOYAGER_USER_SERVICE_URL:http://user-service}
   place-service:
     # Tên service trên Eureka; loadbalancer đổi sang địa chỉ thật.
     base-url: ${VOYAGER_PLACE_SERVICE_URL:http://place-service}
