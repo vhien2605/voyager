@@ -316,9 +316,7 @@ public class CommentUseCase implements CommentPort {
       UUID me, UUID commentId, String text, UUID attachmentId, List<MentionInput> mentions) {
     var viewer = access.viewer(new UserId(me), false);
     var target = commentAccess.requireFull(viewer, commentId);
-    if (!target.comment().authorId().equals(viewer.user())) {
-      throw new NotCommentAuthorException();
-    }
+    target.comment().requireAuthor(viewer.user());
     var post = target.post();
     var comment = target.comment();
     var authorCircle = commentAccess.authorCircle(viewer, post);
