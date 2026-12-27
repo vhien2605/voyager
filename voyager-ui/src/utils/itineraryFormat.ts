@@ -24,6 +24,24 @@ export function warningLabel(warning: ActivityWarning) {
   }
 }
 
+/** Thời điểm lưu phiên bản theo giờ Việt Nam: "02/01/2027 10:04". */
+export function formatVersionTime(iso: string) {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Asia/Ho_Chi_Minh',
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    })
+      .formatToParts(new Date(iso))
+      .map((p) => [p.type, p.value]),
+  )
+  return `${parts.day}/${parts.month}/${parts.year} ${parts.hour}:${parts.minute}`
+}
+
 export const activityCountLabel = (count: number) => `${count} hoạt động`
 
 const KM = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 1 })

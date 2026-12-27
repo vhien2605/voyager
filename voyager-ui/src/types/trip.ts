@@ -162,3 +162,17 @@ export interface ActivityPatch {
   note?: string | null
   title?: string
 }
+
+export type VersionKind = 'MANUAL' | 'BEFORE_RESTORE'
+
+/** Một Itinerary Version (FR-014); `latest` là bản có số lớn nhất. */
+export interface VersionSummary {
+  number: number
+  kind: VersionKind
+  note?: string
+  /** `role` là vai trò hiện tại; `null` khi người tạo đã rời chuyến đi. */
+  createdBy: Omit<TripMember, 'role'> & { role: TripRole | null }
+  createdAt: string
+  activityCount: number
+  latest: boolean
+}

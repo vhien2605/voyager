@@ -11,11 +11,15 @@ import type {
   TripPatch,
   TripStatus,
   TripTab,
+  VersionSummary,
 } from '@/types/trip'
 
 const tripUrl = (id: string) => `/trips/${encodeURIComponent(id)}`
 /** Khoá lạc quan (ADR-028): mọi lệnh ghi gửi Revision mà nó dựa vào. */
 const ifMatch = (revision: number) => ({ headers: { 'If-Match': `"${revision}"` } })
+/** Revision mới trong `ETag` (dạng `"7"`) của lệnh ghi không trả lại Trip. */
+const revisionOf = (etag: unknown) => Number(String(etag).replaceAll('"', ''))
+const versionsUrl = (id: string) => `${tripUrl(id)}/itinerary/versions`
 
 /** trip-service qua gateway (ADR-035). Mọi Trip là riêng tư: cần đăng nhập. */
 export const tripService = {
@@ -60,4 +64,19 @@ export const tripService = {
     ).data,
   /** Danh mục vùng công khai của place-service, cho ô chọn điểm đến (ADR-030). */
   getRegions: async () => (await http.get<Regions>('/places/regions')).data,
+  listVersions: async (id: string) => (await http.get<VersionSummary[]>(versionsUrl(id))).data,
+  saveVersion: async (id: string, revision: number, note?: string) => {
+    const response = await http.post<VersionSummary>(versionsUrl(id), { note }, ifMatch(revision))
+    return { version: response.data, revision: revisionOf(response.headers.etag) }
+  },
+  previewVersion: async (id: string, number: number) =>
+    (await http.get<ItineraryView>(`${versionsUrl(id)}/${number}`)).data,
+  restoreVersion: async (id: string, revision: number, number: number) =>
+    (
+      await http.post<ItineraryView>(
+        `${versionsUrl(id)}/${number}/restore`,
+        undefined,
+        ifMatch(revision),
+      )
+    ).data,
 }

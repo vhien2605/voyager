@@ -11,7 +11,9 @@ import vt.voyager.trip_service.domain.exception.ActivityNotFoundException;
 import vt.voyager.trip_service.domain.exception.InvalidInputException;
 import vt.voyager.trip_service.domain.exception.RuleViolationException;
 import vt.voyager.trip_service.domain.value.ActivityKind;
+import vt.voyager.trip_service.domain.value.DestinationRef;
 import vt.voyager.trip_service.domain.value.FieldError;
+import vt.voyager.trip_service.domain.value.ItinerarySnapshot;
 import vt.voyager.trip_service.domain.value.PlaceSnapshot;
 import vt.voyager.trip_service.domain.value.TimeSlot;
 
@@ -161,6 +163,60 @@ public final class Itinerary {
       a.times(null, null);
     }
     return moving.size();
+  }
+
+  /** FR-014: bản chụp định dạng hiện hành; các ngày theo thứ tự, Unscheduled sau cùng. */
+  public ItinerarySnapshot snapshot(List<DestinationRef> destinations) {
+    var entries =
+        activities.stream()
+            .sorted(
+                Comparator.comparing(
+                        Activity::dayIndex, Comparator.nullsLast(Comparator.<Integer>naturalOrder()))
+                    .thenComparingInt(Activity::position))
+            .map(
+                a ->
+                    new ItinerarySnapshot.Entry(
+                        a.kind(),
+                        a.title(),
+                        a.place(),
+                        a.dayIndex(),
+                        a.position(),
+                        a.startTime(),
+                        a.endTime(),
+                        a.note()))
+            .toList();
+    return new ItinerarySnapshot(ItinerarySnapshot.SCHEMA_VERSION, destinations, entries);
+  }
+
+  /**
+   * FR-014, RULE-13: thay mọi Activity bằng nội dung bản chụp, với id mới và Place Snapshot cũ.
+   * Activity ở ngày sau {@code dayCount} vào cuối Unscheduled theo (ngày, position), bỏ giờ.
+   */
+  public void restoreFrom(ItinerarySnapshot snapshot, int dayCount) {
+    snapshot.requireSupported();
+    activities.clear();
+    var ordered =
+        snapshot.activities().stream()
+            .sorted(
+                Comparator.comparing(
+                        ItinerarySnapshot.Entry::dayIndex,
+                        Comparator.nullsFirst(Comparator.<Integer>naturalOrder()))
+                    .thenComparingInt(ItinerarySnapshot.Entry::position))
+            .toList();
+    for (var e : ordered) {
+      Integer day = e.dayIndex() != null && e.dayIndex() <= dayCount ? e.dayIndex() : null;
+      activities.add(
+          Activity.restore(
+              UUID.randomUUID(),
+              e.kind(),
+              e.title(),
+              e.place(),
+              day,
+              group(day).size(),
+              day == null ? null : e.startTime(),
+              day == null ? null : e.endTime(),
+              e.note()));
+    }
   }
 
   /** Activity có giờ kết thúc muộn nhất trong ngày (RULE-20). */

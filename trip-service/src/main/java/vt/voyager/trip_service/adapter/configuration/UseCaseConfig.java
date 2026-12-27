@@ -15,12 +15,14 @@ import vt.voyager.trip_service.adapter.outbound.client.HttpRegionDirectory;
 import vt.voyager.trip_service.application.usecase.ItineraryUseCase;
 import vt.voyager.trip_service.application.usecase.TripLifecycleUseCase;
 import vt.voyager.trip_service.application.usecase.TripUseCase;
+import vt.voyager.trip_service.application.usecase.VersionUseCase;
 import vt.voyager.trip_service.domain.port.PlaceDirectory;
 import vt.voyager.trip_service.domain.port.RegionDirectory;
 import vt.voyager.trip_service.domain.port.RouteCache;
 import vt.voyager.trip_service.domain.port.TransactionRunner;
 import vt.voyager.trip_service.domain.repository.ItineraryRepository;
 import vt.voyager.trip_service.domain.repository.TripRepository;
+import vt.voyager.trip_service.domain.repository.VersionRepository;
 
 /** Dựng use case bằng tay: tầng application không phụ thuộc Spring (C-07). */
 @Configuration
@@ -81,6 +83,17 @@ public class UseCaseConfig {
       TransactionRunner tx,
       Clock clock) {
     return new ItineraryUseCase(trips, itineraries, places, routes, tx, clock);
+  }
+
+  @Bean
+  VersionUseCase versionUseCase(
+      TripRepository trips,
+      ItineraryRepository itineraries,
+      VersionRepository versions,
+      ItineraryUseCase views,
+      TransactionRunner tx,
+      Clock clock) {
+    return new VersionUseCase(trips, itineraries, versions, views, tx, clock);
   }
 
   @Bean

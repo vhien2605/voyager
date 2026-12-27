@@ -6,6 +6,7 @@ import { ActivityDialog, type ActivityFormValues } from '@/components/trip/Activ
 import { ItineraryViews } from '@/components/trip/ItineraryViews'
 import { StatusBar } from '@/components/trip/StatusBar'
 import { TripFormDialog } from '@/components/trip/TripFormDialog'
+import { VersionPanel } from '@/components/trip/VersionPanel'
 import { PATHS } from '@/constants/paths'
 import { TRIP_GOALS, TRIP_ROLE_LABELS } from '@/constants/trips'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
@@ -56,6 +57,7 @@ export function TripDetailPage() {
   const [busy, setBusy] = useState(false)
   const [open, setOpen] = useState<Open>()
   const [activityOpen, setActivityOpen] = useState<ActivityOpen>()
+  const [versionsOpen, setVersionsOpen] = useState(false)
   const itinerary = useItinerary(tripId)
 
   useEffect(() => {
@@ -188,6 +190,12 @@ export function TripDetailPage() {
     }
   }
 
+  /** Khôi phục thay cả điểm đến (FR-014): hiện lịch trình mới rồi đọc lại Trip. */
+  function restored(view: ItineraryView) {
+    showItinerary(view)
+    tripService.getTrip(tripId).then(show, () => undefined)
+  }
+
   /** Việc trong hộp hỏi lại: 412 thì tải lại thay vì báo lỗi trong hộp. */
   const guarded = (work: () => Promise<void>) => async () => {
     try {
@@ -315,6 +323,31 @@ export function TripDetailPage() {
           ) : (
             <p className="text-sm text-ink-2">Đang tải lịch trình…</p>
           )}
+          <div className="mt-5 border-t border-line pt-4">
+            <Button
+              variant="ghost"
+              className="h-8 px-3 text-sm"
+              aria-expanded={versionsOpen}
+              onClick={() => setVersionsOpen((value) => !value)}
+            >
+              <span aria-hidden className="material-symbols-outlined mr-1 text-base">
+                history
+              </span>
+              Phiên bản
+            </Button>
+            {versionsOpen && (
+              <div className="mt-3">
+                <VersionPanel
+                  tripId={trip.id}
+                  revision={trip.revision}
+                  canEdit={canEdit}
+                  onSaved={(revision) => show({ ...shown, revision })}
+                  onRestored={restored}
+                  onStale={reloadStale}
+                />
+              </div>
+            )}
+          </div>
         </section>
       ) : (
         <section

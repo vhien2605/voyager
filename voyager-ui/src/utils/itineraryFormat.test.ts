@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ActivityView } from '@/types/trip'
 import {
+  formatVersionTime,
   activityCountLabel,
   activityPatch,
   formatDayHeading,
@@ -83,5 +84,9 @@ describe('itineraryFormat', () => {
     }
     expect(legLabel(leg)).toBe('Di chuyển 37 phút · 31,4 km')
     expect(legLabel({ ...leg, source: 'ESTIMATE' })).toBe('Di chuyển 37 phút · 31,4 km (ước tính)')
+  })
+
+  it('formats a version time in Vietnam time', () => {
+    expect(formatVersionTime('2027-01-01T20:04:00Z')).toBe('02/01/2027 03:04')
   })
 })

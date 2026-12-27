@@ -17,6 +17,9 @@ vi.mock('@/services/tripService', () => ({
     addActivity: vi.fn(),
     updateActivity: vi.fn(),
     removeActivity: vi.fn(),
+    listVersions: vi.fn(),
+    saveVersion: vi.fn(),
+    restoreVersion: vi.fn(),
   },
 }))
 vi.mock('@/services/placeService', () => ({ placeService: { searchPlaces: vi.fn() } }))
@@ -31,6 +34,9 @@ const getItinerary = vi.mocked(tripService.getItinerary)
 const addActivity = vi.mocked(tripService.addActivity)
 const updateActivity = vi.mocked(tripService.updateActivity)
 const removeActivity = vi.mocked(tripService.removeActivity)
+const listVersions = vi.mocked(tripService.listVersions)
+const saveVersion = vi.mocked(tripService.saveVersion)
+const restoreVersion = vi.mocked(tripService.restoreVersion)
 
 const TRIP: TripDetail = {
   id: 't1',
@@ -476,5 +482,59 @@ describe('TripDetailPage', () => {
     getItinerary.mockRejectedValue({ status: 503 })
     renderPage()
     expect(await screen.findByText('Không tải được lịch trình. Thử tải lại trang.')).toBeTruthy()
+  })
+
+  it('opens the versions, saves with the trip revision and restores', async () => {
+    getTrip
+      .mockResolvedValueOnce(TRIP)
+      .mockResolvedValueOnce({ ...TRIP, revision: 4, name: 'Đã khôi phục' })
+    listVersions.mockResolvedValue([
+      {
+        number: 1,
+        kind: 'MANUAL',
+        createdBy: {
+          userId: 'u1',
+          role: 'OWNER',
+          displayName: 'Lan',
+          username: 'lan',
+          avatarUrl: null,
+        },
+        createdAt: '2027-01-01T00:00:00Z',
+        activityCount: 1,
+        latest: true,
+      },
+    ])
+    saveVersion.mockResolvedValue({ version: {} as never, revision: 2 })
+    restoreVersion.mockResolvedValue(WITH_LUNCH(4))
+    renderPage()
+    const toggle = await screen.findByRole('button', { name: 'Phiên bản' })
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    fireEvent.click(toggle)
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
+    await screen.findByText('Phiên bản 1')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu phiên bản' }))
+    await waitFor(() => expect(saveVersion).toHaveBeenCalledWith('t1', 1, undefined))
+    await waitFor(() => expect(listVersions).toHaveBeenCalledTimes(2))
+    fireEvent.click(screen.getByRole('button', { name: 'Khôi phục phiên bản 1' }))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Khôi phục' }))
+
+    await waitFor(() => expect(restoreVersion).toHaveBeenCalledWith('t1', 2, 1))
+    expect(await screen.findByText('Ăn trưa')).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'Đã khôi phục' })).toBeTruthy()
+
+    fireEvent.click(toggle)
+    expect(screen.queryByRole('region', { name: 'Phiên bản lịch trình' })).toBeNull()
+  })
+
+  it('reloads everything when a version write is stale', async () => {
+    getTrip.mockResolvedValue(TRIP)
+    listVersions.mockResolvedValue([])
+    saveVersion.mockRejectedValue({ status: 412, message: 'x', code: 'STALE_REVISION' })
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'Phiên bản' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Lưu phiên bản' }))
+    await waitFor(() => expect(getTrip).toHaveBeenCalledTimes(2))
+    expect(getItinerary).toHaveBeenCalledTimes(2)
   })
 })

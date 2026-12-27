@@ -114,4 +114,30 @@ describe('tripService', () => {
     expect(await tripService.removeActivity('t1', 3, 'a1')).toBe(view)
     expect(del).toHaveBeenCalledWith('/trips/t1/itinerary/activities/a1', ifMatch(3))
   })
+
+  it('lists, saves, previews and restores itinerary versions', async () => {
+    const view = { revision: 9 }
+    const version = { number: 3 }
+    get.mockResolvedValueOnce({ data: [version] }).mockResolvedValueOnce({ data: view })
+    post
+      .mockResolvedValueOnce({ data: version, headers: { etag: '"8"' } })
+      .mockResolvedValueOnce({ data: view })
+
+    expect(await tripService.listVersions('t1')).toEqual([version])
+    expect(get).toHaveBeenCalledWith('/trips/t1/itinerary/versions')
+    expect(await tripService.saveVersion('t1', 7, 'ghi chú')).toEqual({ version, revision: 8 })
+    expect(post).toHaveBeenCalledWith(
+      '/trips/t1/itinerary/versions',
+      { note: 'ghi chú' },
+      ifMatch(7),
+    )
+    expect(await tripService.previewVersion('t1', 3)).toBe(view)
+    expect(get).toHaveBeenLastCalledWith('/trips/t1/itinerary/versions/3')
+    expect(await tripService.restoreVersion('t1', 8, 3)).toBe(view)
+    expect(post).toHaveBeenLastCalledWith(
+      '/trips/t1/itinerary/versions/3/restore',
+      undefined,
+      ifMatch(8),
+    )
+  })
 })
