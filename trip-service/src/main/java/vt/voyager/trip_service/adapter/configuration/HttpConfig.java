@@ -8,6 +8,7 @@ import java.util.concurrent.locks.ReentrantLock;
 import org.springframework.cloud.client.loadbalancer.BlockingLoadBalancerInterceptor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.http.converter.FormHttpMessageConverter;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
@@ -131,10 +132,17 @@ public class HttpConfig {
         new OAuth2Error(OAuth2ErrorCodes.TEMPORARILY_UNAVAILABLE));
   }
 
-  /** OSRM tự host: địa chỉ thật trong cấu hình, không qua Eureka. */
+  /**
+   * OSRM tự host: địa chỉ thật trong cấu hình, không qua Eureka. Client JDK mặc định gửi hai dòng
+   * {@code Accept-Encoding} (gzip rồi deflate); osrm-routed chỉ đọc dòng cuối, ghi {@code
+   * Content-Encoding: deflate} nhưng vẫn nén gzip, nên giải nén hỏng. Chỉ xin gzip.
+   */
   @Bean
   RestClient osrm() {
-    return RestClient.builder().requestFactory(requests(OSRM_TIMEOUT)).build();
+    return RestClient.builder()
+        .requestFactory(requests(OSRM_TIMEOUT))
+        .defaultHeader(HttpHeaders.ACCEPT_ENCODING, "gzip")
+        .build();
   }
 
   static JdkClientHttpRequestFactory requests(Duration readTimeout) {
