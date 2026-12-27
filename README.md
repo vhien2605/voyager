@@ -149,7 +149,7 @@ trip-service giữ chuyến đi, lịch trình, thành viên và phiên bản tr
 Hai biến bắt buộc trong `infra/.env`:
 
 - `TRIP_DB_PASSWORD`: mật khẩu database của trip-service. Thiếu thì `docker compose` báo lỗi có tên biến.
-- `KEYCLOAK_TRIP_CLIENT_SECRET`: secret của client `trip-service` trên Keycloak. Client này dùng client credentials để đọc danh sách bạn bè (scope `social.internal.read`). Keycloak chỉ tạo client khi tạo container mới, xem ghi chú về realm ở trên.
+- `KEYCLOAK_TRIP_CLIENT_SECRET`: secret của client `trip-service` trên Keycloak. Client này dùng client credentials để đọc danh sách bạn bè (scope `social.internal.read`). `infra/keycloak/init.sh` tạo client này mỗi lần `docker compose up`, hoặc đặt lại secret theo `infra/.env` nếu client đã có.
 
 Biến tuỳ chọn khi chạy trip-service:
 
