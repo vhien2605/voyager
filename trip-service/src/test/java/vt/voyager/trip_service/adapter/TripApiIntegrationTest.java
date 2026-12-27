@@ -296,12 +296,6 @@ class TripApiIntegrationTest extends ApiTestSupport {
         status, start, end, trip);
   }
 
-  private void addMember(UUID trip, Person who, String role) {
-    jdbc.update(
-        "insert into trip_members (trip_id, user_id, role, joined_at) values (?, ?, ?, now())",
-        trip, who.id(), role);
-  }
-
   private void touch(UUID trip, int minutesAgoInverse) {
     jdbc.update(
         "update trips set updated_at = timestamptz '2027-01-01 00:00:00+00' + make_interval(mins => ?) where id = ?",

@@ -3,10 +3,16 @@ import { http } from '@/services/http'
 import { tripService } from '@/services/tripService'
 import type { TripInput } from '@/types/trip'
 
-vi.mock('@/services/http', () => ({ http: { get: vi.fn(), post: vi.fn() } }))
+vi.mock('@/services/http', () => ({
+  http: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), put: vi.fn(), delete: vi.fn() },
+}))
 
 const get = vi.mocked(http.get)
 const post = vi.mocked(http.post)
+const patch = vi.mocked(http.patch)
+const put = vi.mocked(http.put)
+const del = vi.mocked(http.delete)
+const ifMatch = (revision: number) => ({ headers: { 'If-Match': `"${revision}"` } })
 
 describe('tripService', () => {
   beforeEach(() => vi.resetAllMocks())
@@ -55,5 +61,35 @@ describe('tripService', () => {
 
     expect(await tripService.getRegions()).toEqual(regions)
     expect(get).toHaveBeenCalledWith('/places/regions')
+  })
+
+  it('sends every write with the revision it was based on', async () => {
+    patch.mockResolvedValue({ data: { id: 't1', revision: 4 } })
+    put.mockResolvedValue({ data: { id: 't1', revision: 5 } })
+    post.mockResolvedValue({ data: { id: 't1', revision: 6 } })
+    del.mockResolvedValue({ data: null })
+    const details = {
+      name: 'A',
+      description: null,
+      startDate: null,
+      endDate: null,
+      travelers: 1,
+      budgetVnd: null,
+      goals: [],
+      goalNote: null,
+    }
+
+    expect((await tripService.updateTrip('t1', 3, details)).revision).toBe(4)
+    expect(patch).toHaveBeenCalledWith('/trips/t1', details, ifMatch(3))
+    await tripService.replaceDestinations('t1', 4, [{ kind: 'PROVINCE', code: 'DA_NANG' }])
+    expect(put).toHaveBeenCalledWith(
+      '/trips/t1/destinations',
+      { destinations: [{ kind: 'PROVINCE', code: 'DA_NANG' }] },
+      ifMatch(4),
+    )
+    await tripService.changeStatus('t1', 5, 'PLANNING')
+    expect(post).toHaveBeenCalledWith('/trips/t1/status', { target: 'PLANNING' }, ifMatch(5))
+    await tripService.deleteTrip('t1', 6)
+    expect(del).toHaveBeenCalledWith('/trips/t1', ifMatch(6))
   })
 })

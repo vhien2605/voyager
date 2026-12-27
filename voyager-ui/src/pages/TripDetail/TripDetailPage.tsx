@@ -1,33 +1,51 @@
 import { useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useNavigate, useParams } from 'react-router'
+import { Button } from '@/components/common/Button'
+import { ConfirmDialog } from '@/components/common/ConfirmDialog'
 import { StatusBar } from '@/components/trip/StatusBar'
+import { TripFormDialog } from '@/components/trip/TripFormDialog'
 import { PATHS } from '@/constants/paths'
 import { TRIP_GOALS, TRIP_ROLE_LABELS } from '@/constants/trips'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { tripService } from '@/services/tripService'
 import type { ApiError } from '@/types/api'
-import type { TripDetail } from '@/types/trip'
+import type { DestinationInput, TripDetail, TripInput, TripStatus } from '@/types/trip'
 import { cn } from '@/utils/cn'
 import { destinationNames, formatTripDates, formatVnd } from '@/utils/tripFormat'
 
 type Loaded = { id: string; trip?: TripDetail; notFound?: boolean; failed?: boolean }
 type Tab = 'itinerary' | 'members'
+type Open = 'edit' | 'cancel' | 'delete'
 
-/** Trang chi tiết Trip (FR-003). Người không phải thành viên thấy "Không tìm thấy" (FR-008). */
+const STALE = 'Chuyến đi vừa được người khác sửa. Đã tải lại bản mới nhất, hãy thử lại.'
+const NEEDS = 'Cần đặt ngày và ít nhất một hoạt động đã xếp ngày để xác nhận chuyến đi.'
+
+const sameDestinations = (a: DestinationInput[], b: DestinationInput[]) =>
+  a.length === b.length && a.every((d, i) => d.kind === b[i].kind && d.code === b[i].code)
+
+const isStale = (error: unknown) => (error as ApiError).status === 412
+
+const loadedFrom = (id: string, error: ApiError): Loaded =>
+  error.status === 404 ? { id, notFound: true } : { id, failed: true }
+
+/**
+ * Trang chi tiết Trip (FR-003): thông tin, trạng thái, sửa, huỷ, xoá (FR-004, FR-005). Người không
+ * phải thành viên thấy "Không tìm thấy" (FR-008). Mọi lệnh ghi gửi Revision; 412 thì tải lại (FR-006).
+ */
 export function TripDetailPage() {
   const { tripId = '' } = useParams()
+  const navigate = useNavigate()
   const [loaded, setLoaded] = useState<Loaded>()
   const [tab, setTab] = useState<Tab>('itinerary')
+  const [notice, setNotice] = useState<string>()
+  const [busy, setBusy] = useState(false)
+  const [open, setOpen] = useState<Open>()
 
   useEffect(() => {
     let live = true
     tripService.getTrip(tripId).then(
       (trip) => live && setLoaded({ id: tripId, trip }),
-      (error: ApiError) =>
-        live &&
-        setLoaded(
-          error.status === 404 ? { id: tripId, notFound: true } : { id: tripId, failed: true },
-        ),
+      (error: ApiError) => live && setLoaded(loadedFrom(tripId, error)),
     )
     return () => {
       live = false
@@ -58,6 +76,64 @@ export function TripDetailPage() {
     )
   if (!trip) return <p className="text-sm text-ink-2">Đang tải…</p>
 
+  const shown = trip
+  const show = (next: TripDetail) => setLoaded({ id: tripId, trip: next })
+
+  /** 412: người khác đã sửa trước; tải bản mới và báo. */
+  function reloadStale() {
+    setNotice(STALE)
+    tripService
+      .getTrip(tripId)
+      .then(show, (error: ApiError) => setLoaded(loadedFrom(tripId, error)))
+  }
+
+  async function move(target: TripStatus) {
+    setBusy(true)
+    setNotice(undefined)
+    try {
+      show(await tripService.changeStatus(shown.id, shown.revision, target))
+    } catch (error) {
+      if (isStale(error)) reloadStale()
+      else if ((error as ApiError).code === 'CONFIRM_REQUIREMENTS') setNotice(NEEDS)
+      else setNotice('Chưa đổi được trạng thái. Thử lại sau.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  /** Sửa thông tin rồi, nếu đổi, thay điểm đến với Revision mới. Lỗi khác 412 hiện trong form. */
+  async function save(input: TripInput) {
+    const { destinations, ...patch } = input
+    try {
+      let next = await tripService.updateTrip(shown.id, shown.revision, patch)
+      show(next)
+      if (!sameDestinations(destinations, shown.destinations))
+        next = await tripService.replaceDestinations(next.id, next.revision, destinations)
+      show(next)
+      setNotice(undefined)
+      setOpen(undefined)
+    } catch (error) {
+      if (!isStale(error)) throw error
+      setOpen(undefined)
+      reloadStale()
+    }
+  }
+
+  /** Việc trong hộp hỏi lại: 412 thì tải lại thay vì báo lỗi trong hộp. */
+  const guarded = (work: () => Promise<void>) => async () => {
+    try {
+      await work()
+    } catch (error) {
+      if (!isStale(error)) throw error
+      reloadStale()
+    }
+  }
+
+  const editable = trip.status !== 'COMPLETED' && trip.status !== 'CANCELLED'
+  const canEdit = trip.myRole !== 'VIEWER' && editable
+  const owner = trip.myRole === 'OWNER'
+  const deletable = owner && (trip.status === 'DRAFT' || trip.status === 'CANCELLED')
+
   const goalLabels = TRIP_GOALS.filter((g) => trip.goals.includes(g.goal)).map((g) => g.label)
   const goals = goalLabels.length
     ? [goalLabels.join(', '), trip.goalNote].filter(Boolean).join(' · ')
@@ -74,8 +150,35 @@ export function TripDetailPage() {
       <header className="space-y-3 rounded-3xl bg-white p-5 shadow-soft">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="font-display text-2xl font-bold text-ink">{trip.name}</h1>
-          <StatusBar status={trip.status} />
+          <div className="flex gap-2">
+            {canEdit && (
+              <Button variant="outline" className="h-8 px-3.5" onClick={() => setOpen('edit')}>
+                Sửa
+              </Button>
+            )}
+            {deletable && (
+              <Button
+                variant="ghost"
+                className="h-8 px-3.5 text-danger hover:bg-danger-c"
+                onClick={() => setOpen('delete')}
+              >
+                Xoá
+              </Button>
+            )}
+          </div>
         </div>
+        <StatusBar
+          status={trip.status}
+          canChange={owner}
+          busy={busy}
+          onMove={(target) => void move(target)}
+          onCancel={() => setOpen('cancel')}
+        />
+        {notice && (
+          <p role="alert" className="rounded-2xl bg-danger-c px-4 py-2.5 text-sm text-danger">
+            {notice}
+          </p>
+        )}
         <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
           <Fact icon="calendar_month" label="Thời gian" value={dates} />
           <Fact icon="group" label="Số người" value={`${trip.travelers} người`} />
@@ -149,6 +252,42 @@ export function TripDetailPage() {
             ))}
           </ul>
         </section>
+      )}
+
+      {open === 'edit' && (
+        <TripFormDialog
+          title="Sửa chuyến đi"
+          initial={trip}
+          onSubmit={save}
+          onClose={() => setOpen(undefined)}
+        />
+      )}
+      {open === 'cancel' && (
+        <ConfirmDialog
+          title="Huỷ chuyến đi?"
+          action="Huỷ chuyến đi"
+          run={guarded(async () =>
+            show(await tripService.changeStatus(shown.id, shown.revision, 'CANCELLED')),
+          )}
+          onClose={() => setOpen(undefined)}
+          onDone={() => setOpen(undefined)}
+        >
+          Chuyến đi sẽ chỉ còn để xem. Các đặt chỗ (nếu có) không bị huỷ theo.
+        </ConfirmDialog>
+      )}
+      {open === 'delete' && (
+        <ConfirmDialog
+          title="Xoá chuyến đi?"
+          action="Xoá"
+          run={guarded(async () => {
+            await tripService.deleteTrip(shown.id, shown.revision)
+            navigate(PATHS.trips)
+          })}
+          onClose={() => setOpen(undefined)}
+          onDone={() => setOpen(undefined)}
+        >
+          Chuyến đi và lịch trình bị xoá hẳn, không khôi phục được.
+        </ConfirmDialog>
       )}
     </div>
   )

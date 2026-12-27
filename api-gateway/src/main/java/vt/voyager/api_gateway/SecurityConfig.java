@@ -57,8 +57,10 @@ public class SecurityConfig {
   CorsConfigurationSource corsConfigurationSource(@Value("${voyager.web-origin}") String origin) {
     var cors = new CorsConfiguration();
     cors.setAllowedOrigins(List.of(origin));
-    cors.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE"));
-    cors.setAllowedHeaders(List.of("Authorization", "Content-Type"));
+    cors.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE"));
+    // trip-service: khoá lạc quan gửi If-Match và đọc ETag (trip-core ADR-028).
+    cors.setAllowedHeaders(List.of("Authorization", "Content-Type", "If-Match"));
+    cors.setExposedHeaders(List.of("ETag"));
     var source = new UrlBasedCorsConfigurationSource();
     source.registerCorsConfiguration("/**", cors);
     return source;

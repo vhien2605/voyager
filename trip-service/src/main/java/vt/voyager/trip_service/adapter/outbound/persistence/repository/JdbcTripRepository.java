@@ -17,6 +17,8 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 import tools.jackson.databind.json.JsonMapper;
 import vt.voyager.trip_service.domain.aggregate.Trip;
+import vt.voyager.trip_service.domain.exception.StaleRevisionException;
+import vt.voyager.trip_service.domain.exception.TripNotFoundException;
 import vt.voyager.trip_service.domain.repository.TripRepository;
 import vt.voyager.trip_service.domain.value.DestinationKind;
 import vt.voyager.trip_service.domain.value.DestinationRef;
@@ -89,6 +91,92 @@ public class JdbcTripRepository implements TripRepository {
           .params(tripId, i, dest.kind().name(), dest.code(), dest.name())
           .update();
     }
+  }
+
+  @Override
+  public void save(Trip trip, Instant now) {
+    var d = trip.details();
+    int updated =
+        jdbc.sql(
+                """
+                update trips set name = :name, description = :description, start_date = :start,
+                  end_date = :end, travelers = :travelers, budget_vnd = :budget,
+                  goals = cast(:goals as text[]), goal_note = :goalNote, status = :status,
+                  revision = revision + 1, updated_at = :now
+                where id = :id and revision = :revision
+                """)
+            .param("name", d.name())
+            .param("description", d.description())
+            .param("start", d.startDate())
+            .param("end", d.endDate())
+            .param("travelers", d.travelers())
+            .param("budget", d.budgetVnd())
+            .param("goals", SqlArrays.literal(d.goals()))
+            .param("goalNote", d.goalNote())
+            .param("status", trip.status().name())
+            .param("now", OffsetDateTime.ofInstant(now, ZoneOffset.UTC))
+            .param("id", trip.id())
+            .param("revision", trip.revision())
+            .update();
+    if (updated == 0) {
+      throw stale(trip.id());
+    }
+    jdbc.sql("delete from trip_destinations where trip_id = ?").param(trip.id()).update();
+    insertDestinations(trip.id(), trip.destinations());
+  }
+
+  @Override
+  public void delete(Trip trip) {
+    int deleted =
+        jdbc.sql("delete from trips where id = ? and revision = ?")
+            .params(trip.id(), trip.revision())
+            .update();
+    if (deleted == 0) {
+      throw stale(trip.id());
+    }
+  }
+
+  /** Revision đã đổi (hoặc Trip vừa bị xoá) giữa lúc đọc và lúc ghi. */
+  private RuntimeException stale(UUID id) {
+    return jdbc.sql("select revision from trips where id = ?")
+        .param(id)
+        .query(Long.class)
+        .optional()
+        .<RuntimeException>map(StaleRevisionException::new)
+        .orElseGet(TripNotFoundException::new);
+  }
+
+  @Override
+  public boolean hasScheduledActivity(UUID tripId) {
+    return jdbc.sql(
+            "select exists (select 1 from itinerary_activities where trip_id = ? and day_index is not null)")
+        .param(tripId)
+        .query(Boolean.class)
+        .single();
+  }
+
+  @Override
+  public int startTrips(LocalDate today, Instant now) {
+    return jdbc.sql(
+            """
+            update trips set status = 'IN_PROGRESS', revision = revision + 1, updated_at = :now
+            where status = 'CONFIRMED' and start_date <= :today and end_date >= :today
+            """)
+        .param("today", today)
+        .param("now", OffsetDateTime.ofInstant(now, ZoneOffset.UTC))
+        .update();
+  }
+
+  @Override
+  public int completeTrips(LocalDate today, Instant now) {
+    return jdbc.sql(
+            """
+            update trips set status = 'COMPLETED', revision = revision + 1, updated_at = :now
+            where status in ('CONFIRMED', 'IN_PROGRESS') and end_date < :today
+            """)
+        .param("today", today)
+        .param("now", OffsetDateTime.ofInstant(now, ZoneOffset.UTC))
+        .update();
   }
 
   @Override

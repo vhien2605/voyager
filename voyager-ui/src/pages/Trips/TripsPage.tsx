@@ -1,14 +1,13 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { Button } from '@/components/common/Button'
-import { Dialog } from '@/components/common/Dialog'
 import { TripCard } from '@/components/trip/TripCard'
-import { TripForm } from '@/components/trip/TripForm'
+import { TripFormDialog } from '@/components/trip/TripFormDialog'
 import { tripPath } from '@/constants/paths'
 import { TRIP_TABS } from '@/constants/trips'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { tripService } from '@/services/tripService'
-import type { Regions, TripInput, TripPage, TripTab } from '@/types/trip'
+import type { TripInput, TripPage, TripTab } from '@/types/trip'
 import { cn } from '@/utils/cn'
 
 type Loaded = { key: string; page?: TripPage; failed?: boolean }
@@ -117,35 +116,13 @@ export function TripsPage() {
         </nav>
       )}
 
-      {creating && <CreateTripDialog onClose={() => setCreating(false)} onSubmit={create} />}
+      {creating && (
+        <TripFormDialog
+          title="Tạo chuyến đi"
+          onClose={() => setCreating(false)}
+          onSubmit={create}
+        />
+      )}
     </div>
-  )
-}
-
-function CreateTripDialog({
-  onClose,
-  onSubmit,
-}: {
-  onClose: () => void
-  onSubmit: (input: TripInput) => Promise<void>
-}) {
-  const [regions, setRegions] = useState<Regions | null>(null)
-  const [failed, setFailed] = useState(false)
-
-  useEffect(() => {
-    let live = true
-    tripService.getRegions().then(
-      (result) => live && setRegions(result),
-      () => live && setFailed(true),
-    )
-    return () => {
-      live = false
-    }
-  }, [])
-
-  return (
-    <Dialog title="Tạo chuyến đi" onClose={onClose} className="w-[min(36rem,calc(100%-2rem))]">
-      <TripForm regions={regions} regionsFailed={failed} onSubmit={onSubmit} onCancel={onClose} />
-    </Dialog>
   )
 }

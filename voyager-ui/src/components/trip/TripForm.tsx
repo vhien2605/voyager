@@ -4,7 +4,7 @@ import { DialogProblem } from '@/components/common/DialogProblem'
 import { Field, inputClass } from '@/components/common/Field'
 import { TRIP_GOALS, TRIP_LIMITS } from '@/constants/trips'
 import type { ApiError } from '@/types/api'
-import type { DestinationInput, Regions, TripGoal, TripInput } from '@/types/trip'
+import type { DestinationInput, Regions, TripDetail, TripGoal, TripInput } from '@/types/trip'
 import { addDays } from '@/utils/tripFormat'
 
 type Errors = Partial<Record<string, string>>
@@ -33,35 +33,61 @@ function problemOf(error: ApiError) {
 }
 
 const key = (d: DestinationInput) => `${d.kind}:${d.code}`
+
+/** Giá trị sẵn có khi sửa một Trip. */
+export type TripFormInitial = Pick<
+  TripDetail,
+  | 'name'
+  | 'description'
+  | 'startDate'
+  | 'endDate'
+  | 'travelers'
+  | 'budgetVnd'
+  | 'goals'
+  | 'goalNote'
+  | 'destinations'
+>
+
+function daysOf(initial?: TripFormInitial) {
+  if (!initial?.startDate || !initial.endDate) return '1'
+  const ms =
+    Date.parse(`${initial.endDate}T00:00:00Z`) - Date.parse(`${initial.startDate}T00:00:00Z`)
+  return String(Math.round(ms / 86_400_000) + 1)
+}
 const blank = (value: string) => (value.trim() ? value.trim() : null)
 
-/** Form tạo Trip (FR-001); điểm đến chọn từ danh mục của place-service (FR-002). */
+/** Form tạo và sửa Trip (FR-001, FR-004); điểm đến chọn từ danh mục của place-service (FR-002). */
 export function TripForm({
+  initial,
   regions,
   regionsFailed,
   onSubmit,
   onCancel,
 }: {
+  initial?: TripFormInitial
   /** `null` khi đang tải. */
   regions: Regions | null
   regionsFailed?: boolean
   onSubmit: (input: TripInput) => Promise<unknown>
   onCancel: () => void
 }) {
-  const [name, setName] = useState('')
-  const [startDate, setStartDate] = useState('')
-  const [days, setDays] = useState('1')
-  const [travelers, setTravelers] = useState('1')
-  const [budget, setBudget] = useState('')
-  const [goals, setGoals] = useState<TripGoal[]>([])
-  const [goalNote, setGoalNote] = useState('')
-  const [description, setDescription] = useState('')
-  const [destinations, setDestinations] = useState<DestinationInput[]>([])
+  const [name, setName] = useState(initial?.name ?? '')
+  const [startDate, setStartDate] = useState(initial?.startDate ?? '')
+  const [days, setDays] = useState(() => daysOf(initial))
+  const [travelers, setTravelers] = useState(String(initial?.travelers ?? 1))
+  const [budget, setBudget] = useState(initial?.budgetVnd != null ? String(initial.budgetVnd) : '')
+  const [goals, setGoals] = useState<TripGoal[]>(initial?.goals ?? [])
+  const [goalNote, setGoalNote] = useState(initial?.goalNote ?? '')
+  const [description, setDescription] = useState(initial?.description ?? '')
+  const [destinations, setDestinations] = useState<DestinationInput[]>(
+    initial?.destinations.map(({ kind, code }) => ({ kind, code })) ?? [],
+  )
   const [errors, setErrors] = useState<Errors>({})
   const [problem, setProblem] = useState<string>()
   const [busy, setBusy] = useState(false)
 
   const names = new Map<string, string>([
+    ...(initial?.destinations ?? []).map((d) => [key(d), d.name] as const),
     ...(regions?.destinations ?? []).map((d) => [`DESTINATION:${d.code}`, d.name] as const),
     ...(regions?.provinces ?? []).map((p) => [`PROVINCE:${p.code}`, p.name] as const),
   ])

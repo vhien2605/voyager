@@ -60,4 +60,49 @@ test.describe('trip-core', () => {
     ).toBeVisible()
     await expect(outsider.page.getByText('Riêng tư')).toHaveCount(0)
   })
+
+  test('TC-004/TC-005 (FE) sửa, chuyển trạng thái, huỷ và xoá chuyến đi', async ({ browser }) => {
+    const an = await newPerson(browser, 'An')
+    const page = an.page
+    const created = await api(an.page, 'POST', '/trips', {
+      name: 'Đà Nẵng cuối tuần',
+      startDate: dayFromToday(40),
+      endDate: dayFromToday(41),
+    })
+    await page.goto(`/trips/${created.id}`)
+    await expect(page.getByRole('heading', { name: 'Đà Nẵng cuối tuần' })).toBeVisible()
+
+    await page.getByRole('button', { name: 'Sửa' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Sửa chuyến đi' })
+    await dialog.getByLabel('Tên chuyến đi').fill('Đà Nẵng 2 ngày')
+    const picker = dialog.getByLabel('Thêm điểm đến')
+    await expect(picker).toBeEnabled()
+    await picker.selectOption({ label: 'Đà Nẵng' })
+    await dialog.getByRole('button', { name: 'Lưu' }).click()
+    await expect(page.getByRole('heading', { name: 'Đà Nẵng 2 ngày' })).toBeVisible()
+    await expect(page.getByText('Đà Nẵng', { exact: true })).toBeVisible()
+
+    const status = page.getByRole('status', { name: 'Trạng thái' })
+    await page.getByRole('button', { name: 'Lên kế hoạch' }).click()
+    await expect(status).toHaveText('Đang lên kế hoạch')
+    // Chưa có hoạt động nào đã xếp ngày (TC-019, kết quả cuối).
+    await page.getByRole('button', { name: 'Xác nhận' }).click()
+    await expect(page.getByRole('alert')).toContainText('Cần đặt ngày và ít nhất một hoạt động')
+    await expect(status).toHaveText('Đang lên kế hoạch')
+
+    await page.getByRole('button', { name: 'Huỷ chuyến đi' }).click()
+    const ask = page.getByRole('dialog', { name: 'Huỷ chuyến đi?' })
+    await ask.getByRole('button', { name: 'Huỷ chuyến đi' }).click()
+    await expect(status).toHaveText('Đã huỷ')
+    await expect(page.getByRole('button', { name: 'Sửa' })).toHaveCount(0)
+
+    await page.getByRole('button', { name: 'Xoá' }).click()
+    await page
+      .getByRole('dialog', { name: 'Xoá chuyến đi?' })
+      .getByRole('button', { name: 'Xoá' })
+      .click()
+    await expect(page).toHaveURL(/\/trips$/)
+    await page.getByRole('tab', { name: 'Đã huỷ' }).click()
+    await expect(page.getByText('Chưa có chuyến đi nào')).toBeVisible()
+  })
 })

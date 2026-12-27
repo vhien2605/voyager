@@ -88,6 +88,41 @@ class TripRouteTests {
     assertThat(TRIP_CALLS).isEmpty();
   }
 
+  /** ADR-028: trang web (origin khác cổng) sửa Trip bằng PATCH kèm If-Match và đọc ETag. */
+  @Test
+  void theWebAppMayPatchWithIfMatchAndReadTheEtag() throws Exception {
+    var preflight =
+        HttpClient.newHttpClient()
+            .send(
+                HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/trips/x"))
+                    .header("Origin", "http://localhost:5173")
+                    .header("Access-Control-Request-Method", "PATCH")
+                    .header("Access-Control-Request-Headers", "authorization,content-type,if-match")
+                    .method("OPTIONS", HttpRequest.BodyPublishers.noBody())
+                    .build(),
+                HttpResponse.BodyHandlers.ofString());
+    assertThat(preflight.statusCode()).isEqualTo(200);
+    assertThat(preflight.headers().firstValue("Access-Control-Allow-Methods").orElse(""))
+        .contains("PATCH");
+    assertThat(preflight.headers().firstValue("Access-Control-Allow-Headers").orElse("").toLowerCase())
+        .contains("if-match");
+
+    var patch =
+        HttpClient.newHttpClient()
+            .send(
+                HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/trips/x"))
+                    .header("Origin", "http://localhost:5173")
+                    .header("Authorization", "Bearer " + ApiGatewayApplicationTests.token())
+                    .header("If-Match", "\"6\"")
+                    .method("PATCH", HttpRequest.BodyPublishers.noBody())
+                    .build(),
+                HttpResponse.BodyHandlers.ofString());
+    assertThat(patch.statusCode()).isEqualTo(200);
+    assertThat(TRIP_CALLS).contains("If-Match \"6\"");
+    assertThat(patch.headers().firstValue("Access-Control-Expose-Headers").orElse(""))
+        .containsIgnoringCase("ETag");
+  }
+
   @Test
   void tripsNeedAToken() throws Exception {
     assertThat(send("GET", "/api/trips", null).statusCode()).isEqualTo(401);
@@ -118,6 +153,11 @@ class TripRouteTests {
                     + exchange.getRequestURI().getRawPath()
                     + " "
                     + exchange.getRequestHeaders().getFirst("Authorization"));
+            String ifMatch = exchange.getRequestHeaders().getFirst("If-Match");
+            if (ifMatch != null) {
+              calls.add("If-Match " + ifMatch);
+            }
+            exchange.getResponseHeaders().add("ETag", "\"7\"");
             exchange.sendResponseHeaders(200, -1);
             exchange.close();
           });

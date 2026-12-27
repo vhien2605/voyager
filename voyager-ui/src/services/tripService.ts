@@ -1,7 +1,18 @@
 import { http } from './http'
-import type { Regions, TripDetail, TripInput, TripPage, TripTab } from '@/types/trip'
+import type {
+  DestinationInput,
+  Regions,
+  TripDetail,
+  TripInput,
+  TripPage,
+  TripPatch,
+  TripStatus,
+  TripTab,
+} from '@/types/trip'
 
 const tripUrl = (id: string) => `/trips/${encodeURIComponent(id)}`
+/** Khoá lạc quan (ADR-028): mọi lệnh ghi gửi Revision mà nó dựa vào. */
+const ifMatch = (revision: number) => ({ headers: { 'If-Match': `"${revision}"` } })
 
 /** trip-service qua gateway (ADR-035). Mọi Trip là riêng tư: cần đăng nhập. */
 export const tripService = {
@@ -9,6 +20,16 @@ export const tripService = {
     (await http.get<TripPage>('/trips', { params: { tab, page } })).data,
   getTrip: async (id: string) => (await http.get<TripDetail>(tripUrl(id))).data,
   createTrip: async (input: TripInput) => (await http.post<TripDetail>('/trips', input)).data,
+  updateTrip: async (id: string, revision: number, patch: TripPatch) =>
+    (await http.patch<TripDetail>(tripUrl(id), patch, ifMatch(revision))).data,
+  replaceDestinations: async (id: string, revision: number, destinations: DestinationInput[]) =>
+    (await http.put<TripDetail>(`${tripUrl(id)}/destinations`, { destinations }, ifMatch(revision)))
+      .data,
+  changeStatus: async (id: string, revision: number, target: TripStatus) =>
+    (await http.post<TripDetail>(`${tripUrl(id)}/status`, { target }, ifMatch(revision))).data,
+  deleteTrip: async (id: string, revision: number) => {
+    await http.delete(tripUrl(id), ifMatch(revision))
+  },
   /** Danh mục vùng công khai của place-service, cho ô chọn điểm đến (ADR-030). */
   getRegions: async () => (await http.get<Regions>('/places/regions')).data,
 }

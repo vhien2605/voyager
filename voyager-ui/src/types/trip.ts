@@ -64,6 +64,9 @@ export interface TripPage {
   total: number
 }
 
+/** Thân `PATCH`: mọi trường của TripInput trừ điểm đến; `null` là xoá. */
+export type TripPatch = Omit<TripInput, 'destinations'>
+
 export interface TripInput {
   name: string
   description: string | null

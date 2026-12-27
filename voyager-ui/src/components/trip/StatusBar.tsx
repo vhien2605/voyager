@@ -1,3 +1,4 @@
+import { Button } from '@/components/common/Button'
 import { TRIP_STATUS_LABELS } from '@/constants/trips'
 import type { TripStatus } from '@/types/trip'
 import { cn } from '@/utils/cn'
@@ -11,7 +12,19 @@ const TONES: Record<TripStatus, string> = {
   CANCELLED: 'bg-danger-c text-danger',
 }
 
-/** Nhãn trạng thái của Trip; các nút chuyển trạng thái thêm ở STORY-002. */
+/** Chuyển thủ công theo bảng của mục 6 (FR-005); huỷ đi riêng vì cần hỏi lại. */
+const MOVES: Record<TripStatus, { target: TripStatus; label: string }[]> = {
+  DRAFT: [{ target: 'PLANNING', label: 'Lên kế hoạch' }],
+  PLANNING: [
+    { target: 'DRAFT', label: 'Về nháp' },
+    { target: 'CONFIRMED', label: 'Xác nhận' },
+  ],
+  CONFIRMED: [{ target: 'PLANNING', label: 'Lên kế hoạch lại' }],
+  IN_PROGRESS: [],
+  COMPLETED: [],
+  CANCELLED: [],
+}
+
 export function StatusBadge({ status, className }: { status: TripStatus; className?: string }) {
   return (
     <span
@@ -26,10 +39,49 @@ export function StatusBadge({ status, className }: { status: TripStatus; classNa
   )
 }
 
-export function StatusBar({ status }: { status: TripStatus }) {
+/** Nhãn trạng thái và, với OWNER, các nút chuyển trạng thái. */
+export function StatusBar({
+  status,
+  canChange,
+  busy,
+  onMove,
+  onCancel,
+}: {
+  status: TripStatus
+  /** Chỉ OWNER đổi được trạng thái (RULE-02). */
+  canChange: boolean
+  busy?: boolean
+  onMove: (target: TripStatus) => void
+  onCancel: () => void
+}) {
+  const cancellable = status !== 'COMPLETED' && status !== 'CANCELLED'
   return (
-    <div role="status" aria-label="Trạng thái" className="flex items-center gap-2">
-      <StatusBadge status={status} />
+    <div className="flex flex-wrap items-center gap-2">
+      <span role="status" aria-label="Trạng thái">
+        <StatusBadge status={status} />
+      </span>
+      {canChange &&
+        MOVES[status].map(({ target, label }) => (
+          <Button
+            key={target}
+            variant={target === 'CONFIRMED' ? 'primary' : 'outline'}
+            className="h-8 px-3.5"
+            disabled={busy}
+            onClick={() => onMove(target)}
+          >
+            {label}
+          </Button>
+        ))}
+      {canChange && cancellable && (
+        <Button
+          variant="ghost"
+          className="h-8 px-3.5 text-danger hover:bg-danger-c"
+          disabled={busy}
+          onClick={onCancel}
+        >
+          Huỷ chuyến đi
+        </Button>
+      )}
     </div>
   )
 }

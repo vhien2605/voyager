@@ -3,10 +3,12 @@ package vt.voyager.trip_service.domain.aggregate;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import vt.voyager.trip_service.domain.exception.ForbiddenException;
 import vt.voyager.trip_service.domain.exception.RuleViolationException;
+import vt.voyager.trip_service.domain.exception.StaleRevisionException;
 import vt.voyager.trip_service.domain.exception.TripNotFoundException;
 import vt.voyager.trip_service.domain.value.DestinationRef;
 import vt.voyager.trip_service.domain.value.TripAction;
@@ -113,6 +115,59 @@ public final class Trip {
       throw new ForbiddenException();
     }
     return role;
+  }
+
+  /** RULE-17: {@code If-Match} phải bằng Revision hiện tại. */
+  public void checkRevision(long expected) {
+    if (expected != revision) {
+      throw new StaleRevisionException(revision);
+    }
+  }
+
+  /** FR-004: thay toàn bộ thông tin (trừ điểm đến) khi Trip còn sửa được. */
+  public void update(TripDetails newDetails) {
+    requireEditable();
+    this.details = newDetails;
+  }
+
+  /** FR-002: thay danh sách điểm đến theo thứ tự (RULE-16, RULE-19). */
+  public void replaceDestinations(List<DestinationRef> newDestinations) {
+    requireEditable();
+    checkDestinations(newDestinations);
+    this.destinations = List.copyOf(newDestinations);
+  }
+
+  /** RULE-06: chỉ xoá Trip nháp hoặc đã huỷ. */
+  public void requireDeletable() {
+    if (!status.deletable()) {
+      throw RuleViolationException.conflict("NOT_DELETABLE");
+    }
+  }
+
+  /**
+   * FR-005: chuyển trạng thái do OWNER chọn theo bảng của {@link TripStatus}. Xác nhận cần ngày và
+   * ít nhất một Activity đã xếp ngày (RULE-04); thiếu gì thì liệt kê trong {@code missing}.
+   */
+  public void changeStatus(TripStatus target, boolean hasScheduledActivity) {
+    if (!status.canTransition(target)) {
+      throw RuleViolationException.conflict("INVALID_TRANSITION");
+    }
+    if (target == TripStatus.CONFIRMED) {
+      var missing = new ArrayList<String>();
+      if (!details.hasDates()) {
+        missing.add("DATES");
+      }
+      if (!hasScheduledActivity) {
+        missing.add("SCHEDULED_ACTIVITY");
+      }
+      if (!missing.isEmpty()) {
+        throw new RuleViolationException(
+            RuleViolationException.Kind.CONFLICT,
+            "CONFIRM_REQUIREMENTS",
+            Map.of("missing", List.copyOf(missing)));
+      }
+    }
+    this.status = target;
   }
 
   /** RULE-05: Trip ở trạng thái cuối thì chỉ đọc. */

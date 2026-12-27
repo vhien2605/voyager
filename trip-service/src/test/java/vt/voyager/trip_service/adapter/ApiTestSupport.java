@@ -48,6 +48,8 @@ import tools.jackson.databind.json.JsonMapper;
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = {
       "eureka.client.enabled=false",
+      // Job vòng đời gọi tay trong test, theo Clock cố định (TC-005).
+      "voyager.lifecycle.enabled=false",
       "voyager.keycloak.client-secret=test-secret",
       "spring.datasource.hikari.minimum-idle=1",
       "spring.datasource.hikari.idle-timeout=10000"
@@ -202,6 +204,39 @@ public abstract class ApiTestSupport {
 
   protected long revision(UUID tripId) {
     return jdbc.queryForObject("select revision from trips where id = ?", Long.class, tripId);
+  }
+
+  /** Thêm thành viên thẳng vào DB; mời và chấp nhận qua API có ở STORY-008. */
+  protected void addMember(UUID tripId, Person who, String role) {
+    jdbc.update(
+        "insert into trip_members (trip_id, user_id, role, joined_at) values (?, ?, ?, now())",
+        tripId,
+        who.id(),
+        role);
+  }
+
+  /** Đặt trạng thái thẳng trong DB, như job hay các lần chuyển trước đã làm. */
+  protected void setStatus(UUID tripId, String status) {
+    jdbc.update("update trips set status = ? where id = ?", status, tripId);
+  }
+
+  /** Activity tự do; {@code dayIndex} null là Unscheduled. API Activity có ở STORY-003. */
+  protected void addActivity(UUID tripId, Integer dayIndex) {
+    jdbc.update(
+        """
+        insert into itinerary_activities (id, trip_id, day_index, position, kind, title)
+        values (?, ?, ?, (select count(*) from itinerary_activities where trip_id = ?
+          and day_key = coalesce(?, 0)), 'CUSTOM', 'Ăn trưa')
+        """,
+        UUID.randomUUID(),
+        tripId,
+        dayIndex,
+        tripId,
+        dayIndex);
+  }
+
+  protected String etag(HttpResponse<String> response) {
+    return response.headers().firstValue("ETag").orElse(null);
   }
 
   protected int countTripsOf(Person who) {

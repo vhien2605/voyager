@@ -5,22 +5,77 @@ import java.util.List;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 import vt.voyager.trip_service.adapter.inbound.restful.dto.request.DestinationRequest;
+import vt.voyager.trip_service.adapter.inbound.restful.dto.request.DestinationsRequest;
+import vt.voyager.trip_service.adapter.inbound.restful.dto.request.StatusRequest;
+import vt.voyager.trip_service.adapter.inbound.restful.dto.request.TripPatchRequest;
 import vt.voyager.trip_service.adapter.inbound.restful.dto.request.TripRequest;
 import vt.voyager.trip_service.adapter.inbound.restful.dto.response.TripDetailResponse;
 import vt.voyager.trip_service.adapter.inbound.restful.dto.response.TripPageResponse;
+import vt.voyager.trip_service.application.usecase.TripLifecycleUseCase;
 import vt.voyager.trip_service.application.usecase.TripUseCase;
 import vt.voyager.trip_service.domain.exception.InvalidInputException;
 import vt.voyager.trip_service.domain.value.DestinationCode;
 import vt.voyager.trip_service.domain.value.TripDetails;
+import vt.voyager.trip_service.domain.value.TripStatus;
 import vt.voyager.trip_service.domain.value.TripTab;
 
 /** Cửa duy nhất từ REST vào use case Trip (C-07). */
 @Component
 public class TripFacade {
   private final TripUseCase trips;
+  private final TripLifecycleUseCase lifecycle;
 
-  public TripFacade(TripUseCase trips) {
+  public TripFacade(TripUseCase trips, TripLifecycleUseCase lifecycle) {
     this.trips = trips;
+    this.lifecycle = lifecycle;
+  }
+
+  public TripDetailResponse update(UUID user, UUID tripId, long expected, TripPatchRequest request) {
+    var details =
+        TripDetails.of(
+            request.name(),
+            request.description(),
+            request.startDate(),
+            request.endDate(),
+            request.travelers(),
+            request.budgetVnd(),
+            request.goals(),
+            request.goalNote());
+    // Chưa có Activity để dời (STORY-003): luôn 0.
+    return TripResponses.detail(trips.update(user, tripId, expected, details), 0);
+  }
+
+  public TripDetailResponse replaceDestinations(
+      UUID user, UUID tripId, long expected, DestinationsRequest request) {
+    if (request.destinations() == null) {
+      throw new InvalidInputException("destinations", "REQUIRED");
+    }
+    return TripResponses.detail(
+        trips.replaceDestinations(user, tripId, expected, destinations(request.destinations())),
+        null);
+  }
+
+  public TripDetailResponse changeStatus(
+      UUID user, UUID tripId, long expected, StatusRequest request) {
+    return TripResponses.detail(
+        trips.changeStatus(user, tripId, expected, target(request.target())), null);
+  }
+
+  public void delete(UUID user, UUID tripId, long expected) {
+    trips.delete(user, tripId, expected);
+  }
+
+  /** Job vòng đời (ADR-037); trả số Trip đã đổi trạng thái. */
+  public int advanceLifecycle() {
+    return lifecycle.advance();
+  }
+
+  static TripStatus target(String value) {
+    try {
+      return TripStatus.valueOf(value);
+    } catch (IllegalArgumentException | NullPointerException e) {
+      throw new InvalidInputException("target", "UNKNOWN");
+    }
   }
 
   public TripDetailResponse create(UUID user, TripRequest request) {

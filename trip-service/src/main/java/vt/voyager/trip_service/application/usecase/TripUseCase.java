@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Consumer;
 import vt.voyager.trip_service.application.dto.TripView;
 import vt.voyager.trip_service.domain.aggregate.Trip;
 import vt.voyager.trip_service.domain.exception.InvalidInputException;
@@ -19,6 +20,7 @@ import vt.voyager.trip_service.domain.value.TripDetails;
 import vt.voyager.trip_service.domain.value.TripExtras;
 import vt.voyager.trip_service.domain.value.TripPage;
 import vt.voyager.trip_service.domain.value.TripRole;
+import vt.voyager.trip_service.domain.value.TripStatus;
 import vt.voyager.trip_service.domain.value.TripTab;
 
 /** Tạo, xem và liệt kê Trip (FR-001, FR-003). */
@@ -52,6 +54,68 @@ public class TripUseCase {
     Trip trip = load(tripId);
     TripRole role = trip.require(user, TripAction.VIEW);
     return new TripView(trip, role, trips.extras(tripId));
+  }
+
+  /** FR-004: sửa thông tin; PATCH thay mọi trường trừ điểm đến. */
+  public TripView update(UUID user, UUID tripId, long expected, TripDetails details) {
+    return write(
+        user,
+        tripId,
+        expected,
+        TripAction.EDIT,
+        trip -> trip.update(details));
+  }
+
+  /** FR-002: tra tên ở place-service ngoài transaction, rồi thay danh sách. */
+  public TripView replaceDestinations(
+      UUID user, UUID tripId, long expected, List<DestinationCode> codes) {
+    load(tripId).require(user, TripAction.EDIT);
+    List<DestinationRef> resolved = resolve(codes);
+    return write(
+        user, tripId, expected, TripAction.EDIT, trip -> trip.replaceDestinations(resolved));
+  }
+
+  /** FR-005: chuyển trạng thái do OWNER chọn. */
+  public TripView changeStatus(UUID user, UUID tripId, long expected, TripStatus target) {
+    return write(
+        user,
+        tripId,
+        expected,
+        TripAction.CHANGE_STATUS,
+        trip ->
+            trip.changeStatus(
+                target, target == TripStatus.CONFIRMED && trips.hasScheduledActivity(tripId)));
+  }
+
+  /** FR-004: xoá Trip nháp hoặc đã huỷ cùng mọi dữ liệu con. */
+  public void delete(UUID user, UUID tripId, long expected) {
+    tx.inTransaction(
+        () -> {
+          Trip trip = load(tripId);
+          trip.require(user, TripAction.DELETE);
+          trip.checkRevision(expected);
+          trip.requireDeletable();
+          trips.delete(trip);
+          return null;
+        });
+  }
+
+  /**
+   * Khung chung của lệnh ghi: quyền (404/403) → Revision (412) → luật của aggregate → lưu có điều
+   * kiện Revision, tất cả trong một transaction.
+   */
+  private TripView write(
+      UUID user, UUID tripId, long expected, TripAction action, Consumer<Trip> change) {
+    tx.inTransaction(
+        () -> {
+          Trip trip = load(tripId);
+          trip.require(user, action);
+          trip.checkRevision(expected);
+          change.accept(trip);
+          trips.save(trip, clock.instant());
+          return null;
+        });
+    return get(user, tripId);
   }
 
   Trip load(UUID tripId) {

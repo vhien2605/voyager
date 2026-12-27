@@ -186,4 +186,43 @@ describe('TripForm', () => {
     expect(screen.getByLabelText('Thêm điểm đến')).toHaveProperty('disabled', true)
     expect(screen.getByText('Đang tải danh sách điểm đến…')).toBeTruthy()
   })
+
+  it('starts from the current trip when editing', () => {
+    const onSubmit = vi.fn().mockResolvedValue(undefined)
+    render(
+      <TripForm
+        regions={REGIONS}
+        initial={{
+          name: 'Hội An 2 ngày',
+          description: 'mô tả',
+          startDate: '2027-01-31',
+          endDate: '2027-02-01',
+          travelers: 3,
+          budgetVnd: 5000000,
+          goals: ['FOOD'],
+          goalNote: 'bánh mì',
+          destinations: [{ kind: 'DESTINATION', code: 'HOI_AN', name: 'Hội An' }],
+        }}
+        onSubmit={onSubmit}
+        onCancel={vi.fn()}
+      />,
+    )
+
+    expect((screen.getByLabelText('Số ngày') as HTMLInputElement).value).toBe('2')
+    type('Tên chuyến đi', 'Hội An 3 ngày')
+    type('Số ngày', '3')
+    save()
+
+    expect(onSubmit).toHaveBeenCalledWith({
+      name: 'Hội An 3 ngày',
+      description: 'mô tả',
+      startDate: '2027-01-31',
+      endDate: '2027-02-02',
+      travelers: 3,
+      budgetVnd: 5000000,
+      goals: ['FOOD'],
+      goalNote: 'bánh mì',
+      destinations: [{ kind: 'DESTINATION', code: 'HOI_AN' }],
+    })
+  })
 })
