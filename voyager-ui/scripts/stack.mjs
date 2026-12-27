@@ -24,6 +24,8 @@
  * place-coverage: script bật thêm Commons giả (scripts/fake-commons.mjs, cổng 18089) và trỏ
  * CommonsPhotoResolver cùng job tải ảnh của place-service về đó.
  *
+ * trip-core: script bật thêm OSRM giả (scripts/fake-osrm.mjs, cổng 18090) cho trip-service.
+ *
  * STACK_SKIP (biến môi trường, tuỳ chọn): tên service cách nhau bằng dấu phẩy để không bật, ví dụ
  * STACK_SKIP=media-worker khi máy chưa cài FFmpeg. Test cần service bị bỏ qua sẽ fail.
  */
@@ -51,6 +53,8 @@ const INGEST_FIXTURE = join(
 const IS_WIN = process.platform === 'win32'
 const FAKE_COMMONS_PORT = '18089'
 const FAKE_COMMONS = `http://127.0.0.1:${FAKE_COMMONS_PORT}`
+const FAKE_OSRM_PORT = '18090'
+const FAKE_OSRM = `http://127.0.0.1:${FAKE_OSRM_PORT}`
 
 /** Thứ tự khởi động có ý nghĩa: registry trước, rồi các service đăng ký vào nó. */
 const SERVICES = [
@@ -86,10 +90,17 @@ const SERVICES = [
     },
     prepare: prepareIngest,
   },
+  // OSRM giả (trip-core ADR-031): e2e không gọi OSRM thật.
+  {
+    name: 'fake-osrm',
+    ready: `${FAKE_OSRM}/health`,
+    command: [process.execPath, [join(UI_DIR, 'scripts', 'fake-osrm.mjs'), FAKE_OSRM_PORT]],
+  },
   // trip-core (ADR-036): database e2e riêng, tạo lại mỗi lần `up`; database dev không bị đụng.
   {
     name: 'trip-service',
     ready: 'http://localhost:8761/eureka/apps/TRIP-SERVICE',
+    env: { VOYAGER_ROUTING_OSRM_URL: FAKE_OSRM },
     prepare: () => {
       resetE2eDatabase('postgres-trip', E2E_TRIP_DB)
       return { TRIP_DB_URL: `jdbc:postgresql://localhost:5438/${E2E_TRIP_DB}` }

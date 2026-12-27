@@ -65,6 +65,7 @@ public abstract class ApiTestSupport {
 
   public static final FakePlaceService PLACES = new FakePlaceService();
   public static final MutableClock CLOCK = new MutableClock();
+  public static final FakeOsrm OSRM = new FakeOsrm();
 
   static {
     POSTGRES.start();
@@ -74,6 +75,7 @@ public abstract class ApiTestSupport {
   static void services(DynamicPropertyRegistry registry) {
     registry.add(
         "spring.cloud.discovery.client.simple.instances.place-service[0].uri", PLACES::url);
+    registry.add("voyager.routing.osrm-url", OSRM::url);
   }
 
   @TestConfiguration
@@ -95,6 +97,7 @@ public abstract class ApiTestSupport {
 
   @LocalServerPort protected int port;
   @Autowired protected JdbcTemplate jdbc;
+  @Autowired private vt.voyager.trip_service.adapter.outbound.client.FallbackRoutePlanner routes;
   protected final JsonMapper json = JsonMapper.builder().build();
   private final HttpClient http = HttpClient.newHttpClient();
 
@@ -102,6 +105,8 @@ public abstract class ApiTestSupport {
   void resetFakes() {
     PLACES.reset();
     CLOCK.reset();
+    OSRM.reset();
+    routes.closeCircuit();
   }
 
   /** Một User đăng nhập: id và token của người đó. */

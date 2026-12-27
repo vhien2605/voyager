@@ -48,6 +48,18 @@ services:
       interval: 5s
       retries: 10
 
+  # Chỉ đường tự host cho trip-service (trip-core ADR-031). Không bật mặc định: chạy
+  # `node infra/osrm/prepare.mjs` một lần để dựng dữ liệu, rồi `docker compose --profile routing up -d osrm`
+  # và đặt VOYAGER_ROUTING_OSRM_URL=http://127.0.0.1:5000 cho trip-service.
+  osrm:
+    image: ghcr.io/project-osrm/osrm-backend:v6.0.0
+    profiles: ["routing"]
+    command: ["osrm-routed", "--algorithm", "mld", "/data/vietnam-latest.osrm"]
+    ports:
+      - "127.0.0.1:5000:5000"
+    volumes:
+      - osrm-data:/data
+
   postgres-media:
     image: postgres:16-alpine
     environment:
@@ -225,6 +237,7 @@ volumes:
   postgres-user:
   postgres-place:
   postgres-trip:
+  osrm-data:
   postgres-media:
   postgres-notification:
   postgres-community:

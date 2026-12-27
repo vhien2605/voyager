@@ -12,6 +12,8 @@ import org.springframework.web.client.RestClient;
 @Configuration
 public class HttpConfig {
   private static final Duration PLACE_TIMEOUT = Duration.ofSeconds(2);
+  /** ADR-031: OSRM chậm hơn mức này thì dùng ước tính. */
+  private static final Duration OSRM_TIMEOUT = Duration.ofMillis(1500);
 
   /** API công khai của place-service: không cần token. */
   @Bean
@@ -20,6 +22,12 @@ public class HttpConfig {
         .requestFactory(requests(PLACE_TIMEOUT))
         .requestInterceptor(balancer)
         .build();
+  }
+
+  /** OSRM tự host: địa chỉ thật trong cấu hình, không qua Eureka. */
+  @Bean
+  RestClient osrm() {
+    return RestClient.builder().requestFactory(requests(OSRM_TIMEOUT)).build();
   }
 
   static JdkClientHttpRequestFactory requests(Duration readTimeout) {

@@ -16,7 +16,7 @@ function dayFromToday(days: number) {
 const shown = (iso: string) => iso.split('-').reverse().join('/')
 
 test.describe('trip-core', () => {
-  test('TC-019 (bước 1–3, 5) lập chuyến đi Hội An 2 ngày, xếp lịch và xác nhận', async ({
+  test('TC-019 (bước 1–3, 5) lập chuyến đi Hội An 2 ngày, xếp lịch có đoạn di chuyển và xác nhận', async ({
     browser,
   }) => {
     const lan = await newPerson(browser, 'Lan')
@@ -66,13 +66,16 @@ test.describe('trip-core', () => {
     await custom.getByRole('button', { name: 'Thêm' }).click()
     await expect(custom).toHaveCount(0)
 
+    // Ba thẻ và một đoạn di chuyển Chùa Cầu → Phố cổ từ OSRM giả (15 phút, 5 km); việc tự do không
+    // có đoạn.
     const items = day1.getByRole('listitem')
-    await expect(items).toHaveCount(3)
+    await expect(items).toHaveCount(4)
     await expect(items.nth(0)).toContainText('Chùa Cầu')
     await expect(items.nth(0)).toContainText(/^08:00–/)
-    await expect(items.nth(1)).toContainText('Phố cổ Hội An')
-    await expect(items.nth(2)).toContainText('Ăn trưa')
-    await expect(page.getByText('3 hoạt động')).toBeVisible()
+    await expect(items.nth(1)).toHaveText(/Di chuyển 15 phút · 5 km$/)
+    await expect(items.nth(2)).toContainText('Phố cổ Hội An')
+    await expect(items.nth(3)).toContainText('Ăn trưa')
+    await expect(page.getByText('3 hoạt động · Di chuyển 15 phút · 5 km')).toBeVisible()
 
     // Bước 5: có ngày và hoạt động đã xếp ngày thì xác nhận được.
     const status = page.getByRole('status', { name: 'Trạng thái' })

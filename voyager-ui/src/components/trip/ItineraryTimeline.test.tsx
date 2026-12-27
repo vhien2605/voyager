@@ -91,4 +91,56 @@ describe('ItineraryTimeline', () => {
     expect(screen.getByText('Đặt ngày cho chuyến đi để xếp lịch theo ngày.')).toBeTruthy()
     expect(screen.queryByRole('button')).toBeNull()
   })
+
+  it('shows each travel leg right after the card it starts from and the travel total', () => {
+    const lunch: ActivityView = { ...LOOSE, id: 'a5', title: 'Ăn trưa', dayIndex: 1, position: 1 }
+    const next: ActivityView = { ...PLACE, id: 'a3', title: 'Phố cổ', warnings: [], position: 2 }
+    const same: ActivityView = {
+      ...PLACE,
+      id: 'a4',
+      title: 'Phố cổ lần nữa',
+      warnings: [],
+      position: 2,
+    }
+    renderTimeline({
+      ...VIEW,
+      days: [
+        {
+          index: 1,
+          date: '2027-03-01',
+          activities: [PLACE, lunch, next, same],
+          legs: [
+            {
+              fromActivityId: 'a1',
+              toActivityId: 'a3',
+              durationSeconds: 900,
+              distanceMeters: 5000,
+              geometry: null,
+              source: 'ESTIMATE',
+            },
+            {
+              fromActivityId: 'a3',
+              toActivityId: 'a4',
+              durationSeconds: 0,
+              distanceMeters: 0,
+              geometry: null,
+              source: 'ESTIMATE',
+            },
+          ],
+          warningCount: 0,
+        },
+      ],
+      summary: { activityCount: 5, travelSeconds: 900, travelMeters: 5000 },
+    })
+    expect(screen.getByText('5 hoạt động · Di chuyển 15 phút · 5 km')).toBeTruthy()
+    const list = screen.getByRole('list', { name: /^Hoạt động – Ngày 1/ })
+    const rows = Array.from(list.children).map((li) => li.textContent ?? '')
+    // FR-011: đoạn P1→Phố cổ nằm ngay sau thẻ P1, trước việc tự do ở giữa.
+    expect(rows[0]).toContain('Chùa Cầu')
+    expect(rows[1]).toContain('Di chuyển 15 phút · 5 km (ước tính)')
+    expect(rows[2]).toContain('Ăn trưa')
+    expect(rows[3]).toContain('Phố cổ')
+    // Đoạn bằng 0 (cùng chỗ) không hiện.
+    expect(rows).toHaveLength(5)
+  })
 })

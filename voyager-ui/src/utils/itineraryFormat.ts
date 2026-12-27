@@ -1,5 +1,5 @@
 import type { ActivityFormValues } from '@/components/trip/ActivityDialog'
-import type { ActivityPatch, ActivityView, ActivityWarning } from '@/types/trip'
+import type { ActivityPatch, ActivityView, ActivityWarning, TravelLeg } from '@/types/trip'
 
 const WEEKDAY = new Intl.DateTimeFormat('vi-VN', { weekday: 'long', timeZone: 'UTC' })
 
@@ -25,6 +25,25 @@ export function warningLabel(warning: ActivityWarning) {
 }
 
 export const activityCountLabel = (count: number) => `${count} hoạt động`
+
+const KM = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 1 })
+
+/** Giây → "37 phút", "1 giờ 5 phút"; làm tròn lên phút như trip-service. */
+export function formatTravelTime(seconds: number) {
+  const minutes = Math.ceil(seconds / 60)
+  const hours = Math.floor(minutes / 60)
+  const rest = minutes % 60
+  if (!hours) return `${rest} phút`
+  return rest ? `${hours} giờ ${rest} phút` : `${hours} giờ`
+}
+
+export const formatDistance = (meters: number) =>
+  meters < 1000 ? `${meters} m` : `${KM.format(meters / 1000)} km`
+
+/** Nguồn ESTIMATE là đường chim bay nhân hệ số (RULE-21): nói rõ là ước tính. */
+export const legLabel = (leg: TravelLeg) =>
+  `Di chuyển ${formatTravelTime(leg.durationSeconds)} · ${formatDistance(leg.distanceMeters)}` +
+  (leg.source === 'ESTIMATE' ? ' (ước tính)' : '')
 
 /** Chỉ gửi những gì đã đổi (ActivityPatch); bỏ giờ ở ngày cũ là `clearTime`. */
 export function activityPatch(a: ActivityView, v: ActivityFormValues): ActivityPatch {

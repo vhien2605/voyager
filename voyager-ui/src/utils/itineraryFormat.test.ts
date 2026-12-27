@@ -4,6 +4,9 @@ import {
   activityCountLabel,
   activityPatch,
   formatDayHeading,
+  formatDistance,
+  formatTravelTime,
+  legLabel,
   formatShortDay,
   warningLabel,
 } from '@/utils/itineraryFormat'
@@ -57,5 +60,25 @@ describe('itineraryFormat', () => {
     })
     const place = { ...A, kind: 'PLACE' as const }
     expect(activityPatch(place, { ...same, title: undefined })).toEqual({})
+  })
+
+  it('formats travel legs', () => {
+    expect(formatTravelTime(2220)).toBe('37 phút')
+    expect(formatTravelTime(2221)).toBe('38 phút')
+    expect(formatTravelTime(3600)).toBe('1 giờ')
+    expect(formatTravelTime(3900)).toBe('1 giờ 5 phút')
+    expect(formatDistance(850)).toBe('850 m')
+    expect(formatDistance(31400)).toBe('31,4 km')
+    expect(formatDistance(5000)).toBe('5 km')
+    const leg = {
+      fromActivityId: 'a',
+      toActivityId: 'b',
+      durationSeconds: 2220,
+      distanceMeters: 31400,
+      geometry: null,
+      source: 'OSRM' as const,
+    }
+    expect(legLabel(leg)).toBe('Di chuyển 37 phút · 31,4 km')
+    expect(legLabel({ ...leg, source: 'ESTIMATE' })).toBe('Di chuyển 37 phút · 31,4 km (ước tính)')
   })
 })
