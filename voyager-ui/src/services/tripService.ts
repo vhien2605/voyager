@@ -1,6 +1,9 @@
 import { http } from './http'
 import type {
+  ActivityInput,
+  ActivityPatch,
   DestinationInput,
+  ItineraryView,
   Regions,
   TripDetail,
   TripInput,
@@ -30,6 +33,31 @@ export const tripService = {
   deleteTrip: async (id: string, revision: number) => {
     await http.delete(tripUrl(id), ifMatch(revision))
   },
+  getItinerary: async (id: string) =>
+    (await http.get<ItineraryView>(`${tripUrl(id)}/itinerary`)).data,
+  addActivity: async (id: string, revision: number, input: ActivityInput) =>
+    (
+      await http.post<ItineraryView>(
+        `${tripUrl(id)}/itinerary/activities`,
+        input,
+        ifMatch(revision),
+      )
+    ).data,
+  updateActivity: async (id: string, revision: number, activityId: string, patch: ActivityPatch) =>
+    (
+      await http.patch<ItineraryView>(
+        `${tripUrl(id)}/itinerary/activities/${encodeURIComponent(activityId)}`,
+        patch,
+        ifMatch(revision),
+      )
+    ).data,
+  removeActivity: async (id: string, revision: number, activityId: string) =>
+    (
+      await http.delete<ItineraryView>(
+        `${tripUrl(id)}/itinerary/activities/${encodeURIComponent(activityId)}`,
+        ifMatch(revision),
+      )
+    ).data,
   /** Danh mục vùng công khai của place-service, cho ô chọn điểm đến (ADR-030). */
   getRegions: async () => (await http.get<Regions>('/places/regions')).data,
 }

@@ -41,8 +41,8 @@ public class TripFacade {
             request.budgetVnd(),
             request.goals(),
             request.goalNote());
-    // Chưa có Activity để dời (STORY-003): luôn 0.
-    return TripResponses.detail(trips.update(user, tripId, expected, details), 0);
+    var result = trips.update(user, tripId, expected, details);
+    return TripResponses.detail(result.view(), result.movedToUnscheduled());
   }
 
   public TripDetailResponse replaceDestinations(

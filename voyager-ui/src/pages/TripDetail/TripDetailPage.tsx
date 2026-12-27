@@ -2,20 +2,33 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { Button } from '@/components/common/Button'
 import { ConfirmDialog } from '@/components/common/ConfirmDialog'
+import { ActivityDialog, type ActivityFormValues } from '@/components/trip/ActivityDialog'
+import { ItineraryTimeline } from '@/components/trip/ItineraryTimeline'
 import { StatusBar } from '@/components/trip/StatusBar'
 import { TripFormDialog } from '@/components/trip/TripFormDialog'
 import { PATHS } from '@/constants/paths'
 import { TRIP_GOALS, TRIP_ROLE_LABELS } from '@/constants/trips'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
+import { useItinerary } from '@/hooks/useItinerary'
+import { activityPatch } from '@/utils/itineraryFormat'
 import { tripService } from '@/services/tripService'
 import type { ApiError } from '@/types/api'
-import type { DestinationInput, TripDetail, TripInput, TripStatus } from '@/types/trip'
+import type {
+  ActivityView,
+  DestinationInput,
+  ItineraryView,
+  TripDetail,
+  TripInput,
+  TripStatus,
+} from '@/types/trip'
 import { cn } from '@/utils/cn'
 import { destinationNames, formatTripDates, formatVnd } from '@/utils/tripFormat'
 
 type Loaded = { id: string; trip?: TripDetail; notFound?: boolean; failed?: boolean }
 type Tab = 'itinerary' | 'members'
 type Open = 'edit' | 'cancel' | 'delete'
+type ActivityOpen =
+  { mode: 'add'; day: number | null } | { mode: 'edit' | 'remove'; activity: ActivityView }
 
 const STALE = 'Chuyến đi vừa được người khác sửa. Đã tải lại bản mới nhất, hãy thử lại.'
 const NEEDS = 'Cần đặt ngày và ít nhất một hoạt động đã xếp ngày để xác nhận chuyến đi.'
@@ -40,6 +53,8 @@ export function TripDetailPage() {
   const [notice, setNotice] = useState<string>()
   const [busy, setBusy] = useState(false)
   const [open, setOpen] = useState<Open>()
+  const [activityOpen, setActivityOpen] = useState<ActivityOpen>()
+  const itinerary = useItinerary(tripId)
 
   useEffect(() => {
     let live = true
@@ -82,6 +97,7 @@ export function TripDetailPage() {
   /** 412: người khác đã sửa trước; tải bản mới và báo. */
   function reloadStale() {
     setNotice(STALE)
+    itinerary.reload()
     tripService
       .getTrip(tripId)
       .then(show, (error: ApiError) => setLoaded(loadedFrom(tripId, error)))
@@ -112,9 +128,47 @@ export function TripDetailPage() {
       show(next)
       setNotice(undefined)
       setOpen(undefined)
+      // Đổi ngày có thể dời Activity vào nhóm chưa xếp lịch (RULE-09).
+      itinerary.reload()
     } catch (error) {
       if (!isStale(error)) throw error
       setOpen(undefined)
+      reloadStale()
+    }
+  }
+
+  /** Lệnh ghi lịch trình tăng Revision của Trip: giữ hai bên cùng một số. */
+  function showItinerary(view: ItineraryView) {
+    itinerary.show(view)
+    show({ ...shown, revision: view.revision, activityCount: view.summary.activityCount })
+  }
+
+  async function saveActivity(target: ActivityOpen, values: ActivityFormValues) {
+    try {
+      if (target.mode === 'add')
+        showItinerary(
+          await tripService.addActivity(shown.id, shown.revision, {
+            placeId: values.placeId,
+            title: values.title,
+            dayIndex: values.dayIndex,
+            startTime: values.startTime ?? undefined,
+            endTime: values.endTime ?? undefined,
+            note: values.note,
+          }),
+        )
+      else if (target.mode === 'edit')
+        showItinerary(
+          await tripService.updateActivity(
+            shown.id,
+            shown.revision,
+            target.activity.id,
+            activityPatch(target.activity, values),
+          ),
+        )
+      setActivityOpen(undefined)
+    } catch (error) {
+      if (!isStale(error)) throw error
+      setActivityOpen(undefined)
       reloadStale()
     }
   }
@@ -230,7 +284,21 @@ export function TripDetailPage() {
           aria-label="Lịch trình"
           className="rounded-3xl bg-white p-5 shadow-soft"
         >
-          <p className="text-sm text-ink-2">Chưa có hoạt động nào</p>
+          {itinerary.view ? (
+            <ItineraryTimeline
+              view={itinerary.view}
+              canEdit={canEdit}
+              onAdd={(day) => setActivityOpen({ mode: 'add', day })}
+              onEdit={(activity) => setActivityOpen({ mode: 'edit', activity })}
+              onRemove={(activity) => setActivityOpen({ mode: 'remove', activity })}
+            />
+          ) : itinerary.failed ? (
+            <p role="alert" className="text-sm text-danger">
+              Không tải được lịch trình. Thử tải lại trang.
+            </p>
+          ) : (
+            <p className="text-sm text-ink-2">Đang tải lịch trình…</p>
+          )}
         </section>
       ) : (
         <section
@@ -261,6 +329,30 @@ export function TripDetailPage() {
           onSubmit={save}
           onClose={() => setOpen(undefined)}
         />
+      )}
+      {activityOpen && activityOpen.mode !== 'remove' && (
+        <ActivityDialog
+          days={itinerary.view?.days ?? []}
+          initial={activityOpen.mode === 'edit' ? activityOpen.activity : undefined}
+          defaultDay={activityOpen.mode === 'add' ? activityOpen.day : null}
+          onSubmit={(values) => saveActivity(activityOpen, values)}
+          onClose={() => setActivityOpen(undefined)}
+        />
+      )}
+      {activityOpen?.mode === 'remove' && (
+        <ConfirmDialog
+          title="Xoá hoạt động?"
+          action="Xoá"
+          run={guarded(async () =>
+            showItinerary(
+              await tripService.removeActivity(shown.id, shown.revision, activityOpen.activity.id),
+            ),
+          )}
+          onClose={() => setActivityOpen(undefined)}
+          onDone={() => setActivityOpen(undefined)}
+        >
+          {`"${activityOpen.activity.title}" sẽ bị xoá khỏi lịch trình.`}
+        </ConfirmDialog>
       )}
       {open === 'cancel' && (
         <ConfirmDialog

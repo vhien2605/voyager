@@ -47,6 +47,8 @@ export default defineConfig({
         'src/components/trip/**',
         'src/constants/trips.ts',
         'src/utils/tripFormat.ts',
+        'src/utils/itineraryFormat.ts',
+        'src/hooks/useItinerary.ts',
       ],
       thresholds: { lines: 90 },
     },

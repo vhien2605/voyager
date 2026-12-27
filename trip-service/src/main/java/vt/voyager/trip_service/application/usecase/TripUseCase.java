@@ -5,13 +5,16 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Consumer;
+import vt.voyager.trip_service.application.dto.TripUpdate;
 import vt.voyager.trip_service.application.dto.TripView;
+import vt.voyager.trip_service.domain.aggregate.Itinerary;
 import vt.voyager.trip_service.domain.aggregate.Trip;
 import vt.voyager.trip_service.domain.exception.InvalidInputException;
 import vt.voyager.trip_service.domain.exception.RuleViolationException;
 import vt.voyager.trip_service.domain.exception.TripNotFoundException;
 import vt.voyager.trip_service.domain.port.RegionDirectory;
 import vt.voyager.trip_service.domain.port.TransactionRunner;
+import vt.voyager.trip_service.domain.repository.ItineraryRepository;
 import vt.voyager.trip_service.domain.repository.TripRepository;
 import vt.voyager.trip_service.domain.value.DestinationCode;
 import vt.voyager.trip_service.domain.value.DestinationRef;
@@ -26,13 +29,19 @@ import vt.voyager.trip_service.domain.value.TripTab;
 /** Tạo, xem và liệt kê Trip (FR-001, FR-003). */
 public class TripUseCase {
   private final TripRepository trips;
+  private final ItineraryRepository itineraries;
   private final RegionDirectory regions;
   private final TransactionRunner tx;
   private final Clock clock;
 
   public TripUseCase(
-      TripRepository trips, RegionDirectory regions, TransactionRunner tx, Clock clock) {
+      TripRepository trips,
+      ItineraryRepository itineraries,
+      RegionDirectory regions,
+      TransactionRunner tx,
+      Clock clock) {
     this.trips = trips;
+    this.itineraries = itineraries;
     this.regions = regions;
     this.tx = tx;
     this.clock = clock;
@@ -56,14 +65,27 @@ public class TripUseCase {
     return new TripView(trip, role, trips.extras(tripId));
   }
 
-  /** FR-004: sửa thông tin; PATCH thay mọi trường trừ điểm đến. */
-  public TripView update(UUID user, UUID tripId, long expected, TripDetails details) {
-    return write(
-        user,
-        tripId,
-        expected,
-        TripAction.EDIT,
-        trip -> trip.update(details));
+  /**
+   * FR-004: sửa thông tin; PATCH thay mọi trường trừ điểm đến. Trip ngắn đi thì Activity của ngày bị
+   * bỏ vào cuối Unscheduled (RULE-09).
+   */
+  public TripUpdate update(UUID user, UUID tripId, long expected, TripDetails details) {
+    int moved =
+        tx.inTransaction(
+            () -> {
+              Trip trip = load(tripId);
+              trip.require(user, TripAction.EDIT);
+              trip.checkRevision(expected);
+              trip.update(details);
+              Itinerary itinerary = itineraries.load(tripId);
+              int count = itinerary.shrinkTo(trip.details().dayCount());
+              if (count > 0) {
+                itineraries.save(itinerary);
+              }
+              trips.save(trip, clock.instant());
+              return count;
+            });
+    return new TripUpdate(get(user, tripId), moved);
   }
 
   /** FR-002: tra tên ở place-service ngoài transaction, rồi thay danh sách. */

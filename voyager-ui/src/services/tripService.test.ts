@@ -92,4 +92,26 @@ describe('tripService', () => {
     await tripService.deleteTrip('t1', 6)
     expect(del).toHaveBeenCalledWith('/trips/t1', ifMatch(6))
   })
+
+  it('reads and writes the itinerary with the trip revision', async () => {
+    const view = { revision: 2 }
+    get.mockResolvedValue({ data: view })
+    post.mockResolvedValue({ data: view })
+    patch.mockResolvedValue({ data: view })
+    del.mockResolvedValue({ data: view })
+
+    expect(await tripService.getItinerary('t1')).toBe(view)
+    expect(get).toHaveBeenCalledWith('/trips/t1/itinerary')
+    const input = { title: 'Ăn trưa', dayIndex: 1 }
+    expect(await tripService.addActivity('t1', 1, input)).toBe(view)
+    expect(post).toHaveBeenCalledWith('/trips/t1/itinerary/activities', input, ifMatch(1))
+    expect(await tripService.updateActivity('t1', 2, 'a/1', { position: 0 })).toBe(view)
+    expect(patch).toHaveBeenCalledWith(
+      '/trips/t1/itinerary/activities/a%2F1',
+      { position: 0 },
+      ifMatch(2),
+    )
+    expect(await tripService.removeActivity('t1', 3, 'a1')).toBe(view)
+    expect(del).toHaveBeenCalledWith('/trips/t1/itinerary/activities/a1', ifMatch(3))
+  })
 })

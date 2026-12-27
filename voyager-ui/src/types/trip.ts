@@ -84,3 +84,81 @@ export interface Regions {
   provinces: { code: string; name: string }[]
   destinations: { code: string; name: string; provinceCode: string }[]
 }
+
+/** Itinerary Warning: không chặn lưu (RULE-11). */
+export interface ActivityWarning {
+  code: 'OVERLAP' | 'TRAVEL_TIME' | 'MAYBE_CLOSED'
+  requiredMinutes?: number
+  openingToday?: string
+}
+
+export interface ActivityPlace {
+  id: string
+  name: string
+  categories: string[]
+  latitude: number | null
+  longitude: number | null
+  photo: TripPhoto | null
+  /** Place không còn trong danh mục; vẫn hiện từ bản sao. */
+  missing: boolean
+}
+
+export interface ActivityView {
+  id: string
+  kind: 'PLACE' | 'CUSTOM'
+  title: string
+  place: ActivityPlace | null
+  dayIndex: number | null
+  position: number
+  /** "HH:mm"; cùng có hoặc cùng vắng. */
+  startTime: string | null
+  endTime: string | null
+  note: string | null
+  warnings: ActivityWarning[]
+}
+
+export interface TravelLeg {
+  fromActivityId: string
+  toActivityId: string
+  durationSeconds: number
+  distanceMeters: number
+  geometry: string | null
+  source: 'OSRM' | 'ESTIMATE'
+}
+
+export interface ItineraryDay {
+  index: number
+  date: string
+  activities: ActivityView[]
+  legs: TravelLeg[]
+  warningCount: number
+}
+
+/** `GET /api/trips/{id}/itinerary`; `revision` là Revision của Trip. */
+export interface ItineraryView {
+  revision: number
+  days: ItineraryDay[]
+  unscheduled: ActivityView[]
+  summary: { activityCount: number; travelSeconds: number; travelMeters: number }
+}
+
+/** Đúng một trong `placeId` và `title`; `dayIndex` null là chưa xếp lịch. */
+export interface ActivityInput {
+  placeId?: string
+  title?: string
+  dayIndex: number | null
+  startTime?: string
+  endTime?: string
+  note?: string | null
+}
+
+/** Chỉ khoá có mặt được đổi; `dayIndex: null` là đưa về chưa xếp lịch. */
+export interface ActivityPatch {
+  dayIndex?: number | null
+  position?: number
+  startTime?: string
+  endTime?: string
+  clearTime?: boolean
+  note?: string | null
+  title?: string
+}

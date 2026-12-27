@@ -1,0 +1,61 @@
+import { describe, expect, it } from 'vitest'
+import type { ActivityView } from '@/types/trip'
+import {
+  activityCountLabel,
+  activityPatch,
+  formatDayHeading,
+  formatShortDay,
+  warningLabel,
+} from '@/utils/itineraryFormat'
+
+const A: ActivityView = {
+  id: 'a1',
+  kind: 'CUSTOM',
+  title: 'Cà phê',
+  place: null,
+  dayIndex: 1,
+  position: 0,
+  startTime: '08:00',
+  endTime: '09:00',
+  note: 'muối',
+  warnings: [],
+}
+const same = { title: 'Cà phê', dayIndex: 1, startTime: '08:00', endTime: '09:00', note: 'muối' }
+
+describe('itineraryFormat', () => {
+  it('formats day headings and labels', () => {
+    expect(formatDayHeading('2027-03-01')).toBe('Thứ Hai, 01/03')
+    expect(formatShortDay('2027-03-07')).toBe('07/03')
+    expect(activityCountLabel(3)).toBe('3 hoạt động')
+    expect(warningLabel({ code: 'OVERLAP' })).toBe('Trùng giờ')
+    expect(warningLabel({ code: 'TRAVEL_TIME', requiredMinutes: 25 })).toBe('Cần 25 phút di chuyển')
+    expect(warningLabel({ code: 'MAYBE_CLOSED', openingToday: '07:00–17:00' })).toBe(
+      'Có thể đóng cửa · 07:00–17:00',
+    )
+  })
+
+  it('sends only what changed', () => {
+    expect(activityPatch(A, same)).toEqual({})
+    expect(activityPatch(A, { ...same, startTime: '10:00', endTime: '11:00' })).toEqual({
+      startTime: '10:00',
+      endTime: '11:00',
+    })
+    expect(activityPatch(A, { ...same, startTime: null, endTime: null })).toEqual({
+      clearTime: true,
+    })
+    expect(activityPatch(A, { ...same, dayIndex: null, startTime: null, endTime: null })).toEqual({
+      dayIndex: null,
+    })
+    expect(activityPatch(A, { ...same, dayIndex: 2, note: null, title: 'Trà' })).toEqual({
+      dayIndex: 2,
+      note: null,
+      title: 'Trà',
+    })
+    const untimed = { ...A, dayIndex: null, startTime: null, endTime: null }
+    expect(activityPatch(untimed, { ...same, startTime: null, endTime: null })).toEqual({
+      dayIndex: 1,
+    })
+    const place = { ...A, kind: 'PLACE' as const }
+    expect(activityPatch(place, { ...same, title: undefined })).toEqual({})
+  })
+})

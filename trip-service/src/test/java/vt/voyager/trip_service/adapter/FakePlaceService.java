@@ -8,6 +8,7 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -84,6 +85,32 @@ public class FakePlaceService {
             + "{\"code\":\"HOI_AN\",\"name\":\"Hội An\",\"provinceCode\":\"DA_NANG\"},"
             + "{\"code\":\"BA_NA\",\"name\":\"Bà Nà\",\"provinceCode\":\"DA_NANG\"}]}";
     reply(exchange, 200, body);
+  }
+
+  /**
+   * Đăng ký một Place dạng {@code PlaceDetailResponse} của place-service: toạ độ, thời lượng gợi ý
+   * (có thể null), mở cửa 07:00–17:00 mọi ngày, một ảnh CC.
+   */
+  public UUID addPlace(String name, Integer durationMinutes, double latitude, double longitude) {
+    var id = UUID.randomUUID();
+    var days = new StringBuilder();
+    for (int d = 1; d <= 7; d++) {
+      days.append(d == 1 ? "" : ",")
+          .append("{\"dayOfWeek\":")
+          .append(d)
+          .append(",\"periods\":[{\"opens\":\"07:00\",\"closes\":\"17:00\",\"allDay\":false}]}");
+    }
+    places.put(
+        id.toString(),
+        """
+        {"id":"%s","name":"%s","categories":["CULTURE"],"latitude":%s,"longitude":%s,
+         "openingHours":{"known":true,"days":[%s]},
+         "suggestedDurationMinutes":%s,
+         "photos":[{"thumbnailUrl":"https://cdn/t.jpg","displayUrl":"https://cdn/d.jpg",
+           "author":"A","license":"CC BY 4.0","licenseUrl":null,
+           "sourceUrl":"https://commons/x","source":"WIKIMEDIA_COMMONS"}]}"""
+            .formatted(id, name, latitude, longitude, days, durationMinutes));
+    return id;
   }
 
   private void place(HttpExchange exchange) throws IOException {

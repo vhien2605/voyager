@@ -16,7 +16,9 @@ function dayFromToday(days: number) {
 const shown = (iso: string) => iso.split('-').reverse().join('/')
 
 test.describe('trip-core', () => {
-  test('TC-019 (bước 1–2) lập chuyến đi Hội An 2 ngày và mở nó', async ({ browser }) => {
+  test('TC-019 (bước 1–3, 5) lập chuyến đi Hội An 2 ngày, xếp lịch và xác nhận', async ({
+    browser,
+  }) => {
     const lan = await newPerson(browser, 'Lan')
     const page = lan.page
     const start = dayFromToday(30)
@@ -42,9 +44,46 @@ test.describe('trip-core', () => {
     await expect(page.getByText(`${shown(start)} – ${shown(end)} · 2 ngày`)).toBeVisible()
     await expect(page.getByText('Hội An', { exact: true })).toBeVisible()
 
+    // Bước 3: hai Place từ danh mục và một việc tự do vào Ngày 1; giờ do máy chủ gợi ý.
+    const day1 = page.getByRole('region', { name: /^Ngày 1/ })
+    for (const name of ['Chùa Cầu', 'Phố cổ Hội An']) {
+      await day1.getByRole('button', { name: '+ Thêm hoạt động' }).click()
+      const add = page.getByRole('dialog', { name: 'Thêm hoạt động' })
+      await add.getByLabel('Tìm địa điểm').fill(name)
+      await add.getByRole('button', { name: 'Tìm', exact: true }).click()
+      await add
+        .getByRole('list', { name: 'Kết quả tìm địa điểm' })
+        .getByRole('button', { name: new RegExp(`^${name}`) })
+        .first()
+        .click()
+      await add.getByRole('button', { name: 'Thêm' }).click()
+      await expect(add).toHaveCount(0)
+    }
+    await day1.getByRole('button', { name: '+ Thêm hoạt động' }).click()
+    const custom = page.getByRole('dialog', { name: 'Thêm hoạt động' })
+    await custom.getByLabel('Việc tự do').check()
+    await custom.getByLabel('Tên hoạt động').fill('Ăn trưa')
+    await custom.getByRole('button', { name: 'Thêm' }).click()
+    await expect(custom).toHaveCount(0)
+
+    const items = day1.getByRole('listitem')
+    await expect(items).toHaveCount(3)
+    await expect(items.nth(0)).toContainText('Chùa Cầu')
+    await expect(items.nth(0)).toContainText(/^08:00–/)
+    await expect(items.nth(1)).toContainText('Phố cổ Hội An')
+    await expect(items.nth(2)).toContainText('Ăn trưa')
+    await expect(page.getByText('3 hoạt động')).toBeVisible()
+
+    // Bước 5: có ngày và hoạt động đã xếp ngày thì xác nhận được.
+    const status = page.getByRole('status', { name: 'Trạng thái' })
+    await page.getByRole('button', { name: 'Lên kế hoạch' }).click()
+    await expect(status).toHaveText('Đang lên kế hoạch')
+    await page.getByRole('button', { name: 'Xác nhận' }).click()
+    await expect(status).toHaveText('Đã xác nhận')
+
     await page.getByRole('link', { name: 'Chuyến đi của tôi' }).click()
     const card = page.getByRole('link', { name: /Hội An 2 ngày/ })
-    await expect(card).toContainText('Nháp')
+    await expect(card).toContainText('Đã xác nhận')
     await expect(card).toContainText('Chủ chuyến đi')
   })
 

@@ -46,3 +46,6 @@ export const TRIP_LIMITS = {
   budgetMax: 100_000_000_000,
   destinationsMax: 20,
 } as const
+
+/** Giới hạn của Activity (FR-009), như trip-service kiểm. */
+export const ACTIVITY_LIMITS = { titleMax: 120, noteMax: 500 }

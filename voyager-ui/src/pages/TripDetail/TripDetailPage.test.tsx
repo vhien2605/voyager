@@ -1,9 +1,9 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TripDetailPage } from '@/pages/TripDetail/TripDetailPage'
 import { tripService } from '@/services/tripService'
-import type { TripDetail } from '@/types/trip'
+import type { ActivityView, ItineraryView, TripDetail } from '@/types/trip'
 
 vi.mock('@/services/tripService', () => ({
   tripService: {
@@ -13,8 +13,13 @@ vi.mock('@/services/tripService', () => ({
     replaceDestinations: vi.fn(),
     changeStatus: vi.fn(),
     deleteTrip: vi.fn(),
+    getItinerary: vi.fn(),
+    addActivity: vi.fn(),
+    updateActivity: vi.fn(),
+    removeActivity: vi.fn(),
   },
 }))
+vi.mock('@/services/placeService', () => ({ placeService: { searchPlaces: vi.fn() } }))
 
 const getTrip = vi.mocked(tripService.getTrip)
 const getRegions = vi.mocked(tripService.getRegions)
@@ -22,6 +27,10 @@ const updateTrip = vi.mocked(tripService.updateTrip)
 const replaceDestinations = vi.mocked(tripService.replaceDestinations)
 const changeStatus = vi.mocked(tripService.changeStatus)
 const deleteTrip = vi.mocked(tripService.deleteTrip)
+const getItinerary = vi.mocked(tripService.getItinerary)
+const addActivity = vi.mocked(tripService.addActivity)
+const updateActivity = vi.mocked(tripService.updateActivity)
+const removeActivity = vi.mocked(tripService.removeActivity)
 
 const TRIP: TripDetail = {
   id: 't1',
@@ -56,6 +65,34 @@ const TRIP: TripDetail = {
   dayCount: 2,
 }
 
+const EMPTY: ItineraryView = {
+  revision: 1,
+  days: [
+    { index: 1, date: '2027-01-26', activities: [], legs: [], warningCount: 0 },
+    { index: 2, date: '2027-01-27', activities: [], legs: [], warningCount: 0 },
+  ],
+  unscheduled: [],
+  summary: { activityCount: 0, travelSeconds: 0, travelMeters: 0 },
+}
+const LUNCH: ActivityView = {
+  id: 'a1',
+  kind: 'CUSTOM',
+  title: 'Ăn trưa',
+  place: null,
+  dayIndex: 1,
+  position: 0,
+  startTime: '12:00',
+  endTime: '13:00',
+  note: null,
+  warnings: [],
+}
+const WITH_LUNCH = (revision: number): ItineraryView => ({
+  ...EMPTY,
+  revision,
+  days: [{ ...EMPTY.days[0], activities: [LUNCH] }, EMPTY.days[1]],
+  summary: { ...EMPTY.summary, activityCount: 1 },
+})
+
 function renderPage(id = 't1') {
   render(
     <MemoryRouter initialEntries={[`/trips/${id}`]}>
@@ -69,7 +106,10 @@ function renderPage(id = 't1') {
 
 /** TC-001 (đọc lại) và TC-003 (người ngoài nhận 404) phía FE. */
 describe('TripDetailPage', () => {
-  beforeEach(() => vi.resetAllMocks())
+  beforeEach(() => {
+    vi.resetAllMocks()
+    getItinerary.mockResolvedValue(EMPTY)
+  })
   afterEach(cleanup)
 
   it('shows the trip details and its status', async () => {
@@ -90,7 +130,9 @@ describe('TripDetailPage', () => {
     expect(screen.getByRole('tab', { name: 'Lịch trình' }).getAttribute('aria-selected')).toBe(
       'true',
     )
-    expect(screen.getByText('Chưa có hoạt động nào')).toBeTruthy()
+    expect(await screen.findAllByText('Chưa có hoạt động nào')).toHaveLength(3)
+    expect(screen.getByText('0 hoạt động')).toBeTruthy()
+    expect(getItinerary).toHaveBeenCalledWith('t1')
   })
 
   it('lists members with their roles', async () => {
@@ -341,5 +383,98 @@ describe('TripDetailPage', () => {
     expect(screen.getByRole('button', { name: 'Sửa' })).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Xoá' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Xác nhận' })).toBeNull()
+  })
+
+  /** TC-019 bước 3 phía FE: thêm việc tự do, Revision của Trip theo lịch trình. */
+  it('adds an activity and keeps the trip revision in step', async () => {
+    getTrip.mockResolvedValue(TRIP)
+    addActivity.mockResolvedValue(WITH_LUNCH(2))
+    updateActivity.mockResolvedValue({ ...WITH_LUNCH(3) })
+    renderPage()
+    const day1 = await screen.findByRole('region', { name: /^Ngày 1/ })
+    fireEvent.click(within(day1).getByRole('button', { name: '+ Thêm hoạt động' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Thêm hoạt động' })
+    fireEvent.click(within(dialog).getByLabelText('Việc tự do'))
+    fireEvent.change(within(dialog).getByLabelText('Tên hoạt động'), {
+      target: { value: 'Ăn trưa' },
+    })
+    fireEvent.change(within(dialog).getByLabelText('Bắt đầu'), { target: { value: '12:00' } })
+    fireEvent.change(within(dialog).getByLabelText('Kết thúc'), { target: { value: '13:00' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Thêm' }))
+
+    expect(await screen.findByText('12:00–13:00')).toBeTruthy()
+    expect(addActivity).toHaveBeenCalledWith('t1', 1, {
+      placeId: undefined,
+      title: 'Ăn trưa',
+      dayIndex: 1,
+      startTime: '12:00',
+      endTime: '13:00',
+      note: null,
+    })
+    expect(screen.queryByRole('dialog')).toBeNull()
+
+    // Lệnh kế tiếp dùng Revision mới (2) do lịch trình trả về.
+    fireEvent.click(screen.getByRole('button', { name: 'Sửa Ăn trưa' }))
+    const edit = await screen.findByRole('dialog', { name: 'Sửa hoạt động' })
+    fireEvent.change(within(edit).getByLabelText('Ghi chú'), { target: { value: 'quán cũ' } })
+    fireEvent.click(within(edit).getByRole('button', { name: 'Lưu' }))
+    await waitFor(() =>
+      expect(updateActivity).toHaveBeenCalledWith('t1', 2, 'a1', { note: 'quán cũ' }),
+    )
+  })
+
+  it('removes an activity after asking', async () => {
+    getTrip.mockResolvedValue(TRIP)
+    getItinerary.mockResolvedValue(WITH_LUNCH(1))
+    removeActivity.mockResolvedValue({ ...EMPTY, revision: 2 })
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'Xoá Ăn trưa' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Xoá hoạt động?' })
+    expect(dialog.textContent).toContain('"Ăn trưa" sẽ bị xoá khỏi lịch trình.')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Xoá' }))
+    await waitFor(() => expect(screen.queryByText('12:00–13:00')).toBeNull())
+    expect(removeActivity).toHaveBeenCalledWith('t1', 1, 'a1')
+  })
+
+  it('reloads trip and itinerary when an activity write is stale', async () => {
+    getTrip.mockResolvedValue(TRIP)
+    getItinerary.mockResolvedValue(WITH_LUNCH(1))
+    updateActivity.mockRejectedValue({ status: 412, message: 'x', code: 'STALE_REVISION' })
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'Sửa Ăn trưa' }))
+    const edit = await screen.findByRole('dialog', { name: 'Sửa hoạt động' })
+    fireEvent.change(within(edit).getByLabelText('Ngày'), { target: { value: '' } })
+    fireEvent.click(within(edit).getByRole('button', { name: 'Lưu' }))
+
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      'Chuyến đi vừa được người khác sửa',
+    )
+    expect(updateActivity).toHaveBeenCalledWith('t1', 1, 'a1', { dayIndex: null })
+    expect(getItinerary).toHaveBeenCalledTimes(2)
+    expect(getTrip).toHaveBeenCalledTimes(2)
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('keeps the dialog open with the reason when the server refuses', async () => {
+    getTrip.mockResolvedValue(TRIP)
+    addActivity.mockRejectedValue({ status: 422, message: 'x', code: 'LIMIT_EXCEEDED' })
+    renderPage()
+    const loose = await screen.findByRole('region', { name: 'Chưa xếp lịch' })
+    fireEvent.click(within(loose).getByRole('button', { name: '+ Thêm hoạt động' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Thêm hoạt động' })
+    fireEvent.click(within(dialog).getByLabelText('Việc tự do'))
+    fireEvent.change(within(dialog).getByLabelText('Tên hoạt động'), { target: { value: 'x' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Thêm' }))
+    expect(await within(dialog).findByText('Lịch trình đã đủ 300 hoạt động.')).toBeTruthy()
+    expect(addActivity).toHaveBeenCalledWith('t1', 1, expect.objectContaining({ dayIndex: null }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Huỷ' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('says when the itinerary cannot be loaded', async () => {
+    getTrip.mockResolvedValue(TRIP)
+    getItinerary.mockRejectedValue({ status: 503 })
+    renderPage()
+    expect(await screen.findByText('Không tải được lịch trình. Thử tải lại trang.')).toBeTruthy()
   })
 })

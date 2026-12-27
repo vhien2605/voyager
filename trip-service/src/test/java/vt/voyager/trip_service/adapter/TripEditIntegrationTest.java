@@ -144,4 +144,60 @@ class TripEditIntegrationTest extends ApiTestSupport {
     assertThat(call("DELETE", "/api/trips/" + UUID.randomUUID(), person(), null, "\"1\"").statusCode())
         .isEqualTo(404);
   }
+
+  /** TC-004 bước 1–3: rút ngắn chuyến dời Activity của ngày bị bỏ vào cuối Unscheduled. */
+  @Test
+  void shorteningMovesLateActivitiesToUnscheduled() {
+    var owner = person();
+    var trip =
+        createTrip(
+            owner, "{\"name\":\"Ba ngày\",\"startDate\":\"2027-03-01\",\"endDate\":\"2027-03-03\"}");
+    String path = "/api/trips/" + trip + "/itinerary/activities";
+    String[] bodies = {
+      "{\"title\":\"X\",\"dayIndex\":1,\"startTime\":\"08:00\",\"endTime\":\"09:00\"}",
+      "{\"title\":\"W\"}",
+      "{\"title\":\"Y\",\"dayIndex\":3,\"startTime\":\"08:00\",\"endTime\":\"09:00\"}",
+      "{\"title\":\"Z\",\"dayIndex\":3,\"startTime\":\"10:00\",\"endTime\":\"11:00\"}"
+    };
+    for (String b : bodies) {
+      assertThat(call("POST", path, owner, b, "\"" + revision(trip) + "\"").statusCode()).isEqualTo(201);
+    }
+
+    var shorter =
+        call(
+            "PATCH",
+            "/api/trips/" + trip,
+            owner,
+            "{\"name\":\"Ba ngày\",\"startDate\":\"2027-03-01\",\"endDate\":\"2027-03-02\"}",
+            "\"" + revision(trip) + "\"");
+    assertThat(shorter.statusCode()).isEqualTo(200);
+    assertThat(body(shorter).path("movedToUnscheduled").asInt()).isEqualTo(2);
+    var itinerary = body(call("GET", "/api/trips/" + trip + "/itinerary", owner));
+    var unscheduled = new java.util.ArrayList<String>();
+    itinerary.path("unscheduled").forEach(a -> unscheduled.add(a.path("title").asString()));
+    assertThat(unscheduled).containsExactly("W", "Y", "Z");
+    assertThat(itinerary.path("unscheduled").get(1).path("startTime").isMissingNode()
+            || itinerary.path("unscheduled").get(1).path("startTime").isNull())
+        .isTrue();
+    var day1 = itinerary.path("days").get(0).path("activities").get(0);
+    assertThat(day1.path("title").asString()).isEqualTo("X");
+    assertThat(day1.path("startTime").asString()).isEqualTo("08:00");
+
+    var moved =
+        call(
+            "PATCH",
+            "/api/trips/" + trip,
+            owner,
+            "{\"name\":\"Ba ngày\",\"startDate\":\"2027-03-05\",\"endDate\":\"2027-03-06\"}",
+            "\"" + revision(trip) + "\"");
+    assertThat(body(moved).path("movedToUnscheduled").asInt()).isZero();
+    var after = body(call("GET", "/api/trips/" + trip + "/itinerary", owner));
+    assertThat(after.path("days").get(0).path("date").asString()).isEqualTo("2027-03-05");
+    assertThat(after.path("days").get(0).path("activities").get(0).path("title").asString())
+        .isEqualTo("X");
+
+    var undated =
+        call("PATCH", "/api/trips/" + trip, owner, "{\"name\":\"Ba ngày\"}", "\"" + revision(trip) + "\"");
+    assertThat(body(undated).path("movedToUnscheduled").asInt()).isEqualTo(1);
+  }
 }
