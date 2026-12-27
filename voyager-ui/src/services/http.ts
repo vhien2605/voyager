@@ -28,6 +28,8 @@ http.interceptors.response.use(
           retryAt: error.response?.data?.retryAt,
           attachmentIds: error.response?.data?.attachmentIds,
           userIds: error.response?.data?.userIds,
+          errors: error.response?.data?.errors,
+          currentRevision: error.response?.data?.currentRevision,
         }
       : { status: 0, message: 'Lỗi không xác định' }
     if (apiError.status === 401) void tokenStore.expire()

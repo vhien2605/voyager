@@ -36,4 +36,24 @@ describe('MainLayout', () => {
     expect(canvas('/', null)).toBe(false)
     expect(canvas('/profile', user)).toBe(false)
   })
+
+  it('links a signed-in user to their trips', () => {
+    vi.mocked(useAuth).mockReturnValue({
+      user: { profile: { sub: 'me', name: 'An' } },
+      loading: false,
+    } as ReturnType<typeof useAuth>)
+    render(
+      <MemoryRouter initialEntries={['/trips']}>
+        <Routes>
+          <Route element={<MainLayout />}>
+            <Route path="*" element={<p>nội dung</p>} />
+          </Route>
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    const link = screen.getByRole('link', { name: 'Chuyến đi' })
+    expect(link.getAttribute('href')).toBe('/trips')
+    expect(link.getAttribute('aria-current')).toBe('page')
+  })
 })

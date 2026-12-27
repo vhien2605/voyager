@@ -14,6 +14,7 @@ import vt.voyager.place_service.adapter.inbound.facade.PlaceQueryFacade;
 import vt.voyager.place_service.adapter.inbound.facade.ProviderPhotoFacade;
 import vt.voyager.place_service.adapter.inbound.restful.dto.response.PlaceDetailResponse;
 import vt.voyager.place_service.adapter.inbound.restful.dto.response.PlaceFiltersResponse;
+import vt.voyager.place_service.adapter.inbound.restful.dto.response.RegionsResponse;
 import vt.voyager.place_service.adapter.inbound.restful.dto.response.PlacePageResponse;
 import vt.voyager.place_service.adapter.inbound.restful.dto.response.ProviderPhotosResponse;
 import vt.voyager.place_service.domain.criteria.PlaceSearchCriteria;
@@ -52,6 +53,12 @@ public class PlaceController {
   @GetMapping("/filters")
   public PlaceFiltersResponse filters() {
     return facade.filters();
+  }
+
+  /** Mọi Province và Destination cho ô chọn điểm đến của Trip (ADR-030 của trip-core). */
+  @GetMapping("/regions")
+  public RegionsResponse regions() {
+    return facade.regions();
   }
 
   @GetMapping("/{placeId}")

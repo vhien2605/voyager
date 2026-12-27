@@ -8,4 +8,16 @@ public record Province(ProvinceCode code, String label, Long osmRelationId) {
     Objects.requireNonNull(code);
     Objects.requireNonNull(label);
   }
+
+  /** Tên không có tiền tố hành chính, ví dụ "Đà Nẵng"; dùng cho ô chọn điểm đến của Trip. */
+  public String shortName() {
+    for (String prefix : PREFIXES) {
+      if (label.startsWith(prefix)) {
+        return label.substring(prefix.length());
+      }
+    }
+    return label;
+  }
+
+  private static final String[] PREFIXES = {"Thành phố ", "Tỉnh "};
 }

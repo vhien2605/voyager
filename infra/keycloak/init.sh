@@ -55,3 +55,5 @@ service_client community-service "$KEYCLOAK_COMMUNITY_CLIENT_SECRET" \
 service_client messaging-service "$KEYCLOAK_MESSAGING_CLIENT_SECRET" \
   social.internal.read posts.internal.read search.internal.read
 service_client recommend-service "$KEYCLOAK_RECOMMEND_CLIENT_SECRET" messages.internal.read posts.index.read
+# trip-service: bạn bè và tên thành viên (trip-core ADR-034).
+service_client trip-service "$KEYCLOAK_TRIP_CLIENT_SECRET" social.internal.read

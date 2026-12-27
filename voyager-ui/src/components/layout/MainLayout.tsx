@@ -19,6 +19,7 @@ import { unreadLabel } from '@/utils/unreadLabel'
 const TABS = [
   { to: PATHS.home, label: 'Trang chủ', icon: 'home' },
   { to: PATHS.friends, label: 'Bạn bè', icon: 'group' },
+  { to: PATHS.trips, label: 'Chuyến đi', icon: 'luggage' },
 ]
 
 const TAB =

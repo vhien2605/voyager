@@ -1,0 +1,51 @@
+spring:
+  application:
+    name: trip-service
+  datasource:
+    url: ${TRIP_DB_URL:jdbc:postgresql://localhost:5438/voyager_trip}
+    username: ${TRIP_DB_USER:voyager}
+    password: ${TRIP_DB_PASSWORD:}
+  flyway:
+    url: ${spring.datasource.url}
+    user: ${spring.datasource.username}
+    password: ${spring.datasource.password}
+  security:
+    oauth2:
+      client:
+        registration:
+          # Token client credentials để gọi API nội bộ của user-service (ADR-034).
+          keycloak:
+            client-id: trip-service
+            client-secret: ${voyager.keycloak.client-secret}
+            client-authentication-method: client_secret_post
+            authorization-grant-type: client_credentials
+        provider:
+          keycloak:
+            # Ghi thẳng token-uri, không dùng issuer-uri: khởi động được khi chưa có Keycloak.
+            token-uri: ${voyager.keycloak.base-url}/realms/voyager/protocol/openid-connect/token
+      resourceserver:
+        jwt:
+          issuer-uri: ${KEYCLOAK_ISSUER:http://localhost:8180/realms/voyager}
+          jwk-set-uri: ${KEYCLOAK_JWKS:http://localhost:8180/realms/voyager/protocol/openid-connect/certs}
+voyager:
+  keycloak:
+    base-url: ${KEYCLOAK_URL:http://localhost:8180}
+    client-secret: ${KEYCLOAK_TRIP_CLIENT_SECRET:}
+  place-service:
+    # Tên service trên Eureka; loadbalancer đổi sang địa chỉ thật.
+    base-url: ${VOYAGER_PLACE_SERVICE_URL:http://place-service}
+    regions-ttl: 1h
+server:
+  port: ${PORT:8087}
+  # Chỉ nghe trên máy này, giống các service khác: chỉ gateway gọi vào.
+  address: 127.0.0.1
+  error:
+    include-stacktrace: never
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka}
+    registry-fetch-interval-seconds: 5
+  instance:
+    prefer-ip-address: true
+    ip-address: ${EUREKA_INSTANCE_IP:127.0.0.1}

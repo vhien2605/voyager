@@ -40,6 +40,13 @@ public class JdbcRegionRepository implements RegionRepository {
   }
 
   @Override
+  public List<Province> provinces() {
+    return jdbc.sql("select code, name, osm_relation_id from provinces order by admin_code")
+        .query(JdbcRegionRepository::province)
+        .list();
+  }
+
+  @Override
   public List<Province> provincesWithPlaces() {
     return jdbc.sql(
             "select pr.code, pr.name, pr.osm_relation_id from provinces pr"

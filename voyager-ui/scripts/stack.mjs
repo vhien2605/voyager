@@ -40,6 +40,7 @@ const STATE_DIR = join(UI_DIR, '.stack')
 const PIDS_FILE = join(STATE_DIR, 'pids.json')
 const INGEST_TOKEN_FILE = join(STATE_DIR, 'ingest-token')
 const E2E_PLACE_DB = 'voyager_place_e2e'
+const E2E_TRIP_DB = 'voyager_trip_e2e'
 const INGEST_FIXTURE = join(
   ROOT,
   'place-service',
@@ -85,6 +86,15 @@ const SERVICES = [
     },
     prepare: prepareIngest,
   },
+  // trip-core (ADR-036): database e2e riêng, tạo lại mỗi lần `up`; database dev không bị đụng.
+  {
+    name: 'trip-service',
+    ready: 'http://localhost:8761/eureka/apps/TRIP-SERVICE',
+    prepare: () => {
+      resetE2eDatabase('postgres-trip', E2E_TRIP_DB)
+      return { TRIP_DB_URL: `jdbc:postgresql://localhost:5438/${E2E_TRIP_DB}` }
+    },
+  },
   { name: 'media-worker', ready: 'http://localhost:8761/eureka/apps/MEDIA-WORKER' },
   {
     name: 'notification-service',
@@ -105,6 +115,8 @@ const REQUIRED_ENV = [
   'KEYCLOAK_ADMIN_PASSWORD',
   'KEYCLOAK_ADMIN_CLIENT_SECRET',
   'KEYCLOAK_NOTIFICATION_CLIENT_SECRET',
+  'TRIP_DB_PASSWORD',
+  'KEYCLOAK_TRIP_CLIENT_SECRET',
 ]
 
 const log = (msg) => console.log(`[stack] ${msg}`)
@@ -123,7 +135,8 @@ function readEnvFile(path) {
     if (m) env[m[1]] = m[2].replace(/^(['"])(.*)\1$/, '$2')
   }
   for (const key of REQUIRED_ENV) {
-    if (!env[key]) fail(`${key} trong infra/.env đang trống.`)
+    // Biến môi trường của tiến trình cũng được (docker compose và các service đều đọc nó).
+    if (!env[key] && !process.env[key]) fail(`${key} trong infra/.env đang trống.`)
   }
   return env
 }
@@ -293,7 +306,7 @@ function prepareIngest(childEnv) {
   })
   if (res.status !== 0 || !existsSync(INGEST_FIXTURE))
     fail('không sinh được fixture OSM của place-ingest.')
-  resetE2eDatabase()
+  resetE2eDatabase('postgres-place', E2E_PLACE_DB)
   const token = randomBytes(32).toString('hex')
   writeFileSync(INGEST_TOKEN_FILE, token)
   return {
@@ -307,10 +320,10 @@ function prepareIngest(childEnv) {
   }
 }
 
-/** Xoá và tạo lại database e2e của place-service; database dev `voyager_place` không bị đụng. */
-function resetE2eDatabase() {
-  log(`tạo lại database ${E2E_PLACE_DB}…`)
-  const sql = `drop database if exists ${E2E_PLACE_DB} with (force);\ncreate database ${E2E_PLACE_DB};\n`
+/** Xoá và tạo lại một database e2e; database dev cùng container không bị đụng. */
+function resetE2eDatabase(container, database) {
+  log(`tạo lại database ${database}…`)
+  const sql = `drop database if exists ${database} with (force);\ncreate database ${database};\n`
   const res = spawnSync(
     'docker',
     [
@@ -321,7 +334,7 @@ function resetE2eDatabase() {
       join(INFRA, '.env'),
       'exec',
       '-T',
-      'postgres-place',
+      container,
       'psql',
       '-U',
       'voyager',
@@ -333,7 +346,7 @@ function resetE2eDatabase() {
     ],
     { input: sql, stdio: ['pipe', 'inherit', 'inherit'], windowsHide: true },
   )
-  if (res.status !== 0) fail(`không tạo lại được database ${E2E_PLACE_DB}.`)
+  if (res.status !== 0) fail(`không tạo lại được database ${database}.`)
 }
 
 function down() {

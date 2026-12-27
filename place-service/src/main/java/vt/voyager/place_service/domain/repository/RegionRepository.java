@@ -14,6 +14,9 @@ public interface RegionRepository {
 
   Optional<Destination> findDestination(DestinationCode code);
 
+  /** Mọi Province, theo mã hành chính. */
+  List<Province> provinces();
+
   /** Province có ít nhất một Place, theo mã hành chính. */
   List<Province> provincesWithPlaces();
 

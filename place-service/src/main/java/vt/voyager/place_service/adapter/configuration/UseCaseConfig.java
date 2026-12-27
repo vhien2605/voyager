@@ -5,11 +5,13 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import vt.voyager.place_service.application.port.inbound.PhotoImportPort;
 import vt.voyager.place_service.application.port.inbound.PlaceFiltersPort;
+import vt.voyager.place_service.application.port.inbound.RegionsPort;
 import vt.voyager.place_service.application.port.inbound.PlaceQueryPort;
 import vt.voyager.place_service.application.port.inbound.SearchPlacesPort;
 import vt.voyager.place_service.application.usecase.PhotoImportUseCase;
 import vt.voyager.place_service.application.usecase.PlaceDetailUseCase;
 import vt.voyager.place_service.application.usecase.PlaceFiltersUseCase;
+import vt.voyager.place_service.application.usecase.RegionsUseCase;
 import vt.voyager.place_service.application.usecase.SearchPlacesUseCase;
 import vt.voyager.place_service.domain.port.PhotoSourceFetcher;
 import vt.voyager.place_service.domain.port.PhotoStorage;
@@ -52,5 +54,10 @@ public class UseCaseConfig {
   @Bean
   PlaceFiltersPort placeFiltersPort(RegionRepository regions) {
     return new PlaceFiltersUseCase(regions);
+  }
+
+  @Bean
+  RegionsPort regionsPort(RegionRepository regions) {
+    return new RegionsUseCase(regions);
   }
 }

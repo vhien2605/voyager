@@ -60,6 +60,34 @@ describe('http', () => {
     })
   })
 
+  it('keeps the field errors and the current revision (trip-service)', async () => {
+    const { AxiosError } = await import('axios')
+    const call = http.patch(
+      '/trips/t1',
+      {},
+      {
+        adapter: async (config) => {
+          throw new AxiosError('x', 'ERR', config, null, {
+            data: {
+              code: 'VALIDATION',
+              errors: [{ field: 'name', code: 'SIZE' }],
+              currentRevision: 7,
+            },
+            status: 400,
+            statusText: 'Bad Request',
+            headers: {},
+            config,
+          })
+        },
+      },
+    )
+
+    await expect(call).rejects.toMatchObject({
+      errors: [{ field: 'name', code: 'SIZE' }],
+      currentRevision: 7,
+    })
+  })
+
   it('turns a failed call into an ApiError with its status', async () => {
     const call = http.get('/users/me', {
       adapter: async () => Promise.reject(new Error('offline')),

@@ -1,0 +1,160 @@
+package vt.voyager.trip_service.domain.aggregate;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import vt.voyager.trip_service.domain.exception.ForbiddenException;
+import vt.voyager.trip_service.domain.exception.RuleViolationException;
+import vt.voyager.trip_service.domain.exception.TripNotFoundException;
+import vt.voyager.trip_service.domain.value.DestinationRef;
+import vt.voyager.trip_service.domain.value.TripAction;
+import vt.voyager.trip_service.domain.value.TripDetails;
+import vt.voyager.trip_service.domain.value.TripMember;
+import vt.voyager.trip_service.domain.value.TripPolicy;
+import vt.voyager.trip_service.domain.value.TripRole;
+import vt.voyager.trip_service.domain.value.TripStatus;
+
+/**
+ * Aggregate root của một chuyến đi: thông tin, trạng thái, Revision, điểm đến và thành viên.
+ * Invariant: đúng một OWNER (RULE-01); tối đa 20 điểm đến, không trùng (RULE-16, RULE-19).
+ */
+public final class Trip {
+  public static final int MAX_DESTINATIONS = 20;
+
+  private final UUID id;
+  private TripDetails details;
+  private TripStatus status;
+  private final long revision;
+  private List<DestinationRef> destinations;
+  private final List<TripMember> members;
+  private final UUID createdBy;
+  private final Instant createdAt;
+  private final Instant updatedAt;
+
+  private Trip(
+      UUID id,
+      TripDetails details,
+      TripStatus status,
+      long revision,
+      List<DestinationRef> destinations,
+      List<TripMember> members,
+      UUID createdBy,
+      Instant createdAt,
+      Instant updatedAt) {
+    this.id = id;
+    this.details = details;
+    this.status = status;
+    this.revision = revision;
+    this.destinations = List.copyOf(destinations);
+    this.members = new ArrayList<>(members);
+    this.createdBy = createdBy;
+    this.createdAt = createdAt;
+    this.updatedAt = updatedAt;
+  }
+
+  /** Trip mới: {@code DRAFT}, Revision 1, người tạo là OWNER duy nhất. */
+  public static Trip create(
+      UUID id, UUID owner, TripDetails details, List<DestinationRef> destinations, Instant now) {
+    checkDestinations(destinations);
+    return new Trip(
+        id,
+        details,
+        TripStatus.DRAFT,
+        1,
+        destinations,
+        List.of(new TripMember(owner, TripRole.OWNER, now)),
+        owner,
+        now,
+        now);
+  }
+
+  /** Dựng lại từ dữ liệu đã lưu. */
+  public static Trip restore(
+      UUID id,
+      TripDetails details,
+      TripStatus status,
+      long revision,
+      List<DestinationRef> destinations,
+      List<TripMember> members,
+      UUID createdBy,
+      Instant createdAt,
+      Instant updatedAt) {
+    return new Trip(
+        id, details, status, revision, destinations, members, createdBy, createdAt, updatedAt);
+  }
+
+  /** RULE-16, RULE-19: tối đa 20 điểm đến, mỗi (kind, code) một lần. */
+  public static void checkDestinations(List<DestinationRef> destinations) {
+    for (int i = 0; i < destinations.size(); i++) {
+      for (int j = 0; j < i; j++) {
+        if (destinations.get(i).sameAs(destinations.get(j))) {
+          throw RuleViolationException.unprocessable("DUPLICATE_DESTINATION");
+        }
+      }
+    }
+    if (destinations.size() > MAX_DESTINATIONS) {
+      throw RuleViolationException.unprocessable("LIMIT_EXCEEDED");
+    }
+  }
+
+  public Optional<TripRole> roleOf(UUID user) {
+    return members.stream().filter(m -> m.userId().equals(user)).map(TripMember::role).findFirst();
+  }
+
+  /**
+   * Kiểm quyền theo RULE-02 (ADR-033): người ngoài nhận {@link TripNotFoundException} để không lộ
+   * Trip; thành viên thiếu quyền nhận {@link ForbiddenException}.
+   */
+  public TripRole require(UUID user, TripAction action) {
+    TripRole role = roleOf(user).orElseThrow(TripNotFoundException::new);
+    if (!TripPolicy.allows(role, action)) {
+      throw new ForbiddenException();
+    }
+    return role;
+  }
+
+  /** RULE-05: Trip ở trạng thái cuối thì chỉ đọc. */
+  public void requireEditable() {
+    if (!status.editable()) {
+      throw RuleViolationException.conflict("TRIP_READ_ONLY");
+    }
+  }
+
+  public UUID id() {
+    return id;
+  }
+
+  public TripDetails details() {
+    return details;
+  }
+
+  public TripStatus status() {
+    return status;
+  }
+
+  public long revision() {
+    return revision;
+  }
+
+  public List<DestinationRef> destinations() {
+    return destinations;
+  }
+
+  public List<TripMember> members() {
+    return List.copyOf(members);
+  }
+
+  public UUID createdBy() {
+    return createdBy;
+  }
+
+  public Instant createdAt() {
+    return createdAt;
+  }
+
+  public Instant updatedAt() {
+    return updatedAt;
+  }
+}

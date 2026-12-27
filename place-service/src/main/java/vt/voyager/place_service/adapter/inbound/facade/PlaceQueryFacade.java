@@ -6,10 +6,12 @@ import vt.voyager.place_service.adapter.inbound.restful.dto.response.PlaceDetail
 import vt.voyager.place_service.adapter.inbound.restful.dto.response.PlaceFiltersResponse;
 import vt.voyager.place_service.adapter.inbound.restful.dto.response.PlacePageResponse;
 import vt.voyager.place_service.adapter.inbound.restful.dto.response.RegionOption;
+import vt.voyager.place_service.adapter.inbound.restful.dto.response.RegionsResponse;
 import vt.voyager.place_service.domain.criteria.PlaceSearchCriteria;
 import vt.voyager.place_service.application.dto.PlaceDetailResult;
 import vt.voyager.place_service.application.port.inbound.PlaceFiltersPort;
 import vt.voyager.place_service.application.port.inbound.PlaceQueryPort;
+import vt.voyager.place_service.application.port.inbound.RegionsPort;
 import vt.voyager.place_service.application.port.inbound.SearchPlacesPort;
 import vt.voyager.place_service.domain.value.DayHours;
 import vt.voyager.place_service.domain.value.OpeningPeriod;
@@ -23,12 +25,31 @@ public class PlaceQueryFacade {
   private final PlaceQueryPort port;
   private final SearchPlacesPort searchPort;
   private final PlaceFiltersPort filtersPort;
+  private final RegionsPort regionsPort;
 
   public PlaceQueryFacade(
-      PlaceQueryPort port, SearchPlacesPort searchPort, PlaceFiltersPort filtersPort) {
+      PlaceQueryPort port,
+      SearchPlacesPort searchPort,
+      PlaceFiltersPort filtersPort,
+      RegionsPort regionsPort) {
     this.port = port;
     this.searchPort = searchPort;
     this.filtersPort = filtersPort;
+    this.regionsPort = regionsPort;
+  }
+
+  public RegionsResponse regions() {
+    var result = regionsPort.regions();
+    return new RegionsResponse(
+        result.provinces().stream()
+            .map(p -> new RegionsResponse.Region(p.code().value(), p.shortName()))
+            .toList(),
+        result.destinations().stream()
+            .map(
+                d ->
+                    new RegionsResponse.DestinationRegion(
+                        d.code().value(), d.label(), d.province().value()))
+            .toList());
   }
 
   public PlaceFiltersResponse filters() {

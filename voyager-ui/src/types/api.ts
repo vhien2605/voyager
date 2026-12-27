@@ -12,6 +12,10 @@ export interface ApiError {
   attachmentIds?: string[]
   /** Những người làm yêu cầu về nhóm bị từ chối: NOT_MESSAGEABLE, ALREADY_MEMBER. */
   userIds?: string[]
+  /** Lỗi theo trường của trip-service (400 `VALIDATION`). */
+  errors?: { field: string; code: string }[]
+  /** Revision hiện tại khi 412 `STALE_REVISION` (trip-service). */
+  currentRevision?: number
 }
 
 export type Visibility = 'MEMBERS' | 'FRIENDS' | 'ONLY_ME'

@@ -48,6 +48,11 @@ spring:
                 - Path=/api/places,/api/places/**
               filters:
                 - RemoveRequestHeader=Authorization
+            # Chuyến đi và lịch trình (trip-core ADR-036). Đứng trước /api/** của user-service.
+            - id: trip-service
+              uri: lb://trip-service
+              predicates:
+                - Path=/api/trips,/api/trips/**,/api/trip-invitations,/api/trip-invitations/**
             - id: messaging-service
               uri: lb://messaging-service
               predicates:

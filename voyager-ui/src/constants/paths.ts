@@ -2,6 +2,8 @@ export const PATHS = {
   home: '/',
   explore: '/explore',
   placeDetail: '/places/:placeId',
+  trips: '/trips',
+  tripDetail: '/trips/:tripId',
   profile: '/profile',
   preferences: '/preferences',
   aiConsent: '/ai-consent',
@@ -26,6 +28,7 @@ export const PATHS = {
 
 export const publicProfilePath = (username: string) => `/u/${encodeURIComponent(username)}`
 export const conversationPath = (id: string) => `/messages/${encodeURIComponent(id)}`
+export const tripPath = (id: string) => `/trips/${encodeURIComponent(id)}`
 export const postPath = (id: string) => `/posts/${encodeURIComponent(id)}`
 export const hashtagPath = (tag: string) => `/hashtag/${encodeURIComponent(tag)}`
 
