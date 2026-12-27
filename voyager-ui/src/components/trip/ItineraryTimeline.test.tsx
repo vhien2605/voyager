@@ -46,7 +46,7 @@ const VIEW: ItineraryView = {
 }
 
 function renderTimeline(view = VIEW, canEdit = true) {
-  const handlers = { onAdd: vi.fn(), onEdit: vi.fn(), onRemove: vi.fn() }
+  const handlers = { onAdd: vi.fn(), onEdit: vi.fn(), onRemove: vi.fn(), onMove: vi.fn() }
   render(<ItineraryTimeline view={view} canEdit={canEdit} {...handlers} />)
   return handlers
 }

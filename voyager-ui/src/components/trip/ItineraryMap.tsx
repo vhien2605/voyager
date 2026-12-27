@@ -8,7 +8,7 @@ import type { ActivityView, ItineraryView } from '@/types/trip'
 import { decodePolyline, type LatLng } from '@/utils/polyline'
 
 /** Màu theo ngày khi xem cả chuyến. */
-export const DAY_COLOURS = ['#006194', '#c2410c', '#15803d', '#7c3aed', '#be123c', '#0e7490']
+const DAY_COLOURS = ['#006194', '#c2410c', '#15803d', '#7c3aed', '#be123c', '#0e7490']
 
 const ATTRIBUTION =
   '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'

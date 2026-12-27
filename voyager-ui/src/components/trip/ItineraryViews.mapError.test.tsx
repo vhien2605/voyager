@@ -14,7 +14,14 @@ describe('ItineraryViews when the map chunk fails', () => {
   it('says so and offers to try again', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     render(
-      <ItineraryViews view={TC011} canEdit onAdd={vi.fn()} onEdit={vi.fn()} onRemove={vi.fn()} />,
+      <ItineraryViews
+        view={TC011}
+        canEdit
+        onAdd={vi.fn()}
+        onEdit={vi.fn()}
+        onRemove={vi.fn()}
+        onMove={vi.fn()}
+      />,
     )
     fireEvent.click(screen.getByRole('tab', { name: 'Bản đồ' }))
     expect(await screen.findByText('Không tải được bản đồ.')).toBeTruthy()

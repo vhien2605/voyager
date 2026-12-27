@@ -2,7 +2,7 @@ import { Component, lazy, Suspense, useState, type ReactNode } from 'react'
 import { Button } from '@/components/common/Button'
 import { ItineraryCalendar } from '@/components/trip/ItineraryCalendar'
 import { ItineraryTimeline } from '@/components/trip/ItineraryTimeline'
-import type { ActivityView, ItineraryView } from '@/types/trip'
+import type { ActivityPatch, ActivityView, ItineraryView } from '@/types/trip'
 import { cn } from '@/utils/cn'
 
 type Screen = 'timeline' | 'calendar' | 'map'
@@ -49,12 +49,15 @@ export function ItineraryViews({
   onAdd,
   onEdit,
   onRemove,
+  onMove,
 }: {
   view: ItineraryView
   canEdit: boolean
   onAdd: (dayIndex: number | null) => void
   onEdit: (activity: ActivityView) => void
   onRemove: (activity: ActivityView) => void
+  /** Kéo thả hoặc nút chuyển (FR-010): một lệnh sửa Activity. */
+  onMove: (activity: ActivityView, patch: ActivityPatch) => void
 }) {
   const [screen, setScreen] = useState<Screen>('timeline')
   const [day, setDay] = useState<number | 'ALL'>(1)
@@ -95,9 +98,12 @@ export function ItineraryViews({
           onAdd={onAdd}
           onEdit={onEdit}
           onRemove={onRemove}
+          onMove={onMove}
         />
       )}
-      {screen === 'calendar' && <ItineraryCalendar view={view} canEdit={canEdit} onEdit={onEdit} />}
+      {screen === 'calendar' && (
+        <ItineraryCalendar view={view} canEdit={canEdit} onEdit={onEdit} onMove={onMove} />
+      )}
       {screen === 'map' &&
         (view.days.length === 0 ? (
           <p className="rounded-2xl bg-pc px-4 py-2.5 text-sm text-ink">

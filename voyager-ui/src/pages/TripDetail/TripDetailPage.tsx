@@ -14,6 +14,7 @@ import { activityPatch } from '@/utils/itineraryFormat'
 import { tripService } from '@/services/tripService'
 import type { ApiError } from '@/types/api'
 import type {
+  ActivityPatch,
   ActivityView,
   DestinationInput,
   ItineraryView,
@@ -31,6 +32,7 @@ type ActivityOpen =
   { mode: 'add'; day: number | null } | { mode: 'edit' | 'remove'; activity: ActivityView }
 
 const STALE = 'Chuyến đi vừa được người khác sửa. Đã tải lại bản mới nhất, hãy thử lại.'
+const ITINERARY_STALE = 'Lịch trình vừa được người khác sửa. Đã tải lại bản mới nhất, hãy thử lại.'
 const NEEDS = 'Cần đặt ngày và ít nhất một hoạt động đã xếp ngày để xác nhận chuyến đi.'
 
 const sameDestinations = (a: DestinationInput[], b: DestinationInput[]) =>
@@ -173,6 +175,19 @@ export function TripDetailPage() {
     }
   }
 
+  /** Kéo thả hoặc nút chuyển (FR-010): một PATCH; 412 thì tải lại lịch trình và báo. */
+  async function moveActivity(activity: ActivityView, patch: ActivityPatch) {
+    setNotice(undefined)
+    try {
+      showItinerary(await tripService.updateActivity(shown.id, shown.revision, activity.id, patch))
+    } catch (error) {
+      if (isStale(error)) {
+        reloadStale()
+        setNotice(ITINERARY_STALE)
+      } else setNotice('Chưa chuyển được hoạt động. Thử lại sau.')
+    }
+  }
+
   /** Việc trong hộp hỏi lại: 412 thì tải lại thay vì báo lỗi trong hộp. */
   const guarded = (work: () => Promise<void>) => async () => {
     try {
@@ -291,6 +306,7 @@ export function TripDetailPage() {
               onAdd={(day) => setActivityOpen({ mode: 'add', day })}
               onEdit={(activity) => setActivityOpen({ mode: 'edit', activity })}
               onRemove={(activity) => setActivityOpen({ mode: 'remove', activity })}
+              onMove={(activity, patch) => void moveActivity(activity, patch)}
             />
           ) : itinerary.failed ? (
             <p role="alert" className="text-sm text-danger">

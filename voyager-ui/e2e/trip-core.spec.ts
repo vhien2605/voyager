@@ -88,7 +88,7 @@ test.describe('trip-core', () => {
     const items = day1.getByRole('listitem')
     await expect(items).toHaveCount(4)
     await expect(items.nth(0)).toContainText('Chùa Cầu')
-    await expect(items.nth(0)).toContainText(/^08:00–/)
+    await expect(items.nth(0)).toContainText(/08:00–\d{2}:\d{2}/)
     await expect(items.nth(1)).toHaveText(/Di chuyển 15 phút · 5 km$/)
     await expect(items.nth(2)).toContainText('Phố cổ Hội An')
     await expect(items.nth(3)).toContainText('Ăn trưa')

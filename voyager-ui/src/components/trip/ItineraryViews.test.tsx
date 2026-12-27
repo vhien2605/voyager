@@ -5,7 +5,7 @@ import { ItineraryViews } from '@/components/trip/ItineraryViews'
 import { TC011 } from '@/components/trip/itineraryFixture'
 
 function renderViews(view = TC011) {
-  const props = { onAdd: vi.fn(), onEdit: vi.fn(), onRemove: vi.fn() }
+  const props = { onAdd: vi.fn(), onEdit: vi.fn(), onRemove: vi.fn(), onMove: vi.fn() }
   render(
     <MemoryRouter>
       <ItineraryViews view={view} canEdit {...props} />
