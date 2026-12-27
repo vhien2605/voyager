@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import vt.voyager.community_service.domain.value.ReactionKind;
 import vt.voyager.community_service.domain.aggregate.Comment;
 import vt.voyager.community_service.domain.exception.CommentVersionConflictException;
+import vt.voyager.community_service.domain.exception.NotCommentAuthorException;
 import vt.voyager.community_service.domain.value.CommentId;
 import vt.voyager.community_service.domain.value.PostId;
 import vt.voyager.community_service.domain.value.ReactionCounts;
@@ -63,6 +64,15 @@ class CommentTest {
     assertThat(comment.replyCount()).isZero();
     assertThat(comment.reactions()).isEqualTo(ReactionCounts.NONE);
     assertThat(comment.revision()).isZero();
+  }
+
+  @Test
+  void onlyTheWriterPassesTheAuthorCheck() {
+    var comment = root("chào");
+
+    comment.requireAuthor(new UserId(writer.value()));
+    assertThatThrownBy(() -> comment.requireAuthor(new UserId(UUID.randomUUID())))
+        .isInstanceOf(NotCommentAuthorException.class);
   }
 
   @Test

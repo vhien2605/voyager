@@ -3,6 +3,7 @@ package vt.voyager.community_service.domain.aggregate;
 import java.time.Instant;
 import java.util.UUID;
 import vt.voyager.community_service.domain.exception.CommentVersionConflictException;
+import vt.voyager.community_service.domain.exception.NotCommentAuthorException;
 import vt.voyager.community_service.domain.value.CommentId;
 import vt.voyager.community_service.domain.value.PostId;
 import vt.voyager.community_service.domain.value.ReactionCounts;
@@ -108,6 +109,13 @@ public class Comment implements Aggregate<CommentId> {
         replyCount,
         reactions,
         revision);
+  }
+
+  /** Chỉ người viết sửa được bình luận của mình. */
+  public void requireAuthor(UserId user) {
+    if (!authorId.equals(user)) {
+      throw new NotCommentAuthorException();
+    }
   }
 
   /** Người sửa đọc bản cũ thì từ chối, trước khi đụng tới bất cứ gì của bình luận. */
