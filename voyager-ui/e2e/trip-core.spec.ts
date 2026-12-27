@@ -14,13 +14,30 @@ function dayFromToday(days: number) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
 }
 const shown = (iso: string) => iso.split('-').reverse().join('/')
+/** Ảnh PNG 1×1 trả thay tile OpenStreetMap (TC-018: e2e không tải tile thật). */
+const TILE = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
+  'base64',
+)
 
 test.describe('trip-core', () => {
-  test('TC-019 (bước 1–3, 5) lập chuyến đi Hội An 2 ngày, xếp lịch có đoạn di chuyển và xác nhận', async ({
+  test('TC-019 lập chuyến đi Hội An 2 ngày, xếp lịch, xem ba màn và xác nhận', async ({
     browser,
   }) => {
     const lan = await newPerson(browser, 'Lan')
     const page = lan.page
+    // TC-018 bước 2: tile đi vào page.route; mọi request ra ngoài khác làm test fail.
+    let tiles = 0
+    const outside: string[] = []
+    page.on('request', (request) => {
+      const host = new URL(request.url()).hostname
+      if (!['localhost', '127.0.0.1', 'tile.openstreetmap.org'].includes(host))
+        outside.push(request.url())
+    })
+    await page.route('https://tile.openstreetmap.org/**', (route) => {
+      tiles++
+      return route.fulfill({ status: 200, contentType: 'image/png', body: TILE })
+    })
     const start = dayFromToday(30)
     const end = dayFromToday(31)
 
@@ -77,6 +94,16 @@ test.describe('trip-core', () => {
     await expect(items.nth(3)).toContainText('Ăn trưa')
     await expect(page.getByText('3 hoạt động · Di chuyển 15 phút · 5 km')).toBeVisible()
 
+    // Bước 4: Lịch và Bản đồ đọc cùng lịch trình.
+    const screens = page.getByRole('tablist', { name: 'Màn lịch trình' })
+    await screens.getByRole('tab', { name: 'Lịch' }).click()
+    await expect(page.getByRole('button', { name: /^Chùa Cầu 08:00–/ })).toBeVisible()
+    await screens.getByRole('tab', { name: 'Bản đồ' }).click()
+    await expect(page.locator('.leaflet-marker-icon')).toHaveCount(2)
+    await expect(page.getByText('© OpenStreetMap contributors')).toBeVisible()
+    await expect.poll(() => tiles).toBeGreaterThan(0)
+    await screens.getByRole('tab', { name: 'Timeline' }).click()
+
     // Bước 5: có ngày và hoạt động đã xếp ngày thì xác nhận được.
     const status = page.getByRole('status', { name: 'Trạng thái' })
     await page.getByRole('button', { name: 'Lên kế hoạch' }).click()
@@ -88,6 +115,7 @@ test.describe('trip-core', () => {
     const card = page.getByRole('link', { name: /Hội An 2 ngày/ })
     await expect(card).toContainText('Đã xác nhận')
     await expect(card).toContainText('Chủ chuyến đi')
+    expect(outside).toEqual([])
   })
 
   test('TC-003 người ngoài mở link chuyến đi thấy "Không tìm thấy"', async ({ browser }) => {

@@ -5,6 +5,7 @@ import {
   activityCountLabel,
   formatDayHeading,
   formatDistance,
+  formatDuration,
   formatTravelTime,
   legLabel,
   warningLabel,
@@ -38,7 +39,7 @@ export function ItineraryTimeline({
       </p>
       {view.days.length === 0 && (
         <p className="rounded-2xl bg-pc px-4 py-2.5 text-sm text-ink">
-          Đặt ngày cho chuyến đi để xếp lịch theo ngày.
+          Đặt ngày cho chuyến đi để xếp lịch
         </p>
       )}
       {view.days.map((day) => (
@@ -46,6 +47,7 @@ export function ItineraryTimeline({
           key={day.index}
           label={`Ngày ${day.index} · ${formatDayHeading(day.date)}`}
           extra={day.warningCount > 0 ? `${day.warningCount} cảnh báo` : undefined}
+          summary={daySummary(day.activities.length, day.legs)}
           activities={day.activities}
           legs={day.legs}
           onAdd={() => onAdd(day.index)}
@@ -62,9 +64,18 @@ export function ItineraryTimeline({
   )
 }
 
+/** Tóm tắt một ngày (FR-011): "3 hoạt động · Di chuyển 0h37". */
+function daySummary(count: number, legs: TravelLeg[]) {
+  const seconds = legs.reduce((sum, l) => sum + l.durationSeconds, 0)
+  return count === 0
+    ? undefined
+    : activityCountLabel(count) + (seconds > 0 ? ` · Di chuyển ${formatDuration(seconds)}` : '')
+}
+
 function Group({
   label,
   extra,
+  summary,
   activities,
   legs = [],
   canEdit,
@@ -74,6 +85,7 @@ function Group({
 }: {
   label: string
   extra?: string
+  summary?: string
   activities: ActivityView[]
   /** Đoạn di chuyển, hiện ngay sau thẻ xuất phát (FR-011); đoạn bằng 0 thì không hiện. */
   legs?: TravelLeg[]
@@ -93,6 +105,7 @@ function Group({
             </span>
           )}
         </h3>
+        {summary && <p className="text-xs text-ink-2 sm:order-last sm:w-full">{summary}</p>}
         {canEdit && (
           <Button variant="ghost" className="h-8 px-3 text-sm" onClick={onAdd}>
             + Thêm hoạt động

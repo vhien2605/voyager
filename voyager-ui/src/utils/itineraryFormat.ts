@@ -37,6 +37,12 @@ export function formatTravelTime(seconds: number) {
   return rest ? `${hours} giờ ${rest} phút` : `${hours} giờ`
 }
 
+/** Tổng di chuyển của một ngày: giây → "0h37" (FR-011), làm tròn lên phút. */
+export function formatDuration(seconds: number) {
+  const minutes = Math.ceil(seconds / 60)
+  return `${Math.floor(minutes / 60)}h${String(minutes % 60).padStart(2, '0')}`
+}
+
 export const formatDistance = (meters: number) =>
   meters < 1000 ? `${meters} m` : `${KM.format(meters / 1000)} km`
 

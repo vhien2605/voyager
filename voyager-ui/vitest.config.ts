@@ -49,6 +49,7 @@ export default defineConfig({
         'src/utils/tripFormat.ts',
         'src/utils/itineraryFormat.ts',
         'src/hooks/useItinerary.ts',
+        'src/utils/polyline.ts',
       ],
       thresholds: { lines: 90 },
     },

@@ -88,7 +88,7 @@ describe('ItineraryTimeline', () => {
 
   it('asks for dates and offers no changes to a viewer', () => {
     renderTimeline({ ...VIEW, days: [] }, false)
-    expect(screen.getByText('Đặt ngày cho chuyến đi để xếp lịch theo ngày.')).toBeTruthy()
+    expect(screen.getByText('Đặt ngày cho chuyến đi để xếp lịch')).toBeTruthy()
     expect(screen.queryByRole('button')).toBeNull()
   })
 

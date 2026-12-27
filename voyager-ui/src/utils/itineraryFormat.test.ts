@@ -5,6 +5,7 @@ import {
   activityPatch,
   formatDayHeading,
   formatDistance,
+  formatDuration,
   formatTravelTime,
   legLabel,
   formatShortDay,
@@ -67,6 +68,8 @@ describe('itineraryFormat', () => {
     expect(formatTravelTime(2221)).toBe('38 phút')
     expect(formatTravelTime(3600)).toBe('1 giờ')
     expect(formatTravelTime(3900)).toBe('1 giờ 5 phút')
+    expect(formatDuration(2220)).toBe('0h37')
+    expect(formatDuration(3900)).toBe('1h05')
     expect(formatDistance(850)).toBe('850 m')
     expect(formatDistance(31400)).toBe('31,4 km')
     expect(formatDistance(5000)).toBe('5 km')

@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router'
 import { Button } from '@/components/common/Button'
 import { ConfirmDialog } from '@/components/common/ConfirmDialog'
 import { ActivityDialog, type ActivityFormValues } from '@/components/trip/ActivityDialog'
-import { ItineraryTimeline } from '@/components/trip/ItineraryTimeline'
+import { ItineraryViews } from '@/components/trip/ItineraryViews'
 import { StatusBar } from '@/components/trip/StatusBar'
 import { TripFormDialog } from '@/components/trip/TripFormDialog'
 import { PATHS } from '@/constants/paths'
@@ -285,7 +285,7 @@ export function TripDetailPage() {
           className="rounded-3xl bg-white p-5 shadow-soft"
         >
           {itinerary.view ? (
-            <ItineraryTimeline
+            <ItineraryViews
               view={itinerary.view}
               canEdit={canEdit}
               onAdd={(day) => setActivityOpen({ mode: 'add', day })}
