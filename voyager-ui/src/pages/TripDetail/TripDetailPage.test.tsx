@@ -20,6 +20,7 @@ vi.mock('@/services/tripService', () => ({
     listVersions: vi.fn(),
     saveVersion: vi.fn(),
     restoreVersion: vi.fn(),
+    copyTrip: vi.fn(),
   },
 }))
 vi.mock('@/services/placeService', () => ({ placeService: { searchPlaces: vi.fn() } }))
@@ -131,7 +132,7 @@ describe('TripDetailPage', () => {
     expect(screen.getByText('Hội An, Đà Nẵng')).toBeTruthy()
     expect(screen.getByText('Văn hoá, Thiên nhiên · săn mây')).toBeTruthy()
     expect(screen.getByText('Đi cùng gia đình')).toBeTruthy()
-    expect(document.title).toBe('Hội An 2 ngày · Voyager')
+    await waitFor(() => expect(document.title).toBe('Hội An 2 ngày · Voyager'))
     // Lịch trình là tab mặc định; chưa có hoạt động.
     expect(screen.getByRole('tab', { name: 'Lịch trình' }).getAttribute('aria-selected')).toBe(
       'true',
@@ -536,5 +537,65 @@ describe('TripDetailPage', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Lưu phiên bản' }))
     await waitFor(() => expect(getTrip).toHaveBeenCalledTimes(2))
     expect(getItinerary).toHaveBeenCalledTimes(2)
+  })
+
+  it('copies the trip and opens the copy', async () => {
+    getTrip
+      .mockResolvedValueOnce(TRIP)
+      .mockResolvedValue({ ...TRIP, id: 't2', name: 'Hội An 2 ngày (bản sao)' })
+    getItinerary.mockResolvedValue(EMPTY)
+    vi.mocked(tripService.copyTrip).mockResolvedValue({ ...TRIP, id: 't2' })
+    renderPage()
+    await screen.findByRole('heading', { name: 'Hội An 2 ngày' })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sao chép' }))
+
+    expect(await screen.findByRole('heading', { name: 'Hội An 2 ngày (bản sao)' })).toBeTruthy()
+    expect(tripService.copyTrip).toHaveBeenCalledWith('t1')
+    expect(getTrip).toHaveBeenLastCalledWith('t2')
+  })
+
+  it('says when the copy fails', async () => {
+    getTrip.mockResolvedValue({ ...TRIP, myRole: 'VIEWER', status: 'COMPLETED' })
+    getItinerary.mockResolvedValue(EMPTY)
+    vi.mocked(tripService.copyTrip).mockRejectedValue({ status: 503, message: 'x' })
+    renderPage()
+    await screen.findByRole('heading', { name: 'Hội An 2 ngày' })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sao chép' }))
+
+    expect((await screen.findByRole('alert')).textContent).toContain('Chưa sao chép được chuyến đi')
+  })
+
+  it('shows the cover photo with its attribution', async () => {
+    getTrip.mockResolvedValue({
+      ...TRIP,
+      cover: {
+        thumbnailUrl: 'https://cdn/t.jpg',
+        displayUrl: 'https://cdn/d.jpg',
+        author: 'Nguyễn A',
+        license: 'CC BY-SA 4.0',
+        licenseUrl: null,
+        sourceUrl: 'https://commons/x',
+      },
+    })
+    getItinerary.mockResolvedValue(EMPTY)
+    renderPage()
+    await screen.findByRole('heading', { name: 'Hội An 2 ngày' })
+
+    const figure = screen.getByRole('figure', { name: /Ảnh bìa/ })
+    expect(figure.querySelector('img')?.getAttribute('src')).toBe('https://cdn/d.jpg')
+    expect(figure.textContent).toContain('Ảnh: Nguyễn A, CC BY-SA 4.0')
+    expect(within(figure).getByRole('link', { name: 'Nguồn ảnh' }).getAttribute('href')).toBe(
+      'https://commons/x',
+    )
+  })
+
+  it('has no cover figure without a photo', async () => {
+    getTrip.mockResolvedValue(TRIP)
+    getItinerary.mockResolvedValue(EMPTY)
+    renderPage()
+    await screen.findByRole('heading', { name: 'Hội An 2 ngày' })
+    expect(screen.queryByRole('figure')).toBeNull()
   })
 })

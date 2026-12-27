@@ -22,6 +22,8 @@ public record TripDetails(
     Set<TripGoal> goals,
     String goalNote) {
   public static final int MAX_DAYS = 30;
+  public static final int MAX_NAME = 120;
+  public static final String COPY_SUFFIX = " (bản sao)";
   public static final long MAX_BUDGET = 100_000_000_000L;
 
   public TripDetails {
@@ -39,7 +41,7 @@ public record TripDetails(
       List<String> goals,
       String goalNote) {
     var errors = new ArrayList<FieldError>();
-    String cleanName = UserText.required("name", name, 120, errors);
+    String cleanName = UserText.required("name", name, MAX_NAME, errors);
     String cleanDescription = UserText.optional("description", description, 2000, true, errors);
     String cleanGoalNote = UserText.optional("goalNote", goalNote, 500, true, errors);
     if ((startDate == null) != (endDate == null)) {
@@ -75,6 +77,27 @@ public record TripDetails(
   }
 
   /** Số ngày của lịch trình; 0 khi chưa có ngày. */
+  /**
+   * FR-017: thông tin của bản sao. Tên thêm " (bản sao)"; quá 120 ký tự thì cắt phần tên gốc, để
+   * hậu tố luôn còn nguyên.
+   */
+  public TripDetails asCopy() {
+    int keep = MAX_NAME - COPY_SUFFIX.length();
+    String base =
+        name.codePointCount(0, name.length()) > keep
+            ? name.substring(0, name.offsetByCodePoints(0, keep))
+            : name;
+    return new TripDetails(
+        base + COPY_SUFFIX,
+        description,
+        startDate,
+        endDate,
+        travelers,
+        budgetVnd,
+        goals,
+        goalNote);
+  }
+
   public int dayCount() {
     return startDate == null ? 0 : (int) ChronoUnit.DAYS.between(startDate, endDate) + 1;
   }

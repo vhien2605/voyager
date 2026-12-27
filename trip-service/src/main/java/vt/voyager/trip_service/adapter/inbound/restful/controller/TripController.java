@@ -49,6 +49,16 @@ public class TripController {
         .body(trip);
   }
 
+  /** FR-017: bản sao là Trip nháp mới của người gọi. */
+  @PostMapping("/{tripId}/copy")
+  ResponseEntity<TripDetailResponse> copy(
+      @AuthenticationPrincipal Jwt jwt, @PathVariable UUID tripId) {
+    var trip = trips.copy(user(jwt), tripId);
+    return ResponseEntity.created(URI.create("/api/trips/" + trip.id()))
+        .header(HttpHeaders.ETAG, Revisions.etag(trip.revision()))
+        .body(trip);
+  }
+
   @GetMapping
   TripPageResponse list(
       @AuthenticationPrincipal Jwt jwt,

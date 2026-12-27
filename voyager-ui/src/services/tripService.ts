@@ -35,6 +35,8 @@ export const tripService = {
     (await http.get<TripPage>('/trips', { params: { tab, page } })).data,
   getTrip: async (id: string) => (await http.get<TripDetail>(tripUrl(id))).data,
   createTrip: async (input: TripInput) => (await http.post<TripDetail>('/trips', input)).data,
+  /** FR-017: bản sao là Trip nháp mới của người gọi. */
+  copyTrip: async (id: string) => (await http.post<TripDetail>(`${tripUrl(id)}/copy`)).data,
   updateTrip: async (id: string, revision: number, patch: TripPatch) =>
     (await http.patch<TripDetail>(tripUrl(id), patch, ifMatch(revision))).data,
   replaceDestinations: async (id: string, revision: number, destinations: DestinationInput[]) =>

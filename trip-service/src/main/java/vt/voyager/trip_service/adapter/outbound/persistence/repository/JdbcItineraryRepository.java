@@ -2,9 +2,11 @@ package vt.voyager.trip_service.adapter.outbound.persistence.repository;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.Instant;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -13,6 +15,7 @@ import vt.voyager.trip_service.adapter.outbound.persistence.converter.OpeningHou
 import vt.voyager.trip_service.domain.aggregate.Activity;
 import vt.voyager.trip_service.domain.aggregate.Itinerary;
 import vt.voyager.trip_service.domain.repository.ItineraryRepository;
+import vt.voyager.trip_service.domain.repository.PlaceSnapshotRepository;
 import vt.voyager.trip_service.domain.value.ActivityKind;
 import vt.voyager.trip_service.domain.value.Photo;
 import vt.voyager.trip_service.domain.value.PlaceSnapshot;
@@ -22,7 +25,7 @@ import vt.voyager.trip_service.domain.value.PlaceSnapshot;
  * mọi dòng của Trip; unique {@code (trip_id, day_key, position)} kiểm lúc commit.
  */
 @Repository
-public class JdbcItineraryRepository implements ItineraryRepository {
+public class JdbcItineraryRepository implements ItineraryRepository, PlaceSnapshotRepository {
   private final JdbcClient jdbc;
   private final JsonMapper json;
 
@@ -89,6 +92,62 @@ public class JdbcItineraryRepository implements ItineraryRepository {
                   : OffsetDateTime.ofInstant(p.refreshedAt(), ZoneOffset.UTC))
           .update();
     }
+  }
+
+  @Override
+  public List<UUID> stale(Instant olderThan, int limit) {
+    return jdbc.sql(
+            """
+            select place_id from itinerary_activities
+             where kind = 'PLACE'
+             group by place_id
+            having min(coalesce(place_refreshed_at, '-infinity')) < :before
+             order by min(coalesce(place_refreshed_at, '-infinity')), place_id
+             limit :limit
+            """)
+        .param("before", utc(olderThan))
+        .param("limit", limit)
+        .query(UUID.class)
+        .list();
+  }
+
+  @Override
+  public void refresh(PlaceSnapshot p, Instant now) {
+    jdbc.sql(
+            """
+            update itinerary_activities
+               set place_name = :name, place_categories = cast(:categories as text[]),
+                   place_lat = :lat, place_lng = :lng, place_opening = cast(:opening as jsonb),
+                   place_duration_min = :duration, place_photo = cast(:photo as jsonb),
+                   place_missing = false, place_refreshed_at = :now
+             where kind = 'PLACE' and place_id = :placeId
+            """)
+        .param("name", p.name())
+        .param("categories", SqlArrays.literal(p.categories()))
+        .param("lat", p.latitude())
+        .param("lng", p.longitude())
+        .param("opening", json.writeValueAsString(OpeningHoursJson.of(p.openingHours())))
+        .param("duration", p.suggestedDurationMinutes())
+        .param("photo", p.photo() == null ? null : json.writeValueAsString(p.photo()))
+        .param("now", utc(now))
+        .param("placeId", p.placeId())
+        .update();
+  }
+
+  @Override
+  public void markMissing(UUID placeId, Instant now) {
+    jdbc.sql(
+            """
+            update itinerary_activities set place_missing = true, place_refreshed_at = :now
+             where kind = 'PLACE' and place_id = :placeId
+            """)
+        .param("now", utc(now))
+        .param("placeId", placeId)
+        .update();
+  }
+
+  private static OffsetDateTime utc(Instant at) {
+    return OffsetDateTime.ofInstant(at, ZoneOffset.UTC);
   }
 
   private Activity activity(ResultSet rs) throws SQLException {

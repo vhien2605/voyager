@@ -29,6 +29,7 @@ eureka-server/  Service registry
 api-gateway/    Spring Cloud Gateway: JWT, CORS, thu hồi phiên
 user-service/   Hồ sơ người dùng (domain, application, adapter)
 place-service/  Danh mục địa điểm công khai: tìm kiếm, chi tiết (domain, application, adapter)
+trip-service/   Chuyến đi, lịch trình, thành viên và phiên bản (domain, application, adapter)
 media-worker/   Xử lý ảnh đại diện và ảnh trong tin nhắn (domain, application, adapter)
 notification-service/  Chuông thông báo (domain, application, adapter)
 community-service/     Bài viết, bình luận, bảng tin trộn, tìm bài, kiểm duyệt (domain, application, adapter)
@@ -47,13 +48,14 @@ cd infra && cp .env.example .env    # điền mười lăm mật khẩu/secret t
 docker compose up -d && cd ..
 ```
 
-Sau đó mở mười terminal ở thư mục gốc của repo, mỗi terminal chạy một dòng:
+Sau đó mở mười một terminal ở thư mục gốc của repo, mỗi terminal chạy một dòng:
 
 ```bash
 cd eureka-server && ./mvnw spring-boot:run
 cd api-gateway && ./mvnw spring-boot:run
 cd user-service && set -a && . ../infra/.env && set +a && SPRING_PROFILES_ACTIVE=development ./mvnw spring-boot:run
 cd place-service && set -a && . ../infra/.env && set +a && ./mvnw spring-boot:run    # cổng 8084
+cd trip-service && set -a && . ../infra/.env && set +a && ./mvnw spring-boot:run    # cổng 8087
 cd media-worker && set -a && . ../infra/.env && set +a && ./mvnw spring-boot:run
 cd notification-service && set -a && . ../infra/.env && set +a && ./mvnw spring-boot:run
 cd community-service && set -a && . ../infra/.env && set +a && ./mvnw spring-boot:run
@@ -140,13 +142,39 @@ Nạp lại một tỉnh không tạo trùng: địa điểm đã có được c
 
 Dữ liệu © OpenStreetMap contributors, giấy phép ODbL. Ảnh lấy từ Wikimedia Commons, kèm tác giả và giấy phép của từng ảnh. Nếu chia sẻ bản sao DB cho người khác, phải giữ ghi công và giấy phép này.
 
+### Chuyến đi
+
+trip-service giữ chuyến đi, lịch trình, thành viên và phiên bản trong database riêng `postgres-trip` (cổng `127.0.0.1:5438`). Điểm đến và địa điểm lấy từ place-service; tên bạn bè và người được mời lấy từ user-service.
+
+Hai biến bắt buộc trong `infra/.env`:
+
+- `TRIP_DB_PASSWORD`: mật khẩu database của trip-service. Thiếu thì `docker compose` báo lỗi có tên biến.
+- `KEYCLOAK_TRIP_CLIENT_SECRET`: secret của client `trip-service` trên Keycloak. Client này dùng client credentials để đọc danh sách bạn bè (scope `social.internal.read`). Keycloak chỉ tạo client khi tạo container mới, xem ghi chú về realm ở trên.
+
+Biến tuỳ chọn khi chạy trip-service:
+
+- `VOYAGER_ROUTING_OSRM_URL`: địa chỉ OSRM để tính thời gian di chuyển giữa các hoạt động. Không đặt thì trip-service ước tính theo đường chim bay (hệ số 1,4, 35 km/h), và lịch trình ghi rõ là ước tính.
+- `KEYCLOAK_URL`, `VOYAGER_PLACE_SERVICE_URL`, `VOYAGER_USER_SERVICE_URL`: chỉ đổi khi không chạy theo mặc định ở máy.
+
+Dựng OSRM cho toàn Việt Nam (một lần, hoặc khi muốn cập nhật bản đồ):
+
+```bash
+node infra/osrm/prepare.mjs     # dùng lại file OSM của job nạp địa điểm nếu có, không thì tải từ Geofabrik
+docker compose -f infra/compose.yaml --profile routing up -d osrm    # cổng 127.0.0.1:5000
+VOYAGER_ROUTING_OSRM_URL=http://127.0.0.1:5000    # đặt cho trip-service rồi chạy lại
+```
+
+OSRM nằm trong profile `routing` nên `docker compose up -d` thường không bật nó. Khi OSRM ngừng, trip-service tự chuyển sang ước tính.
+
+Mỗi 30 phút trip-service làm mới tên, giờ mở cửa và ảnh của địa điểm trong lịch trình nếu bản đã lưu cũ hơn 24 giờ (tối đa 50 địa điểm mỗi lượt). Địa điểm đã bị xoá khỏi danh mục vẫn ở lại lịch trình, kèm dòng "không còn trong danh mục".
+
 ## Kiểm thử
 
 ```bash
 ./mvnw verify                         # trong từng service; cần Docker
 cd voyager-ui && npm test             # unit test
 npx playwright install chromium       # một lần
-npm run e2e                           # cần hạ tầng và chín service Java ở trên đang chạy; nạp infra/.env để thử tài khoản mẫu
+npm run e2e                           # cần hạ tầng và mười service Java ở trên đang chạy; nạp infra/.env để thử tài khoản mẫu
 ```
 
 ### End-to-end (Playwright)

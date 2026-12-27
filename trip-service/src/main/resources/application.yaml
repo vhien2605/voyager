@@ -38,6 +38,9 @@ voyager:
     # Tên service trên Eureka; loadbalancer đổi sang địa chỉ thật.
     base-url: ${VOYAGER_PLACE_SERVICE_URL:http://place-service}
     regions-ttl: 1h
+  place-refresh:
+    # FR-016: làm mới Place Snapshot cũ hơn 24 giờ, mỗi lần tối đa 50 Place.
+    interval: PT30M
   routing:
     # OSRM tự host (ADR-031); rỗng thì chỉ ước tính.
     osrm-url: ${VOYAGER_ROUTING_OSRM_URL:}

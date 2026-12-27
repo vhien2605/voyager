@@ -142,6 +142,34 @@ public class TripUseCase {
   }
 
   /**
+   * FR-017: mọi thành viên sao chép được, kể cả Trip đã xong hay đã huỷ. Bản sao là Trip nháp mới
+   * của người gọi, cùng thông tin, điểm đến và Activity (id mới, giữ Place Snapshot).
+   */
+  public TripView copy(UUID user, UUID tripId) {
+    UUID copyId = UUID.randomUUID();
+    tx.inTransaction(
+        () -> {
+          Trip source = load(tripId);
+          source.require(user, TripAction.COPY);
+          Trip copy =
+              Trip.create(
+                  copyId,
+                  user,
+                  source.details().asCopy(),
+                  source.destinations(),
+                  clock.instant());
+          Itinerary itinerary = Itinerary.restore(copyId, List.of());
+          itinerary.restoreFrom(
+              itineraries.load(tripId).snapshot(source.destinations()),
+              copy.details().dayCount());
+          trips.create(copy);
+          itineraries.save(itinerary);
+          return null;
+        });
+    return get(user, copyId);
+  }
+
+  /**
    * Khung chung của lệnh ghi: quyền (404/403) → Revision (412) → luật của aggregate → lưu có điều
    * kiện Revision, tất cả trong một transaction.
    */

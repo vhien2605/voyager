@@ -8,7 +8,7 @@ import { ItineraryViews } from '@/components/trip/ItineraryViews'
 import { StatusBar } from '@/components/trip/StatusBar'
 import { TripFormDialog } from '@/components/trip/TripFormDialog'
 import { VersionPanel } from '@/components/trip/VersionPanel'
-import { PATHS } from '@/constants/paths'
+import { PATHS, tripPath } from '@/constants/paths'
 import { TRIP_GOALS } from '@/constants/trips'
 import { useAuth } from '@/hooks/useAuth'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
@@ -112,6 +112,21 @@ export function TripDetailPage() {
     setNotice(STALE)
     itinerary.reload()
     reload()
+  }
+
+  /** FR-017: mọi thành viên sao chép được; mở bản sao vừa tạo. */
+  async function copy() {
+    if (busy) return
+    setBusy(true)
+    setNotice(undefined)
+    try {
+      const created = await tripService.copyTrip(tripId)
+      navigate(tripPath(created.id))
+    } catch {
+      setNotice('Chưa sao chép được chuyến đi. Thử lại sau.')
+    } finally {
+      setBusy(false)
+    }
   }
 
   async function move(target: TripStatus) {
@@ -231,10 +246,42 @@ export function TripDetailPage() {
       <Link to={PATHS.trips} className="text-sm font-semibold text-primary hover:underline">
         ← Chuyến đi của tôi
       </Link>
-      <header className="space-y-3 rounded-3xl bg-white p-5 shadow-soft">
+      <header className="space-y-3 overflow-hidden rounded-3xl bg-white p-5 shadow-soft">
+        {trip.cover && (
+          <figure aria-label={`Ảnh bìa của ${trip.name}`} className="-mx-5 -mt-5">
+            <img src={trip.cover.displayUrl} alt="" className="h-48 w-full object-cover sm:h-64" />
+            <figcaption className="px-5 pt-2 text-xs text-ink-2">
+              Ảnh: {trip.cover.author},{' '}
+              {trip.cover.licenseUrl ? (
+                <a
+                  href={trip.cover.licenseUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="underline"
+                >
+                  {trip.cover.license}
+                </a>
+              ) : (
+                trip.cover.license
+              )}{' '}
+              ·{' '}
+              <a href={trip.cover.sourceUrl} target="_blank" rel="noreferrer" className="underline">
+                Nguồn ảnh
+              </a>
+            </figcaption>
+          </figure>
+        )}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="font-display text-2xl font-bold text-ink">{trip.name}</h1>
           <div className="flex gap-2">
+            <Button
+              variant="outline"
+              className="h-8 px-3.5"
+              aria-disabled={busy}
+              onClick={() => void copy()}
+            >
+              Sao chép
+            </Button>
             {canEdit && (
               <Button variant="outline" className="h-8 px-3.5" onClick={() => setOpen('edit')}>
                 Sửa

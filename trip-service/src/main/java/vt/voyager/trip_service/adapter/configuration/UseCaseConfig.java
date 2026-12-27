@@ -14,12 +14,14 @@ import vt.voyager.trip_service.application.usecase.MembershipUseCase;
 import vt.voyager.trip_service.domain.port.SocialGraph;
 import vt.voyager.trip_service.domain.port.UserDirectory;
 import vt.voyager.trip_service.domain.repository.MembershipRepository;
+import vt.voyager.trip_service.domain.repository.PlaceSnapshotRepository;
 import vt.voyager.trip_service.adapter.outbound.client.EstimatedRoutePlanner;
 import vt.voyager.trip_service.adapter.outbound.client.FallbackRoutePlanner;
 import vt.voyager.trip_service.adapter.outbound.client.HttpPlaceDirectory;
 import vt.voyager.trip_service.adapter.outbound.client.OsrmRoutePlanner;
 import vt.voyager.trip_service.adapter.outbound.client.HttpRegionDirectory;
 import vt.voyager.trip_service.application.usecase.ItineraryUseCase;
+import vt.voyager.trip_service.application.usecase.PlaceSnapshotRefreshUseCase;
 import vt.voyager.trip_service.application.usecase.TripLifecycleUseCase;
 import vt.voyager.trip_service.application.usecase.TripUseCase;
 import vt.voyager.trip_service.application.usecase.VersionUseCase;
@@ -138,6 +140,12 @@ public class UseCaseConfig {
       TransactionRunner tx,
       Clock clock) {
     return new VersionUseCase(trips, itineraries, versions, views, tx, clock);
+  }
+
+  @Bean
+  PlaceSnapshotRefreshUseCase placeSnapshotRefreshUseCase(
+      PlaceDirectory places, PlaceSnapshotRepository snapshots, TransactionRunner tx, Clock clock) {
+    return new PlaceSnapshotRefreshUseCase(places, snapshots, tx, clock);
   }
 
   @Bean

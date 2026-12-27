@@ -170,4 +170,10 @@ describe('tripService', () => {
     await tripService.declineInvitation('i1')
     expect(post).toHaveBeenLastCalledWith('/trip-invitations/i1/decline')
   })
+
+  it('copies a trip', async () => {
+    post.mockResolvedValueOnce({ data: { id: 't2' } })
+    expect(await tripService.copyTrip('t/1')).toEqual({ id: 't2' })
+    expect(post).toHaveBeenLastCalledWith('/trips/t%2F1/copy')
+  })
 })

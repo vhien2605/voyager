@@ -34,10 +34,16 @@ grant_scope profile.ai.read ai-test
 
 # Client của service gọi API nội bộ. Tạo ở đây, không ở file import, để Keycloak đã có dữ liệu cũng nhận được.
 service_client() { # <client> <secret> <scope>...
-  if [ -z "$(id_of clients clientId "$1")" ]; then
+  local client_id
+  client_id="$(id_of clients clientId "$1")"
+  if [ -z "$client_id" ]; then
     "$kc" create clients -r voyager -s "clientId=$1" -s publicClient=false \
       -s serviceAccountsEnabled=true -s standardFlowEnabled=false -s directAccessGrantsEnabled=false \
       -s "secret=$2"
+  else
+    # Client đã có (Keycloak giữ dữ liệu cũ): đặt lại secret theo infra/.env để service xin được token.
+    "$kc" update "clients/$client_id" -r voyager -s "secret=$2"
+    echo "$1 đã cập nhật secret"
   fi
   local scope_name
   for scope_name in "${@:3}"; do

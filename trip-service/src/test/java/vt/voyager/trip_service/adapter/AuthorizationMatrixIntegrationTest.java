@@ -62,6 +62,7 @@ class AuthorizationMatrixIntegrationTest extends ApiTestSupport {
     table.put("PATCH member", Map.of(Role.O, 200, Role.E, 403, Role.V, 403));
     table.put("DELETE other member", Map.of(Role.O, 204, Role.E, 403, Role.V, 403));
     table.put("DELETE self (leave)", Map.of(Role.O, 409, Role.E, 204, Role.V, 204));
+    table.put("POST copy", Map.of(Role.O, 201, Role.E, 201, Role.V, 201));
     return table;
   }
 
@@ -121,6 +122,7 @@ class AuthorizationMatrixIntegrationTest extends ApiTestSupport {
                   who);
       case "DELETE self (leave)" ->
           (f, who) -> call("DELETE", trip(f) + "/members/" + who.id(), who);
+      case "POST copy" -> (f, who) -> call("POST", trip(f) + "/copy", who);
       default -> throw new IllegalArgumentException(name);
     };
   }

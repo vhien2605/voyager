@@ -50,6 +50,8 @@ import tools.jackson.databind.json.JsonMapper;
       "eureka.client.enabled=false",
       // Job vòng đời gọi tay trong test, theo Clock cố định (TC-005).
       "voyager.lifecycle.enabled=false",
+      // Job làm mới Place Snapshot cũng gọi tay (TC-016).
+      "voyager.place-refresh.enabled=false",
       "voyager.keycloak.client-secret=test-secret",
       "spring.datasource.hikari.minimum-idle=1",
       "spring.datasource.hikari.idle-timeout=10000"

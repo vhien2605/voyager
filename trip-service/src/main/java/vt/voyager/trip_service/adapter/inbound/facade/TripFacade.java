@@ -93,6 +93,10 @@ public class TripFacade {
         trips.create(user, details, destinations(request.destinations())), null);
   }
 
+  public TripDetailResponse copy(UUID user, UUID tripId) {
+    return TripResponses.detail(trips.copy(user, tripId), null);
+  }
+
   public TripDetailResponse get(UUID user, UUID tripId) {
     return TripResponses.detail(trips.get(user, tripId), null);
   }
