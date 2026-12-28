@@ -186,6 +186,7 @@ public class MediaRequestListener {
     return switch (source) {
       case "", "community-service" -> Requester.COMMUNITY_SERVICE;
       case "messaging-service" -> Requester.MESSAGING_SERVICE;
+      case "place-service" -> Requester.PLACE_SERVICE;
       default -> throw new IllegalArgumentException("source lạ");
     };
   }
