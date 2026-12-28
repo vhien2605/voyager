@@ -126,7 +126,9 @@ public class BellUseCase implements BellPort {
                     it.postId(),
                     it.commentId(),
                     it.contentKind() == null ? null : it.contentKind().name(),
-                    it.contentAt()))
+                    it.contentAt(),
+                    it.placeId(),
+                    it.placeName()))
         .toList();
   }
 

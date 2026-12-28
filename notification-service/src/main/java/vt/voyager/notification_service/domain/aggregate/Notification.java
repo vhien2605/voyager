@@ -24,7 +24,9 @@ public record Notification(
     UUID postId,
     UUID commentId,
     ContentKind contentKind,
-    Instant contentAt)
+    Instant contentAt,
+    UUID placeId,
+    String placeName)
     implements Aggregate<Long> {
 
   /** Người bị khoá không có trong danh bạ nên không hiện và không được đếm. */
@@ -38,6 +40,8 @@ public record Notification(
 
   /** Dòng báo nội dung bị gỡ không có người nhưng luôn hiện. */
   public boolean shownIn(Map<UserId, Person> directory) {
-    return kind == NotificationKind.CONTENT_REMOVED || visibleCount(directory) > 0;
+    return kind == NotificationKind.CONTENT_REMOVED
+        || kind == NotificationKind.REVIEW_REMOVED
+        || visibleCount(directory) > 0;
   }
 }

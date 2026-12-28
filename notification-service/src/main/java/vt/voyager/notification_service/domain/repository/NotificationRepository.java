@@ -32,6 +32,14 @@ public interface NotificationRepository extends Repository<Notification> {
   List<BellChange> addContentRemoved(
       UserId recipient, ContentKind kind, Instant contentAt, String sourceKey, Instant at);
 
+  List<BellChange> addReviewRemoved(
+      UserId recipient,
+      UUID placeId,
+      String placeName,
+      Instant reviewAt,
+      String sourceKey,
+      Instant at);
+
   List<BellChange> removeBySource(UserId recipient, String sourceKey);
 
   /** Rút một người khỏi mọi dòng, cả đã đọc, của một chỗ. */

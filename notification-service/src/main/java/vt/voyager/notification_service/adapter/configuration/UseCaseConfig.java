@@ -12,10 +12,12 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import vt.voyager.notification_service.application.port.inbound.BellPort;
 import vt.voyager.notification_service.application.port.inbound.RealtimePort;
+import vt.voyager.notification_service.application.port.inbound.ReviewEventPort;
 import vt.voyager.notification_service.application.port.inbound.SessionPort;
 import vt.voyager.notification_service.application.port.inbound.SocialEventPort;
 import vt.voyager.notification_service.application.usecase.BellUseCase;
 import vt.voyager.notification_service.application.usecase.RealtimeUseCase;
+import vt.voyager.notification_service.application.usecase.ReviewEventUseCase;
 import vt.voyager.notification_service.application.usecase.SessionUseCase;
 import vt.voyager.notification_service.application.usecase.SocialEventUseCase;
 import vt.voyager.notification_service.domain.port.PushPort;
@@ -63,6 +65,11 @@ public class UseCaseConfig {
       ActorMarkRepository marks,
       Clock clock) {
     return new PostEventUseCase(inbox, notifications, history, marks, clock);
+  }
+
+  @Bean
+  ReviewEventPort reviewEventPort(InboxRepository inbox, NotificationRepository notifications) {
+    return new ReviewEventUseCase(inbox, notifications);
   }
 
   @Bean

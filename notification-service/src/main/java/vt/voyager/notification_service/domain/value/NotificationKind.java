@@ -9,5 +9,6 @@ public enum NotificationKind {
   POST_COMMENT,
   COMMENT_REPLY,
   MENTION,
-  CONTENT_REMOVED
+  CONTENT_REMOVED,
+  REVIEW_REMOVED
 }
