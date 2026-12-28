@@ -14,6 +14,7 @@ import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import vt.voyager.place_service.adapter.inbound.facade.AccountLockFacade;
+import vt.voyager.place_service.adapter.inbound.facade.ReviewPhotoFacade;
 import vt.voyager.place_service.domain.value.PlaceCategory;
 
 /** TC-004, NFR-002: các cặp ghi đồng thời của viết, sửa, xoá. */
@@ -21,6 +22,7 @@ class ReviewRaceIntegrationTest extends ReviewTestSupport {
   private static final int ROUNDS = 10;
 
   @Autowired DataSource dataSource;
+  @Autowired ReviewPhotoFacade photos;
   @Autowired AccountLockFacade locks;
 
   @Test
@@ -116,6 +118,57 @@ class ReviewRaceIntegrationTest extends ReviewTestSupport {
       assertThat(outcomes.get(1)).isEqualTo("204");
       assertThat(count("select count(*) from reviews where id = ?::uuid", id)).isZero();
       assertRatingMatchesReviews(place);
+    }
+  }
+
+  /** Đếm yêu cầu xoá bằng trigger: relay có thể phát và xoá dòng outbox bất cứ lúc nào. */
+  @Test
+  void ketQuaAnhDungLucXoaDanhGia() {
+    jdbc.execute("create table outbox_log (type text, payload text)");
+    jdbc.execute(
+        "create function log_outbox() returns trigger language plpgsql as 'begin"
+            + " insert into outbox_log values (new.type, new.payload); return new; end'");
+    jdbc.execute(
+        "create trigger log_outbox after insert on outbox_events"
+            + " for each row execute function log_outbox()");
+    try {
+      var assets = new ArrayList<UUID>();
+      for (int round = 0; round < ROUNDS; round++) {
+        var author = member();
+        var id =
+            body(post(author, draft(place(PlaceCategory.HOTEL), HOTEL, 3))).path("id").asString();
+        var photo = UUID.randomUUID();
+        var asset = UUID.randomUUID();
+        assets.add(asset);
+        jdbc.update(
+            "insert into review_photos (id, owner_id, review_id, position, status, object_key,"
+                + " created_at, processing_at)"
+                + " values (?, ?, ?::uuid, 0, 'PROCESSING', 'review/thu', now(), now())",
+            photo, author.id(), id);
+        Callable<String> result =
+            () -> {
+              photos.ready(photo, asset, 8, 8);
+              return "xong";
+            };
+
+        assertThat(together(both(result, () -> outcome(delete(author, id)))))
+            .containsExactly("xong", "204");
+      }
+
+      assertThat(count("select count(*) from review_photos")).isZero();
+      for (var asset : assets) {
+        assertThat(
+                count(
+                    "select count(*) from outbox_log where type = 'media.delete.requested'"
+                        + " and payload like ?",
+                    "%" + asset + "%"))
+            .as(asset.toString())
+            .isOne();
+      }
+    } finally {
+      jdbc.execute("drop trigger log_outbox on outbox_events");
+      jdbc.execute("drop function log_outbox()");
+      jdbc.execute("drop table outbox_log");
     }
   }
 

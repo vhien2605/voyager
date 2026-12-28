@@ -5,7 +5,9 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import vt.voyager.place_service.application.dto.PreparedUploads;
 import vt.voyager.place_service.application.port.inbound.ReviewPhotoPort;
@@ -67,6 +69,12 @@ public class ReviewPhotoUseCase implements ReviewPhotoPort {
   @Override
   public List<ReviewPhoto> of(ReviewId reviewId) {
     return photos.findByReview(reviewId);
+  }
+
+  @Override
+  public Map<ReviewId, List<ReviewPhoto>> shownOf(List<ReviewId> reviewIds) {
+    return photos.findShown(reviewIds).stream()
+        .collect(Collectors.groupingBy(ReviewPhoto::reviewId));
   }
 
   @Override

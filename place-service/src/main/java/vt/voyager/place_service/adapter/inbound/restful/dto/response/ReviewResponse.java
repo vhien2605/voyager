@@ -16,14 +16,15 @@ public record ReviewResponse(
     String comment,
     List<String> tags,
     String visitedMonth,
-    List<Object> photos,
+    List<ReviewPhotoResponse> photos,
     int helpfulCount,
     Instant createdAt,
     Instant editedAt,
     // Vắng hẳn với khách; thành viên chưa bấm thì là null.
     @JsonInclude(JsonInclude.Include.NON_NULL) Optional<String> myVote) {
 
-  public static ReviewResponse from(Review review, Person author, boolean member) {
+  public static ReviewResponse from(
+      Review review, Person author, boolean member, List<ReviewPhotoResponse> photos) {
     var month = review.visitedMonth();
     return new ReviewResponse(
         review.id().value().toString(),
@@ -33,8 +34,7 @@ public record ReviewResponse(
         review.comment().value(),
         review.tags().values().stream().map(Enum::name).toList(),
         month == null ? null : month.value().toString(),
-        // Ảnh của đánh giá sẽ điền ở đây khi có nơi lưu ảnh.
-        List.of(),
+        photos,
         review.helpfulCount(),
         review.createdAt(),
         review.editedAt(),

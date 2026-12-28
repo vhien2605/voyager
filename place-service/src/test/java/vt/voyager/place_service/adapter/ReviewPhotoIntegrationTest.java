@@ -10,6 +10,8 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
+import java.sql.Connection;
+import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -18,11 +20,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.Callable;
+import java.util.function.BooleanSupplier;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
+import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.amqp.core.MessageBuilder;
 import org.springframework.amqp.rabbit.core.RabbitAdmin;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -41,7 +46,12 @@ import vt.voyager.place_service.domain.value.PhotoError;
 import vt.voyager.place_service.domain.value.PlaceCategory;
 
 /** TC-012: ảnh trong đánh giá, với RustFS và RabbitMQ thật; media-worker do test đóng vai. */
-@TestPropertySource(properties = "voyager.outbox.poll-interval=300ms")
+@TestPropertySource(
+    properties = {
+      "voyager.outbox.poll-interval=300ms",
+      "spring.rabbitmq.listener.simple.auto-startup=true",
+      "voyager.events.retry.delay=300ms"
+    })
 class ReviewPhotoIntegrationTest extends ReviewTestSupport {
   private static final long TEN_MB = 10L * 1024 * 1024;
 
@@ -72,6 +82,7 @@ class ReviewPhotoIntegrationTest extends ReviewTestSupport {
   @Autowired S3Client s3;
   @Autowired RabbitTemplate rabbit;
   @Autowired ReviewPhotoFacade photos;
+  @Autowired DataSource dataSource;
 
   @Value("${voyager.media-link.secret}")
   String linkSecret;
@@ -360,6 +371,142 @@ class ReviewPhotoIntegrationTest extends ReviewTestSupport {
 
       assertThat(together(calls)).containsExactlyInAnyOrder("201", "409 UPLOAD_MISSING");
       assertThat(count("select count(*) from reviews where author_id = ?", me.id())).isOne();
+    }
+  }
+
+  @Test
+  void ketQuaTuMediaWorkerCapNhatAnh() {
+    var me = member();
+    var good = uploaded(me);
+    var bad = uploaded(me);
+    var strange = uploaded(me);
+    var place = place(PlaceCategory.HOTEL);
+    post(me, withPhotos(draft(place, HOTEL, 5), good, bad, strange));
+    drain(3);
+    var asset = UUID.randomUUID();
+
+    // Message hỏng vào DLQ, không chặn message sau.
+    for (String broken :
+        List.of(
+            "khong phai json",
+            envelope("media.ready", "{}"),
+            envelope("media.attachment.ready", "{\"attachmentId\":\"" + good + "\"}"))) {
+      publish("media.attachment.ready.place", broken);
+      assertThat(rabbit.receive("place.media-result.q.dlq", 10_000)).as(broken).isNotNull();
+    }
+    publish("media.attachment.ready.place", ready(good, asset));
+    publish("media.attachment.failed.place", failed(bad, "INVALID_FILE"));
+    publish("media.attachment.failed.place", failed(strange, "MA_MOI"));
+
+    await(() -> statuses(me).equals(List.of("FAILED", "FAILED", "READY")));
+    var shown = body(mine(me, place)).path("review").path("photos");
+    assertThat(shown.get(0).path("width").asInt()).isEqualTo(800);
+    assertThat(shown.get(0).path("height").asInt()).isEqualTo(600);
+    assertThat(shown.get(1).path("error").asString()).isEqualTo("INVALID_FILE");
+    assertThat(shown.get(2).path("error").asString()).isEqualTo("PROCESSING_FAILED");
+  }
+
+  @Test
+  void dongAnhDangBiGiuThiKetQuaDuocThuLai() throws SQLException {
+    var me = member();
+    var photo = uploaded(me);
+    post(me, withPhotos(draft(place(PlaceCategory.HOTEL), HOTEL, 5), photo));
+    message();
+    var waiting =
+        "select count(*) from pg_stat_activity where wait_event_type = 'Lock'"
+            + " and query like '%review_photos%'";
+
+    try (Connection holder = dataSource.getConnection()) {
+      holder.setAutoCommit(false);
+      try (var lock =
+          holder.prepareStatement("select 1 from review_photos where id = ?::uuid for update")) {
+        lock.setString(1, photo);
+        lock.executeQuery();
+        publish("media.attachment.ready.place", ready(photo, UUID.randomUUID()));
+        await(() -> count(waiting) == 1);
+        // Quá lock_timeout: lần này hỏng, message sang hàng chờ.
+        await(() -> count(waiting) == 0);
+      } finally {
+        holder.rollback();
+        holder.setAutoCommit(true);
+      }
+    }
+
+    await(() -> statuses(me).equals(List.of("READY")));
+  }
+
+  @Test
+  void danhSachChiHienAnhXongVaAnhDangXuLyVaLocCoAnh() {
+    var me = member();
+    var done = uploaded(me);
+    var broken = uploaded(me);
+    var pending = uploaded(me);
+    var place = place(PlaceCategory.HOTEL);
+    var withPictures =
+        body(post(me, withPhotos(draft(place, HOTEL, 5), pending, broken, done)))
+            .path("id")
+            .asString();
+    var other = member();
+    var onlyBroken = uploaded(other);
+    post(other, withPhotos(draft(place, HOTEL, 4), onlyBroken));
+    post(member(), draft(place, HOTEL, 3));
+    drain(4);
+    var asset = UUID.randomUUID();
+    photos.ready(UUID.fromString(done), asset, 8, 8);
+    photos.failed(UUID.fromString(broken), PhotoError.INVALID_FILE);
+    photos.failed(UUID.fromString(onlyBroken), PhotoError.INVALID_FILE);
+
+    var all = body(call("GET", "/api/places/" + place + "/reviews?sort=HIGHEST", null));
+    var shown = all.path("items").get(0).path("photos");
+
+    assertThat(ids(shown)).containsExactly(pending, done);
+    assertThat(shown.get(0).path("status").asString()).isEqualTo("PROCESSING");
+    assertThat(shown.get(0).path("url480").isNull()).isTrue();
+    assertThat(shown.get(1).path("url1080").asString()).contains("/voyager-chat/" + asset + "/");
+    assertThat(shown.get(1).path("error").isNull()).isTrue();
+    assertThat(all.path("items").get(1).path("photos").isEmpty()).isTrue();
+
+    var filtered = body(call("GET", "/api/places/" + place + "/reviews?photos=true", null));
+    assertThat(ids(filtered.path("items"))).containsExactly(withPictures);
+    var signedIn = body(call("GET", "/api/reviews?placeId=" + place + "&photos=true", member().token()));
+    assertThat(ids(signedIn.path("items").get(0).path("photos"))).containsExactly(pending, done);
+  }
+
+  private static String envelope(String type, String payload) {
+    return "{\"eventId\":\"%s\",\"type\":\"%s\",\"version\":1,\"payload\":%s}"
+        .formatted(UUID.randomUUID(), type, payload);
+  }
+
+  /** Đúng tên trường của {@code MediaAttachmentReady} bên media-worker. */
+  private static String ready(String photo, UUID asset) {
+    return envelope(
+        "media.attachment.ready",
+        "{\"attachmentId\":\"%s\",\"assetId\":\"%s\",\"width\":800,\"height\":600,\"durationMs\":null}"
+            .formatted(photo, asset));
+  }
+
+  private static String failed(String photo, String code) {
+    return envelope(
+        "media.attachment.failed",
+        "{\"attachmentId\":\"%s\",\"code\":\"%s\"}".formatted(photo, code));
+  }
+
+  private void publish(String routingKey, String body) {
+    rabbit.send("voyager.media", routingKey, MessageBuilder.withBody(body.getBytes()).build());
+  }
+
+  private List<String> statuses(Member me) {
+    return jdbc.queryForList(
+        "select status from review_photos where owner_id = ? order by status",
+        String.class,
+        me.id());
+  }
+
+  private static void await(BooleanSupplier done) {
+    long deadline = System.nanoTime() + Duration.ofSeconds(30).toNanos();
+    while (!done.getAsBoolean()) {
+      assertThat(System.nanoTime()).as("quá 30 giây").isLessThan(deadline);
+      Thread.onSpinWait();
     }
   }
 

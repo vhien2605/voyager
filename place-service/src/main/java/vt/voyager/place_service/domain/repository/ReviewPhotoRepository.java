@@ -13,6 +13,12 @@ public interface ReviewPhotoRepository {
   /** Theo thứ tự hiện ra. */
   List<ReviewPhoto> findByReview(ReviewId reviewId);
 
+  /**
+   * Ảnh người khác được thấy (đang xử lý hoặc đã xong) của nhiều đánh giá, theo thứ tự hiện ra trong
+   * từng đánh giá.
+   */
+  List<ReviewPhoto> findShown(List<ReviewId> reviewIds);
+
   Optional<ReviewPhoto> lock(PhotoId id);
 
   /** Khoá ảnh của đánh giá cùng các ảnh đã nêu, theo mã tăng dần. */

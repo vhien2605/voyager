@@ -77,9 +77,11 @@ public class JdbcReviewQueryAdapter implements ReviewQueryPort {
       where.append(" and :tag = any(tags)");
       params.put("tag", criteria.tag().name());
     }
-    // Chưa có nơi nhận ảnh nên chưa đánh giá nào có ảnh.
     if (criteria.photosOnly()) {
-      where.append(" and false");
+      // Ảnh hỏng không tính: người khác không thấy nó.
+      where.append(
+          " and exists (select 1 from review_photos ph where ph.review_id = reviews.id"
+              + " and ph.status in ('PROCESSING', 'READY'))");
     }
 
     String key =

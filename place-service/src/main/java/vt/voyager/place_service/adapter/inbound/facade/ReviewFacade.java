@@ -1,5 +1,6 @@
 package vt.voyager.place_service.adapter.inbound.facade;
 
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -90,9 +91,16 @@ public class ReviewFacade {
       PlaceId placeId, Map<String, String> params, UUID user, boolean moderator) {
     var viewer = user == null ? null : new Viewer(new UserId(user), moderator);
     var page = queries.list(ReviewListParams.parse(placeId, params), viewer);
+    var shown = photos.shownOf(page.items().stream().map(it -> it.review().id()).toList());
     return new ReviewPageResponse(
         page.items().stream()
-            .map(it -> ReviewResponse.from(it.review(), it.author(), viewer != null))
+            .map(
+                it ->
+                    ReviewResponse.from(
+                        it.review(),
+                        it.author(),
+                        viewer != null,
+                        links.photos(shown.getOrDefault(it.review().id(), List.of()))))
             .toList(),
         page.next() == null ? null : page.next().encode());
   }
@@ -102,7 +110,7 @@ public class ReviewFacade {
     return MyReviewResponse.from(
         review,
         queries.author(review.authorId()).orElse(null),
-        links.photosForAuthor(photos.of(review.id())));
+        links.photos(photos.of(review.id())));
   }
 
   public PlaceRatingResponse rating(PlaceId placeId) {
