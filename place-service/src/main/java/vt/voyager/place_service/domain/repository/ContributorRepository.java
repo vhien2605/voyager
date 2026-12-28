@@ -1,5 +1,6 @@
 package vt.voyager.place_service.domain.repository;
 
+import java.util.Set;
 import vt.voyager.place_service.domain.aggregate.Contributor;
 import vt.voyager.place_service.domain.value.UserId;
 
@@ -11,4 +12,7 @@ public interface ContributorRepository {
   Contributor lock(UserId id);
 
   void save(Contributor contributor);
+
+  /** Những người đang được ghi là bị khoá. */
+  Set<UserId> lockedIds();
 }

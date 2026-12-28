@@ -1,5 +1,6 @@
 package vt.voyager.place_service.domain.repository;
 
+import java.util.List;
 import java.util.Optional;
 import vt.voyager.place_service.domain.aggregate.Review;
 import vt.voyager.place_service.domain.value.PlaceId;
@@ -13,6 +14,9 @@ public interface ReviewRepository {
 
   /** Tải và khoá dòng tới hết giao dịch. */
   Optional<Review> lock(ReviewId id);
+
+  /** Mọi đánh giá của một người, khoá theo mã tăng dần tới hết giao dịch. */
+  List<Review> lockByAuthor(UserId authorId);
 
   void add(Review review);
 

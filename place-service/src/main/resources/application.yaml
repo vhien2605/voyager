@@ -19,6 +19,11 @@ spring:
     username: ${RABBITMQ_USER:voyager}
     password: ${RABBITMQ_PASSWORD:}
     publisher-confirm-type: simple
+  cloud:
+    loadbalancer:
+      cache:
+        # 5 giây thay cho 35 giây: user-service khởi động lại thì gọi được sớm.
+        ttl: 5s
   data:
     redis:
       host: ${REDIS_HOST:localhost}
@@ -56,6 +61,13 @@ voyager:
   outbox:
     # Chỉ để vớt event còn sót; bình thường phát ngay sau commit.
     poll-interval: 5s
+  # Hàng place.accounts.q: thử lại sau delay, quá limit thì vào DLQ; soát để vớt event bị mất.
+  events:
+    retry:
+      delay: 30s
+      limit: 15m
+  accounts:
+    sweep-interval: 1h
   # Bucket ảnh Place (ADR-005). Local là rustfs trong infra/compose.yaml.
   storage:
     endpoint: ${STORAGE_ENDPOINT:http://localhost:9000}
