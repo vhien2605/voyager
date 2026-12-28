@@ -1,5 +1,6 @@
 package vt.voyager.place_service.adapter.inbound.facade;
 
+import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -10,9 +11,13 @@ import vt.voyager.place_service.adapter.inbound.restful.dto.request.EditReviewRe
 import vt.voyager.place_service.adapter.inbound.restful.dto.response.MineResponse;
 import vt.voyager.place_service.adapter.inbound.restful.dto.response.MyReviewResponse;
 import vt.voyager.place_service.adapter.inbound.restful.dto.response.PlaceRatingResponse;
+import vt.voyager.place_service.adapter.inbound.restful.dto.response.ReviewPageResponse;
+import vt.voyager.place_service.adapter.inbound.restful.dto.response.ReviewResponse;
 import vt.voyager.place_service.application.dto.ReviewForm;
+import vt.voyager.place_service.application.dto.Viewer;
 import vt.voyager.place_service.application.port.inbound.ReviewQueryInPort;
 import vt.voyager.place_service.application.port.inbound.ReviewWritePort;
+import vt.voyager.place_service.domain.aggregate.Review;
 import vt.voyager.place_service.domain.value.PlaceId;
 import vt.voyager.place_service.domain.value.ReviewId;
 import vt.voyager.place_service.domain.value.UserId;
@@ -41,7 +46,7 @@ public class ReviewFacade {
         writes.check(
             new UserId(user), new ReviewId(r.reviewId()), new PlaceId(r.placeId()), form);
     var saved = tx.execute(status -> writes.create(review));
-    return new Posted(MyReviewResponse.from(saved.review()), saved.created());
+    return new Posted(own(saved.review()), saved.created());
   }
 
   public MyReviewResponse edit(UUID user, UUID reviewId, EditReviewRequest r) {
@@ -59,8 +64,7 @@ public class ReviewFacade {
                 r.photoIds(),
                 r.aiAllowed(),
                 r.aiNoticeVersion()));
-    return MyReviewResponse.from(
-        tx.execute(status -> writes.edit(editor, id, r.version(), draft)));
+    return own(tx.execute(status -> writes.edit(editor, id, r.version(), draft)));
   }
 
   public void chooseAi(UUID user, UUID reviewId, AiChoiceRequest r) {
@@ -75,8 +79,24 @@ public class ReviewFacade {
   }
 
   public MineResponse mine(UUID user, PlaceId placeId) {
-    return new MineResponse(
-        queries.mine(new UserId(user), placeId).map(MyReviewResponse::from).orElse(null));
+    return new MineResponse(queries.mine(new UserId(user), placeId).map(this::own).orElse(null));
+  }
+
+  /** {@code user} là null khi đọc như khách. */
+  public ReviewPageResponse list(
+      PlaceId placeId, Map<String, String> params, UUID user, boolean moderator) {
+    var viewer = user == null ? null : new Viewer(new UserId(user), moderator);
+    var page = queries.list(ReviewListParams.parse(placeId, params), viewer);
+    return new ReviewPageResponse(
+        page.items().stream()
+            .map(it -> ReviewResponse.from(it.review(), it.author(), viewer != null))
+            .toList(),
+        page.next() == null ? null : page.next().encode());
+  }
+
+  /** Hỏi tên sau khi giao dịch ghi đã commit. */
+  private MyReviewResponse own(Review review) {
+    return MyReviewResponse.from(review, queries.author(review.authorId()).orElse(null));
   }
 
   public PlaceRatingResponse rating(PlaceId placeId) {

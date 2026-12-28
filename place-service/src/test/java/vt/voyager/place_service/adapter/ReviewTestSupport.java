@@ -46,6 +46,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.lifecycle.Startables;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -80,8 +82,16 @@ abstract class ReviewTestSupport {
   static final GenericContainer<?> REDIS =
       new GenericContainer<>("redis:7.4.11-alpine").withExposedPorts(6379);
 
+  static final FakeUserService USERS = new FakeUserService();
+
   static {
     Startables.deepStart(POSTGRES, REDIS).join();
+  }
+
+  @DynamicPropertySource
+  static void userService(DynamicPropertyRegistry registry) {
+    registry.add("voyager.keycloak.base-url", USERS::url);
+    registry.add("spring.cloud.discovery.client.simple.instances.user-service[0].uri", USERS::url);
   }
 
   @TestConfiguration
@@ -134,6 +144,7 @@ abstract class ReviewTestSupport {
   @AfterEach
   void resetClock() {
     CLOCK.offset = Duration.ZERO;
+    USERS.reset();
   }
 
   record Member(UUID id, String token) {}

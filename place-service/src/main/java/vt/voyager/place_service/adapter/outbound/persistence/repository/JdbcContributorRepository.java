@@ -3,6 +3,8 @@ package vt.voyager.place_service.adapter.outbound.persistence.repository;
 import java.sql.Timestamp;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.Set;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -35,6 +37,13 @@ public class JdbcContributorRepository implements ContributorRepository {
             .map(Timestamp::toInstant)
             .toList();
     return new Contributor(id, locked, sends);
+  }
+
+  @Override
+  public Set<UserId> lockedIds() {
+    return jdbc.sql("select contributor_id from contributors where locked")
+        .query((rs, n) -> new UserId(rs.getObject(1, UUID.class)))
+        .set();
   }
 
   @Override

@@ -15,3 +15,12 @@ voyager:
   google:
     api-key: ""
     base-url: http://127.0.0.1:9
+  # Test không chạm Keycloak và RabbitMQ đang chạy trên máy; test cần thì tự dựng.
+  keycloak:
+    base-url: http://127.0.0.1:9
+spring:
+  rabbitmq:
+    port: 1
+    listener:
+      simple:
+        auto-startup: false

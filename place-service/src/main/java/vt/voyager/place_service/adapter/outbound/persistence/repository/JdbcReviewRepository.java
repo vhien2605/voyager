@@ -8,6 +8,7 @@ import java.time.YearMonth;
 import java.time.ZoneOffset;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -55,6 +56,18 @@ public class JdbcReviewRepository implements ReviewRepository {
   public Optional<Review> lock(ReviewId id) {
     LockTimeout.apply(jdbc);
     return one(jdbc.sql(SELECT + " where id = ? for update").param(id.value()));
+  }
+
+  @Override
+  public List<Review> lockByAuthor(UserId authorId) {
+    LockTimeout.apply(jdbc);
+    return jdbc.sql(SELECT + " where author_id = ? order by id for update")
+        .param(authorId.value())
+        .query(JdbcReviewRepository::row)
+        .list()
+        .stream()
+        .map(this::withStars)
+        .toList();
   }
 
   @Override
@@ -142,9 +155,9 @@ public class JdbcReviewRepository implements ReviewRepository {
   }
 
   /** Một dòng {@code reviews}, chờ số sao để thành Review. */
-  private record Row(UUID id, Function<Map<Criterion, Integer>, Review> review) {}
+  record Row(UUID id, Function<Map<Criterion, Integer>, Review> review) {}
 
-  private static Row row(ResultSet rs, int number) throws SQLException {
+  static Row row(ResultSet rs, int number) throws SQLException {
     var id = rs.getObject("id", UUID.class);
     var placeId = new PlaceId(rs.getObject("place_id", UUID.class));
     var authorId = new UserId(rs.getObject("author_id", UUID.class));

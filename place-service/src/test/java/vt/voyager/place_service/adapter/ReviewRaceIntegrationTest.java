@@ -13,6 +13,7 @@ import java.util.concurrent.Callable;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import vt.voyager.place_service.adapter.inbound.facade.AccountLockFacade;
 import vt.voyager.place_service.domain.value.PlaceCategory;
 
 /** TC-004, NFR-002: các cặp ghi đồng thời của viết, sửa, xoá. */
@@ -20,6 +21,7 @@ class ReviewRaceIntegrationTest extends ReviewTestSupport {
   private static final int ROUNDS = 10;
 
   @Autowired DataSource dataSource;
+  @Autowired AccountLockFacade locks;
 
   @Test
   void motTramNguoiCungVietMotNoi() {
@@ -145,6 +147,49 @@ class ReviewRaceIntegrationTest extends ReviewTestSupport {
     assertThat(count("select count(*) from review_sends where contributor_id = ?", author.id()))
         .isEqualTo(1);
     assertRatingMatchesReviews(place);
+  }
+
+  /** Khoá tài khoản đúng lúc người đó đang viết (EC-006). */
+  @Test
+  void khoaVoiViet() {
+    for (int round = 0; round < ROUNDS; round++) {
+      var place = place(PlaceCategory.HOTEL);
+      var author = member();
+      var body = draft(place, HOTEL, 5);
+      USERS.lock(author.id());
+
+      var outcomes =
+          together(both(() -> outcome(post(author, body)), () -> lockNow(author)));
+
+      assertThat(outcomes.get(0)).isIn("201", "403 FORBIDDEN");
+      assertThat(count("select count(*) from reviews where place_id = ? and not hidden", place))
+          .isZero();
+      assertRatingMatchesReviews(place);
+    }
+  }
+
+  @Test
+  void khoaVoiSua() {
+    for (int round = 0; round < ROUNDS; round++) {
+      var place = place(PlaceCategory.HOTEL);
+      var author = member();
+      var id = body(post(author, draft(place, HOTEL, 3))).path("id").asString();
+      var next = edit(0, HOTEL, 5);
+      USERS.lock(author.id());
+
+      var outcomes =
+          together(both(() -> outcome(put(author, id, next)), () -> lockNow(author)));
+
+      assertThat(outcomes.get(0)).isIn("200", "403 FORBIDDEN");
+      assertThat(count("select count(*) from reviews where place_id = ? and hidden", place))
+          .isEqualTo(1);
+      assertRatingMatchesReviews(place);
+    }
+  }
+
+  private String lockNow(Member author) {
+    locks.recheck(author.id());
+    return "";
   }
 
   private static <T> List<Callable<T>> both(Callable<T> one, Callable<T> two) {
