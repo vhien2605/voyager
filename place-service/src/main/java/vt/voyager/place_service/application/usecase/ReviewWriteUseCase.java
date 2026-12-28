@@ -142,11 +142,7 @@ public class ReviewWriteUseCase implements ReviewWritePort {
     activeContributor(deleter);
     var review = reviews.lock(id).orElseThrow(ReviewUnavailableException::new);
     review.requireAuthor(deleter);
-    PhotoRemoval.remove(photos, events, photos.lockForReview(id, List.of()));
-    reviews.delete(id);
-    var rating = ratings.lock(review.placeId());
-    rating.remove(review.scores());
-    ratings.save(rating);
+    ReviewDeletion.delete(review, reviews, photos, events, ratings);
   }
 
   private Contributor activeContributor(UserId id) {

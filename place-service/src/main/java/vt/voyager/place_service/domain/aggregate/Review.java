@@ -2,6 +2,7 @@ package vt.voyager.place_service.domain.aggregate;
 
 import java.time.Instant;
 import vt.voyager.place_service.domain.exception.NotReviewAuthorException;
+import vt.voyager.place_service.domain.exception.OwnReviewException;
 import vt.voyager.place_service.domain.exception.VersionConflictException;
 import vt.voyager.place_service.domain.value.AiChoice;
 import vt.voyager.place_service.domain.value.CriterionScores;
@@ -79,6 +80,18 @@ public class Review {
     }
   }
 
+  public void requireVersion(long seenVersion) {
+    if (seenVersion != version) {
+      throw new VersionConflictException();
+    }
+  }
+
+  public void requireVoter(UserId voter) {
+    if (authorId.equals(voter)) {
+      throw new OwnReviewException();
+    }
+  }
+
   /** Thay toàn bộ nội dung; {@code seenVersion} là bản người sửa đang thấy (D26). */
   public void edit(
       UserId editor,
@@ -89,9 +102,7 @@ public class Review {
       VisitMonth newVisitedMonth,
       Instant now) {
     requireAuthor(editor);
-    if (seenVersion != version) {
-      throw new VersionConflictException();
-    }
+    requireVersion(seenVersion);
     scores = newScores;
     comment = newComment;
     tags = newTags;

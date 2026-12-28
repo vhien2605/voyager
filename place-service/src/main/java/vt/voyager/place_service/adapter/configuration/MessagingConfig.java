@@ -15,6 +15,7 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 public class MessagingConfig {
   public static final String ACCOUNTS_QUEUE = "place.accounts.q";
   public static final String ACCOUNTS_RETRY_QUEUE = ACCOUNTS_QUEUE + ".retry";
+  private static final String BELL_QUEUE = "notification.review.q";
 
   @Bean
   TopicExchange placeExchange() {
@@ -44,6 +45,28 @@ public class MessagingConfig {
         queue,
         retry,
         BindingBuilder.bind(queue).to(exchange).with("user.lock.changed"));
+  }
+
+  /** notification-service khai y hệt hàng này, nên event không mất khi nó chưa chạy lần nào. */
+  @Bean
+  Declarables reviewNoticeMessaging() {
+    var exchange = new TopicExchange("voyager.place");
+    Queue queue =
+        QueueBuilder.durable(BELL_QUEUE)
+            .deadLetterExchange("")
+            .deadLetterRoutingKey(BELL_QUEUE + ".dlq")
+            .build();
+    Queue retry =
+        QueueBuilder.durable(BELL_QUEUE + ".retry")
+            .deadLetterExchange("")
+            .deadLetterRoutingKey(BELL_QUEUE)
+            .build();
+    return new Declarables(
+        exchange,
+        QueueBuilder.durable(BELL_QUEUE + ".dlq").build(),
+        queue,
+        retry,
+        BindingBuilder.bind(queue).to(exchange).with("review.removed"));
   }
 
   /**

@@ -109,6 +109,21 @@ class ReviewResilienceIntegrationTest extends ReviewTestSupport {
   }
 
   @Test
+  void rabbitNgungThiVanGoDuocThongBaoNamTrongOutbox() {
+    var place = place(PlaceCategory.HOTEL);
+    var id = body(post(member(), draft(place, HOTEL, 4))).path("id").asString();
+
+    assertThat(outcome(remove(staff("MODERATOR"), id, 0))).isEqualTo("204");
+    // Database dùng chung với lớp khác nên chỉ đếm dòng của địa điểm này.
+    assertThat(
+            count(
+                "select count(*) from outbox_events where type = 'review.removed'"
+                    + " and payload like '%' || ? || '%'",
+                place.toString()))
+        .isEqualTo(1);
+  }
+
+  @Test
   void redisNgungThiHoiThang() {
     var place = place(PlaceCategory.HOTEL);
     var author = member();

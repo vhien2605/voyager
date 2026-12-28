@@ -104,6 +104,13 @@ class AccountLockIntegrationTest extends ReviewTestSupport {
   void khoaAnDuVaTinhLaiMoKhoaThiNhuCuEventLapKhongSaoNhatLa() {
     var author = member();
     var places = written(author, 100);
+    var voted = otherReviews(places);
+    for (int i = 0; i < voted.size(); i++) {
+      if (i % 60 == 0) {
+        CLOCK.advance(Duration.ofSeconds(61));
+      }
+      assertThat(vote(author, voted.get(i), "YES").statusCode()).isEqualTo(200);
+    }
     var before = ratings(places);
 
     USERS.lock(author.id());
@@ -111,6 +118,8 @@ class AccountLockIntegrationTest extends ReviewTestSupport {
     announce(author.id());
     await(() -> hidden(author.id()) == 100);
     System.out.println("NFR-004 khoá 100 đánh giá: " + (System.nanoTime() - start) / 1_000_000 + " ms");
+    assertThat(helpful(voted)).isZero();
+    voted.forEach(this::assertVotesMatch);
     places.forEach(this::assertRatingMatchesReviews);
     assertThat(
             body(call("GET", "/api/places/" + places.getFirst() + "/reviews", null))
@@ -128,12 +137,57 @@ class AccountLockIntegrationTest extends ReviewTestSupport {
     announce(author.id());
     await(() -> hidden(author.id()) == 0 && !flagged(author.id()));
     assertThat(ratings(places)).isEqualTo(before);
+    assertThat(helpful(voted)).isEqualTo(100);
+    voted.forEach(this::assertVotesMatch);
     places.forEach(this::assertRatingMatchesReviews);
+  }
+
+  /** Đánh giá của người khác ở các nơi ấy. */
+  private List<UUID> otherReviews(List<UUID> places) {
+    return places.stream()
+        .map(
+            place ->
+                jdbc.queryForObject(
+                    "select id from reviews where place_id = ? and level = 40", UUID.class, place))
+        .toList();
+  }
+
+  private int helpful(List<UUID> reviews) {
+    return reviews.stream()
+        .mapToInt(id -> count("select helpful_yes from reviews where id = ?", id))
+        .sum();
   }
 
   private boolean queueEmpty() {
     var info = admin.getQueueInfo("place.accounts.q");
     return info != null && info.getMessageCount() == 0;
+  }
+
+  @Test
+  void khoaNguoiVuaVietVuaBamThiDanhGiaLanLuotCuaHoDeuDung() {
+    var author = member();
+    var place = written(author, 1).getFirst();
+    var other = otherReviews(List.of(place)).getFirst();
+    var own =
+        jdbc.queryForObject(
+            "select id from reviews where author_id = ?", UUID.class, author.id());
+    var fan = member();
+    vote(author, other, "NO");
+    vote(fan, own, "YES");
+
+    USERS.lock(author.id());
+    announce(author.id());
+    await(() -> hidden(author.id()) == 1);
+
+    // Lượt của người khác trên đánh giá bị ẩn giữ nguyên; lượt của người bị khoá thì không tính.
+    assertThat(count("select helpful_yes from reviews where id = ?", own)).isEqualTo(1);
+    assertThat(count("select helpful_no from reviews where id = ?", other)).isZero();
+    USERS.unlock(author.id());
+    announce(author.id());
+    await(() -> hidden(author.id()) == 0);
+    assertThat(count("select helpful_no from reviews where id = ?", other)).isEqualTo(1);
+    assertVotesMatch(other);
+    assertVotesMatch(own);
   }
 
   @Test

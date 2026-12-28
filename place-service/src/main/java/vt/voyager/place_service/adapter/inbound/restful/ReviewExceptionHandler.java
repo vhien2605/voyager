@@ -24,6 +24,9 @@ import vt.voyager.place_service.adapter.inbound.restful.controller.ReviewPhotoCo
 import vt.voyager.place_service.domain.exception.ContributorLockedException;
 import vt.voyager.place_service.domain.exception.InvalidReviewException;
 import vt.voyager.place_service.domain.exception.NotReviewAuthorException;
+import vt.voyager.place_service.domain.exception.OwnReviewException;
+import vt.voyager.place_service.domain.exception.ProfileAccessUnavailableException;
+import vt.voyager.place_service.domain.exception.ProfileUnavailableException;
 import vt.voyager.place_service.domain.exception.ReviewExistsException;
 import vt.voyager.place_service.domain.exception.ReviewIdTakenException;
 import vt.voyager.place_service.domain.exception.ReviewLimitException;
@@ -31,6 +34,7 @@ import vt.voyager.place_service.domain.exception.ReviewUnavailableException;
 import vt.voyager.place_service.domain.exception.UploadMissingException;
 import vt.voyager.place_service.domain.exception.UploadStorageUnavailableException;
 import vt.voyager.place_service.domain.exception.VersionConflictException;
+import vt.voyager.place_service.domain.exception.VoteLimitException;
 
 /**
  * Lỗi của API đánh giá. Chỉ áp cho controller của đánh giá để thân lỗi của các API sẵn có giữ
@@ -81,6 +85,29 @@ public class ReviewExceptionHandler extends ResponseEntityExceptionHandler {
     // Mặc định Spring ghi đường dẫn đã gọi vào instance; đặt cố định để mọi thân 404 giống hệt nhau.
     problem.setInstance(URI.create("/api/reviews"));
     return problem;
+  }
+
+  @ExceptionHandler(OwnReviewException.class)
+  ProblemDetail ownReview(OwnReviewException e) {
+    return problem(HttpStatus.FORBIDDEN, "OWN_REVIEW", e.getMessage());
+  }
+
+  @ExceptionHandler(VoteLimitException.class)
+  ProblemDetail voteLimit(VoteLimitException e) {
+    var problem = problem(HttpStatus.TOO_MANY_REQUESTS, "VOTE_LIMIT", e.getMessage());
+    problem.setProperty("retryAt", e.retryAt());
+    return problem;
+  }
+
+  @ExceptionHandler(ProfileUnavailableException.class)
+  ProblemDetail profile(ProfileUnavailableException e) {
+    return problem(HttpStatus.NOT_FOUND, "PROFILE_UNAVAILABLE", e.getMessage());
+  }
+
+  @ExceptionHandler(ProfileAccessUnavailableException.class)
+  ProblemDetail profileUnknown(ProfileAccessUnavailableException e) {
+    return problem(
+        HttpStatus.SERVICE_UNAVAILABLE, "DEPENDENCY_UNAVAILABLE", "Dịch vụ tạm thời gián đoạn");
   }
 
   @ExceptionHandler(ReviewExistsException.class)

@@ -250,6 +250,42 @@ abstract class ReviewTestSupport {
     return call("DELETE", "/api/reviews/" + reviewId, me.token());
   }
 
+  HttpResponse<String> vote(Member me, Object reviewId, String choice) {
+    return send(
+        "PUT",
+        "/api/reviews/" + reviewId + "/vote",
+        me.token(),
+        json.writeValueAsString(Map.of("choice", choice)));
+  }
+
+  HttpResponse<String> unvote(Member me, Object reviewId) {
+    return call("DELETE", "/api/reviews/" + reviewId + "/vote", me.token());
+  }
+
+  static Member staff(String role) {
+    var id = UUID.randomUUID();
+    return new Member(id, token(id, KEY, List.of("USER", role), 3600));
+  }
+
+  HttpResponse<String> remove(Member moderator, Object reviewId, long version) {
+    return call(
+        "DELETE", "/api/moderation/reviews/" + reviewId + "?version=" + version, moderator.token());
+  }
+
+  /** Số Có, Không đang lưu phải bằng số lượt đang hiện. */
+  void assertVotesMatch(Object reviewId) {
+    var stored =
+        jdbc.queryForMap(
+            "select helpful_yes, helpful_no from reviews where id = ?::uuid", reviewId.toString());
+    var counted =
+        jdbc.queryForMap(
+            "select count(*) filter (where useful)::int as helpful_yes,"
+                + " count(*) filter (where not useful)::int as helpful_no from review_helpful"
+                + " where review_id = ?::uuid and not hidden",
+            reviewId.toString());
+    assertThat(stored).isEqualTo(counted);
+  }
+
   HttpResponse<String> mine(Member me, UUID place) {
     return call("GET", "/api/reviews/mine?placeId=" + place, me.token());
   }

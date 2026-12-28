@@ -59,15 +59,28 @@ public class JdbcReviewRepository implements ReviewRepository {
   }
 
   @Override
-  public List<Review> lockByAuthor(UserId authorId) {
+  public List<Review> lockByAuthorOrVoter(UserId userId) {
     LockTimeout.apply(jdbc);
-    return jdbc.sql(SELECT + " where author_id = ? order by id for update")
-        .param(authorId.value())
+    return jdbc.sql(
+            SELECT
+                + " where author_id = :user or id in"
+                + " (select review_id from review_helpful where voter_id = :user)"
+                + " order by id for update")
+        .param("user", userId.value())
         .query(JdbcReviewRepository::row)
         .list()
         .stream()
         .map(this::withStars)
         .toList();
+  }
+
+  @Override
+  public void addHelpful(ReviewId id, int yes, int no) {
+    jdbc.sql(
+            "update reviews set helpful_yes = helpful_yes + ?, helpful_no = helpful_no + ?"
+                + " where id = ?")
+        .params(yes, no, id.value())
+        .update();
   }
 
   @Override

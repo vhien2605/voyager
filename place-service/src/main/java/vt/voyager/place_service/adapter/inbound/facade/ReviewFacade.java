@@ -8,17 +8,23 @@ import org.springframework.transaction.support.TransactionTemplate;
 import vt.voyager.place_service.adapter.inbound.restful.dto.request.AiChoiceRequest;
 import vt.voyager.place_service.adapter.inbound.restful.dto.request.CreateReviewRequest;
 import vt.voyager.place_service.adapter.inbound.restful.dto.request.EditReviewRequest;
+import vt.voyager.place_service.adapter.inbound.restful.dto.response.AuthorReviewPageResponse;
 import vt.voyager.place_service.adapter.inbound.restful.dto.response.MineResponse;
 import vt.voyager.place_service.adapter.inbound.restful.dto.response.MyReviewResponse;
 import vt.voyager.place_service.adapter.inbound.restful.dto.response.PlaceRatingResponse;
+import vt.voyager.place_service.adapter.inbound.restful.dto.response.RegionOption;
 import vt.voyager.place_service.adapter.inbound.restful.dto.response.ReviewPageResponse;
 import vt.voyager.place_service.adapter.inbound.restful.dto.response.ReviewResponse;
 import vt.voyager.place_service.application.dto.ReviewForm;
+import vt.voyager.place_service.application.dto.ReviewPage;
+import vt.voyager.place_service.application.dto.ReviewView;
+import vt.voyager.place_service.application.dto.ReviewedPlace;
 import vt.voyager.place_service.application.dto.Viewer;
 import vt.voyager.place_service.application.port.inbound.ReviewPhotoPort;
 import vt.voyager.place_service.application.port.inbound.ReviewQueryInPort;
 import vt.voyager.place_service.application.port.inbound.ReviewWritePort;
 import vt.voyager.place_service.domain.aggregate.Review;
+import vt.voyager.place_service.domain.value.HelpfulChoice;
 import vt.voyager.place_service.domain.value.PlaceId;
 import vt.voyager.place_service.domain.value.ReviewId;
 import vt.voyager.place_service.domain.value.UserId;
@@ -90,11 +96,46 @@ public class ReviewFacade {
       PlaceId placeId, Map<String, String> params, UUID user, boolean moderator) {
     var viewer = user == null ? null : new Viewer(new UserId(user), moderator);
     var page = queries.list(ReviewListParams.parse(placeId, params), viewer);
+    var votes = viewer == null ? null : votes(viewer.id(), page);
     return new ReviewPageResponse(
-        page.items().stream()
-            .map(it -> ReviewResponse.from(it.review(), it.author(), viewer != null))
-            .toList(),
+        page.items().stream().map(it -> row(it, votes)).toList(),
         page.next() == null ? null : page.next().encode());
+  }
+
+  public AuthorReviewPageResponse listByAuthor(Map<String, String> params, UUID user) {
+    var viewer = new UserId(user);
+    var found = queries.listByAuthor(ReviewListParams.parseByAuthor(params), viewer);
+    var votes = votes(viewer, found.page());
+    var next = found.page().next();
+    return new AuthorReviewPageResponse(
+        found.page().items().stream()
+            .map(
+                it ->
+                    new AuthorReviewPageResponse.Item(
+                        row(it, votes), place(found.places().get(it.review().placeId()))))
+            .toList(),
+        next == null ? null : next.encode());
+  }
+
+  private Map<ReviewId, HelpfulChoice> votes(UserId viewer, ReviewPage page) {
+    return queries.votes(viewer, page.items().stream().map(it -> it.review().id()).toList());
+  }
+
+  /** {@code votes} là null khi đọc như khách: không có trường {@code myVote}. */
+  private static ReviewResponse row(ReviewView view, Map<ReviewId, HelpfulChoice> votes) {
+    var row = ReviewResponse.from(view.review(), view.author(), votes != null);
+    var mine = votes == null ? null : votes.get(view.review().id());
+    return mine == null ? row : row.withMyVote(mine.name());
+  }
+
+  private static AuthorReviewPageResponse.Place place(ReviewedPlace place) {
+    return new AuthorReviewPageResponse.Place(
+        place.id().value().toString(),
+        place.name(),
+        RegionOption.province(place.region()),
+        RegionOption.destination(place.region()),
+        place.categories().stream().map(Enum::name).toList(),
+        place.thumbnailUrl());
   }
 
   /** Bản cho chính tác giả; hỏi tên và đọc ảnh sau khi giao dịch ghi đã commit. */

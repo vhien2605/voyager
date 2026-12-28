@@ -24,10 +24,12 @@ class FakeUserService {
   final AtomicInteger summaryCalls = new AtomicInteger();
   final AtomicInteger circleCalls = new AtomicInteger();
   final AtomicInteger lockedCalls = new AtomicInteger();
+  final AtomicInteger accessCalls = new AtomicInteger();
 
   private final Map<String, String> names = new ConcurrentHashMap<>();
   private final Set<String> blocks = ConcurrentHashMap.newKeySet();
   private final Set<String> locked = ConcurrentHashMap.newKeySet();
+  private final Set<String> closed = ConcurrentHashMap.newKeySet();
   private final HttpServer server;
 
   volatile boolean down;
@@ -71,6 +73,15 @@ class FakeUserService {
 
   void unblock(UUID blocker, UUID blocked) {
     blocks.remove(blocker + ">" + blocked);
+  }
+
+  /** Hồ sơ không cho người khác xem chi tiết. */
+  void close(UUID owner) {
+    closed.add(owner.toString());
+  }
+
+  void open(UUID owner) {
+    closed.remove(owner.toString());
   }
 
   void lock(UUID user) {
@@ -122,7 +133,26 @@ class FakeUserService {
     }
   }
 
+  private void access(HttpExchange exchange) throws IOException {
+    accessCalls.incrementAndGet();
+    var path = exchange.getRequestURI().getPath().split("/");
+    String viewer = path[4];
+    String owner = path[6];
+    boolean visible =
+        !closed.contains(owner)
+            && !locked.contains(owner)
+            && !blocks.contains(viewer + ">" + owner)
+            && !blocks.contains(owner + ">" + viewer);
+    if (!refused(exchange)) {
+      reply(exchange, 200, "{\"visible\":" + visible + "}");
+    }
+  }
+
   private void circle(HttpExchange exchange) throws IOException {
+    if (exchange.getRequestURI().getPath().endsWith("/access")) {
+      access(exchange);
+      return;
+    }
     circleCalls.incrementAndGet();
     String user = exchange.getRequestURI().getPath().split("/")[4];
     var blocked = new ArrayList<String>();

@@ -9,11 +9,12 @@ import vt.voyager.place_service.domain.exception.AccountDirectoryUnavailableExce
 import vt.voyager.place_service.domain.port.AccountRecheckPort;
 import vt.voyager.place_service.domain.port.LockedUsersPort;
 import vt.voyager.place_service.domain.repository.ContributorRepository;
+import vt.voyager.place_service.domain.repository.HelpfulVoteRepository;
 import vt.voyager.place_service.domain.repository.PlaceRatingRepository;
 import vt.voyager.place_service.domain.repository.ReviewRepository;
 import vt.voyager.place_service.domain.value.UserId;
 
-/** Theo trạng thái khoá ở user-service (ADR-002). Thứ tự khoá: Contributor, Review, dòng điểm. */
+/** Theo trạng thái khoá ở user-service (ADR-002). Thứ tự khoá: Contributor, Review, lượt, điểm. */
 @RequiredArgsConstructor
 public class AccountLockUseCase implements AccountLockPort {
   private final LockedUsersPort lockedUsers;
@@ -21,6 +22,7 @@ public class AccountLockUseCase implements AccountLockPort {
   private final ReviewRepository reviews;
   private final PlaceRatingRepository ratings;
   private final AccountRecheckPort recheck;
+  private final HelpfulVoteRepository votes;
 
   @Override
   public boolean isLocked(UserId user) {
@@ -39,7 +41,9 @@ public class AccountLockUseCase implements AccountLockPort {
       contributor.unlock();
     }
     contributors.save(contributor);
-    var written = reviews.lockByAuthor(user);
+    var involved = reviews.lockByAuthorOrVoter(user);
+    recount(user, locked);
+    var written = involved.stream().filter(it -> it.authorId().equals(user)).toList();
     for (var review : written) {
       if (locked) {
         review.hide();
@@ -48,7 +52,6 @@ public class AccountLockUseCase implements AccountLockPort {
       }
       reviews.save(review);
     }
-    // Lượt hữu ích của người này được đếm lại ở đây (FR-007), trước khi khoá dòng điểm.
     var byPlace =
         written.stream()
             .sorted(Comparator.comparing((Review it) -> it.placeId().value().toString()))
@@ -61,6 +64,21 @@ public class AccountLockUseCase implements AccountLockPort {
         rating.add(review.scores());
       }
       ratings.save(rating);
+    }
+  }
+
+  /** Ẩn hoặc hiện lượt hữu ích của người này và sửa số đếm của từng đánh giá (đã khoá). */
+  private void recount(UserId user, boolean locked) {
+    for (var vote : votes.lockByVoter(user)) {
+      int yes = vote.countsYes();
+      int no = vote.countsNo();
+      if (locked) {
+        vote.hide();
+      } else {
+        vote.show();
+      }
+      votes.save(vote);
+      reviews.addHelpful(vote.reviewId(), vote.countsYes() - yes, vote.countsNo() - no);
     }
   }
 

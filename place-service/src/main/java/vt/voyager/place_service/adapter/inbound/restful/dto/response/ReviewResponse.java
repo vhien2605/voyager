@@ -40,4 +40,21 @@ public record ReviewResponse(
         review.editedAt(),
         member ? Optional.empty() : null);
   }
+
+  /** Cho người đã đăng nhập đã bấm; chưa bấm thì {@code choice} là null. */
+  public ReviewResponse withMyVote(String choice) {
+    return new ReviewResponse(
+        id,
+        version,
+        author,
+        scores,
+        comment,
+        tags,
+        visitedMonth,
+        photos,
+        helpfulCount,
+        createdAt,
+        editedAt,
+        Optional.ofNullable(choice));
+  }
 }

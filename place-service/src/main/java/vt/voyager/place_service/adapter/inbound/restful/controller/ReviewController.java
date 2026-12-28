@@ -20,14 +20,19 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import vt.voyager.place_service.adapter.inbound.facade.HelpfulVoteFacade;
 import vt.voyager.place_service.adapter.inbound.facade.ReviewFacade;
+import vt.voyager.place_service.adapter.inbound.facade.ReviewModerationFacade;
 import vt.voyager.place_service.adapter.inbound.restful.dto.request.AiChoiceRequest;
 import vt.voyager.place_service.adapter.inbound.restful.dto.request.CreateReviewRequest;
 import vt.voyager.place_service.adapter.inbound.restful.dto.request.EditReviewRequest;
+import vt.voyager.place_service.adapter.inbound.restful.dto.request.VoteRequest;
+import vt.voyager.place_service.adapter.inbound.restful.dto.response.AuthorReviewPageResponse;
 import vt.voyager.place_service.adapter.inbound.restful.dto.response.MineResponse;
 import vt.voyager.place_service.adapter.inbound.restful.dto.response.MyReviewResponse;
 import vt.voyager.place_service.adapter.inbound.restful.dto.response.PlaceRatingResponse;
 import vt.voyager.place_service.adapter.inbound.restful.dto.response.ReviewPageResponse;
+import vt.voyager.place_service.adapter.inbound.restful.dto.response.VoteResponse;
 import vt.voyager.place_service.domain.exception.InvalidReviewException;
 import vt.voyager.place_service.domain.value.PlaceId;
 
@@ -38,6 +43,8 @@ public class ReviewController {
       Set.of("ROLE_MODERATOR", "ROLE_ADMIN", "ROLE_SUPER_ADMIN");
 
   private final ReviewFacade facade;
+  private final HelpfulVoteFacade votes;
+  private final ReviewModerationFacade moderation;
 
   /** Công khai, không đọc token. */
   @GetMapping("/api/places/{placeId}/rating")
@@ -64,6 +71,33 @@ public class ReviewController {
         authentication.getAuthorities().stream()
             .anyMatch(it -> MODERATORS.contains(it.getAuthority()));
     return facade.list(PlaceId.parse(placeId), rest, user(authentication.getToken()), moderator);
+  }
+
+  /** Tab Đánh giá ở hồ sơ. */
+  @GetMapping(value = "/api/reviews", params = "authorId")
+  public AuthorReviewPageResponse authorList(
+      @AuthenticationPrincipal Jwt jwt, @RequestParam Map<String, String> params) {
+    return facade.listByAuthor(params, user(jwt));
+  }
+
+  @PutMapping("/api/reviews/{reviewId}/vote")
+  public VoteResponse vote(
+      @AuthenticationPrincipal Jwt jwt,
+      @PathVariable UUID reviewId,
+      @RequestBody VoteRequest request) {
+    return votes.choose(user(jwt), reviewId, request.choice());
+  }
+
+  @DeleteMapping("/api/reviews/{reviewId}/vote")
+  public VoteResponse clearVote(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID reviewId) {
+    return votes.clear(user(jwt), reviewId);
+  }
+
+  @DeleteMapping("/api/moderation/reviews/{reviewId}")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  public void remove(
+      @AuthenticationPrincipal Jwt jwt, @PathVariable UUID reviewId, @RequestParam long version) {
+    moderation.remove(user(jwt), reviewId, version);
   }
 
   @PostMapping("/api/reviews")

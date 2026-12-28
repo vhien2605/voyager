@@ -187,6 +187,101 @@ class ReviewRaceIntegrationTest extends ReviewTestSupport {
     }
   }
 
+  @Test
+  void motTramNguoiCungBam() {
+    var id = published(member());
+    var calls = new ArrayList<Callable<String>>();
+    for (int i = 0; i < 100; i++) {
+      var voter = member();
+      calls.add(() -> outcome(vote(voter, id, "YES")));
+    }
+
+    assertThat(together(calls)).hasSize(100).containsOnly("200");
+
+    assertThat(count("select helpful_yes from reviews where id = ?::uuid", id)).isEqualTo(100);
+    assertVotesMatch(id);
+  }
+
+  @Test
+  void motNguoiBamCoVaKhongCungLuc() {
+    for (int round = 0; round < ROUNDS; round++) {
+      var id = published(member());
+      var voter = member();
+
+      assertThat(
+              together(
+                  both(
+                      () -> outcome(vote(voter, id, "YES")),
+                      () -> outcome(vote(voter, id, "NO")))))
+          .containsOnly("200");
+
+      assertThat(count("select count(*) from review_helpful where review_id = ?::uuid", id))
+          .isEqualTo(1);
+      assertVotesMatch(id);
+    }
+  }
+
+  @Test
+  void haiNguoiCungGo() {
+    for (int round = 0; round < ROUNDS; round++) {
+      var place = place(PlaceCategory.HOTEL);
+      var id = body(post(member(), draft(place, HOTEL, 3))).path("id").asString();
+      var one = staff("MODERATOR");
+      var two = staff("ADMIN");
+
+      assertThat(
+              together(
+                  both(() -> outcome(remove(one, id, 0)), () -> outcome(remove(two, id, 0)))))
+          .containsExactlyInAnyOrder("204", "404 REVIEW_UNAVAILABLE");
+
+      assertThat(count("select count(*) from review_removals where review_id = ?::uuid", id))
+          .isEqualTo(1);
+      assertRatingMatchesReviews(place);
+    }
+  }
+
+  @Test
+  void suaDungLucGo() {
+    for (int round = 0; round < ROUNDS; round++) {
+      var place = place(PlaceCategory.HOTEL);
+      var author = member();
+      var id = body(post(author, draft(place, HOTEL, 3))).path("id").asString();
+      var next = edit(0, HOTEL, 5);
+      var moderator = staff("MODERATOR");
+
+      var outcomes =
+          together(
+              both(
+                  () -> outcome(put(author, id, next)),
+                  () -> outcome(remove(moderator, id, 0))));
+
+      assertThat(outcomes)
+          .isIn(
+              List.of("200", "409 VERSION_CONFLICT"), List.of("404 REVIEW_UNAVAILABLE", "204"));
+      assertRatingMatchesReviews(place);
+    }
+  }
+
+  @Test
+  void khoaVoiBam() {
+    for (int round = 0; round < ROUNDS; round++) {
+      var id = published(member());
+      var voter = member();
+      USERS.lock(voter.id());
+
+      var outcomes =
+          together(both(() -> outcome(vote(voter, id, "YES")), () -> lockNow(voter)));
+
+      assertThat(outcomes.get(0)).isIn("200", "403 FORBIDDEN");
+      assertThat(count("select helpful_yes from reviews where id = ?::uuid", id)).isZero();
+      assertVotesMatch(id);
+    }
+  }
+
+  private String published(Member author) {
+    return body(post(author, draft(place(PlaceCategory.HOTEL), HOTEL, 4))).path("id").asString();
+  }
+
   private String lockNow(Member author) {
     locks.recheck(author.id());
     return "";
