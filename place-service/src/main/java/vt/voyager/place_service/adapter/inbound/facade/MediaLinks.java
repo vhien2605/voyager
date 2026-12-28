@@ -29,8 +29,8 @@ public class MediaLinks {
   private final MediaLinkProperties properties;
   private final Clock clock;
 
-  /** Kèm cả ảnh hỏng và lý do: chỉ trả cho người viết. */
-  public List<ReviewPhotoResponse> photosForAuthor(List<ReviewPhoto> photos) {
+  /** Người gọi chọn ảnh nào được trả: ảnh hỏng và lý do chỉ dành cho người viết. */
+  public List<ReviewPhotoResponse> photos(List<ReviewPhoto> photos) {
     return photos.stream().map(this::photo).toList();
   }
 

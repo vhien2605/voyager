@@ -24,6 +24,8 @@ import vt.voyager.place_service.domain.repository.ReviewPhotoRepository;
 @Configuration
 @EnableConfigurationProperties({ReviewUploadProperties.class, MediaLinkProperties.class})
 public class ReviewPhotoConfig {
+  public static final String RESULTS_QUEUE = "place.media-result.q";
+  public static final String RESULTS_RETRY_QUEUE = RESULTS_QUEUE + ".retry";
 
   @Bean
   ReviewPhotoPort reviewPhotoPort(
@@ -54,14 +56,21 @@ public class ReviewPhotoConfig {
     var requests = new TopicExchange("voyager.place");
     var results = new TopicExchange("voyager.media");
     Queue work = durable("media.q");
-    Queue reply = durable("place.media-result.q");
+    Queue reply = durable(RESULTS_QUEUE);
+    // Không có consumer: message nằm đây tới khi hết hạn thì broker trả về hàng kết quả.
+    Queue retry =
+        QueueBuilder.durable(RESULTS_RETRY_QUEUE)
+            .deadLetterExchange("")
+            .deadLetterRoutingKey(RESULTS_QUEUE)
+            .build();
     return new Declarables(
         requests,
         results,
         work,
         QueueBuilder.durable("media.q.dlq").build(),
         reply,
-        QueueBuilder.durable("place.media-result.q.dlq").build(),
+        QueueBuilder.durable(RESULTS_QUEUE + ".dlq").build(),
+        retry,
         BindingBuilder.bind(work).to(requests).with("media.attachment.image.requested"),
         BindingBuilder.bind(work).to(requests).with("media.delete.requested"),
         BindingBuilder.bind(reply).to(results).with("media.attachment.ready.place"),

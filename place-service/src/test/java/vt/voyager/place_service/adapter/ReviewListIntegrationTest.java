@@ -167,11 +167,34 @@ class ReviewListIntegrationTest extends ReviewTestSupport {
     }
   }
 
-  @Test
-  void locCoAnhKhiChuaAiCoAnhThiRong() {
-    var place = sixtyReviews();
+  private void photo(UUID review, int position, String status) {
+    jdbc.update(
+        "insert into review_photos (id, owner_id, review_id, position, status, object_key,"
+            + " created_at, processing_at) values (?, ?, ?, ?, ?, 'review/thu', now(), now())",
+        UUID.randomUUID(), UUID.randomUUID(), review, position, status);
+  }
 
+  @Test
+  void locCoAnhGiuDanhGiaCoAnhXongHoacDangXuLyDungThuTu() {
+    var place = sixtyReviews();
     assertThat(ids(page(place, "photos=true"))).isEmpty();
+    var shown = new java.util.HashSet<UUID>();
+    for (int i = 0; i < seeds.size(); i++) {
+      var id = seeds.get(i).id();
+      if (i % 5 == 0) {
+        photo(id, 0, "READY");
+        photo(id, 1, "PROCESSING");
+        shown.add(id);
+      } else if (i % 7 == 0) {
+        photo(id, 0, "FAILED");
+      }
+    }
+
+    for (var sort : List.of("HELPFUL", "NEWEST", "HIGHEST", "LOWEST")) {
+      assertThat(scroll(place, "size=5&photos=true&sort=" + sort))
+          .as(sort)
+          .containsExactlyElementsOf(expected(sort, s -> shown.contains(s.id())));
+    }
     assertThat(ids(page(place, "photos=false"))).hasSize(10);
   }
 
@@ -234,6 +257,44 @@ class ReviewListIntegrationTest extends ReviewTestSupport {
         // Số dòng mỗi nút đọc từ bảng reviews, kể cả dòng bị lọc bỏ.
         assertThat(rowsTouched(plan)).isLessThan(100);
       }
+    }
+  }
+
+  /** Lọc có ảnh khi rất ít đánh giá có ảnh: đi từ bảng ảnh, không lần cả 10.000 đánh giá. */
+  @Test
+  void muoiNghinDanhGiaItAnhThiLocCoAnhKhongDocHet() {
+    var place = place(PlaceCategory.HOTEL);
+    jdbc.update(
+        "insert into reviews (id, place_id, author_id, criteria_set, comment, tags, level,"
+            + " ai_allowed, ai_chosen_at, ai_notice_version, version, created_at)"
+            + " select gen_random_uuid(), ?, gen_random_uuid(), 'HOTEL', 'Chỗ này đáng đi', '{}',"
+            + " 20 + (i % 17) * 5, true, now(), 1, 0, timestamptz '2025-01-01' + i * interval"
+            + " '1 minute' from generate_series(1, 10000) i",
+        place);
+    jdbc.update(
+        "insert into review_photos (id, owner_id, review_id, position, status, object_key,"
+            + " created_at, processing_at) select gen_random_uuid(), author_id, id, 0, 'READY',"
+            + " 'review/thu', now(), now() from reviews where place_id = ?"
+            + " order by created_at limit 5",
+        place);
+    jdbc.execute("analyze reviews");
+    jdbc.execute("analyze review_photos");
+
+    for (var sort : ReviewSort.values()) {
+      var statement =
+          JdbcReviewQueryAdapter.statement(
+              new ReviewCriteria(new PlaceId(place), sort, null, true, null, null, 10), Set.of());
+      var plan =
+          String.join(
+              "\n",
+              named.queryForList(
+                  "explain (analyze, buffers) " + statement.sql(),
+                  statement.params(),
+                  String.class));
+      System.out.println("EXPLAIN photos " + sort + "\n" + plan);
+
+      assertThat(plan).doesNotContain("Seq Scan on reviews");
+      assertThat(rowsTouched(plan)).isLessThan(100);
     }
   }
 

@@ -1,5 +1,6 @@
 package vt.voyager.place_service.adapter.inbound.facade;
 
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -24,6 +25,7 @@ import vt.voyager.place_service.application.port.inbound.ReviewPhotoPort;
 import vt.voyager.place_service.application.port.inbound.ReviewQueryInPort;
 import vt.voyager.place_service.application.port.inbound.ReviewWritePort;
 import vt.voyager.place_service.domain.aggregate.Review;
+import vt.voyager.place_service.domain.aggregate.ReviewPhoto;
 import vt.voyager.place_service.domain.value.HelpfulChoice;
 import vt.voyager.place_service.domain.value.PlaceId;
 import vt.voyager.place_service.domain.value.ReviewId;
@@ -97,8 +99,9 @@ public class ReviewFacade {
     var viewer = user == null ? null : new Viewer(new UserId(user), moderator);
     var page = queries.list(ReviewListParams.parse(placeId, params), viewer);
     var votes = viewer == null ? null : votes(viewer.id(), page);
+    var shown = shownPhotos(page);
     return new ReviewPageResponse(
-        page.items().stream().map(it -> row(it, votes)).toList(),
+        page.items().stream().map(it -> row(it, votes, shown)).toList(),
         page.next() == null ? null : page.next().encode());
   }
 
@@ -106,13 +109,14 @@ public class ReviewFacade {
     var viewer = new UserId(user);
     var found = queries.listByAuthor(ReviewListParams.parseByAuthor(params), viewer);
     var votes = votes(viewer, found.page());
+    var shown = shownPhotos(found.page());
     var next = found.page().next();
     return new AuthorReviewPageResponse(
         found.page().items().stream()
             .map(
                 it ->
                     new AuthorReviewPageResponse.Item(
-                        row(it, votes), place(found.places().get(it.review().placeId()))))
+                        row(it, votes, shown), place(found.places().get(it.review().placeId()))))
             .toList(),
         next == null ? null : next.encode());
   }
@@ -121,10 +125,23 @@ public class ReviewFacade {
     return queries.votes(viewer, page.items().stream().map(it -> it.review().id()).toList());
   }
 
+  private Map<ReviewId, List<ReviewPhoto>> shownPhotos(ReviewPage page) {
+    return photos.shownOf(page.items().stream().map(it -> it.review().id()).toList());
+  }
+
   /** {@code votes} là null khi đọc như khách: không có trường {@code myVote}. */
-  private static ReviewResponse row(ReviewView view, Map<ReviewId, HelpfulChoice> votes) {
-    var row = ReviewResponse.from(view.review(), view.author(), votes != null);
-    var mine = votes == null ? null : votes.get(view.review().id());
+  private ReviewResponse row(
+      ReviewView view,
+      Map<ReviewId, HelpfulChoice> votes,
+      Map<ReviewId, List<ReviewPhoto>> shown) {
+    var id = view.review().id();
+    var row =
+        ReviewResponse.from(
+            view.review(),
+            view.author(),
+            votes != null,
+            links.photos(shown.getOrDefault(id, List.of())));
+    var mine = votes == null ? null : votes.get(id);
     return mine == null ? row : row.withMyVote(mine.name());
   }
 
@@ -143,7 +160,7 @@ public class ReviewFacade {
     return MyReviewResponse.from(
         review,
         queries.author(review.authorId()).orElse(null),
-        links.photosForAuthor(photos.of(review.id())));
+        links.photos(photos.of(review.id())));
   }
 
   public PlaceRatingResponse rating(PlaceId placeId) {

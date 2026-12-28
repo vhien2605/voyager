@@ -45,6 +45,17 @@ public class JdbcReviewPhotoRepository implements ReviewPhotoRepository {
   }
 
   @Override
+  public List<ReviewPhoto> findShown(List<ReviewId> reviewIds) {
+    return jdbc.sql(
+            SELECT
+                + " where review_id = any(?) and status in ('PROCESSING', 'READY')"
+                + " order by position")
+        .param(reviewIds.stream().map(ReviewId::value).toArray(UUID[]::new))
+        .query(JdbcReviewPhotoRepository::row)
+        .list();
+  }
+
+  @Override
   public Optional<ReviewPhoto> lock(PhotoId id) {
     LockTimeout.apply(jdbc);
     return jdbc.sql(SELECT + " where id = ? for update")

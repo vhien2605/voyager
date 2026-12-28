@@ -96,6 +96,14 @@ class AuthorReviewsIntegrationTest extends ReviewTestSupport {
             + " 'status', 'STORED', 'thumb_key', 'thu/anh.jpg', 'display_key', 'lon/anh.jpg'))).*"
             + " from place_photos p limit 1",
         seed.place());
+    for (String status : new String[] {"READY", "FAILED"}) {
+      jdbc.update(
+          "insert into review_photos (id, owner_id, review_id, position, status, object_key,"
+              + " asset_id, created_at, processing_at)"
+              + " values (gen_random_uuid(), ?, ?::uuid, 0, ?, 'review/thu', gen_random_uuid(),"
+              + " now(), now())",
+          author.id(), seed.id().toString(), status);
+    }
     var viewer = member();
     vote(viewer, seed.id(), "YES");
 
@@ -106,6 +114,8 @@ class AuthorReviewsIntegrationTest extends ReviewTestSupport {
             "id", "version", "author", "scores", "comment", "tags", "visitedMonth", "photos",
             "helpfulCount", "createdAt", "editedAt", "myVote", "place");
     assertThat(row.path("myVote").asString()).isEqualTo("YES");
+    assertThat(row.path("photos").size()).isEqualTo(1);
+    assertThat(row.path("photos").get(0).path("url480").asString()).contains("/voyager-chat/");
     assertThat(row.path("author").path("displayName").asString()).isEqualTo("Minh Anh");
     var expected =
         jdbc.queryForMap(
