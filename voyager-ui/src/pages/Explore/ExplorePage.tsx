@@ -9,6 +9,7 @@ import { useDocumentTitle } from '@/hooks/useDocumentTitle'
 import { placeService } from '@/services/placeService'
 import type { ApiError } from '@/types/api'
 import type { PlaceCategory, PlaceFilterOptions, PlacePage, PlaceSearch } from '@/types/place'
+import { cn } from '@/utils/cn'
 
 type State = { kind: 'loading' } | { kind: 'ready'; result: PlacePage } | { kind: 'failed' }
 
@@ -46,7 +47,16 @@ function withoutLegacyArea(params: URLSearchParams) {
 
 /** Tham số bị API từ chối thì bỏ khỏi URL rồi tải lại (FR-013). */
 const DROP_ON: Record<string, string[]> = {
-  INVALID_FILTER: ['category', 'province', 'destination', 'area', 'openNow', 'page'],
+  INVALID_FILTER: [
+    'category',
+    'province',
+    'destination',
+    'area',
+    'openNow',
+    'minRating',
+    'sort',
+    'page',
+  ],
   INVALID_PAGE: ['page'],
   INVALID_QUERY: ['q', 'page'],
 }
@@ -57,29 +67,34 @@ function pageFrom(raw: string | null) {
   return Number.isInteger(page) && page > 0 ? page : 0
 }
 
-/** Đọc tiêu chí từ URL. Mã lạ vẫn gửi đi để API trả 400 và trang bỏ chúng đi. */
-function searchFrom(
-  params: URLSearchParams,
-): Required<Omit<PlaceSearch, 'q' | 'province' | 'destination'>> &
-  Pick<PlaceSearch, 'q' | 'province' | 'destination'> {
+/**
+ * Đọc tiêu chí từ URL. Mã khu vực, danh mục lạ vẫn gửi đi để API trả 400 và trang bỏ chúng đi;
+ * giá trị lạ của `minRating`, `sort` thì bỏ qua luôn.
+ */
+function searchFrom(params: URLSearchParams) {
   return {
     q: params.get('q') || undefined,
     categories: params.getAll('category') as PlaceCategory[],
     province: params.get('province') || undefined,
     destination: params.get('destination') || undefined,
     openNow: params.get('openNow') === 'true',
+    minRating: params.get('minRating') === '4' ? (4 as const) : undefined,
+    sort: params.get('sort') === 'RATING' ? ('RATING' as const) : undefined,
     page: pageFrom(params.get('page')),
   }
 }
 
 /** Ghi tiêu chí vào URL theo thứ tự cố định, bỏ giá trị mặc định. */
-function paramsFrom({ q, categories = [], province, destination, openNow, page }: PlaceSearch) {
+function paramsFrom(search: PlaceSearch) {
+  const { q, categories = [], province, destination, openNow, minRating, sort, page } = search
   const params = new URLSearchParams()
   if (q) params.set('q', q)
   for (const code of categories) params.append('category', code)
   if (province) params.set('province', province)
   if (destination) params.set('destination', destination)
   if (openNow) params.set('openNow', 'true')
+  if (minRating) params.set('minRating', String(minRating))
+  if (sort) params.set('sort', sort)
   if (page) params.set('page', String(page))
   return params
 }
@@ -151,7 +166,8 @@ export function ExplorePage() {
     go({ ...search, q: draft.trim(), page: 0 })
   }
 
-  const filter = (next: FilterValue) => go({ ...search, ...next, page: 0 })
+  const filter = (next: FilterValue | Pick<PlaceSearch, 'minRating' | 'sort'>) =>
+    go({ ...search, ...next, page: 0 })
 
   const clear = () => {
     setDraft('')
@@ -195,12 +211,45 @@ export function ExplorePage() {
             onChange={filter}
           />
         </aside>
-        <Results
-          state={state}
-          onRetry={retry}
-          onClear={clear}
-          onPage={(page) => go({ ...search, page })}
-        />
+        <div className="min-w-0 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <button
+              type="button"
+              aria-pressed={!!search.minRating}
+              onClick={() => filter({ minRating: search.minRating ? undefined : 4 })}
+              className={cn(
+                BUTTON,
+                'inline-flex items-center gap-1 text-sm shadow-soft',
+                search.minRating ? 'bg-primary text-white' : 'bg-white',
+              )}
+            >
+              <span aria-hidden className="material-symbols-outlined text-[1.125rem]!">
+                star
+              </span>
+              Từ 4 sao
+            </button>
+            <label className="flex items-center gap-2 text-sm font-semibold text-ink-2">
+              Sắp xếp
+              <select
+                value={search.sort ?? 'NAME'}
+                onChange={(event) =>
+                  filter({ sort: event.target.value === 'RATING' ? 'RATING' : undefined })
+                }
+                className="rounded-2xl border border-line bg-white px-3 py-2 font-normal text-ink outline-none focus:border-primary focus:shadow-focus"
+              >
+                <option value="NAME">Tên</option>
+                <option value="RATING">Đánh giá cao</option>
+              </select>
+            </label>
+          </div>
+          <Results
+            state={state}
+            onRetry={retry}
+            onClear={clear}
+            onDropRating={search.minRating ? () => filter({ minRating: undefined }) : undefined}
+            onPage={(page) => go({ ...search, page })}
+          />
+        </div>
       </div>
     </div>
   )
@@ -210,11 +259,14 @@ function Results({
   state,
   onRetry,
   onClear,
+  onDropRating,
   onPage,
 }: {
   state: State
   onRetry: () => void
   onClear: () => void
+  /** Có khi đang lọc Từ 4 sao. */
+  onDropRating?: () => void
   onPage: (page: number) => void
 }) {
   if (state.kind === 'loading') return <p className="text-ink-2">Đang tải địa điểm…</p>
@@ -232,10 +284,25 @@ function Results({
   if (total === 0) {
     return (
       <div>
-        <p>Không tìm thấy địa điểm phù hợp</p>
-        <button type="button" onClick={onClear} className={`${BUTTON} mt-3 bg-pc text-primary`}>
-          Bỏ bộ lọc
-        </button>
+        <p>
+          {onDropRating
+            ? 'Không có địa điểm nào từ 4 sao phù hợp'
+            : 'Không tìm thấy địa điểm phù hợp'}
+        </p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          {onDropRating && (
+            <button
+              type="button"
+              onClick={onDropRating}
+              className={`${BUTTON} bg-primary text-white`}
+            >
+              Bỏ lọc Từ 4 sao
+            </button>
+          )}
+          <button type="button" onClick={onClear} className={`${BUTTON} bg-pc text-primary`}>
+            Bỏ bộ lọc
+          </button>
+        </div>
       </div>
     )
   }

@@ -52,6 +52,7 @@ const OLD_TOWN: PlaceSummary = {
   categories: ['CULTURE', 'ATTRACTION'],
   thumbnailUrl: null,
   dataSources: [],
+  rating: null,
 }
 
 function page(items: PlaceSummary[], total = items.length, at = 0): PlacePage {
@@ -287,22 +288,80 @@ describe('ExplorePage', () => {
     expect(url()).toBe('/explore?q=my+khe')
   })
 
-  it('never shows ratings in any state', async () => {
-    searchPlaces
-      .mockResolvedValueOnce(page([OLD_TOWN]))
-      .mockResolvedValueOnce(page([], 0))
-      .mockRejectedValueOnce({ status: 503, message: 'down' })
+  it('place-review TC-020: each card shows its rating and how many reviews it has', async () => {
+    searchPlaces.mockResolvedValue(
+      page([
+        { ...OLD_TOWN, rating: { average: 4, count: 128 } },
+        { ...OLD_TOWN, id: 'b', name: 'Chùa Cầu' },
+      ]),
+    )
     open()
+
+    const rated = within(await screen.findByRole('link', { name: /Phố cổ Hội An/ }))
+    expect(rated.getByText('4,0')).toBeTruthy()
+    expect(rated.getByText('128 đánh giá')).toBeTruthy()
+    const unrated = within(screen.getByRole('link', { name: /Chùa Cầu/ }))
+    expect(unrated.getByText('Chưa có đánh giá')).toBeTruthy()
+  })
+
+  it('place-review: the 4-star filter and the order live in the URL next to the other filters', async () => {
+    searchPlaces.mockResolvedValue(page([OLD_TOWN]))
+    open('/explore?q=pho&page=2')
     await screen.findByText('Phố cổ Hội An')
-    expect(document.body.textContent).not.toMatch(/đánh giá|rating|sao/i)
+    const stars = screen.getByRole('button', { name: 'Từ 4 sao' })
+    const order = screen.getByRole('combobox', { name: 'Sắp xếp' })
+    expect(order).toHaveProperty('value', 'NAME')
+
+    fireEvent.click(stars)
+    await screen.findByText('Phố cổ Hội An')
+    expect(url()).toBe('/explore?q=pho&minRating=4')
+
+    fireEvent.change(order, { target: { value: 'RATING' } })
+    await screen.findByText('Phố cổ Hội An')
+    expect(url()).toBe('/explore?q=pho&minRating=4&sort=RATING')
+    expect(searchPlaces).toHaveBeenLastCalledWith(
+      search({ q: 'pho', minRating: 4, sort: 'RATING' }),
+    )
 
     fireEvent.click(screen.getByRole('checkbox', { name: 'Biển' }))
-    await screen.findByText('Không tìm thấy địa điểm phù hợp')
-    expect(document.body.textContent).not.toMatch(/đánh giá|rating|sao/i)
+    await screen.findByText('Phố cổ Hội An')
+    expect(url()).toBe('/explore?q=pho&category=BEACH&minRating=4&sort=RATING')
 
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Cà phê' }))
-    await screen.findByText('Không tải được dữ liệu')
-    expect(document.body.textContent).not.toMatch(/đánh giá|rating|sao/i)
+    fireEvent.click(screen.getByRole('button', { name: 'Từ 4 sao' }))
+    fireEvent.change(screen.getByRole('combobox', { name: 'Sắp xếp' }), {
+      target: { value: 'NAME' },
+    })
+    await screen.findByText('Phố cổ Hội An')
+    expect(url()).toBe('/explore?q=pho&category=BEACH')
+  })
+
+  it('place-review: a shared link keeps the choice, unknown values are ignored', async () => {
+    searchPlaces.mockResolvedValue(page([OLD_TOWN]))
+    open('/explore?minRating=4&sort=RATING')
+    await screen.findByText('Phố cổ Hội An')
+    expect(screen.getByRole('button', { name: 'Từ 4 sao' }).getAttribute('aria-pressed')).toBe(
+      'true',
+    )
+    expect(screen.getByRole('combobox', { name: 'Sắp xếp' })).toHaveProperty('value', 'RATING')
+    expect(searchPlaces).toHaveBeenCalledWith(search({ minRating: 4, sort: 'RATING' }))
+    cleanup()
+    searchPlaces.mockClear()
+
+    open('/explore?minRating=3&sort=xyz')
+    await screen.findByText('Phố cổ Hội An')
+    expect(searchPlaces).toHaveBeenCalledWith(search())
+    expect(screen.getByRole('combobox', { name: 'Sắp xếp' })).toHaveProperty('value', 'NAME')
+  })
+
+  it('place-review: when nothing reaches 4 stars the filter alone can be removed', async () => {
+    searchPlaces.mockResolvedValueOnce(page([], 0)).mockResolvedValue(page([OLD_TOWN]))
+    open('/explore?q=pho&minRating=4')
+
+    await screen.findByText('Không có địa điểm nào từ 4 sao phù hợp')
+    fireEvent.click(screen.getByRole('button', { name: 'Bỏ lọc Từ 4 sao' }))
+
+    await screen.findByText('Phố cổ Hội An')
+    expect(url()).toBe('/explore?q=pho')
   })
 
   it('place-ingest TC-020: the area group lists provinces and their destinations', async () => {

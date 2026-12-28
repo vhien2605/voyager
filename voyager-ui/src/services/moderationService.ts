@@ -8,4 +8,7 @@ export const moderationService = {
   removeComment: async (id: string) => {
     await http.delete(`/moderation/comments/${encodeURIComponent(id)}`)
   },
+  removeReview: async (id: string, version: number) => {
+    await http.delete(`/moderation/reviews/${encodeURIComponent(id)}`, { params: { version } })
+  },
 }

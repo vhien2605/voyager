@@ -14,6 +14,7 @@ const PLACE: PlaceSummary = {
   categories: ['CULTURE', 'ATTRACTION'],
   thumbnailUrl: 'http://localhost:9000/voyager-places/places/a/b-thumb',
   dataSources: [],
+  rating: null,
 }
 
 function renderCard(place: PlaceSummary) {
@@ -48,6 +49,12 @@ describe('PlaceCard (FR-010)', () => {
     const img = renderCard(PLACE)
     fireEvent.error(img)
     expect(img.getAttribute('src')).toBe(DEFAULT_PHOTOS.CULTURE)
+  })
+
+  it('place-review: shows one decimal and the number of reviews', () => {
+    renderCard({ ...PLACE, rating: { average: 4.6, count: 1280 } })
+    expect(screen.getByText('4,6')).toBeTruthy()
+    expect(screen.getByText('1.280 đánh giá')).toBeTruthy()
   })
 
   it('place-ingest TC-022: shows the destination label, else the province label', () => {

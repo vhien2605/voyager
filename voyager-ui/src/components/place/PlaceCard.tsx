@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { DEFAULT_PHOTOS } from '@/components/place/defaultPhotos'
+import { score } from '@/components/review/labels'
 import { PATHS } from '@/constants/paths'
 import { PLACE_CATEGORIES } from '@/constants/places'
 import type { PlaceSummary } from '@/types/place'
@@ -25,6 +26,19 @@ export function PlaceCard({ place }: { place: PlaceSummary }) {
       <div className="space-y-2 p-4">
         <h2 className="font-display text-lg font-bold">{place.name}</h2>
         <p className="text-sm text-ink-2">{(place.destination ?? place.province).label}</p>
+        {place.rating ? (
+          <p className="flex flex-wrap items-center gap-x-1.5 text-sm">
+            <span aria-hidden className="material-symbols-outlined text-[1.125rem]! text-primary">
+              star
+            </span>
+            <strong>{score(place.rating.average)}</strong>
+            <span className="text-ink-2">
+              {place.rating.count.toLocaleString('vi-VN')} đánh giá
+            </span>
+          </p>
+        ) : (
+          <p className="text-sm text-ink-2">Chưa có đánh giá</p>
+        )}
         <ul className="flex flex-wrap gap-1">
           {place.categories.map((code) => (
             <li key={code} className="rounded-full bg-pc px-2 py-0.5 text-xs text-primary">

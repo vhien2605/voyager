@@ -139,6 +139,7 @@ export type NotificationKind =
   | 'COMMENT_REPLY'
   | 'MENTION'
   | 'CONTENT_REMOVED'
+  | 'REVIEW_REMOVED'
 
 export interface NotificationItem {
   id: number
@@ -161,6 +162,9 @@ export interface NotificationItem {
   /** Chỉ có ở CONTENT_REMOVED: loại nội dung bị gỡ và lúc nó được viết. */
   contentKind: 'POST' | 'COMMENT' | null
   contentAt: string | null
+  /** Chỉ có ở REVIEW_REMOVED: địa điểm của đánh giá bị gỡ. */
+  placeId?: string | null
+  placeName?: string | null
 }
 
 /** Tin máy chủ đẩy qua WebSocket. */

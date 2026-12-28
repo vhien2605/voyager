@@ -8,13 +8,16 @@ import type {
 } from '@/types/place'
 
 /** Query string của tìm kiếm: `category` lặp lại, không dùng `category[]` (bảng operation). */
-function searchParams({ q, categories = [], province, destination, openNow, page }: PlaceSearch) {
+function searchParams(search: PlaceSearch) {
+  const { q, categories = [], province, destination, openNow, minRating, sort, page } = search
   const params = new URLSearchParams()
   if (q) params.set('q', q)
   for (const code of categories) params.append('category', code)
   if (province) params.set('province', province)
   if (destination) params.set('destination', destination)
   if (openNow) params.set('openNow', 'true')
+  if (minRating) params.set('minRating', String(minRating))
+  if (sort) params.set('sort', sort)
   if (page) params.set('page', String(page))
   return params
 }
