@@ -39,14 +39,15 @@ public class PlaceController {
   public PlacePageResponse search(@RequestParam MultiValueMap<String, String> params) {
     return facade.search(
         PlaceSearchCriteria.parse(
-            params.getFirst("q"),
-            params.get("category"),
-            params.get("province"),
-            params.get("destination"),
-            params.get("area"),
-            params.get("openNow"),
-            params.getFirst("page"),
-            params.getFirst("size")));
+                params.getFirst("q"),
+                params.get("category"),
+                params.get("province"),
+                params.get("destination"),
+                params.get("area"),
+                params.get("openNow"),
+                params.getFirst("page"),
+                params.getFirst("size"))
+            .withRating(params.get("minRating"), params.get("sort")));
   }
 
   @GetMapping("/filters")

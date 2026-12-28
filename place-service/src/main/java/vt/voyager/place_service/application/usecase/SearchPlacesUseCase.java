@@ -45,7 +45,8 @@ public class SearchPlacesUseCase implements SearchPlacesPort {
                         p.region(),
                         p.categories(),
                         p.thumbKey() == null ? null : storage.publicUrl(p.thumbKey()).toString(),
-                        p.dataSources()))
+                        p.dataSources(),
+                        p.rating()))
             .toList();
     return new PlacePageResult(items, criteria.page(), criteria.size(), page.total());
   }

@@ -5,6 +5,7 @@ import vt.voyager.place_service.domain.value.Region;
 import vt.voyager.place_service.domain.value.DataSource;
 import vt.voyager.place_service.domain.value.PlaceCategory;
 import vt.voyager.place_service.domain.value.PlaceId;
+import vt.voyager.place_service.domain.value.RatingSummary;
 
 /** {@code thumbnailUrl} là URL ảnh nhỏ của ảnh STORED đầu tiên, hoặc {@code null}. */
 public record PlaceSummaryResult(
@@ -13,4 +14,5 @@ public record PlaceSummaryResult(
     Region region,
     List<PlaceCategory> categories,
     String thumbnailUrl,
-    List<DataSource> dataSources) {}
+    List<DataSource> dataSources,
+    RatingSummary rating) {}

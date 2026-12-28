@@ -7,6 +7,7 @@ import vt.voyager.place_service.domain.value.DataSource;
 import vt.voyager.place_service.domain.value.DayHours;
 import vt.voyager.place_service.domain.value.PlaceCategory;
 import vt.voyager.place_service.domain.value.PlaceId;
+import vt.voyager.place_service.domain.value.RatingSummary;
 import vt.voyager.place_service.domain.value.Region;
 import vt.voyager.place_service.domain.value.TicketPrice;
 
@@ -27,4 +28,5 @@ public record PlaceDetailResult(
     List<PhotoResult> photos,
     boolean providerPhotosAvailable,
     String website,
-    List<DataSource> dataSources) {}
+    List<DataSource> dataSources,
+    RatingSummary rating) {}

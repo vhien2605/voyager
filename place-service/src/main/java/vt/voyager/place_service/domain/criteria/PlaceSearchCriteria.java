@@ -21,6 +21,8 @@ public record PlaceSearchCriteria(
     ProvinceCode province,
     DestinationCode destination,
     boolean openNow,
+    boolean fromFourStars,
+    boolean byRating,
     int page,
     int size) {
   public static final int MAX_QUERY_LENGTH = 100;
@@ -75,8 +77,35 @@ public record PlaceSearchCriteria(
         provinceCode,
         destinationCode,
         openNow != null && bool(openNow),
+        false,
+        false,
         number(rawPage, 0),
         number(rawSize, DEFAULT_SIZE));
+  }
+
+  /**
+   * Thêm lọc Từ 4 sao và cách xếp (FR-010). {@code sort=NAME} là thứ tự vẫn dùng khi vắng tham
+   * số.
+   */
+  public PlaceSearchCriteria withRating(List<String> rawMinRating, List<String> rawSort) {
+    String minRating = single(rawMinRating);
+    String sort = single(rawSort);
+    if (minRating != null && !minRating.equals("4")) {
+      throw new InvalidPlaceInputException("INVALID_FILTER", "minRating chỉ nhận 4");
+    }
+    if (sort != null && !sort.equals("NAME") && !sort.equals("RATING")) {
+      throw new InvalidPlaceInputException("INVALID_FILTER", "sort phải là NAME hoặc RATING");
+    }
+    return new PlaceSearchCriteria(
+        query,
+        categories,
+        province,
+        destination,
+        openNow,
+        minRating != null,
+        "RATING".equals(sort),
+        page,
+        size);
   }
 
   public long offset() {

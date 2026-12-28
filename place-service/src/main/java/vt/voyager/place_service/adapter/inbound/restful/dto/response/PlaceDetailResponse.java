@@ -21,7 +21,8 @@ public record PlaceDetailResponse(
     List<Photo> photos,
     String dataUpdatedOn,
     boolean providerPhotosAvailable,
-    List<String> dataSources) {
+    List<String> dataSources,
+    RatingSummaryResponse rating) {
 
   public record OpeningHours(boolean known, List<Day> days) {}
 
