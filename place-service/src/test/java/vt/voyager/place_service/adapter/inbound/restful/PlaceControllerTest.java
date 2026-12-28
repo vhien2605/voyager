@@ -17,11 +17,14 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import vt.voyager.place_service.adapter.configuration.SecurityConfig;
 import vt.voyager.place_service.adapter.inbound.facade.PlaceQueryFacade;
 import vt.voyager.place_service.adapter.inbound.facade.ProviderPhotoFacade;
+import vt.voyager.place_service.adapter.inbound.facade.SessionFacade;
 import vt.voyager.place_service.adapter.inbound.restful.controller.PlaceController;
 import vt.voyager.place_service.adapter.inbound.restful.dto.response.PlacePageResponse;
 import vt.voyager.place_service.domain.criteria.PlaceSearchCriteria;
@@ -32,6 +35,8 @@ import vt.voyager.place_service.domain.value.PlaceId;
 
 /** TC-003: kiểm tham số và mã lỗi ở API, kể cả tham số lặp lại (EC-008). */
 @WebMvcTest(PlaceController.class)
+// Slice không tự nạp cấu hình bảo mật; không có nó thì chạy chuỗi mặc định của Spring.
+@Import(SecurityConfig.class)
 class PlaceControllerTest {
 
   static final UUID ID = UUID.fromString("7e570000-0000-4000-8000-0000000000a1");
@@ -39,6 +44,7 @@ class PlaceControllerTest {
   @Autowired MockMvc mvc;
   @MockitoBean PlaceQueryFacade facade;
   @MockitoBean ProviderPhotoFacade providerPhotos;
+  @MockitoBean SessionFacade sessions;
 
   @Test
   void malformedPlaceIdOnProviderPhotosIsRejectedBeforeTheFacade() throws Exception {
