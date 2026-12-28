@@ -188,7 +188,7 @@ services:
       - ./keycloak/voyager-realm.json:/opt/keycloak/data/import/voyager-realm.json:ro
       - ./keycloak/themes/voyager:/opt/keycloak/themes/voyager:ro
 
-  # Tạo scope và client cho ai-test, notification-service, community-service, messaging-service, recommend-service, user-service. Không khai trong file import realm được:
+  # Tạo scope và client cho ai-test, notification-service, community-service, messaging-service, recommend-service, user-service, place-service. Không khai trong file import realm được:
   # có clientScopes ở đó thì Keycloak bỏ luôn các scope dựng sẵn.
   keycloak-init:
     image: quay.io/keycloak/keycloak:26.8.1
@@ -202,6 +202,7 @@ services:
       KEYCLOAK_MESSAGING_CLIENT_SECRET: ${KEYCLOAK_MESSAGING_CLIENT_SECRET:?đặt KEYCLOAK_MESSAGING_CLIENT_SECRET trong infra/.env}
       KEYCLOAK_RECOMMEND_CLIENT_SECRET: ${KEYCLOAK_RECOMMEND_CLIENT_SECRET:?đặt KEYCLOAK_RECOMMEND_CLIENT_SECRET trong infra/.env}
       KEYCLOAK_USER_CLIENT_SECRET: ${KEYCLOAK_USER_CLIENT_SECRET:?đặt KEYCLOAK_USER_CLIENT_SECRET trong infra/.env}
+      KEYCLOAK_PLACE_CLIENT_SECRET: ${KEYCLOAK_PLACE_CLIENT_SECRET:?đặt KEYCLOAK_PLACE_CLIENT_SECRET trong infra/.env}
     volumes:
       - ./keycloak/init.sh:/init.sh:ro
 

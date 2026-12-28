@@ -68,6 +68,7 @@ class ApiGatewayApplicationTests {
   static final HttpServer NOTIFICATIONS = downstream();
   static final HttpServer COMMUNITY = downstream();
   static final HttpServer MESSAGING = downstream();
+  static final HttpServer PLACES = downstream();
 
   @TestConfiguration
   static class TestKeys {
@@ -92,6 +93,9 @@ class ApiGatewayApplicationTests {
     registry.add(
         "spring.cloud.discovery.client.simple.instances.messaging-service[0].uri",
         () -> "http://localhost:" + MESSAGING.getAddress().getPort());
+    registry.add(
+        "spring.cloud.discovery.client.simple.instances.place-service[0].uri",
+        () -> "http://localhost:" + PLACES.getAddress().getPort());
   }
 
   @ServiceConnection(name = "redis")
@@ -167,6 +171,23 @@ class ApiGatewayApplicationTests {
           .contains(String.valueOf(DOWNSTREAM.getAddress().getPort()));
       assertThat(get(path, null).statusCode()).as(path).isEqualTo(401);
     }
+  }
+
+  /** TC-018 (M20): đánh giá cần token và giữ token, khác đường đọc công khai của Place. */
+  @Test
+  void sendsReviewRequestsWithTheirTokenToPlaceService() throws Exception {
+    String token = token();
+    for (String path :
+        List.of("/api/reviews", "/api/reviews/mine", "/api/reviews/1", "/api/moderation/reviews/1")) {
+      var response = get(path, token);
+      assertThat(response.headers().firstValue("X-Port"))
+          .as(path)
+          .contains(String.valueOf(PLACES.getAddress().getPort()));
+      assertThat(response.body()).isEqualTo(path + " Bearer " + token);
+      assertThat(get(path, null).statusCode()).as(path).isEqualTo(401);
+    }
+    assertThat(get("/api/moderation/posts/1", token).headers().firstValue("X-Port"))
+        .contains(String.valueOf(COMMUNITY.getAddress().getPort()));
   }
 
   @Test
