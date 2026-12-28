@@ -13,7 +13,7 @@ public record MyReviewResponse(
     String comment,
     List<String> tags,
     String visitedMonth,
-    List<Object> photos,
+    List<ReviewPhotoResponse> photos,
     int helpfulCount,
     Instant createdAt,
     Instant editedAt,
@@ -23,7 +23,7 @@ public record MyReviewResponse(
 
   public record Score(String code, int stars) {}
 
-  public static MyReviewResponse from(Review review) {
+  public static MyReviewResponse from(Review review, List<ReviewPhotoResponse> photos) {
     var month = review.visitedMonth();
     return new MyReviewResponse(
         review.id().value().toString(),
@@ -35,7 +35,7 @@ public record MyReviewResponse(
         review.comment().value(),
         review.tags().values().stream().map(Enum::name).toList(),
         month == null ? null : month.value().toString(),
-        List.of(),
+        photos,
         review.helpfulCount(),
         review.createdAt(),
         review.editedAt(),

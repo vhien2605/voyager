@@ -11,8 +11,10 @@ import vt.voyager.place_service.adapter.inbound.restful.dto.response.MineRespons
 import vt.voyager.place_service.adapter.inbound.restful.dto.response.MyReviewResponse;
 import vt.voyager.place_service.adapter.inbound.restful.dto.response.PlaceRatingResponse;
 import vt.voyager.place_service.application.dto.ReviewForm;
+import vt.voyager.place_service.application.port.inbound.ReviewPhotoPort;
 import vt.voyager.place_service.application.port.inbound.ReviewQueryInPort;
 import vt.voyager.place_service.application.port.inbound.ReviewWritePort;
+import vt.voyager.place_service.domain.aggregate.Review;
 import vt.voyager.place_service.domain.value.PlaceId;
 import vt.voyager.place_service.domain.value.ReviewId;
 import vt.voyager.place_service.domain.value.UserId;
@@ -24,6 +26,8 @@ public class ReviewFacade {
   private final ReviewWritePort writes;
   private final ReviewQueryInPort queries;
   private final TransactionTemplate tx;
+  private final ReviewPhotoPort photos;
+  private final MediaLinks links;
 
   public record Posted(MyReviewResponse review, boolean created) {}
 
@@ -37,11 +41,11 @@ public class ReviewFacade {
             r.photoIds(),
             r.aiAllowed(),
             r.aiNoticeVersion());
-    var review =
+    var pending =
         writes.check(
             new UserId(user), new ReviewId(r.reviewId()), new PlaceId(r.placeId()), form);
-    var saved = tx.execute(status -> writes.create(review));
-    return new Posted(MyReviewResponse.from(saved.review()), saved.created());
+    var saved = tx.execute(status -> writes.create(pending));
+    return new Posted(mine(saved.review()), saved.created());
   }
 
   public MyReviewResponse edit(UUID user, UUID reviewId, EditReviewRequest r) {
@@ -59,8 +63,7 @@ public class ReviewFacade {
                 r.photoIds(),
                 r.aiAllowed(),
                 r.aiNoticeVersion()));
-    return MyReviewResponse.from(
-        tx.execute(status -> writes.edit(editor, id, r.version(), draft)));
+    return mine(tx.execute(status -> writes.edit(editor, id, r.version(), draft)));
   }
 
   public void chooseAi(UUID user, UUID reviewId, AiChoiceRequest r) {
@@ -75,8 +78,12 @@ public class ReviewFacade {
   }
 
   public MineResponse mine(UUID user, PlaceId placeId) {
-    return new MineResponse(
-        queries.mine(new UserId(user), placeId).map(MyReviewResponse::from).orElse(null));
+    return new MineResponse(queries.mine(new UserId(user), placeId).map(this::mine).orElse(null));
+  }
+
+  /** Bản cho chính tác giả, kèm ảnh; đọc sau khi giao dịch ghi đã xong. */
+  private MyReviewResponse mine(Review review) {
+    return MyReviewResponse.from(review, links.photosForAuthor(photos.of(review.id())));
   }
 
   public PlaceRatingResponse rating(PlaceId placeId) {

@@ -1,5 +1,6 @@
 package vt.voyager.place_service.application.port.inbound;
 
+import vt.voyager.place_service.application.dto.PendingReview;
 import vt.voyager.place_service.application.dto.ReviewDraft;
 import vt.voyager.place_service.application.dto.ReviewForm;
 import vt.voyager.place_service.application.dto.SavedReview;
@@ -10,9 +11,9 @@ import vt.voyager.place_service.domain.value.UserId;
 
 /** Bước kiểm chạy ngoài giao dịch; mọi phương thức ghi phải được gọi trong một giao dịch. */
 public interface ReviewWritePort {
-  Review check(UserId author, ReviewId id, PlaceId placeId, ReviewForm form);
+  PendingReview check(UserId author, ReviewId id, PlaceId placeId, ReviewForm form);
 
-  SavedReview create(Review review);
+  SavedReview create(PendingReview pending);
 
   ReviewDraft checkEdit(UserId editor, ReviewId id, ReviewForm form);
 

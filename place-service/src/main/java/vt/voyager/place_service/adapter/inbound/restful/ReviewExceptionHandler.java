@@ -20,6 +20,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 import vt.voyager.place_service.adapter.inbound.restful.controller.ReviewController;
+import vt.voyager.place_service.adapter.inbound.restful.controller.ReviewPhotoController;
 import vt.voyager.place_service.domain.exception.ContributorLockedException;
 import vt.voyager.place_service.domain.exception.InvalidReviewException;
 import vt.voyager.place_service.domain.exception.NotReviewAuthorException;
@@ -28,6 +29,7 @@ import vt.voyager.place_service.domain.exception.ReviewIdTakenException;
 import vt.voyager.place_service.domain.exception.ReviewLimitException;
 import vt.voyager.place_service.domain.exception.ReviewUnavailableException;
 import vt.voyager.place_service.domain.exception.UploadMissingException;
+import vt.voyager.place_service.domain.exception.UploadStorageUnavailableException;
 import vt.voyager.place_service.domain.exception.VersionConflictException;
 
 /**
@@ -36,7 +38,7 @@ import vt.voyager.place_service.domain.exception.VersionConflictException;
  */
 @Slf4j
 @Order(Ordered.HIGHEST_PRECEDENCE)
-@RestControllerAdvice(assignableTypes = ReviewController.class)
+@RestControllerAdvice(assignableTypes = {ReviewController.class, ReviewPhotoController.class})
 public class ReviewExceptionHandler extends ResponseEntityExceptionHandler {
 
   /** Lỗi 400 do Spring phát hiện (sai kiểu tham số, body hỏng, @Valid) cũng mang code. */
@@ -94,6 +96,13 @@ public class ReviewExceptionHandler extends ResponseEntityExceptionHandler {
   @ExceptionHandler(UploadMissingException.class)
   ProblemDetail uploadMissing(UploadMissingException e) {
     return problem(HttpStatus.CONFLICT, "UPLOAD_MISSING", e.getMessage());
+  }
+
+  @ExceptionHandler(UploadStorageUnavailableException.class)
+  ProblemDetail storageDown(UploadStorageUnavailableException e) {
+    log.warn("Kho file chưa trả lời: {}", e.getCause().getClass().getSimpleName());
+    return problem(
+        HttpStatus.SERVICE_UNAVAILABLE, "DEPENDENCY_UNAVAILABLE", "Dịch vụ tạm thời gián đoạn");
   }
 
   @ExceptionHandler(ReviewLimitException.class)

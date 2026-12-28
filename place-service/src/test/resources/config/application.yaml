@@ -15,3 +15,5 @@ voyager:
   google:
     api-key: ""
     base-url: http://127.0.0.1:9
+  media-link:
+    secret: khoa-ky-link-chi-dung-trong-test-0123456789
