@@ -10,7 +10,7 @@ import vt.voyager.user_service.application.dto.FeedProfile;
 import vt.voyager.user_service.domain.value.Messageable;
 import vt.voyager.user_service.application.dto.UserSummary;
 
-/** Dữ liệu cho service nội bộ, không theo góc nhìn của một User nào. */
+/** Dữ liệu cho service nội bộ; chỉ {@link #profileVisible} xét theo góc nhìn của một User. */
 public interface InternalSocialPort {
 
   /** Bản sao cho chỉ mục tìm người; người không còn thì vắng. Tối đa 100 mã. */
@@ -31,6 +31,9 @@ public interface InternalSocialPort {
   FeedProfile feedProfile(UUID user);
 
   List<UUID> lockedIds();
+
+  /** {@code viewer} có xem được hồ sơ đầy đủ của {@code owner} không, đúng như trang hồ sơ. */
+  boolean profileVisible(UUID viewer, UUID owner);
 
   void purgeInvitationLog();
 }

@@ -9,6 +9,7 @@ import vt.voyager.user_service.adapter.inbound.restful.dto.response.FeedProfileR
 import vt.voyager.user_service.adapter.inbound.restful.dto.response.LockedUsersResponse;
 import vt.voyager.user_service.adapter.inbound.restful.dto.response.CircleResponse;
 import vt.voyager.user_service.adapter.inbound.restful.dto.response.MessageableResponse;
+import vt.voyager.user_service.adapter.inbound.restful.dto.response.ProfileAccessResponse;
 import vt.voyager.user_service.adapter.inbound.restful.dto.response.PublicAvatarResponse;
 import vt.voyager.user_service.adapter.inbound.restful.dto.response.UserSummaryResponse;
 import vt.voyager.user_service.adapter.inbound.restful.dto.response.UserCopiesResponse;
@@ -85,6 +86,11 @@ public class InternalSocialFacade {
   @Transactional(readOnly = true)
   public LockedUsersResponse locked() {
     return new LockedUsersResponse(social.lockedIds());
+  }
+
+  @Transactional(readOnly = true)
+  public ProfileAccessResponse profileAccess(UUID viewer, UUID owner) {
+    return new ProfileAccessResponse(social.profileVisible(viewer, owner));
   }
 
   @Transactional

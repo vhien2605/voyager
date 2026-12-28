@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.RowMapper;
@@ -80,16 +81,22 @@ public class AccountDirectoryAdapter implements AccountDirectoryPort {
   }
 
   @Override
-  public void recordLocked(UserId userId, boolean locked, Runnable alsoInTheSameTransaction) {
+  public void recordLocked(
+      UserId userId, boolean locked, Consumer<Boolean> alsoInTheSameTransaction) {
     try {
       transaction.executeWithoutResult(
           status -> {
-            int written =
-                jdbc.update(
-                    "update users set locked = :locked where user_id = :id",
-                    Map.of("id", userId.value(), "locked", locked));
-            if (written > 0) {
-              alsoInTheSameTransaction.run();
+            // Khoá dòng trước khi đọc: hai lệnh cùng lúc thì chỉ một lệnh thấy trạng thái đổi.
+            var before =
+                jdbc.queryForList(
+                    "select locked from users where user_id = :id for no key update",
+                    Map.of("id", userId.value()),
+                    Boolean.class);
+            if (!before.isEmpty()) {
+              jdbc.update(
+                  "update users set locked = :locked where user_id = :id",
+                  Map.of("id", userId.value(), "locked", locked));
+              alsoInTheSameTransaction.accept(before.getFirst() != locked);
             }
           });
     } catch (DataAccessException | TransactionException e) {

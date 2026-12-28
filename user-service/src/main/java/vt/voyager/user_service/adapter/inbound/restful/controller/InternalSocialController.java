@@ -15,6 +15,7 @@ import vt.voyager.user_service.adapter.inbound.restful.dto.response.LockedUsersR
 import vt.voyager.user_service.adapter.inbound.facade.InternalSocialFacade;
 import vt.voyager.user_service.adapter.inbound.restful.dto.response.CircleResponse;
 import vt.voyager.user_service.adapter.inbound.restful.dto.response.MessageableResponse;
+import vt.voyager.user_service.adapter.inbound.restful.dto.response.ProfileAccessResponse;
 import vt.voyager.user_service.adapter.inbound.restful.dto.response.UserSummaryResponse;
 import vt.voyager.user_service.adapter.inbound.restful.dto.response.UserCopiesResponse;
 import vt.voyager.user_service.adapter.inbound.restful.dto.request.UserCopiesRequest;
@@ -63,6 +64,12 @@ public class InternalSocialController {
   @GetMapping("/social/users/{userId}/circle")
   public CircleResponse circle(@PathVariable UUID userId) {
     return facade.circle(userId);
+  }
+
+  @GetMapping("/social/users/{viewerId}/profiles/{ownerId}/access")
+  public ProfileAccessResponse profileAccess(
+      @PathVariable UUID viewerId, @PathVariable UUID ownerId) {
+    return facade.profileAccess(viewerId, ownerId);
   }
 
   @GetMapping("/social/users/{userId}/messageable")
