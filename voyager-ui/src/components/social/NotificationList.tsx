@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/common/Button'
 import { NotificationPicture, NotificationSentence } from '@/components/social/NotificationContent'
 import { NotificationOpener } from '@/components/social/NotificationOpener'
@@ -78,8 +78,9 @@ export function NotificationList({ onOpen }: { onOpen?: () => void }) {
   const items = useMemo(() => shown?.items.filter(isKnownKind), [shown])
   const cursor = shown?.cursor ?? null
 
-  // Dòng đang trên màn hình thì có ai gộp thêm cũng không báo ngắn nữa.
-  useEffect(() => showing(items?.map((it) => it.id) ?? []), [items, showing])
+  // Dòng đang trên màn hình thì có ai gộp thêm cũng không báo ngắn nữa. Ghi ngay lúc vẽ: useEffect
+  // chạy sau một nhịp, thông báo tới đúng khoảng đó vẫn bật lên.
+  useLayoutEffect(() => showing(items?.map((it) => it.id) ?? []), [items, showing])
 
   const open = (item: NotificationItem, leaving: boolean) => {
     if (leaving) onOpen?.()
