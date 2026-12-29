@@ -86,6 +86,15 @@ describe('placeService.searchPlaces', () => {
     )
   })
 
+  it('sends the 4-star filter and the rating order', async () => {
+    get.mockResolvedValue({ data: { items: [], page: 0, size: 20, total: 0 } })
+
+    await placeService.searchPlaces({ minRating: 4, sort: 'RATING' })
+
+    const params = get.mock.calls[0][1]?.params as URLSearchParams
+    expect(params.toString()).toBe('minRating=4&sort=RATING')
+  })
+
   it('leaves out what was not given', async () => {
     get.mockResolvedValue({ data: { items: [], page: 0, size: 20, total: 0 } })
 

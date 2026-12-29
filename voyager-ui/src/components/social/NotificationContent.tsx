@@ -26,6 +26,7 @@ const KINDS: Record<NotificationKind, { icon: string; text: string; twoNames?: b
   },
   MENTION: { icon: 'alternate_email', text: 'đã nhắc đến bạn trong một bài viết.' },
   CONTENT_REMOVED: { icon: 'gavel', text: 'đã bị gỡ vì vi phạm quy định.' },
+  REVIEW_REMOVED: { icon: 'gavel', text: 'đã bị gỡ vì vi phạm quy định cộng đồng.' },
 }
 
 /** Thiếu tên khi máy chủ không lấy được thông tin người đó. */
@@ -70,7 +71,8 @@ export function NotificationPicture({ item }: { item: NotificationItem }) {
 }
 
 export function NotificationSentence({ item }: { item: NotificationItem }) {
-  const { kind, people, peopleCount, commentId, contentKind, contentAt } = item
+  const { kind, people, peopleCount, commentId, contentKind, contentAt, placeName } = item
+  if (kind === 'REVIEW_REMOVED') return `Đánh giá của bạn về ${placeName} ${KINDS[kind].text}`
   if (kind === 'CONTENT_REMOVED') {
     const what = contentKind === 'COMMENT' ? 'Bình luận bạn viết' : 'Bài viết bạn đăng'
     return `${what} lúc ${writtenAt(contentAt!)} ${KINDS[kind].text}`

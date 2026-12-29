@@ -343,3 +343,37 @@ describe('post.changed', () => {
     expect(notice()).toBeNull()
   })
 })
+
+describe('place-review: a removed review', () => {
+  const line = item(40, 'REVIEW_REMOVED', {
+    people: [],
+    peopleCount: 0,
+    postId: null,
+    placeId: 'pl1',
+    placeName: 'Chùa Cầu',
+  })
+  const sentence = 'Đánh giá của bạn về Chùa Cầu đã bị gỡ vì vi phạm quy định cộng đồng.'
+
+  it('names the place but nobody, and opens the place', async () => {
+    serve(line)
+    show()
+    await openBell()
+    await listed()
+
+    expect(texts()).toEqual([sentence])
+    expect(rows()[0].querySelector('img, strong')).toBeNull()
+    fireEvent.click(within(rows()[0]).getByRole('link'))
+
+    expect(address()).toBe('/places/pl1')
+    await waitFor(() => expect(api.read).toHaveBeenCalledWith(40))
+  })
+
+  it('announces it in a short notice too', async () => {
+    serve()
+    show()
+    await push(line, false)
+
+    expect(notice()!.textContent).toContain(sentence)
+    expect(within(notice()!).getByRole('link').getAttribute('href')).toBe('/places/pl1')
+  })
+})

@@ -28,7 +28,7 @@ Agent gọi nghiệp vụ qua MCP tool tới API của service sở hữu, khôn
 eureka-server/  Service registry
 api-gateway/    Spring Cloud Gateway: JWT, CORS, thu hồi phiên
 user-service/   Hồ sơ người dùng (domain, application, adapter)
-place-service/  Danh mục địa điểm công khai: tìm kiếm, chi tiết (domain, application, adapter)
+place-service/  Danh mục địa điểm công khai: tìm kiếm, chi tiết; đánh giá địa điểm (domain, application, adapter)
 media-worker/   Xử lý ảnh đại diện và ảnh trong tin nhắn (domain, application, adapter)
 notification-service/  Chuông thông báo (domain, application, adapter)
 community-service/     Bài viết, bình luận, bảng tin trộn, tìm bài, kiểm duyệt (domain, application, adapter)
@@ -43,7 +43,7 @@ infra/          PostgreSQL, MongoDB, Elasticsearch, Redis, Keycloak, RabbitMQ, R
 Cần JDK 25, Node 22, Docker.
 
 ```bash
-cd infra && cp .env.example .env    # điền mười sáu mật khẩu/secret tuỳ chọn, mỗi cái ít nhất 8 ký tự, riêng MEDIA_LINK_SECRET ít nhất 32
+cd infra && cp .env.example .env    # điền mười tám mật khẩu/secret tuỳ chọn, mỗi cái ít nhất 8 ký tự, riêng MEDIA_LINK_SECRET ít nhất 32
 docker compose up -d && cd ..
 ```
 
@@ -91,7 +91,11 @@ Trình duyệt tải file thẳng lên RustFS (cổng 9000) bằng link ký sẵ
 
 ### Ảnh trong tin nhắn
 
-Tải lên như ảnh đại diện. Bản đã xử lý nằm ở bucket riêng tư `voyager-chat` và chỉ xem được qua CDN (Nginx, cổng 8090, cấu hình ở `infra/cdn/`) bằng link có chữ ký, sống tối đa 10 phút. messaging-service (và community-service với bài viết) ký link, CDN kiểm trước khi đọc cache hay RustFS; hai bên dùng chung `MEDIA_LINK_SECRET`.
+Tải lên như ảnh đại diện. Bản đã xử lý nằm ở bucket riêng tư `voyager-chat` và chỉ xem được qua CDN (Nginx, cổng 8090, cấu hình ở `infra/cdn/`) bằng link có chữ ký, sống tối đa 10 phút. messaging-service (community-service với bài viết, place-service với đánh giá) ký link, CDN kiểm trước khi đọc cache hay RustFS; hai bên dùng chung `MEDIA_LINK_SECRET`.
+
+### Đánh giá địa điểm
+
+place-service giữ đánh giá, điểm và lượt hữu ích trong database của nó. Khách đọc qua `/api/places/{id}/reviews` không cần token; viết, bấm hữu ích và đọc theo tài khoản đi qua `/api/reviews`. Khoá hoặc mở khoá một tài khoản thì user-service phát `user.lock.changed`, place-service ẩn hoặc hiện lại đánh giá của người đó và tính lại điểm. place-service hỏi user-service bằng client Keycloak `place-service` (secret `KEYCLOAK_PLACE_CLIENT_SECRET`); thiếu nó thì tên người viết để trống và việc khoá tài khoản chưa tác động tới điểm.
 
 ### Quản trị
 

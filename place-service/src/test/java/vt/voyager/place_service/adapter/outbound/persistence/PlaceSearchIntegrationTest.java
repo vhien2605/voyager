@@ -98,7 +98,9 @@ class PlaceSearchIntegrationTest extends ApiTestSupport {
     assertThat(JsonPath.<List<String>>read(body, "$.items[*].area")).containsOnly("HOI_AN");
     assertThat(JsonPath.<List<List<String>>>read(body, "$.items[*].categories"))
         .allSatisfy(c -> assertThat(c).contains("CULTURE"));
-    assertThat(body).doesNotContain("\"rating\"").doesNotContain("\"score\"");
+    // Chưa ai đánh giá thì trường điểm có mặt với null (NFR-006, TC-010).
+    assertThat(JsonPath.<List<Object>>read(body, "$.items[*].rating")).isNotEmpty().containsOnlyNulls();
+    assertThat(body).doesNotContain("\"score\"");
   }
 
   private String query(String rawQuery) {

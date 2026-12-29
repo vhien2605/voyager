@@ -12,4 +12,10 @@ describe('VisibilityPicker', () => {
 
     expect(screen.getByText('Bài viết đã đăng giữ nguyên mức xem của từng bài.')).toBeTruthy()
   })
+
+  it('place-review: reminds that reviews stay public on the place page', () => {
+    render(<VisibilityPicker profile={{ visibility: 'PRIVATE' } as never} onChange={vi.fn()} />)
+
+    expect(screen.getByText('Đánh giá địa điểm vẫn công khai, kể cả khi hồ sơ kín.')).toBeTruthy()
+  })
 })

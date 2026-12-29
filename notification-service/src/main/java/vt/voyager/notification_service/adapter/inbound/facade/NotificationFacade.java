@@ -45,6 +45,8 @@ public class NotificationFacade {
         it.commentId(),
         it.contentKind(),
         it.contentAt(),
+        it.placeId(),
+        it.placeName(),
         merged);
   }
 

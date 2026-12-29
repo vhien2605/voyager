@@ -22,6 +22,7 @@ public class MessagingConfig {
   public static final String RETRY_QUEUE = QUEUE + ".retry";
   public static final String POST_QUEUE = "notification.post.q";
   public static final String CHAT_QUEUE = "notification.chat.q";
+  public static final String REVIEW_QUEUE = "notification.review.q";
 
   @Bean
   Declarables notificationMessaging() {
@@ -41,6 +42,12 @@ public class MessagingConfig {
         "post.comment.deleted",
         "post.mentioned",
         "post.content.removed");
+  }
+
+  /** place-service khai y hệt hàng này. */
+  @Bean
+  Declarables reviewMessaging() {
+    return durable(new TopicExchange("voyager.place"), REVIEW_QUEUE, "review.removed");
   }
 
   /** Hàng bền kèm hàng chờ thử lại và DLQ. */

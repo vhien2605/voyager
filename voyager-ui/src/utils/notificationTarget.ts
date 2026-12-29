@@ -11,6 +11,7 @@ const KNOWN: Record<NotificationKind, true> = {
   COMMENT_REPLY: true,
   MENTION: true,
   CONTENT_REMOVED: true,
+  REVIEW_REMOVED: true,
 }
 
 /** Loại máy chủ mới hơn giao diện này thì bỏ qua, không làm hỏng danh sách. */
@@ -23,8 +24,12 @@ export function notificationTarget({
   peopleCount,
   postId,
   commentId,
+  placeId,
 }: NotificationItem) {
   if (kind === 'CONTENT_REMOVED') return null
+  if (kind === 'REVIEW_REMOVED') {
+    return PATHS.placeDetail.replace(':placeId', encodeURIComponent(placeId!))
+  }
   if (postId) {
     const comment = commentId ? `?comment=${encodeURIComponent(commentId)}` : ''
     return `${postPath(postId)}${comment}`

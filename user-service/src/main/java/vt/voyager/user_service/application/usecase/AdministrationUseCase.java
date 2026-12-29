@@ -10,6 +10,7 @@ import vt.voyager.user_service.application.dto.ChangeAccountStatusCommand;
 import vt.voyager.user_service.application.dto.SearchAccountsQuery;
 import vt.voyager.user_service.application.port.inbound.AdministrationPort;
 import vt.voyager.user_service.domain.aggregate.AuditEntry;
+import vt.voyager.user_service.domain.event.UserLockChanged;
 import vt.voyager.user_service.domain.event.UserSearchChanged;
 import vt.voyager.user_service.domain.port.EventPublisherPort;
 import vt.voyager.user_service.domain.criteria.AccountCriteria;
@@ -94,7 +95,12 @@ public class AdministrationUseCase implements AdministrationPort {
             accounts.recordLocked(
                 new UserId(command.targetId()),
                 locked,
-                () -> events.publish(new UserSearchChanged(command.targetId()))),
+                changed -> {
+                  events.publish(new UserSearchChanged(command.targetId()));
+                  if (changed) {
+                    events.publish(new UserLockChanged(command.targetId()));
+                  }
+                }),
         locked ? ActivityType.ACCOUNT_LOCKED : ActivityType.ACCOUNT_UNLOCKED,
         locked,
         locked);

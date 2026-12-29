@@ -19,6 +19,8 @@ public record BellResponse(List<Line> items, Long nextCursor) {
       UUID commentId,
       String contentKind,
       Instant contentAt,
+      UUID placeId,
+      String placeName,
       /* Chỉ tin đẩy mới có. */
       @JsonInclude(JsonInclude.Include.NON_NULL) Boolean merged) {}
 

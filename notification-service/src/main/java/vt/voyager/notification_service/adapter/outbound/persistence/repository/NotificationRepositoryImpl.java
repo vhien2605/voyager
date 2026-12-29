@@ -43,15 +43,18 @@ public class NotificationRepositoryImpl implements NotificationRepository {
       UUID postId,
       UUID commentId,
       ContentKind contentKind,
-      Instant contentAt) {}
+      Instant contentAt,
+      UUID placeId,
+      String placeName) {}
 
   /** id và position bằng nhau lúc mở dòng. */
   private static final String INSERT =
       "insert into notifications (id, position, recipient_id, kind, source_key, created_at,"
-          + " group_key, post_id, comment_id, content_kind, content_at)"
+          + " group_key, post_id, comment_id, content_kind, content_at, place_id, place_name)"
           + " select next, next, :recipient, :kind, :source, cast(:at as timestamptz),"
           + " cast(:group as varchar), cast(:post as uuid), cast(:comment as uuid),"
-          + " cast(:contentKind as varchar), cast(:contentAt as timestamptz)"
+          + " cast(:contentKind as varchar), cast(:contentAt as timestamptz),"
+          + " cast(:place as uuid), cast(:placeName as text)"
           + " from (select nextval('notifications_id_seq') as next) s";
 
   /** Dòng bình luận và câu trả lời mở tới bình luận mới nhất còn trong dòng. */
@@ -153,6 +156,30 @@ public class NotificationRepositoryImpl implements NotificationRepository {
         .orElse(List.of());
   }
 
+  @Override
+  public List<BellChange> addReviewRemoved(
+      UserId recipient,
+      UUID placeId,
+      String placeName,
+      Instant reviewAt,
+      String sourceKey,
+      Instant at) {
+    var columns = new HashMap<String, Object>();
+    columns.put("contentKind", ContentKind.REVIEW.name());
+    columns.put("contentAt", Timestamp.from(reviewAt));
+    columns.put("place", placeId);
+    columns.put("placeName", placeName);
+    return insert(
+            recipient,
+            NotificationKind.REVIEW_REMOVED,
+            sourceKey,
+            at,
+            columns,
+            " on conflict do nothing")
+        .map(id -> List.of(new BellChange(recipient, id, List.of())))
+        .orElse(List.of());
+  }
+
   private Optional<Long> insert(
       UserId recipient,
       NotificationKind kind,
@@ -161,7 +188,8 @@ public class NotificationRepositoryImpl implements NotificationRepository {
       Map<String, Object> columns,
       String conflict) {
     var values = new HashMap<String, Object>();
-    for (var name : List.of("group", "post", "comment", "contentKind", "contentAt")) {
+    for (var name :
+        List.of("group", "post", "comment", "contentKind", "contentAt", "place", "placeName")) {
       values.put(name, columns.get(name));
     }
     values.put("recipient", recipient.value());
@@ -292,7 +320,7 @@ public class NotificationRepositoryImpl implements NotificationRepository {
     List<Row> rows =
         jdbc.query(
             "select id, position, kind, created_at, read_at is not null as read, post_id,"
-                + " comment_id, content_kind, content_at from notifications"
+                + " comment_id, content_kind, content_at, place_id, place_name from notifications"
                 + " where recipient_id = :recipient"
                 + condition
                 + " order by position desc limit :limit",
@@ -309,7 +337,9 @@ public class NotificationRepositoryImpl implements NotificationRepository {
                   row.getObject("post_id", UUID.class),
                   row.getObject("comment_id", UUID.class),
                   contentKind == null ? null : ContentKind.valueOf(contentKind),
-                  contentAt == null ? null : contentAt.toInstant());
+                  contentAt == null ? null : contentAt.toInstant(),
+                  row.getObject("place_id", UUID.class),
+                  row.getString("place_name"));
             });
     if (rows.isEmpty()) {
       return List.of();
@@ -348,7 +378,9 @@ public class NotificationRepositoryImpl implements NotificationRepository {
                     it.postId(),
                     it.commentId(),
                     it.contentKind(),
-                    it.contentAt()))
+                    it.contentAt(),
+                    it.placeId(),
+                    it.placeName()))
         .toList();
   }
 

@@ -41,13 +41,18 @@ spring:
               predicates:
                 - Path=/api/notifications/**,/api/presence/**
             # Danh mục Place (đọc công khai ở SecurityConfig). Đứng trước /api/** của user-service.
-            # Bỏ Authorization ở mọi method: place-service không bao giờ cần token (NFR-002).
+            # Bỏ Authorization ở mọi method: danh mục không bao giờ cần token (NFR-002).
             - id: place-service
               uri: lb://place-service
               predicates:
                 - Path=/api/places,/api/places/**
               filters:
                 - RemoveRequestHeader=Authorization
+            # Đánh giá địa điểm (M20) cần token. Đứng trước community-posts vì chung /api/moderation.
+            - id: place-reviews
+              uri: lb://place-service
+              predicates:
+                - Path=/api/reviews/**,/api/moderation/reviews/**
             - id: messaging-service
               uri: lb://messaging-service
               predicates:

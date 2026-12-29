@@ -5,6 +5,7 @@ import org.springframework.stereotype.Component;
 import vt.voyager.place_service.adapter.inbound.restful.dto.response.PlaceDetailResponse;
 import vt.voyager.place_service.adapter.inbound.restful.dto.response.PlaceFiltersResponse;
 import vt.voyager.place_service.adapter.inbound.restful.dto.response.PlacePageResponse;
+import vt.voyager.place_service.adapter.inbound.restful.dto.response.RatingSummaryResponse;
 import vt.voyager.place_service.adapter.inbound.restful.dto.response.RegionOption;
 import vt.voyager.place_service.domain.criteria.PlaceSearchCriteria;
 import vt.voyager.place_service.application.dto.PlaceDetailResult;
@@ -65,7 +66,8 @@ public class PlaceQueryFacade {
                         RegionOption.destination(i.region()),
                         i.categories().stream().map(Enum::name).toList(),
                         i.thumbnailUrl(),
-                        i.dataSources().stream().map(Enum::name).toList()))
+                        i.dataSources().stream().map(Enum::name).toList(),
+                        RatingSummaryResponse.of(i.rating())))
             .toList();
     return new PlacePageResponse(items, result.page(), result.size(), result.total());
   }
@@ -109,7 +111,8 @@ public class PlaceQueryFacade {
             .toList(),
         r.dataUpdatedOn().toString(),
         r.providerPhotosAvailable(),
-        r.dataSources().stream().map(Enum::name).toList());
+        r.dataSources().stream().map(Enum::name).toList(),
+        RatingSummaryResponse.of(r.rating()));
   }
 
   private static PlaceDetailResponse.Day day(DayHours d) {

@@ -52,6 +52,7 @@ class RedisDownTests {
 
     assertThat(status("DELETE", "/api/moderation/posts/1", token)).isEqualTo(503);
     assertThat(status("DELETE", "/api/moderation/comments/1", token)).isEqualTo(503);
+    assertThat(status("DELETE", "/api/moderation/reviews/1", token)).isEqualTo(503);
     assertThat(status("DELETE", "/api/%6Doderation/posts/1", token)).isEqualTo(503);
     for (String path : ApiGatewayApplicationTests.POST_PATHS) {
       if (!path.startsWith("/api/moderation/")) {

@@ -21,6 +21,7 @@ import vt.voyager.place_service.domain.value.PlaceId;
 import vt.voyager.place_service.domain.value.PlacePage;
 import vt.voyager.place_service.domain.value.PlacePhoto;
 import vt.voyager.place_service.domain.value.ProviderReference;
+import vt.voyager.place_service.domain.value.RatingSummary;
 import vt.voyager.place_service.domain.value.Region;
 import vt.voyager.place_service.domain.value.PlaceSummary;
 import vt.voyager.place_service.domain.value.TicketPrice;
@@ -107,7 +108,11 @@ public class JdbcPlaceRepository implements PlaceRepository {
   @Override
   public PlacePage search(PlaceSearchCriteria criteria, LocalDateTime openAt) {
     // Điều kiện được ghép theo criteria; mọi giá trị đều là tham số bind (03-design.md).
-    var where = new StringBuilder(" from places p" + REGION_JOINS + " where true");
+    var where =
+        new StringBuilder(
+            " from places p"
+                + REGION_JOINS
+                + " left join place_ratings rt on rt.place_id = p.id where true");
     var params = new java.util.LinkedHashMap<String, Object>();
     String order = " order by p.name_key, p.id";
     if (criteria.query() != null) {
@@ -145,6 +150,14 @@ public class JdbcPlaceRepository implements PlaceRepository {
       params.put("prevDow", dow == 1 ? 7 : dow - 1);
       params.put("t", openAt.toLocalTime());
     }
+    if (criteria.fromFourStars()) {
+      // So với điểm đang hiện, không phải rank (D11).
+      where.append(" and rt.shown_tenths >= 40");
+    }
+    if (criteria.byRating()) {
+      // Bằng rank hoặc chưa có đánh giá thì giữ thứ tự cũ.
+      order = order.replace(" order by ", " order by rt.rank desc nulls last, ");
+    }
     var rows =
         jdbc.sql(
                 "select p.id, p.name,"
@@ -156,6 +169,7 @@ public class JdbcPlaceRepository implements PlaceRepository {
                     + " and ph.status = 'STORED' order by ph.position limit 1) as thumb_key,"
                     + DATA_SOURCES
                     + ","
+                    + " rt.shown_tenths, rt.review_count,"
                     + " count(*) over () as total"
                     + where
                     + order
@@ -187,8 +201,16 @@ public class JdbcPlaceRepository implements PlaceRepository {
             region(rs),
             categories,
             rs.getString("thumb_key"),
-            dataSources(rs)),
+            dataSources(rs),
+            rating(rs)),
         rs.getLong("total"));
+  }
+
+  private static RatingSummary rating(ResultSet rs) throws SQLException {
+    Integer tenths = rs.getObject("shown_tenths", Integer.class);
+    return tenths == null
+        ? null
+        : new RatingSummary(BigDecimal.valueOf(tenths, 1), rs.getInt("review_count"));
   }
 
   private static Place place(

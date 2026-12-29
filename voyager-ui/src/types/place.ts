@@ -1,6 +1,8 @@
 /**
  * Hợp đồng của place-service (place-explore và place-ingest, `03-design.md`, bảng operation).
  */
+import type { PlaceRatingSummary } from './review'
+
 export type PlaceCategory =
   | 'ATTRACTION'
   | 'RESTAURANT'
@@ -82,6 +84,8 @@ export interface PlaceDetail {
   dataUpdatedOn: string
   providerPhotosAvailable: boolean
   dataSources: DataSource[]
+  /** null khi chưa có đánh giá. */
+  rating: PlaceRatingSummary | null
 }
 
 /** Một dòng của `GET /api/places`. */
@@ -94,6 +98,8 @@ export interface PlaceSummary {
   categories: PlaceCategory[]
   thumbnailUrl: string | null
   dataSources: DataSource[]
+  /** null khi chưa có đánh giá. */
+  rating: PlaceRatingSummary | null
 }
 
 export interface PlacePage {
@@ -111,6 +117,10 @@ export interface PlaceSearch {
   /** Chọn Destination thì không gửi `province` (FR-016). */
   destination?: string
   openNow?: boolean
+  /** Chỉ giữ nơi đang hiện từ 4,0 sao. */
+  minRating?: 4
+  /** Vắng mặt là xếp theo tên. */
+  sort?: 'RATING'
   page?: number
 }
 

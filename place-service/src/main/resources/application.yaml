@@ -13,6 +13,41 @@ spring:
     url: ${spring.datasource.url}
     user: ${spring.datasource.username}
     password: ${spring.datasource.password}
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:voyager}
+    password: ${RABBITMQ_PASSWORD:}
+    publisher-confirm-type: simple
+  cloud:
+    loadbalancer:
+      cache:
+        # 5 giây thay cho 35 giây: user-service khởi động lại thì gọi được sớm.
+        ttl: 5s
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      timeout: 1s
+      connect-timeout: 1s
+  security:
+    oauth2:
+      client:
+        registration:
+          # Token client credentials để gọi API nội bộ của user-service.
+          keycloak:
+            client-id: place-service
+            client-secret: ${voyager.keycloak.client-secret}
+            client-authentication-method: client_secret_post
+            authorization-grant-type: client_credentials
+        provider:
+          keycloak:
+            # Ghi thẳng token-uri, không dùng issuer-uri: khởi động được khi chưa có Keycloak.
+            token-uri: ${voyager.keycloak.base-url}/realms/voyager/protocol/openid-connect/token
+      resourceserver:
+        jwt:
+          issuer-uri: ${KEYCLOAK_ISSUER:http://localhost:8180/realms/voyager}
+          jwk-set-uri: ${KEYCLOAK_JWKS:http://localhost:8180/realms/voyager/protocol/openid-connect/certs}
   mvc:
     problemdetails:
       enabled: true
@@ -20,6 +55,19 @@ spring:
       # ODbL Export ghi NDJSON theo luồng; cả nước có thể vượt 30 giây mặc định.
       request-timeout: 10m
 voyager:
+  keycloak:
+    base-url: ${KEYCLOAK_URL:http://localhost:8180}
+    client-secret: ${KEYCLOAK_PLACE_CLIENT_SECRET:}
+  outbox:
+    # Chỉ để vớt event còn sót; bình thường phát ngay sau commit.
+    poll-interval: 5s
+  # Hàng place.accounts.q: thử lại sau delay, quá limit thì vào DLQ; soát để vớt event bị mất.
+  events:
+    retry:
+      delay: 30s
+      limit: 15m
+  accounts:
+    sweep-interval: 1h
   # Bucket ảnh Place (ADR-005). Local là rustfs trong infra/compose.yaml.
   storage:
     endpoint: ${STORAGE_ENDPOINT:http://localhost:9000}
@@ -28,6 +76,14 @@ voyager:
     secret-key: ${STORAGE_SECRET_KEY:}
     bucket: voyager-places
     initialize: ${VOYAGER_STORAGE_INITIALIZE:true}
+  # Ảnh của đánh giá: file gốc vào bucket tải lên dùng chung, cùng kho và khoá ở trên.
+  review-uploads:
+    bucket: voyager-uploads
+    cleanup-interval: 1h
+  media-link:
+    base-url: ${MEDIA_CDN_URL:http://localhost:8090}
+    # Không có mặc định: thiếu thì service không khởi động. Cùng giá trị với CDN.
+    secret: ${MEDIA_LINK_SECRET}
   photos:
     import:
       enabled: ${VOYAGER_PHOTOS_IMPORT_ENABLED:true}

@@ -4,10 +4,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_PHOTOS } from '@/components/place/defaultPhotos'
 import { PlaceDetailPage } from '@/pages/PlaceDetail/PlaceDetailPage'
 import { placeService } from '@/services/placeService'
+import { reviewService } from '@/services/reviewService'
 import type { PlaceDetail } from '@/types/place'
 
 vi.mock('@/services/placeService', () => ({
   placeService: { getPlace: vi.fn(), getProviderPhotos: vi.fn() },
+}))
+vi.mock('@/services/reviewService', () => ({ reviewService: { getRating: vi.fn() } }))
+// Khối đánh giá có test riêng ở components/review.
+vi.mock('@/components/review/ReviewSection', () => ({
+  ReviewSection: ({ placeId }: { placeId: string }) => <section id="danh-gia">{placeId}</section>,
 }))
 
 const getPlace = vi.mocked(placeService.getPlace)
@@ -46,6 +52,7 @@ const A: PlaceDetail = {
   dataUpdatedOn: '2026-12-25',
   providerPhotosAvailable: false,
   dataSources: [],
+  rating: null,
 }
 const B: PlaceDetail = {
   ...A,
@@ -76,8 +83,33 @@ function open(id: string) {
 }
 
 describe('PlaceDetailPage', () => {
-  beforeEach(() => vi.resetAllMocks())
+  beforeEach(() => {
+    vi.resetAllMocks()
+    vi.mocked(reviewService.getRating).mockResolvedValue({ average: null, count: 0, criteria: [] })
+  })
   afterEach(cleanup)
+
+  it('place-review TC-020: the score under the name leads to the reviews', async () => {
+    getPlace.mockResolvedValue(A)
+    vi.mocked(reviewService.getRating).mockResolvedValue({ average: 4, count: 2, criteria: [] })
+    open(A.id)
+
+    const link = await screen.findByRole('link', { name: '4,0 ★ · 2 đánh giá' })
+    expect(link.getAttribute('href')).toBe('#danh-gia')
+    expect(screen.getByText(A.id)).toBeTruthy()
+  })
+
+  it('place-review: says there is no review yet, and the page stands without a score', async () => {
+    getPlace.mockResolvedValue(A)
+    open(A.id)
+    expect(await screen.findByRole('link', { name: 'Chưa có đánh giá' })).toBeTruthy()
+    cleanup()
+
+    vi.mocked(reviewService.getRating).mockRejectedValue({ status: 503 })
+    open(A.id)
+    expect(await screen.findByRole('heading', { name: A.name })).toBeTruthy()
+    expect(screen.queryByRole('link', { name: /đánh giá/ })).toBeNull()
+  })
 
   it('place-ingest TC-022: empty description and address read neutrally; the website opens apart', async () => {
     getPlace.mockResolvedValue({

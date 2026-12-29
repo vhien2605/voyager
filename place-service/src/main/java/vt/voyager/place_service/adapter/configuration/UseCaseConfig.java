@@ -15,6 +15,7 @@ import vt.voyager.place_service.domain.port.PhotoSourceFetcher;
 import vt.voyager.place_service.domain.port.PhotoStorage;
 import vt.voyager.place_service.domain.port.ProviderPhotoSource;
 import vt.voyager.place_service.domain.repository.PlacePhotoRepository;
+import vt.voyager.place_service.domain.repository.PlaceRatingRepository;
 import vt.voyager.place_service.domain.repository.PlaceRepository;
 import vt.voyager.place_service.domain.repository.RegionRepository;
 
@@ -33,8 +34,10 @@ public class UseCaseConfig {
       PlaceRepository places,
       PhotoStorage storage,
       ProviderPhotoSource providerPhotos,
-      GoogleProperties google) {
-    return new PlaceDetailUseCase(places, storage, providerPhotos, google.photoCategories());
+      GoogleProperties google,
+      PlaceRatingRepository ratings) {
+    return new PlaceDetailUseCase(
+        places, storage, providerPhotos, google.photoCategories(), ratings);
   }
 
   @Bean

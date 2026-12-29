@@ -6,6 +6,9 @@ import { OsmAttribution } from '@/components/place/OsmAttribution'
 import { PhotoGallery } from '@/components/place/PhotoGallery'
 import { ProviderPhotoGallery } from '@/components/place/ProviderPhotoGallery'
 import { ReferenceDataNotice } from '@/components/place/ReferenceDataNotice'
+import { score } from '@/components/review/labels'
+import { ReviewSection } from '@/components/review/ReviewSection'
+import { usePlaceRating } from '@/components/review/usePlaceRating'
 import { PATHS } from '@/constants/paths'
 import { PLACE_CATEGORIES } from '@/constants/places'
 import { useDocumentTitle } from '@/hooks/useDocumentTitle'
@@ -45,6 +48,7 @@ export function PlaceDetailPage() {
   const [attempt, setAttempt] = useState(0)
   // Ảnh Google tải sau khi trang đã hiện; lỗi thì giữ ảnh mặc định, không báo gì (ADR-006).
   const [providerPhotos, setProviderPhotos] = useState<ProviderPhoto[]>([])
+  const rating = usePlaceRating(placeId)
   useDocumentTitle(state.kind === 'ready' ? state.place.name : 'Địa điểm')
 
   useEffect(() => {
@@ -109,6 +113,7 @@ export function PlaceDetailPage() {
   }
 
   const { place } = state
+  const { data } = rating
   return (
     <article className="mx-auto grid max-w-5xl gap-6 p-4 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] md:p-6">
       <div className="space-y-4">
@@ -127,6 +132,13 @@ export function PlaceDetailPage() {
         )}
         <header>
           <h1 className="font-display text-3xl font-bold">{place.name}</h1>
+          {data && (
+            <a href="#danh-gia" className="mt-1 inline-block font-semibold text-primary">
+              {data.average === null
+                ? 'Chưa có đánh giá'
+                : `${score(data.average)} ★ · ${data.count} đánh giá`}
+            </a>
+          )}
           <ul className="mt-2 flex flex-wrap gap-2">
             {place.categories.map((code) => (
               <li key={code} className="rounded-full bg-pc px-3 py-1 text-sm text-primary">
@@ -200,6 +212,7 @@ export function PlaceDetailPage() {
         <ReferenceDataNotice updatedOn={place.dataUpdatedOn} />
         {hasOsm(place.dataSources) && <OsmAttribution className="px-1" />}
       </aside>
+      <ReviewSection key={placeId} placeId={placeId} rating={rating} className="md:col-span-2" />
     </article>
   )
 }

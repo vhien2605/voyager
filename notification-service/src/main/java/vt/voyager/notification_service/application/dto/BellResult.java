@@ -17,5 +17,7 @@ public record BellResult(List<Line> items, Long nextCursor) {
       UUID postId,
       UUID commentId,
       String contentKind,
-      Instant contentAt) {}
+      Instant contentAt,
+      UUID placeId,
+      String placeName) {}
 }

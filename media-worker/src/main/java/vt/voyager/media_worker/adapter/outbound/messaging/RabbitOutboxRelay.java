@@ -12,7 +12,6 @@ import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.json.JsonMapper;
 import vt.voyager.media_worker.adapter.outbound.persistence.jpa.entity.JpaOutboxEvent;
 import vt.voyager.media_worker.adapter.outbound.persistence.jpa.repository.SpringDataOutboxRepository;
-import vt.voyager.media_worker.domain.value.Requester;
 
 /** Phát outbox lên RabbitMQ; chỉ đánh dấu đã phát khi broker xác nhận. */
 @Component
@@ -50,14 +49,16 @@ public class RabbitOutboxRelay {
         "{\"eventId\":\"%s\",\"type\":\"%s\",\"version\":1,\"occurredAt\":\"%s\",\"payload\":%s}"
             .formatted(
                 event.getEventId(), event.getType(), event.getCreatedAt(), event.getPayload());
-    // messaging-service có hàng kết quả riêng; type trong phong bì không đổi.
-    String routingKey =
-        event.getRequester() == Requester.MESSAGING_SERVICE
-            ? event.getType() + ".messaging"
-            : event.getType();
+    // messaging-service và place-service có hàng kết quả riêng; type trong phong bì không đổi.
+    String suffix =
+        switch (event.getRequester()) {
+          case MESSAGING_SERVICE -> ".messaging";
+          case PLACE_SERVICE -> ".place";
+          case null, default -> "";
+        };
     channel.send(
         EXCHANGE,
-        routingKey,
+        event.getType() + suffix,
         MessageBuilder.withBody(envelope.getBytes(StandardCharsets.UTF_8))
             .setContentType("application/json")
             .setDeliveryMode(MessageDeliveryMode.PERSISTENT)

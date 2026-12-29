@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link, NavLink, useNavigate, useParams } from 'react-router'
 import { MessageButton } from '@/components/chat/MessageButton'
 import { HeroScene } from '@/components/common/HeroScene'
@@ -15,6 +15,7 @@ import { useNotifications } from '@/hooks/useNotifications'
 import { ConnectionList } from '@/pages/PublicProfile/ConnectionList'
 import { FriendsPreview } from '@/pages/PublicProfile/FriendsPreview'
 import { ProfilePosts } from '@/pages/PublicProfile/ProfilePosts'
+import { ProfileReviews } from '@/pages/PublicProfile/ProfileReviews'
 import { socialService } from '@/services/socialService'
 import { userService } from '@/services/userService'
 import type { ApiError, ConnectionKind, PeopleList, PublicProfile } from '@/types/api'
@@ -112,6 +113,9 @@ export function PublicProfilePage() {
   const [friends, setFriends] = useState<PeopleList & { of: string }>()
   /** Người mà mục Bài viết trả 404: trang giữ như khi chưa có mục đó. */
   const [postsMissing, setPostsMissing] = useState<string>()
+  /** Người mà mục Đánh giá trả 404. */
+  const [reviewsHidden, setReviewsHidden] = useState<string>()
+  const hideReviews = useCallback(() => setReviewsHidden(openId), [openId])
   useDocumentTitle(profile ? profile.displayName : 'Hồ sơ')
 
   useEffect(() => {
@@ -160,7 +164,9 @@ export function PublicProfilePage() {
   const kind = TABS.find((it) => it.path === tab)?.path
   const reload = () => setVersion((it) => it + 1)
   const posts = postsMissing !== profile.userId
-  const withPosts = posts && !(profile.styles && (kind || tab === 'about'))
+  const reviews = !!profile.styles && tab === 'reviews'
+  const withPosts = posts && !(profile.styles && (kind || reviews || tab === 'about'))
+  const limited = !profile.styles || (reviews && reviewsHidden === profile.userId)
 
   return (
     <>
@@ -226,6 +232,7 @@ export function PublicProfilePage() {
               {[
                 ...(posts ? [{ path: undefined, label: 'Bài viết' }] : []),
                 { path: posts ? 'about' : undefined, label: 'Giới thiệu' },
+                { path: 'reviews', label: 'Đánh giá' },
                 ...TABS,
               ].map(({ path, label }) => (
                 <NavLink
@@ -269,10 +276,19 @@ export function PublicProfilePage() {
             />
           </div>
         )}
-        {profile.styles && !kind && (
+        {reviews && !limited && (
+          <ProfileReviews
+            key={`${profile.userId}:${profile.relationship}`}
+            userId={profile.userId}
+            name={profile.displayName}
+            own={profile.relationship === 'SELF'}
+            onHidden={hideReviews}
+          />
+        )}
+        {profile.styles && !kind && !reviews && (
           <About profile={profile} friends={shownFriends} column={withPosts} />
         )}
-        {!profile.styles && (
+        {limited && (
           <section className="flex items-center gap-4 rounded-3xl bg-white p-5 shadow-card">
             <span
               aria-hidden

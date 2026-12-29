@@ -82,6 +82,24 @@ public class MessagingConfig {
         BindingBuilder.bind(reply).to(results).with("media.attachment.failed.messaging"));
   }
 
+  /** Ảnh của đánh giá từ place-service, không có video; khai giống hệt bên đó. */
+  @Bean
+  Declarables placeServiceMessaging() {
+    var requests = new TopicExchange("voyager.place");
+    var results = new TopicExchange("voyager.media");
+    Queue work = durable(WORK_QUEUE);
+    Queue reply = durable("place.media-result.q");
+    Queue replyDead = QueueBuilder.durable("place.media-result.q.dlq").build();
+    return new Declarables(
+        requests,
+        reply,
+        replyDead,
+        BindingBuilder.bind(work).to(requests).with("media.attachment.image.requested"),
+        BindingBuilder.bind(work).to(requests).with("media.delete.requested"),
+        BindingBuilder.bind(reply).to(results).with("media.attachment.ready.place"),
+        BindingBuilder.bind(reply).to(results).with("media.attachment.failed.place"));
+  }
+
   /**
    * Video có hàng riêng để ảnh và lệnh xoá không phải chờ. Exchange, hàng việc, DLQ và binding khai
    * giống hệt community-service.

@@ -13,6 +13,7 @@ import vt.voyager.user_service.application.port.outbound.PublicProfileQueryPort;
 import vt.voyager.user_service.domain.repository.SocialGraphRepository;
 import vt.voyager.user_service.application.dto.Circle;
 import vt.voyager.user_service.application.dto.FeedProfile;
+import vt.voyager.user_service.application.dto.PublicProfile;
 import vt.voyager.user_service.application.port.outbound.AccountDirectoryPort;
 import vt.voyager.user_service.domain.aggregate.Profile;
 import vt.voyager.user_service.domain.repository.PreferenceRepository;
@@ -96,6 +97,14 @@ public class InternalSocialUseCase implements InternalSocialPort {
   @Override
   public List<UUID> lockedIds() {
     return accounts.lockedIds().stream().map(UserId::value).toList();
+  }
+
+  @Override
+  public boolean profileVisible(UUID viewer, UUID owner) {
+    return people
+        .findById(new UserId(viewer), new UserId(owner))
+        .map(PublicProfile::detailsVisible)
+        .orElse(false);
   }
 
   @Override
