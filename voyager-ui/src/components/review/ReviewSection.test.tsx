@@ -249,6 +249,33 @@ describe('ReviewSection', () => {
   })
 
   it.each([
+    ['saved', () => Promise.resolve()],
+    ['still being saved', () => new Promise<void>(() => {})],
+  ])(
+    'keeps AI reading off when editing from the header while the choice is %s',
+    async (_, answer) => {
+      api.getMine.mockResolvedValue(myReview())
+      api.setAiChoice.mockImplementation(answer)
+      open({ me: 'me' })
+      const name = /Cho phép AI đọc/
+      fireEvent.click(await screen.findByRole('switch', { name }))
+      await waitFor(() => expect(api.setAiChoice).toHaveBeenCalledWith('mine', false, 1))
+
+      click('Sửa đánh giá của bạn')
+      const form = await screen.findByRole('dialog', { name: 'Sửa đánh giá' })
+      expect(within(form).getByRole<HTMLInputElement>('switch', { name }).checked).toBe(false)
+      fireEvent.click(within(form).getByRole('button', { name: 'Lưu' }))
+
+      await waitFor(() =>
+        expect(api.update).toHaveBeenCalledWith(
+          'mine',
+          expect.objectContaining({ aiAllowed: false }),
+        ),
+      )
+    },
+  )
+
+  it.each([
     [{ status: 404 }, 'Đánh giá này đã được gỡ rồi.'],
     [{ status: 409 }, 'Người viết vừa sửa đánh giá. Hãy xem bản mới rồi quyết định lại.'],
   ])('lets a moderator remove a review by its version (%o)', async (failure, said) => {
