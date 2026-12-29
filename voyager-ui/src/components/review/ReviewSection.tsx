@@ -58,9 +58,15 @@ function add(items: Review[], more: Review[]) {
   return [...items, ...more.filter((it) => !seen.has(it.id))]
 }
 
-/** Công tắc AI của đánh giá đã đăng: lưu ngay, lỗi thì trở lại như cũ. */
-function SavedAiSwitch({ review }: { review: MyReview }) {
-  const [on, setOn] = useState(review.aiAllowed)
+/** Công tắc AI của đánh giá đã đăng: lưu ngay, lỗi thì trở lại như cũ. Lựa chọn do nơi dùng giữ,
+ *  để form sửa mở ra đúng lựa chọn vừa bấm: lưu form là ghi lại cả lựa chọn này. */
+function SavedAiSwitch({
+  review,
+  onChange,
+}: {
+  review: MyReview
+  onChange: (allowed: boolean) => void
+}) {
   const [error, setError] = useState<string>()
   const sending = useRef(false)
 
@@ -68,11 +74,13 @@ function SavedAiSwitch({ review }: { review: MyReview }) {
     if (sending.current) return
     sending.current = true
     setError(undefined)
-    setOn(allowed)
+    onChange(allowed)
     try {
       await reviewService.setAiChoice(review.id, allowed, AI_NOTICE_VERSION)
+      // Lượt hỏi lại ảnh trong lúc chờ có thể đã mang bản cũ về.
+      onChange(allowed)
     } catch {
-      setOn(!allowed)
+      onChange(!allowed)
       setError('Chưa lưu được. Vui lòng thử lại.')
     }
     sending.current = false
@@ -80,7 +88,7 @@ function SavedAiSwitch({ review }: { review: MyReview }) {
 
   return (
     <div className="pb-3">
-      <AiSwitch checked={on} onChange={(allowed) => void change(allowed)} />
+      <AiSwitch checked={review.aiAllowed} onChange={(allowed) => void change(allowed)} />
       {error && (
         <p role="alert" className="mt-1 text-sm text-danger">
           {error}
@@ -291,7 +299,17 @@ export function ReviewSection({
                 <ReviewCard review={mine} own renew={renewMine}>
                   <OwnReviewActions placeId={placeId} reviewId={mine.id} onChanged={changed} />
                 </ReviewCard>
-                <SavedAiSwitch key={`${mine.id} ${round}`} review={mine} />
+                <SavedAiSwitch
+                  key={`${mine.id} ${round}`}
+                  review={mine}
+                  onChange={(aiAllowed) =>
+                    setOwn((old) =>
+                      old?.review && old.who === who
+                        ? { ...old, review: { ...old.review, aiAllowed } }
+                        : old,
+                    )
+                  }
+                />
               </div>
             )}
             {none ? (
