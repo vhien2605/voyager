@@ -55,6 +55,12 @@ Khi một tài khoản bị khoá hoặc mở khoá, `user-service` phát event 
 
 Service gọi `user-service` bằng client Keycloak `place-service`. Nếu thiếu `KEYCLOAK_PLACE_CLIENT_SECRET`, tên người viết để trống và việc khoá tài khoản không tác động tới điểm.
 
+## Kiểm thử
+
+```bash
+sh mvnw verify      # cần Docker
+```
+
 ## Giấy phép dữ liệu
 
 Dữ liệu © OpenStreetMap contributors, giấy phép ODbL. Ảnh từ Wikimedia Commons, kèm tác giả và giấy phép của từng ảnh. Khi chia sẻ bản sao database, phải giữ các ghi công này.

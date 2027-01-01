@@ -24,7 +24,7 @@ Trợ lý AI là lớp hỗ trợ: mọi chức năng vẫn dùng được khi k
 
 ## Tính năng
 
-| | |
+| Nhóm | Mô tả |
 |---|---|
 | **Địa điểm** | Tìm kiếm, lọc theo tỉnh thành và loại hình, xem chi tiết kèm ảnh |
 | **Đánh giá** | Chấm sao theo từng tiêu chí, kèm nhận xét, ảnh, thẻ đặc điểm và lượt hữu ích |
