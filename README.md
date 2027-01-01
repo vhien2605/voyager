@@ -6,44 +6,7 @@ Nền tảng du lịch AI-native: khám phá địa điểm, lập và quản l�
 
 ## Kiến trúc
 
-Sơ đồ là kiến trúc đích, gồm cả phần chưa có mã. Bấm vào ảnh để xem cỡ đầy đủ.
-
-[![Kiến trúc tổng quan của Voyager](.github/images/architecture.png)](.github/images/architecture.png)
-
-| Nhóm | Thành phần | Trạng thái |
-|---|---|---|
-| Business services | user, place, community, messaging, notification | Đã có |
-| | trip | Đang làm |
-| | booking, finance | Thiết kế |
-| Internal services | recommend (chỉ mục tìm kiếm, đề xuất) | Đã có |
-| | agent (1 Orchestrator + 3 agent chuyên trách), knowledge (truy xuất tri thức) | Thiết kế |
-| Workers | media-worker | Đã có |
-| | knowledge-worker | Thiết kế |
-| Hạ tầng | API Gateway, Eureka Server, Keycloak, RabbitMQ, PostgreSQL, MongoDB, Redis, Elasticsearch, RustFS, Nginx (CDN của ảnh, video riêng tư) | Đã có |
-| | MCP Server, Neo4j, pgvector | Thiết kế |
-
-Các nguyên tắc chính:
-
-- Mỗi service giữ database riêng; service khác chỉ đọc qua API hoặc nhận event, không truy cập database xuyên domain.
-- Event đi qua transactional outbox và RabbitMQ, chỉ mang mã; bên nhận đọc lại nội dung từ service sở hữu.
-- Agent gọi nghiệp vụ qua MCP tool tới API của service sở hữu. Đặt phòng và thanh toán luôn cần người dùng phê duyệt.
-- recommend-service chỉ trả mã và thứ tự; service sở hữu dữ liệu kiểm quyền xem trước khi hiển thị.
-
-### Kho tri thức (thiết kế)
-
-Kho tri thức dùng chung cho agent và recommend-service. Nó chỉ nạp dữ liệu từ service sở hữu, không tự gọi nguồn ngoài, và không giữ tin nhắn hay sở thích cá nhân.
-
-[![Kho tri thức: Retrieval, Storage, Ingestion](.github/images/architecture-knowledge.png)](.github/images/architecture-knowledge.png)
-
-| Tầng | Nơi chạy | Trách nhiệm |
-|---|---|---|
-| Retrieval | knowledge-service | Graph-Vector Hybrid Search: đồ thị khoanh phạm vi trước, rồi tìm theo nghĩa; xếp hạng và trả kết quả kèm bằng chứng |
-| Storage | Neo4j, PostgreSQL + pgvector | Lưu thực thể, quan hệ, dữ kiện, đoạn chữ và vector; hai kho nối nhau bằng mã thực thể chung |
-| Ingestion | knowledge-worker | Đọc nội dung theo mã, kiểm quyền cho AI đọc, tách và nối thực thể, tạo vector, cập nhật hoặc gỡ dữ kiện |
-
-- **Fast Path** (recommend-service): dừng ở bước Ranking, không gọi LLM.
-- **Deep Path** (agent): thêm bước Reranking bằng LLM. Suy luận và viết câu trả lời (RAG) là việc của agent, không nằm trong knowledge-service.
-- **Vòng tiến hóa:** phản hồi chỉ ra chỗ tri thức thiếu hoặc yếu, LLM đề xuất loại thực thể mới, đề xuất phải qua bộ câu hỏi mẫu và người duyệt rồi mới áp dụng.
+![Kiến trúc hệ thống Voyager](.github/images/architecture.svg)
 
 ## Công nghệ và quy ước
 

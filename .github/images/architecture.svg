@@ -1,0 +1,141 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1030 958" role="img" aria-label="Voyager system architecture" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif"><defs><marker id="api" viewBox="0 0 8 8" markerWidth="7" markerHeight="7" refX="7" refY="4" orient="auto-start-reverse"><path d="M0 0 L8 4 L0 8 Z" fill="#475569"/></marker><marker id="evt" viewBox="0 0 8 8" markerWidth="7" markerHeight="7" refX="7" refY="4" orient="auto-start-reverse"><path d="M0 0 L8 4 L0 8 Z" fill="#ea580c"/></marker><marker id="fb" viewBox="0 0 8 8" markerWidth="7" markerHeight="7" refX="7" refY="4" orient="auto-start-reverse"><path d="M0 0 L8 4 L0 8 Z" fill="#0d9488"/></marker></defs><rect width="1030" height="958" rx="14" fill="#ffffff"/><rect x="30" y="206" width="940" height="146" rx="12" fill="#eff6ff" fill-opacity=".55" stroke="#2563eb" stroke-opacity=".6" stroke-width="1.4"/>
+<rect x="30" y="398" width="240" height="300" rx="12" fill="#f5f3ff" fill-opacity=".55" stroke="#7c3aed" stroke-opacity=".6" stroke-width="1.4" stroke-dasharray="5 4"/>
+<rect x="48" y="520" width="204" height="160" rx="10" fill="#ffffff" fill-opacity=".6" stroke="#7c3aed" stroke-opacity=".5" stroke-width="1.3" stroke-dasharray="5 4"/>
+<rect x="320" y="476" width="370" height="330" rx="12" fill="#f5f3ff" fill-opacity=".55" stroke="#7c3aed" stroke-opacity=".6" stroke-width="1.4" stroke-dasharray="5 4"/>
+<rect x="730" y="398" width="240" height="164" rx="12" fill="#f5f3ff" fill-opacity=".55" stroke="#7c3aed" stroke-opacity=".6" stroke-width="1.4"/>
+<rect x="730" y="664" width="240" height="154" rx="12" fill="#f1f5f9" fill-opacity=".55" stroke="#475569" stroke-opacity=".6" stroke-width="1.4"/>
+<path d="M500 62 V96" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M400 109 H302" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M400 155 H302" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M600 133 H698" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M500 168 V204" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M95.0 278 V298" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M210.6 278 V298" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M326.2 278 V298" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M441.8 278 V298" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M557.4 278 V298" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M673.0 278 V298" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M788.6 278 V298" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M904.2 278 V298" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M150 476 V518" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M150 352 V396" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)" marker-start="url(#api)"/>
+<path d="M80 698 V748" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M220 698 V751" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M150 698 V856" fill="none" stroke="#ea580c" stroke-width="1.7" stroke-linejoin="round" stroke-dasharray="6 5" marker-end="url(#evt)"/>
+<path d="M270 419 H318" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M505 398 V354" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M505 440 V506" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M690 419 H728" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M420 550 V604" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M570 550 V604" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M420 712 V656" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M570 712 V656" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M650 541 H670 V733 H652" fill="none" stroke="#0d9488" stroke-width="1.7" stroke-linejoin="round" stroke-dasharray="3 4" marker-end="url(#fb)"/>
+<path d="M320 774 H272" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M340 733 H294 V426 A7 7 0 0 1 294 412 V354" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M850 352 V396" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)" marker-start="url(#api)"/>
+<path d="M730 521 H652" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M850 562 V590" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M866 716 H840" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M798 768 V740" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M850 787 H874" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M972 300 H1006 V886 H972" fill="none" stroke="#ea580c" stroke-width="1.7" stroke-linejoin="round" stroke-dasharray="6 5" marker-end="url(#evt)" marker-start="url(#evt)"/>
+<path d="M972 872 H988 V454 H972" fill="none" stroke="#ea580c" stroke-width="1.7" stroke-linejoin="round" stroke-dasharray="6 5" marker-end="url(#evt)" marker-start="url(#evt)"/>
+<path d="M505 858 V756" fill="none" stroke="#ea580c" stroke-width="1.7" stroke-linejoin="round" stroke-dasharray="6 5" marker-end="url(#evt)"/>
+<path d="M798 856 V808" fill="none" stroke="#ea580c" stroke-width="1.7" stroke-linejoin="round" stroke-dasharray="6 5" marker-end="url(#evt)" marker-start="url(#evt)"/>
+<rect x="400" y="20" width="200" height="42" rx="8" fill="#0f172a" stroke="#0f172a" stroke-width="1.6"/>
+<text x="500.0" y="45.9" font-size="14" font-weight="650" fill="#ffffff" text-anchor="middle">Voyager Web</text>
+<rect x="400" y="98" width="200" height="70" rx="8" fill="#f1f5f9" stroke="#475569" stroke-width="1.6"/>
+<text x="500.0" y="138.25" font-size="15" font-weight="650" fill="#1f2937" text-anchor="middle">API Gateway</text>
+<rect x="150" y="92" width="150" height="34" rx="8" fill="#f1f5f9" stroke="#475569" stroke-width="1.6"/>
+<text x="225.0" y="113.55" font-size="13" font-weight="650" fill="#1f2937" text-anchor="middle">Eureka Server</text>
+<path d="M150 142 V168 A75.0 6 0 0 0 300 168 V142" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/><ellipse cx="225.0" cy="142" rx="75.0" ry="6" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/>
+<text x="225.0" y="164.0" font-size="12" font-weight="600" fill="#1f2937" text-anchor="middle">Redis</text>
+<rect x="700" y="112" width="150" height="42" rx="8" fill="#f1f5f9" stroke="#475569" stroke-width="1.6"/>
+<text x="775.0" y="137.9" font-size="14" font-weight="650" fill="#1f2937" text-anchor="middle">Keycloak</text>
+<text x="44" y="228" font-size="13" font-weight="700" fill="#2563eb" text-anchor="start">Business Services</text>
+<rect x="42.0" y="240" width="106" height="38" rx="8" fill="#eff6ff" stroke="#2563eb" stroke-width="1.6"/>
+<text x="95.0" y="263.9" font-size="14" font-weight="650" fill="#1f2937" text-anchor="middle">user</text>
+<path d="M51.0 306 V334 A44.0 6 0 0 0 139.0 334 V306" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/><ellipse cx="95.0" cy="306" rx="44.0" ry="6" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/>
+<text x="95.0" y="329.0" font-size="12" font-weight="600" fill="#1f2937" text-anchor="middle">PostgreSQL</text>
+<rect x="157.6" y="240" width="106" height="38" rx="8" fill="#eff6ff" stroke="#2563eb" stroke-width="1.6"/>
+<text x="210.6" y="263.9" font-size="14" font-weight="650" fill="#1f2937" text-anchor="middle">place</text>
+<path d="M166.6 306 V334 A44.0 6 0 0 0 254.6 334 V306" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/><ellipse cx="210.6" cy="306" rx="44.0" ry="6" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/>
+<text x="210.6" y="329.0" font-size="12" font-weight="600" fill="#1f2937" text-anchor="middle">PostgreSQL</text>
+<rect x="273.2" y="240" width="106" height="38" rx="8" fill="#ffffff" stroke="#2563eb" stroke-width="1.6" stroke-dasharray="5 4"/>
+<text x="326.2" y="263.9" font-size="14" font-weight="650" fill="#1f2937" text-anchor="middle">trip</text>
+<path d="M282.2 306 V334 A44.0 6 0 0 0 370.2 334 V306" fill="#ffffff" stroke="#047857" stroke-width="1.5" stroke-dasharray="5 4"/><ellipse cx="326.2" cy="306" rx="44.0" ry="6" fill="#ffffff" stroke="#047857" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="326.2" y="329.0" font-size="12" font-weight="600" fill="#1f2937" text-anchor="middle">PostgreSQL</text>
+<rect x="388.79999999999995" y="240" width="106" height="38" rx="8" fill="#ffffff" stroke="#2563eb" stroke-width="1.6" stroke-dasharray="5 4"/>
+<text x="441.79999999999995" y="263.9" font-size="14" font-weight="650" fill="#1f2937" text-anchor="middle">booking</text>
+<path d="M397.79999999999995 306 V334 A44.0 6 0 0 0 485.79999999999995 334 V306" fill="#ffffff" stroke="#047857" stroke-width="1.5" stroke-dasharray="5 4"/><ellipse cx="441.79999999999995" cy="306" rx="44.0" ry="6" fill="#ffffff" stroke="#047857" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="441.79999999999995" y="329.0" font-size="12" font-weight="600" fill="#1f2937" text-anchor="middle">PostgreSQL</text>
+<rect x="504.4" y="240" width="106" height="38" rx="8" fill="#ffffff" stroke="#2563eb" stroke-width="1.6" stroke-dasharray="5 4"/>
+<text x="557.4" y="263.9" font-size="14" font-weight="650" fill="#1f2937" text-anchor="middle">finance</text>
+<path d="M513.4 306 V334 A44.0 6 0 0 0 601.4 334 V306" fill="#ffffff" stroke="#047857" stroke-width="1.5" stroke-dasharray="5 4"/><ellipse cx="557.4" cy="306" rx="44.0" ry="6" fill="#ffffff" stroke="#047857" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="557.4" y="329.0" font-size="12" font-weight="600" fill="#1f2937" text-anchor="middle">PostgreSQL</text>
+<rect x="620.0" y="240" width="106" height="38" rx="8" fill="#eff6ff" stroke="#2563eb" stroke-width="1.6"/>
+<text x="673.0" y="263.9" font-size="14" font-weight="650" fill="#1f2937" text-anchor="middle">community</text>
+<path d="M629.0 306 V334 A44.0 6 0 0 0 717.0 334 V306" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/><ellipse cx="673.0" cy="306" rx="44.0" ry="6" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/>
+<text x="673.0" y="329.0" font-size="12" font-weight="600" fill="#1f2937" text-anchor="middle">PostgreSQL</text>
+<rect x="735.5999999999999" y="240" width="106" height="38" rx="8" fill="#eff6ff" stroke="#2563eb" stroke-width="1.6"/>
+<text x="788.5999999999999" y="263.9" font-size="14" font-weight="650" fill="#1f2937" text-anchor="middle">messaging</text>
+<path d="M744.5999999999999 306 V334 A44.0 6 0 0 0 832.5999999999999 334 V306" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/><ellipse cx="788.5999999999999" cy="306" rx="44.0" ry="6" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/>
+<text x="788.5999999999999" y="329.0" font-size="12" font-weight="600" fill="#1f2937" text-anchor="middle">MongoDB</text>
+<rect x="851.1999999999999" y="240" width="106" height="38" rx="8" fill="#eff6ff" stroke="#2563eb" stroke-width="1.6"/>
+<text x="904.1999999999999" y="263.9" font-size="14" font-weight="650" fill="#1f2937" text-anchor="middle">notification</text>
+<path d="M860.1999999999999 306 V334 A44.0 6 0 0 0 948.1999999999999 334 V306" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/><ellipse cx="904.1999999999999" cy="306" rx="44.0" ry="6" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/>
+<text x="904.1999999999999" y="329.0" font-size="12" font-weight="600" fill="#1f2937" text-anchor="middle">PostgreSQL</text>
+<text x="44" y="420" font-size="13" font-weight="700" fill="#7c3aed" text-anchor="start">agent-service</text>
+<rect x="48" y="432" width="204" height="44" rx="8" fill="#ffffff" stroke="#7c3aed" stroke-width="1.6" stroke-dasharray="5 4"/>
+<text x="150.0" y="458.9" font-size="14" font-weight="650" fill="#1f2937" text-anchor="middle">Orchestrator</text>
+<rect x="58" y="532" width="184" height="40" rx="8" fill="#ffffff" stroke="#7c3aed" stroke-width="1.6" stroke-dasharray="5 4"/>
+<text x="150.0" y="556.375" font-size="12.5" font-weight="650" fill="#1f2937" text-anchor="middle">Travel Planning</text>
+<rect x="58" y="580" width="184" height="40" rx="8" fill="#ffffff" stroke="#7c3aed" stroke-width="1.6" stroke-dasharray="5 4"/>
+<text x="150.0" y="604.375" font-size="12.5" font-weight="650" fill="#1f2937" text-anchor="middle">Booking &amp; Finance</text>
+<rect x="58" y="628" width="184" height="40" rx="8" fill="#ffffff" stroke="#7c3aed" stroke-width="1.6" stroke-dasharray="5 4"/>
+<text x="150.0" y="652.375" font-size="12.5" font-weight="650" fill="#1f2937" text-anchor="middle">Knowledge &amp; Community</text>
+<text x="160" y="380" font-size="11.5" font-weight="600" fill="#475569" text-anchor="start">task</text>
+<path d="M30 756 V790 A50.0 6 0 0 0 130 790 V756" fill="#ffffff" stroke="#047857" stroke-width="1.5" stroke-dasharray="5 4"/><ellipse cx="80.0" cy="756" rx="50.0" ry="6" fill="#ffffff" stroke="#047857" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="80.0" y="782.0" font-size="12" font-weight="600" fill="#1f2937" text-anchor="middle">PostgreSQL</text>
+<rect x="170" y="753" width="100" height="42" rx="8" fill="#ffffff" stroke="#475569" stroke-width="1.6" stroke-dasharray="5 4"/>
+<text x="220.0" y="778.9" font-size="14" font-weight="650" fill="#1f2937" text-anchor="middle">LLM</text>
+<rect x="320" y="398" width="370" height="42" rx="8" fill="#ffffff" stroke="#7c3aed" stroke-width="1.6" stroke-dasharray="5 4"/>
+<text x="505.0" y="423.9" font-size="14" font-weight="650" fill="#1f2937" text-anchor="middle">MCP Server</text>
+<text x="334" y="498" font-size="13" font-weight="700" fill="#7c3aed" text-anchor="start">Knowledge</text>
+<rect x="340" y="508" width="310" height="42" rx="8" fill="#ffffff" stroke="#7c3aed" stroke-width="1.6" stroke-dasharray="5 4"/>
+<text x="495.0" y="533.9" font-size="14" font-weight="650" fill="#1f2937" text-anchor="middle">knowledge-service</text>
+<path d="M362 612 V648 A58.0 6 0 0 0 478 648 V612" fill="#ffffff" stroke="#047857" stroke-width="1.5" stroke-dasharray="5 4"/><ellipse cx="420.0" cy="612" rx="58.0" ry="6" fill="#ffffff" stroke="#047857" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="420.0" y="639.0" font-size="12" font-weight="600" fill="#1f2937" text-anchor="middle">Neo4j</text>
+<path d="M512 612 V648 A58.0 6 0 0 0 628 648 V612" fill="#ffffff" stroke="#047857" stroke-width="1.5" stroke-dasharray="5 4"/><ellipse cx="570.0" cy="612" rx="58.0" ry="6" fill="#ffffff" stroke="#047857" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="570.0" y="639.0" font-size="12" font-weight="600" fill="#1f2937" text-anchor="middle">pgvector</text>
+<rect x="340" y="712" width="310" height="42" rx="8" fill="#ffffff" stroke="#c2410c" stroke-width="1.6" stroke-dasharray="5 4"/>
+<text x="495.0" y="737.9" font-size="14" font-weight="650" fill="#1f2937" text-anchor="middle">knowledge-worker</text>
+<text x="303" y="380" font-size="11.5" font-weight="600" fill="#475569" text-anchor="start">fetch</text>
+<text x="744" y="420" font-size="13" font-weight="700" fill="#7c3aed" text-anchor="start">recommend-service</text>
+<rect x="750" y="434" width="200" height="40" rx="8" fill="#f5f3ff" stroke="#7c3aed" stroke-width="1.6"/>
+<text x="850.0" y="458.9" font-size="14" font-weight="650" fill="#1f2937" text-anchor="middle">Search</text>
+<rect x="750" y="500" width="200" height="42" rx="8" fill="#f5f3ff" stroke="#7c3aed" stroke-width="1.6"/>
+<text x="850.0" y="525.9" font-size="14" font-weight="650" fill="#1f2937" text-anchor="middle">Suggestion</text>
+<path d="M790 598 V632 A60.0 6 0 0 0 910 632 V598" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/><ellipse cx="850.0" cy="598" rx="60.0" ry="6" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/>
+<text x="850.0" y="624.0" font-size="12" font-weight="600" fill="#1f2937" text-anchor="middle">Elasticsearch</text>
+<text x="744" y="686" font-size="13" font-weight="700" fill="#475569" text-anchor="start">Media</text>
+<path d="M746 700 V732 A46.0 6 0 0 0 838 732 V700" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/><ellipse cx="792.0" cy="700" rx="46.0" ry="6" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/>
+<text x="792.0" y="725.0" font-size="12" font-weight="600" fill="#1f2937" text-anchor="middle">RustFS</text>
+<rect x="866" y="696" width="88" height="40" rx="8" fill="#f1f5f9" stroke="#475569" stroke-width="1.6"/>
+<text x="910.0" y="720.9" font-size="14" font-weight="650" fill="#1f2937" text-anchor="middle">CDN</text>
+<rect x="746" y="768" width="104" height="38" rx="8" fill="#fff7ed" stroke="#c2410c" stroke-width="1.6"/>
+<text x="798.0" y="791.55" font-size="13" font-weight="650" fill="#1f2937" text-anchor="middle">media-worker</text>
+<path d="M876 771 V803 A39.0 6 0 0 0 954 803 V771" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/><ellipse cx="915.0" cy="771" rx="39.0" ry="6" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/>
+<text x="915.0" y="796.0" font-size="12" font-weight="600" fill="#1f2937" text-anchor="middle">PostgreSQL</text>
+<rect x="30" y="858" width="940" height="44" rx="8" fill="#fff7ed" stroke="#c2410c" stroke-width="1.6"/>
+<text x="500.0" y="885.25" font-size="15" font-weight="650" fill="#1f2937" text-anchor="middle">RabbitMQ</text>
+<rect x="30" y="923" width="26" height="15" rx="4" fill="#f1f5f9" stroke="#475569" stroke-width="1.5"/><rect x="146" y="923" width="26" height="15" rx="4" fill="#fff" stroke="#475569" stroke-width="1.5" stroke-dasharray="4 3"/>
+<text x="64" y="935" font-size="12" font-weight="500" fill="#475569" text-anchor="start">Available</text>
+<text x="180" y="935" font-size="12" font-weight="500" fill="#475569" text-anchor="start">In progress / planned</text>
+<path d="M370 931 H404" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<text x="414" y="935" font-size="12" font-weight="500" fill="#475569" text-anchor="start">Request</text>
+<path d="M486 931 H520" fill="none" stroke="#ea580c" stroke-width="1.7" stroke-linejoin="round" stroke-dasharray="6 5" marker-end="url(#evt)"/>
+<text x="530" y="935" font-size="12" font-weight="500" fill="#475569" text-anchor="start">Event</text>
+<path d="M590 931 H624" fill="none" stroke="#0d9488" stroke-width="1.7" stroke-linejoin="round" stroke-dasharray="3 4" marker-end="url(#fb)"/>
+<text x="634" y="935" font-size="12" font-weight="500" fill="#475569" text-anchor="start">Feedback loop</text></svg>
