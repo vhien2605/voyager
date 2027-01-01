@@ -1,141 +1,476 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1030 958" role="img" aria-label="Voyager system architecture" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif"><defs><marker id="api" viewBox="0 0 8 8" markerWidth="7" markerHeight="7" refX="7" refY="4" orient="auto-start-reverse"><path d="M0 0 L8 4 L0 8 Z" fill="#475569"/></marker><marker id="evt" viewBox="0 0 8 8" markerWidth="7" markerHeight="7" refX="7" refY="4" orient="auto-start-reverse"><path d="M0 0 L8 4 L0 8 Z" fill="#ea580c"/></marker><marker id="fb" viewBox="0 0 8 8" markerWidth="7" markerHeight="7" refX="7" refY="4" orient="auto-start-reverse"><path d="M0 0 L8 4 L0 8 Z" fill="#0d9488"/></marker></defs><rect width="1030" height="958" rx="14" fill="#ffffff"/><rect x="30" y="206" width="940" height="146" rx="12" fill="#eff6ff" fill-opacity=".55" stroke="#2563eb" stroke-opacity=".6" stroke-width="1.4"/>
-<rect x="30" y="398" width="240" height="300" rx="12" fill="#f5f3ff" fill-opacity=".55" stroke="#7c3aed" stroke-opacity=".6" stroke-width="1.4" stroke-dasharray="5 4"/>
-<rect x="48" y="520" width="204" height="160" rx="10" fill="#ffffff" fill-opacity=".6" stroke="#7c3aed" stroke-opacity=".5" stroke-width="1.3" stroke-dasharray="5 4"/>
-<rect x="320" y="476" width="370" height="330" rx="12" fill="#f5f3ff" fill-opacity=".55" stroke="#7c3aed" stroke-opacity=".6" stroke-width="1.4" stroke-dasharray="5 4"/>
-<rect x="730" y="398" width="240" height="164" rx="12" fill="#f5f3ff" fill-opacity=".55" stroke="#7c3aed" stroke-opacity=".6" stroke-width="1.4"/>
-<rect x="730" y="664" width="240" height="154" rx="12" fill="#f1f5f9" fill-opacity=".55" stroke="#475569" stroke-opacity=".6" stroke-width="1.4"/>
-<path d="M500 62 V96" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
-<path d="M400 109 H302" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
-<path d="M400 155 H302" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
-<path d="M600 133 H698" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
-<path d="M500 168 V204" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
-<path d="M95.0 278 V298" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
-<path d="M210.6 278 V298" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
-<path d="M326.2 278 V298" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
-<path d="M441.8 278 V298" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
-<path d="M557.4 278 V298" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
-<path d="M673.0 278 V298" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
-<path d="M788.6 278 V298" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
-<path d="M904.2 278 V298" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
-<path d="M150 476 V518" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
-<path d="M150 352 V396" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)" marker-start="url(#api)"/>
-<path d="M80 698 V748" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
-<path d="M220 698 V751" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
-<path d="M150 698 V856" fill="none" stroke="#ea580c" stroke-width="1.7" stroke-linejoin="round" stroke-dasharray="6 5" marker-end="url(#evt)"/>
-<path d="M270 419 H318" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
-<path d="M505 398 V354" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
-<path d="M505 440 V506" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
-<path d="M690 419 H728" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
-<path d="M420 550 V604" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
-<path d="M570 550 V604" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
-<path d="M420 712 V656" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
-<path d="M570 712 V656" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
-<path d="M650 541 H670 V733 H652" fill="none" stroke="#0d9488" stroke-width="1.7" stroke-linejoin="round" stroke-dasharray="3 4" marker-end="url(#fb)"/>
-<path d="M320 774 H272" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
-<path d="M340 733 H294 V426 A7 7 0 0 1 294 412 V354" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
-<path d="M850 352 V396" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)" marker-start="url(#api)"/>
-<path d="M730 521 H652" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
-<path d="M850 562 V590" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
-<path d="M866 716 H840" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
-<path d="M798 768 V740" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
-<path d="M850 787 H874" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
-<path d="M972 300 H1006 V886 H972" fill="none" stroke="#ea580c" stroke-width="1.7" stroke-linejoin="round" stroke-dasharray="6 5" marker-end="url(#evt)" marker-start="url(#evt)"/>
-<path d="M972 872 H988 V454 H972" fill="none" stroke="#ea580c" stroke-width="1.7" stroke-linejoin="round" stroke-dasharray="6 5" marker-end="url(#evt)" marker-start="url(#evt)"/>
-<path d="M505 858 V756" fill="none" stroke="#ea580c" stroke-width="1.7" stroke-linejoin="round" stroke-dasharray="6 5" marker-end="url(#evt)"/>
-<path d="M798 856 V808" fill="none" stroke="#ea580c" stroke-width="1.7" stroke-linejoin="round" stroke-dasharray="6 5" marker-end="url(#evt)" marker-start="url(#evt)"/>
-<rect x="400" y="20" width="200" height="42" rx="8" fill="#0f172a" stroke="#0f172a" stroke-width="1.6"/>
-<text x="500.0" y="45.9" font-size="14" font-weight="650" fill="#ffffff" text-anchor="middle">Voyager Web</text>
-<rect x="400" y="98" width="200" height="70" rx="8" fill="#f1f5f9" stroke="#475569" stroke-width="1.6"/>
-<text x="500.0" y="138.25" font-size="15" font-weight="650" fill="#1f2937" text-anchor="middle">API Gateway</text>
-<rect x="150" y="92" width="150" height="34" rx="8" fill="#f1f5f9" stroke="#475569" stroke-width="1.6"/>
-<text x="225.0" y="113.55" font-size="13" font-weight="650" fill="#1f2937" text-anchor="middle">Eureka Server</text>
-<path d="M150 142 V168 A75.0 6 0 0 0 300 168 V142" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/><ellipse cx="225.0" cy="142" rx="75.0" ry="6" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/>
-<text x="225.0" y="164.0" font-size="12" font-weight="600" fill="#1f2937" text-anchor="middle">Redis</text>
-<rect x="700" y="112" width="150" height="42" rx="8" fill="#f1f5f9" stroke="#475569" stroke-width="1.6"/>
-<text x="775.0" y="137.9" font-size="14" font-weight="650" fill="#1f2937" text-anchor="middle">Keycloak</text>
-<text x="44" y="228" font-size="13" font-weight="700" fill="#2563eb" text-anchor="start">Business Services</text>
-<rect x="42.0" y="240" width="106" height="38" rx="8" fill="#eff6ff" stroke="#2563eb" stroke-width="1.6"/>
-<text x="95.0" y="263.9" font-size="14" font-weight="650" fill="#1f2937" text-anchor="middle">user</text>
-<path d="M51.0 306 V334 A44.0 6 0 0 0 139.0 334 V306" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/><ellipse cx="95.0" cy="306" rx="44.0" ry="6" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/>
-<text x="95.0" y="329.0" font-size="12" font-weight="600" fill="#1f2937" text-anchor="middle">PostgreSQL</text>
-<rect x="157.6" y="240" width="106" height="38" rx="8" fill="#eff6ff" stroke="#2563eb" stroke-width="1.6"/>
-<text x="210.6" y="263.9" font-size="14" font-weight="650" fill="#1f2937" text-anchor="middle">place</text>
-<path d="M166.6 306 V334 A44.0 6 0 0 0 254.6 334 V306" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/><ellipse cx="210.6" cy="306" rx="44.0" ry="6" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/>
-<text x="210.6" y="329.0" font-size="12" font-weight="600" fill="#1f2937" text-anchor="middle">PostgreSQL</text>
-<rect x="273.2" y="240" width="106" height="38" rx="8" fill="#ffffff" stroke="#2563eb" stroke-width="1.6" stroke-dasharray="5 4"/>
-<text x="326.2" y="263.9" font-size="14" font-weight="650" fill="#1f2937" text-anchor="middle">trip</text>
-<path d="M282.2 306 V334 A44.0 6 0 0 0 370.2 334 V306" fill="#ffffff" stroke="#047857" stroke-width="1.5" stroke-dasharray="5 4"/><ellipse cx="326.2" cy="306" rx="44.0" ry="6" fill="#ffffff" stroke="#047857" stroke-width="1.5" stroke-dasharray="5 4"/>
-<text x="326.2" y="329.0" font-size="12" font-weight="600" fill="#1f2937" text-anchor="middle">PostgreSQL</text>
-<rect x="388.79999999999995" y="240" width="106" height="38" rx="8" fill="#ffffff" stroke="#2563eb" stroke-width="1.6" stroke-dasharray="5 4"/>
-<text x="441.79999999999995" y="263.9" font-size="14" font-weight="650" fill="#1f2937" text-anchor="middle">booking</text>
-<path d="M397.79999999999995 306 V334 A44.0 6 0 0 0 485.79999999999995 334 V306" fill="#ffffff" stroke="#047857" stroke-width="1.5" stroke-dasharray="5 4"/><ellipse cx="441.79999999999995" cy="306" rx="44.0" ry="6" fill="#ffffff" stroke="#047857" stroke-width="1.5" stroke-dasharray="5 4"/>
-<text x="441.79999999999995" y="329.0" font-size="12" font-weight="600" fill="#1f2937" text-anchor="middle">PostgreSQL</text>
-<rect x="504.4" y="240" width="106" height="38" rx="8" fill="#ffffff" stroke="#2563eb" stroke-width="1.6" stroke-dasharray="5 4"/>
-<text x="557.4" y="263.9" font-size="14" font-weight="650" fill="#1f2937" text-anchor="middle">finance</text>
-<path d="M513.4 306 V334 A44.0 6 0 0 0 601.4 334 V306" fill="#ffffff" stroke="#047857" stroke-width="1.5" stroke-dasharray="5 4"/><ellipse cx="557.4" cy="306" rx="44.0" ry="6" fill="#ffffff" stroke="#047857" stroke-width="1.5" stroke-dasharray="5 4"/>
-<text x="557.4" y="329.0" font-size="12" font-weight="600" fill="#1f2937" text-anchor="middle">PostgreSQL</text>
-<rect x="620.0" y="240" width="106" height="38" rx="8" fill="#eff6ff" stroke="#2563eb" stroke-width="1.6"/>
-<text x="673.0" y="263.9" font-size="14" font-weight="650" fill="#1f2937" text-anchor="middle">community</text>
-<path d="M629.0 306 V334 A44.0 6 0 0 0 717.0 334 V306" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/><ellipse cx="673.0" cy="306" rx="44.0" ry="6" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/>
-<text x="673.0" y="329.0" font-size="12" font-weight="600" fill="#1f2937" text-anchor="middle">PostgreSQL</text>
-<rect x="735.5999999999999" y="240" width="106" height="38" rx="8" fill="#eff6ff" stroke="#2563eb" stroke-width="1.6"/>
-<text x="788.5999999999999" y="263.9" font-size="14" font-weight="650" fill="#1f2937" text-anchor="middle">messaging</text>
-<path d="M744.5999999999999 306 V334 A44.0 6 0 0 0 832.5999999999999 334 V306" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/><ellipse cx="788.5999999999999" cy="306" rx="44.0" ry="6" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/>
-<text x="788.5999999999999" y="329.0" font-size="12" font-weight="600" fill="#1f2937" text-anchor="middle">MongoDB</text>
-<rect x="851.1999999999999" y="240" width="106" height="38" rx="8" fill="#eff6ff" stroke="#2563eb" stroke-width="1.6"/>
-<text x="904.1999999999999" y="263.9" font-size="14" font-weight="650" fill="#1f2937" text-anchor="middle">notification</text>
-<path d="M860.1999999999999 306 V334 A44.0 6 0 0 0 948.1999999999999 334 V306" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/><ellipse cx="904.1999999999999" cy="306" rx="44.0" ry="6" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/>
-<text x="904.1999999999999" y="329.0" font-size="12" font-weight="600" fill="#1f2937" text-anchor="middle">PostgreSQL</text>
-<text x="44" y="420" font-size="13" font-weight="700" fill="#7c3aed" text-anchor="start">agent-service</text>
-<rect x="48" y="432" width="204" height="44" rx="8" fill="#ffffff" stroke="#7c3aed" stroke-width="1.6" stroke-dasharray="5 4"/>
-<text x="150.0" y="458.9" font-size="14" font-weight="650" fill="#1f2937" text-anchor="middle">Orchestrator</text>
-<rect x="58" y="532" width="184" height="40" rx="8" fill="#ffffff" stroke="#7c3aed" stroke-width="1.6" stroke-dasharray="5 4"/>
-<text x="150.0" y="556.375" font-size="12.5" font-weight="650" fill="#1f2937" text-anchor="middle">Travel Planning</text>
-<rect x="58" y="580" width="184" height="40" rx="8" fill="#ffffff" stroke="#7c3aed" stroke-width="1.6" stroke-dasharray="5 4"/>
-<text x="150.0" y="604.375" font-size="12.5" font-weight="650" fill="#1f2937" text-anchor="middle">Booking &amp; Finance</text>
-<rect x="58" y="628" width="184" height="40" rx="8" fill="#ffffff" stroke="#7c3aed" stroke-width="1.6" stroke-dasharray="5 4"/>
-<text x="150.0" y="652.375" font-size="12.5" font-weight="650" fill="#1f2937" text-anchor="middle">Knowledge &amp; Community</text>
-<text x="160" y="380" font-size="11.5" font-weight="600" fill="#475569" text-anchor="start">task</text>
-<path d="M30 756 V790 A50.0 6 0 0 0 130 790 V756" fill="#ffffff" stroke="#047857" stroke-width="1.5" stroke-dasharray="5 4"/><ellipse cx="80.0" cy="756" rx="50.0" ry="6" fill="#ffffff" stroke="#047857" stroke-width="1.5" stroke-dasharray="5 4"/>
-<text x="80.0" y="782.0" font-size="12" font-weight="600" fill="#1f2937" text-anchor="middle">PostgreSQL</text>
-<rect x="170" y="753" width="100" height="42" rx="8" fill="#ffffff" stroke="#475569" stroke-width="1.6" stroke-dasharray="5 4"/>
-<text x="220.0" y="778.9" font-size="14" font-weight="650" fill="#1f2937" text-anchor="middle">LLM</text>
-<rect x="320" y="398" width="370" height="42" rx="8" fill="#ffffff" stroke="#7c3aed" stroke-width="1.6" stroke-dasharray="5 4"/>
-<text x="505.0" y="423.9" font-size="14" font-weight="650" fill="#1f2937" text-anchor="middle">MCP Server</text>
-<text x="334" y="498" font-size="13" font-weight="700" fill="#7c3aed" text-anchor="start">Knowledge</text>
-<rect x="340" y="508" width="310" height="42" rx="8" fill="#ffffff" stroke="#7c3aed" stroke-width="1.6" stroke-dasharray="5 4"/>
-<text x="495.0" y="533.9" font-size="14" font-weight="650" fill="#1f2937" text-anchor="middle">knowledge-service</text>
-<path d="M362 612 V648 A58.0 6 0 0 0 478 648 V612" fill="#ffffff" stroke="#047857" stroke-width="1.5" stroke-dasharray="5 4"/><ellipse cx="420.0" cy="612" rx="58.0" ry="6" fill="#ffffff" stroke="#047857" stroke-width="1.5" stroke-dasharray="5 4"/>
-<text x="420.0" y="639.0" font-size="12" font-weight="600" fill="#1f2937" text-anchor="middle">Neo4j</text>
-<path d="M512 612 V648 A58.0 6 0 0 0 628 648 V612" fill="#ffffff" stroke="#047857" stroke-width="1.5" stroke-dasharray="5 4"/><ellipse cx="570.0" cy="612" rx="58.0" ry="6" fill="#ffffff" stroke="#047857" stroke-width="1.5" stroke-dasharray="5 4"/>
-<text x="570.0" y="639.0" font-size="12" font-weight="600" fill="#1f2937" text-anchor="middle">pgvector</text>
-<rect x="340" y="712" width="310" height="42" rx="8" fill="#ffffff" stroke="#c2410c" stroke-width="1.6" stroke-dasharray="5 4"/>
-<text x="495.0" y="737.9" font-size="14" font-weight="650" fill="#1f2937" text-anchor="middle">knowledge-worker</text>
-<text x="303" y="380" font-size="11.5" font-weight="600" fill="#475569" text-anchor="start">fetch</text>
-<text x="744" y="420" font-size="13" font-weight="700" fill="#7c3aed" text-anchor="start">recommend-service</text>
-<rect x="750" y="434" width="200" height="40" rx="8" fill="#f5f3ff" stroke="#7c3aed" stroke-width="1.6"/>
-<text x="850.0" y="458.9" font-size="14" font-weight="650" fill="#1f2937" text-anchor="middle">Search</text>
-<rect x="750" y="500" width="200" height="42" rx="8" fill="#f5f3ff" stroke="#7c3aed" stroke-width="1.6"/>
-<text x="850.0" y="525.9" font-size="14" font-weight="650" fill="#1f2937" text-anchor="middle">Suggestion</text>
-<path d="M790 598 V632 A60.0 6 0 0 0 910 632 V598" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/><ellipse cx="850.0" cy="598" rx="60.0" ry="6" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/>
-<text x="850.0" y="624.0" font-size="12" font-weight="600" fill="#1f2937" text-anchor="middle">Elasticsearch</text>
-<text x="744" y="686" font-size="13" font-weight="700" fill="#475569" text-anchor="start">Media</text>
-<path d="M746 700 V732 A46.0 6 0 0 0 838 732 V700" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/><ellipse cx="792.0" cy="700" rx="46.0" ry="6" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/>
-<text x="792.0" y="725.0" font-size="12" font-weight="600" fill="#1f2937" text-anchor="middle">RustFS</text>
-<rect x="866" y="696" width="88" height="40" rx="8" fill="#f1f5f9" stroke="#475569" stroke-width="1.6"/>
-<text x="910.0" y="720.9" font-size="14" font-weight="650" fill="#1f2937" text-anchor="middle">CDN</text>
-<rect x="746" y="768" width="104" height="38" rx="8" fill="#fff7ed" stroke="#c2410c" stroke-width="1.6"/>
-<text x="798.0" y="791.55" font-size="13" font-weight="650" fill="#1f2937" text-anchor="middle">media-worker</text>
-<path d="M876 771 V803 A39.0 6 0 0 0 954 803 V771" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/><ellipse cx="915.0" cy="771" rx="39.0" ry="6" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/>
-<text x="915.0" y="796.0" font-size="12" font-weight="600" fill="#1f2937" text-anchor="middle">PostgreSQL</text>
-<rect x="30" y="858" width="940" height="44" rx="8" fill="#fff7ed" stroke="#c2410c" stroke-width="1.6"/>
-<text x="500.0" y="885.25" font-size="15" font-weight="650" fill="#1f2937" text-anchor="middle">RabbitMQ</text>
-<rect x="30" y="923" width="26" height="15" rx="4" fill="#f1f5f9" stroke="#475569" stroke-width="1.5"/><rect x="146" y="923" width="26" height="15" rx="4" fill="#fff" stroke="#475569" stroke-width="1.5" stroke-dasharray="4 3"/>
-<text x="64" y="935" font-size="12" font-weight="500" fill="#475569" text-anchor="start">Available</text>
-<text x="180" y="935" font-size="12" font-weight="500" fill="#475569" text-anchor="start">In progress / planned</text>
-<path d="M370 931 H404" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
-<text x="414" y="935" font-size="12" font-weight="500" fill="#475569" text-anchor="start">Request</text>
-<path d="M486 931 H520" fill="none" stroke="#ea580c" stroke-width="1.7" stroke-linejoin="round" stroke-dasharray="6 5" marker-end="url(#evt)"/>
-<text x="530" y="935" font-size="12" font-weight="500" fill="#475569" text-anchor="start">Event</text>
-<path d="M590 931 H624" fill="none" stroke="#0d9488" stroke-width="1.7" stroke-linejoin="round" stroke-dasharray="3 4" marker-end="url(#fb)"/>
-<text x="634" y="935" font-size="12" font-weight="500" fill="#475569" text-anchor="start">Feedback loop</text></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1288 1756" width="1288" height="1756" role="img" aria-label="Voyager system architecture" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif"><title>Voyager system architecture</title><defs><marker id="api" viewBox="0 0 8 8" markerWidth="6.5" markerHeight="6.5" refX="7" refY="4" orient="auto-start-reverse"><path d="M0 0 L8 4 L0 8 Z" fill="#475569"/></marker><marker id="evt" viewBox="0 0 8 8" markerWidth="6.5" markerHeight="6.5" refX="7" refY="4" orient="auto-start-reverse"><path d="M0 0 L8 4 L0 8 Z" fill="#ea580c"/></marker><marker id="wr" viewBox="0 0 8 8" markerWidth="6.5" markerHeight="6.5" refX="7" refY="4" orient="auto-start-reverse"><path d="M0 0 L8 4 L0 8 Z" fill="#b45309"/></marker><marker id="fb" viewBox="0 0 8 8" markerWidth="6.5" markerHeight="6.5" refX="7" refY="4" orient="auto-start-reverse"><path d="M0 0 L8 4 L0 8 Z" fill="#0d9488"/></marker></defs><rect width="1288" height="1756" rx="14" fill="#ffffff"/><rect x="20" y="212" width="1186" height="206" rx="11" fill="#eff6ff" fill-opacity=".6" stroke="#2563eb" stroke-opacity=".65" stroke-width="1.4"/>
+<rect x="20" y="482" width="226" height="844" rx="11" fill="#f5f3ff" fill-opacity=".6" stroke="#7c3aed" stroke-opacity=".65" stroke-width="1.4" stroke-dasharray="5 4"/>
+<rect x="32" y="602" width="202" height="196" rx="11" fill="#f5f3ff" fill-opacity=".6" stroke="#7c3aed" stroke-opacity=".65" stroke-width="1.4" stroke-dasharray="5 4"/>
+<rect x="32" y="832" width="202" height="252" rx="11" fill="#f5f3ff" fill-opacity=".6" stroke="#7c3aed" stroke-opacity=".65" stroke-width="1.4" stroke-dasharray="5 4"/>
+<rect x="32" y="1118" width="202" height="194" rx="11" fill="#f5f3ff" fill-opacity=".6" stroke="#7c3aed" stroke-opacity=".65" stroke-width="1.4" stroke-dasharray="5 4"/>
+<rect x="290" y="482" width="650" height="116" rx="11" fill="#f5f3ff" fill-opacity=".6" stroke="#7c3aed" stroke-opacity=".65" stroke-width="1.4" stroke-dasharray="5 4"/>
+<rect x="290" y="642" width="650" height="948" rx="11" fill="#f5f3ff" fill-opacity=".6" stroke="#7c3aed" stroke-opacity=".65" stroke-width="1.4" stroke-dasharray="5 4"/>
+<rect x="302" y="672" width="606" height="330" rx="11" fill="#f5f3ff" fill-opacity=".6" stroke="#7c3aed" stroke-opacity=".65" stroke-width="1.4" stroke-dasharray="5 4"/>
+<rect x="424" y="774" width="214" height="104" rx="11" fill="#f5f3ff" fill-opacity=".6" stroke="#7c3aed" stroke-opacity=".65" stroke-width="1.4" stroke-dasharray="5 4"/>
+<rect x="664" y="774" width="224" height="104" rx="11" fill="#f5f3ff" fill-opacity=".6" stroke="#7c3aed" stroke-opacity=".65" stroke-width="1.4" stroke-dasharray="5 4"/>
+<rect x="584" y="904" width="308" height="88" rx="11" fill="#f0fdfa" fill-opacity=".6" stroke="#0d9488" stroke-opacity=".65" stroke-width="1.4" stroke-dasharray="5 4"/>
+<rect x="302" y="1036" width="606" height="252" rx="11" fill="#ecfdf5" fill-opacity=".6" stroke="#047857" stroke-opacity=".65" stroke-width="1.4" stroke-dasharray="5 4"/>
+<rect x="314" y="1066" width="312" height="210" rx="11" fill="#ecfdf5" fill-opacity=".6" stroke="#047857" stroke-opacity=".65" stroke-width="1.4" stroke-dasharray="5 4"/>
+<rect x="682" y="1066" width="214" height="210" rx="11" fill="#ecfdf5" fill-opacity=".6" stroke="#047857" stroke-opacity=".65" stroke-width="1.4" stroke-dasharray="5 4"/>
+<rect x="302" y="1324" width="606" height="254" rx="11" fill="#fff7ed" fill-opacity=".6" stroke="#c2410c" stroke-opacity=".65" stroke-width="1.4" stroke-dasharray="5 4"/>
+<rect x="314" y="1354" width="122" height="212" rx="11" fill="#fff7ed" fill-opacity=".6" stroke="#c2410c" stroke-opacity=".65" stroke-width="1.4" stroke-dasharray="5 4"/>
+<rect x="452" y="1354" width="300" height="86" rx="11" fill="#fff7ed" fill-opacity=".6" stroke="#c2410c" stroke-opacity=".65" stroke-width="1.4" stroke-dasharray="5 4"/>
+<rect x="770" y="1354" width="126" height="86" rx="11" fill="#fff7ed" fill-opacity=".6" stroke="#c2410c" stroke-opacity=".65" stroke-width="1.4" stroke-dasharray="5 4"/>
+<rect x="452" y="1466" width="444" height="100" rx="11" fill="#f0fdfa" fill-opacity=".6" stroke="#0d9488" stroke-opacity=".65" stroke-width="1.4" stroke-dasharray="5 4"/>
+<rect x="980" y="482" width="226" height="594" rx="11" fill="#f5f3ff" fill-opacity=".6" stroke="#7c3aed" stroke-opacity=".65" stroke-width="1.4"/>
+<rect x="992" y="898" width="190" height="166" rx="11" fill="#ecfdf5" fill-opacity=".6" stroke="#047857" stroke-opacity=".65" stroke-width="1.4"/>
+<rect x="980" y="1122" width="226" height="456" rx="11" fill="#f1f5f9" fill-opacity=".6" stroke="#475569" stroke-opacity=".65" stroke-width="1.4"/>
+<rect x="992" y="1338" width="190" height="110" rx="11" fill="#fff7ed" fill-opacity=".6" stroke="#c2410c" stroke-opacity=".65" stroke-width="1.4"/>
+<path d="M613 60 V108" fill="none" stroke="#fff" stroke-width="6"/>
+<path class="l" d="M613 60 V108" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M513 122 H412" fill="none" stroke="#fff" stroke-width="6"/>
+<path class="l" d="M513 122 H412" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M513 165 H412" fill="none" stroke="#fff" stroke-width="6"/>
+<path class="l" d="M513 165 H412" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M713 143 H838" fill="none" stroke="#fff" stroke-width="6"/>
+<path class="l" d="M713 143 H838" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M713 46 H910 V120" fill="none" stroke="#fff" stroke-width="6"/>
+<path class="l" d="M713 46 H910 V120" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M980 143 H1074" fill="none" stroke="#fff" stroke-width="6"/>
+<path class="l" d="M980 143 H1074" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M613 176 V210" fill="none" stroke="#fff" stroke-width="6"/>
+<path class="l" d="M613 176 V210" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M92.0 342 V362" fill="none" stroke="#fff" stroke-width="6"/>
+<path class="l" d="M92.0 342 V362" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M240.7 342 V362" fill="none" stroke="#fff" stroke-width="6"/>
+<path class="l" d="M240.7 342 V362" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M240.7 302 V274" fill="none" stroke="#fff" stroke-width="6"/>
+<path class="l" d="M240.7 302 V274" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M389.4 342 V362" fill="none" stroke="#fff" stroke-width="6"/>
+<path class="l" d="M389.4 342 V362" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M389.4 302 V274" fill="none" stroke="#fff" stroke-width="6"/>
+<path class="l" d="M389.4 302 V274" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M538.1 342 V362" fill="none" stroke="#fff" stroke-width="6"/>
+<path class="l" d="M538.1 342 V362" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M538.1 302 V274" fill="none" stroke="#fff" stroke-width="6"/>
+<path class="l" d="M538.1 302 V274" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M686.8 342 V362" fill="none" stroke="#fff" stroke-width="6"/>
+<path class="l" d="M686.8 342 V362" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M686.8 302 V274" fill="none" stroke="#fff" stroke-width="6"/>
+<path class="l" d="M686.8 302 V274" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M835.5 342 V362" fill="none" stroke="#fff" stroke-width="6"/>
+<path class="l" d="M835.5 342 V362" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M984.2 342 V362" fill="none" stroke="#fff" stroke-width="6"/>
+<path class="l" d="M984.2 342 V362" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M1132.9 342 V362" fill="none" stroke="#fff" stroke-width="6"/>
+<path class="l" d="M1132.9 342 V362" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M329.4 322 H302.7" fill="none" stroke="#fff" stroke-width="6"/>
+<path class="l" d="M329.4 322 H302.7" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M600.1 322 H624.8" fill="none" stroke="#fff" stroke-width="6"/>
+<path class="l" d="M600.1 322 H624.8" fill="none" stroke="#ea580c" stroke-width="1.7" stroke-linejoin="round" stroke-dasharray="6 5" marker-end="url(#evt)" marker-start="url(#evt)"/>
+<path d="M924.2 322 H897.5" fill="none" stroke="#fff" stroke-width="6"/>
+<path class="l" d="M924.2 322 H897.5" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M133 896 V914" fill="none" stroke="#fff" stroke-width="6"/>
+<path class="l" d="M133 896 V914" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M133 952 V970" fill="none" stroke="#fff" stroke-width="6"/>
+<path class="l" d="M133 952 V970" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M133 1008 V1026" fill="none" stroke="#fff" stroke-width="6"/>
+<path class="l" d="M133 1008 V1026" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M133 558 V600" fill="none" stroke="#fff" stroke-width="6"/>
+<path class="l" d="M133 558 V600" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)" marker-start="url(#api)"/>
+<path d="M133 798 V830" fill="none" stroke="#fff" stroke-width="6"/>
+<path class="l" d="M133 798 V830" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M133 1084 V1116" fill="none" stroke="#fff" stroke-width="6"/>
+<path class="l" d="M133 1084 V1116" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M70 418 V480" fill="none" stroke="#fff" stroke-width="6"/>
+<path class="l" d="M70 418 V480" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M166 482 V420" fill="none" stroke="#fff" stroke-width="6"/>
+<path class="l" d="M166 482 V420" fill="none" stroke="#0d9488" stroke-width="1.7" stroke-linejoin="round" stroke-dasharray="3 4" marker-end="url(#fb)"/>
+<path d="M102 1326 V1382" fill="none" stroke="#fff" stroke-width="6"/>
+<path class="l" d="M102 1326 V1382" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M208 1326 V1384" fill="none" stroke="#fff" stroke-width="6"/>
+<path class="l" d="M208 1326 V1384" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M159 1326 V1488" fill="none" stroke="#fff" stroke-width="6"/>
+<path class="l" d="M159 1326 V1488" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M32 1326 V1648" fill="none" stroke="#fff" stroke-width="6"/>
+<path class="l" d="M32 1326 V1648" fill="none" stroke="#ea580c" stroke-width="1.7" stroke-linejoin="round" stroke-dasharray="6 5" marker-end="url(#evt)"/>
+<path d="M246 536 H288" fill="none" stroke="#fff" stroke-width="6"/>
+<path class="l" d="M246 536 H288" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M613 482 V420" fill="none" stroke="#fff" stroke-width="6"/>
+<path class="l" d="M613 482 V420" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M940 536 H978" fill="none" stroke="#fff" stroke-width="6"/>
+<path class="l" d="M940 536 H978" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M850 586 V700" fill="none" stroke="#fff" stroke-width="6"/>
+<path class="l" d="M850 586 V700" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M358 736 V800" fill="none" stroke="#fff" stroke-width="6"/>
+<path class="l" d="M358 736 V800" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M400 825 H432" fill="none" stroke="#fff" stroke-width="6"/>
+<path class="l" d="M400 825 H432" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M520 825 H540" fill="none" stroke="#fff" stroke-width="6"/>
+<path class="l" d="M520 825 H540" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M628 825 H674" fill="none" stroke="#fff" stroke-width="6"/>
+<path class="l" d="M628 825 H674" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M762 825 H788" fill="none" stroke="#fff" stroke-width="6"/>
+<path class="l" d="M762 825 H788" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M719 802 V738" fill="none" stroke="#fff" stroke-width="6"/>
+<path class="l" d="M719 802 V738" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M833 802 V738" fill="none" stroke="#fff" stroke-width="6"/>
+<path class="l" d="M833 802 V738" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M888 726 H899 V892 H752 V910" fill="none" stroke="#fff" stroke-width="6"/>
+<path class="l" d="M888 726 H899 V892 H752 V910" fill="none" stroke="#0d9488" stroke-width="1.7" stroke-linejoin="round" stroke-dasharray="3 4" marker-end="url(#fb)"/>
+<path d="M697 934 H676" fill="none" stroke="#fff" stroke-width="6"/>
+<path class="l" d="M697 934 H676" fill="none" stroke="#0d9488" stroke-width="1.7" stroke-linejoin="round" stroke-dasharray="3 4" marker-end="url(#fb)"/>
+<path d="M779 934 H800" fill="none" stroke="#fff" stroke-width="6"/>
+<path class="l" d="M779 934 H800" fill="none" stroke="#0d9488" stroke-width="1.7" stroke-linejoin="round" stroke-dasharray="3 4" marker-end="url(#fb)"/>
+<path d="M633 912 V892 H700 V850" fill="none" stroke="#fff" stroke-width="6"/>
+<path class="l" d="M633 912 V892 H700 V850" fill="none" stroke="#0d9488" stroke-width="1.7" stroke-linejoin="round" stroke-dasharray="3 4" marker-end="url(#fb)"/>
+<path d="M477 1036 V850" fill="none" stroke="#fff" stroke-width="6"/>
+<path class="l" d="M477 1036 V850" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M560 1036 V850" fill="none" stroke="#fff" stroke-width="6"/>
+<path class="l" d="M560 1036 V850" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M628 1178 H680" fill="none" stroke="#fff" stroke-width="6"/>
+<path class="l" d="M628 1178 H680" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)" marker-start="url(#api)"/>
+<path d="M375 1502 V1487" fill="none" stroke="#fff" stroke-width="6"/>
+<path class="l" d="M375 1502 V1487" fill="none" stroke="#b45309" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#wr)"/>
+<path d="M375 1441 V1426" fill="none" stroke="#fff" stroke-width="6"/>
+<path class="l" d="M375 1441 V1426" fill="none" stroke="#b45309" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#wr)"/>
+<path d="M424 1404 H458" fill="none" stroke="#fff" stroke-width="6"/>
+<path class="l" d="M424 1404 H458" fill="none" stroke="#b45309" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#wr)"/>
+<path d="M540 1405 H558" fill="none" stroke="#fff" stroke-width="6"/>
+<path class="l" d="M540 1405 H558" fill="none" stroke="#b45309" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#wr)"/>
+<path d="M638 1405 H656" fill="none" stroke="#fff" stroke-width="6"/>
+<path class="l" d="M638 1405 H656" fill="none" stroke="#b45309" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#wr)"/>
+<path d="M630 1382 V1290" fill="none" stroke="#fff" stroke-width="6"/>
+<path class="l" d="M630 1382 V1290" fill="none" stroke="#b45309" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#wr)"/>
+<path d="M707 1382 V1290" fill="none" stroke="#fff" stroke-width="6"/>
+<path class="l" d="M707 1382 V1290" fill="none" stroke="#b45309" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#wr)"/>
+<path d="M877 1382 V1290" fill="none" stroke="#fff" stroke-width="6"/>
+<path class="l" d="M877 1382 V1290" fill="none" stroke="#b45309" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#wr)" marker-start="url(#wr)"/>
+<path d="M792 1507 H732" fill="none" stroke="#fff" stroke-width="6"/>
+<path class="l" d="M792 1507 H732" fill="none" stroke="#0d9488" stroke-width="1.7" stroke-linejoin="round" stroke-dasharray="3 4" marker-end="url(#fb)"/>
+<path d="M705 1484 V1453 H833 V1430" fill="none" stroke="#fff" stroke-width="6"/>
+<path class="l" d="M705 1484 V1453 H833 V1430" fill="none" stroke="#0d9488" stroke-width="1.7" stroke-linejoin="round" stroke-dasharray="3 4" marker-end="url(#fb)"/>
+<path d="M640 1507 H502 V1430" fill="none" stroke="#fff" stroke-width="6"/>
+<path class="l" d="M640 1507 H502 V1430" fill="none" stroke="#0d9488" stroke-width="1.7" stroke-linejoin="round" stroke-dasharray="3 4" marker-end="url(#fb)"/>
+<path d="M884 934 H924 V1507 H886" fill="none" stroke="#fff" stroke-width="6"/>
+<path class="l" d="M884 934 H924 V1507 H886" fill="none" stroke="#0d9488" stroke-width="1.7" stroke-linejoin="round" stroke-dasharray="3 4" marker-end="url(#fb)"/>
+<path d="M326 1463 H268 V543 A7 7 0 0 1 268 529 V420" fill="none" stroke="#fff" stroke-width="6"/>
+<path class="l" d="M326 1463 H268 V543 A7 7 0 0 1 268 529 V420" fill="none" stroke="#b45309" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#wr)"/>
+<path d="M290 1511 H248" fill="none" stroke="#fff" stroke-width="6"/>
+<path class="l" d="M290 1511 H248" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M1087 898 V842" fill="none" stroke="#fff" stroke-width="6"/>
+<path class="l" d="M1087 898 V842" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M1087 796 V736" fill="none" stroke="#fff" stroke-width="6"/>
+<path class="l" d="M1087 796 V736" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M1182 980 H1195 V536 H1184" fill="none" stroke="#fff" stroke-width="6"/>
+<path class="l" d="M1182 980 H1195 V536 H1184" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M992 711 H890" fill="none" stroke="#fff" stroke-width="6"/>
+<path class="l" d="M992 711 H890" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M1020 418 V480" fill="none" stroke="#fff" stroke-width="6"/>
+<path class="l" d="M1020 418 V480" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M1100 482 V420" fill="none" stroke="#fff" stroke-width="6"/>
+<path class="l" d="M1100 482 V420" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M1087 1194 V1238" fill="none" stroke="#fff" stroke-width="6"/>
+<path class="l" d="M1087 1194 V1238" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M1087 1338 V1292" fill="none" stroke="#fff" stroke-width="6"/>
+<path class="l" d="M1087 1338 V1292" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M1138 1448 V1498" fill="none" stroke="#fff" stroke-width="6"/>
+<path class="l" d="M1138 1448 V1498" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M375 1650 V1548" fill="none" stroke="#fff" stroke-width="6"/>
+<path class="l" d="M375 1650 V1548" fill="none" stroke="#ea580c" stroke-width="1.7" stroke-linejoin="round" stroke-dasharray="6 5" marker-end="url(#evt)"/>
+<path d="M1030 1648 V1450" fill="none" stroke="#fff" stroke-width="6"/>
+<path class="l" d="M1030 1648 V1450" fill="none" stroke="#ea580c" stroke-width="1.7" stroke-linejoin="round" stroke-dasharray="6 5" marker-end="url(#evt)" marker-start="url(#evt)"/>
+<path d="M713 28 H1222 V1265 H1184" fill="none" stroke="#fff" stroke-width="6"/>
+<path class="l" d="M713 28 H1222 V1265 H1184" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M1222 1173 H1184" fill="none" stroke="#fff" stroke-width="6"/>
+<path class="l" d="M1222 1173 H1184" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<path d="M1208 800 H1244 V1664 H1208" fill="none" stroke="#fff" stroke-width="6"/>
+<path class="l" d="M1208 800 H1244 V1664 H1208" fill="none" stroke="#ea580c" stroke-width="1.7" stroke-linejoin="round" stroke-dasharray="6 5" marker-end="url(#evt)" marker-start="url(#evt)"/>
+<path d="M1208 390 H1266 V1682 H1208" fill="none" stroke="#fff" stroke-width="6"/>
+<path class="l" d="M1208 390 H1266 V1682 H1208" fill="none" stroke="#ea580c" stroke-width="1.7" stroke-linejoin="round" stroke-dasharray="6 5" marker-end="url(#evt)" marker-start="url(#evt)"/>
+<rect class="b" x="513" y="16" width="200" height="44" rx="7" fill="#0f172a" stroke="#0f172a" stroke-width="1.5"/>
+<text x="613.0" y="43.2" font-size="15" font-weight="650" fill="#ffffff" text-anchor="middle">Voyager Web</text>
+<rect class="b" x="513" y="110" width="200" height="66" rx="7" fill="#f1f5f9" stroke="#475569" stroke-width="1.5"/>
+<text x="613.0" y="148.2" font-size="15" font-weight="650" fill="#1f2937" text-anchor="middle">API Gateway</text>
+<rect class="b" x="270" y="106" width="140" height="32" rx="7" fill="#f1f5f9" stroke="#475569" stroke-width="1.5"/>
+<text x="340.0" y="126.5" font-size="13" font-weight="650" fill="#1f2937" text-anchor="middle">Eureka Server</text>
+<path d="M270 152 V178 A70.0 6 0 0 0 410 178 V152" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/><ellipse cx="340.0" cy="152" rx="70.0" ry="6" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/>
+<text x="340.0" y="174.0" font-size="12" font-weight="600" fill="#1f2937" text-anchor="middle">Redis</text>
+<rect class="b" x="840" y="122" width="140" height="42" rx="7" fill="#f1f5f9" stroke="#475569" stroke-width="1.5"/>
+<text x="910.0" y="147.9" font-size="14" font-weight="650" fill="#1f2937" text-anchor="middle">Keycloak</text>
+<rect class="b" x="1076" y="122" width="130" height="42" rx="7" fill="#ffffff" stroke="#64748b" stroke-width="1.5"/>
+<text x="1141.0" y="147.6" font-size="13" font-weight="650" fill="#1f2937" text-anchor="middle">Google OAuth</text>
+<text paint-order="stroke" stroke="#fff" stroke-width="4" stroke-linejoin="round" x="621" y="89" font-size="11.5" font-weight="600" fill="#475569" text-anchor="start">HTTPS · WebSocket</text>
+<text paint-order="stroke" stroke="#fff" stroke-width="4" stroke-linejoin="round" x="462" y="116" font-size="11.5" font-weight="600" fill="#475569" text-anchor="middle">discovery</text>
+<text paint-order="stroke" stroke="#fff" stroke-width="4" stroke-linejoin="round" x="470" y="158" font-size="11.5" font-weight="600" fill="#475569" text-anchor="middle">revoked tokens</text>
+<text paint-order="stroke" stroke="#fff" stroke-width="4" stroke-linejoin="round" x="775" y="137" font-size="11.5" font-weight="600" fill="#475569" text-anchor="middle">JWKS</text>
+<text paint-order="stroke" stroke="#fff" stroke-width="4" stroke-linejoin="round" x="918" y="90" font-size="11.5" font-weight="600" fill="#475569" text-anchor="start">OIDC login</text>
+<text x="32" y="232" font-size="14" font-weight="750" fill="#2563eb" text-anchor="start">Business Services</text>
+<rect class="b" x="32.0" y="302" width="120" height="40" rx="7" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5"/>
+<text x="92.0" y="326.9" font-size="14" font-weight="650" fill="#1f2937" text-anchor="middle">user</text>
+<path d="M48.0 370 V400 A44.0 6 0 0 0 136.0 400 V370" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/><ellipse cx="92.0" cy="370" rx="44.0" ry="6" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/>
+<text x="92.0" y="394.0" font-size="12" font-weight="600" fill="#1f2937" text-anchor="middle">PostgreSQL</text>
+<rect class="b" x="180.7" y="302" width="120" height="40" rx="7" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5"/>
+<text x="240.7" y="326.9" font-size="14" font-weight="650" fill="#1f2937" text-anchor="middle">place</text>
+<path d="M196.7 370 V400 A44.0 6 0 0 0 284.7 400 V370" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/><ellipse cx="240.7" cy="370" rx="44.0" ry="6" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/>
+<text x="240.7" y="394.0" font-size="12" font-weight="600" fill="#1f2937" text-anchor="middle">PostgreSQL</text>
+<rect class="b" x="174.7" y="244" width="132" height="28" rx="14" fill="#ffffff" stroke="#64748b" stroke-width="1.5"/>
+<text x="240.7" y="262.0" font-size="11.5" font-weight="650" fill="#1f2937" text-anchor="middle">OSM · Wikidata</text>
+<rect class="b" x="329.4" y="302" width="120" height="40" rx="7" fill="#ffffff" stroke="#2563eb" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="389.4" y="326.9" font-size="14" font-weight="650" fill="#1f2937" text-anchor="middle">trip</text>
+<path d="M345.4 370 V400 A44.0 6 0 0 0 433.4 400 V370" fill="#ffffff" stroke="#047857" stroke-width="1.5" stroke-dasharray="5 4"/><ellipse cx="389.4" cy="370" rx="44.0" ry="6" fill="#ffffff" stroke="#047857" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="389.4" y="394.0" font-size="12" font-weight="600" fill="#1f2937" text-anchor="middle">PostgreSQL</text>
+<rect class="b" x="323.4" y="244" width="132" height="28" rx="14" fill="#ffffff" stroke="#64748b" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="389.4" y="262.0" font-size="11.5" font-weight="650" fill="#1f2937" text-anchor="middle">OSRM</text>
+<rect class="b" x="478.1" y="302" width="120" height="40" rx="7" fill="#ffffff" stroke="#2563eb" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="538.1" y="326.9" font-size="14" font-weight="650" fill="#1f2937" text-anchor="middle">booking</text>
+<path d="M494.1 370 V400 A44.0 6 0 0 0 582.1 400 V370" fill="#ffffff" stroke="#047857" stroke-width="1.5" stroke-dasharray="5 4"/><ellipse cx="538.1" cy="370" rx="44.0" ry="6" fill="#ffffff" stroke="#047857" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="538.1" y="394.0" font-size="12" font-weight="600" fill="#1f2937" text-anchor="middle">PostgreSQL</text>
+<rect class="b" x="472.1" y="244" width="132" height="28" rx="14" fill="#ffffff" stroke="#64748b" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="538.1" y="262.0" font-size="11.5" font-weight="650" fill="#1f2937" text-anchor="middle">Nuitée</text>
+<rect class="b" x="626.8" y="302" width="120" height="40" rx="7" fill="#ffffff" stroke="#2563eb" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="686.8" y="326.9" font-size="14" font-weight="650" fill="#1f2937" text-anchor="middle">finance</text>
+<path d="M642.8 370 V400 A44.0 6 0 0 0 730.8 400 V370" fill="#ffffff" stroke="#047857" stroke-width="1.5" stroke-dasharray="5 4"/><ellipse cx="686.8" cy="370" rx="44.0" ry="6" fill="#ffffff" stroke="#047857" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="686.8" y="394.0" font-size="12" font-weight="600" fill="#1f2937" text-anchor="middle">PostgreSQL</text>
+<rect class="b" x="620.8" y="244" width="132" height="28" rx="14" fill="#ffffff" stroke="#64748b" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="686.8" y="262.0" font-size="11.5" font-weight="650" fill="#1f2937" text-anchor="middle">VNPay · Frankfurter</text>
+<rect class="b" x="775.5" y="302" width="120" height="40" rx="7" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5"/>
+<text x="835.5" y="326.9" font-size="14" font-weight="650" fill="#1f2937" text-anchor="middle">community</text>
+<path d="M791.5 370 V400 A44.0 6 0 0 0 879.5 400 V370" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/><ellipse cx="835.5" cy="370" rx="44.0" ry="6" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/>
+<text x="835.5" y="394.0" font-size="12" font-weight="600" fill="#1f2937" text-anchor="middle">PostgreSQL</text>
+<rect class="b" x="924.2" y="302" width="120" height="40" rx="7" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5"/>
+<text x="984.2" y="326.9" font-size="14" font-weight="650" fill="#1f2937" text-anchor="middle">messaging</text>
+<path d="M940.2 370 V400 A44.0 6 0 0 0 1028.2 400 V370" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/><ellipse cx="984.2" cy="370" rx="44.0" ry="6" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/>
+<text x="984.2" y="394.0" font-size="12" font-weight="600" fill="#1f2937" text-anchor="middle">MongoDB</text>
+<rect class="b" x="1072.9" y="302" width="120" height="40" rx="7" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5"/>
+<text x="1132.9" y="326.9" font-size="14" font-weight="650" fill="#1f2937" text-anchor="middle">notification</text>
+<path d="M1088.9 370 V400 A44.0 6 0 0 0 1176.9 400 V370" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/><ellipse cx="1132.9" cy="370" rx="44.0" ry="6" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/>
+<text x="1132.9" y="394.0" font-size="12" font-weight="600" fill="#1f2937" text-anchor="middle">PostgreSQL</text>
+<text paint-order="stroke" stroke="#fff" stroke-width="4" stroke-linejoin="round" x="612.5999999999999" y="312" font-size="11.5" font-weight="600" fill="#ea580c" text-anchor="middle">saga</text>
+<text x="32" y="502" font-size="14" font-weight="750" fill="#7c3aed" text-anchor="start">agent-service</text>
+<rect class="b" x="32" y="514" width="202" height="44" rx="7" fill="#ffffff" stroke="#7c3aed" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="133.0" y="540.9" font-size="14" font-weight="650" fill="#1f2937" text-anchor="middle">Orchestrator</text>
+<text x="44" y="622" font-size="12.5" font-weight="750" fill="#7c3aed" text-anchor="start">Specialist Agents</text>
+<rect class="b" x="42" y="630" width="182" height="44" rx="7" fill="#ffffff" stroke="#334155" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="133.0" y="656.5" font-size="13" font-weight="650" fill="#1f2937" text-anchor="middle">Travel Planning</text>
+<rect class="b" x="42" y="685" width="182" height="44" rx="7" fill="#ffffff" stroke="#334155" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="133.0" y="711.5" font-size="13" font-weight="650" fill="#1f2937" text-anchor="middle">Booking &amp; Finance</text>
+<rect class="b" x="42" y="740" width="182" height="44" rx="7" fill="#ffffff" stroke="#334155" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="133.0" y="766.5" font-size="13" font-weight="650" fill="#1f2937" text-anchor="middle">Knowledge &amp; Community</text>
+<text x="44" y="852" font-size="12.5" font-weight="750" fill="#7c3aed" text-anchor="start">Progressive Retrieval</text>
+<rect class="b" x="42" y="860" width="182" height="36" rx="7" fill="#ffffff" stroke="#334155" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="133.0" y="882.5" font-size="13" font-weight="650" fill="#1f2937" text-anchor="middle">Discover</text>
+<rect class="b" x="42" y="916" width="182" height="36" rx="7" fill="#ffffff" stroke="#334155" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="133.0" y="938.5" font-size="13" font-weight="650" fill="#1f2937" text-anchor="middle">Assess</text>
+<rect class="b" x="42" y="972" width="182" height="36" rx="7" fill="#ffffff" stroke="#334155" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="133.0" y="994.5" font-size="13" font-weight="650" fill="#1f2937" text-anchor="middle">Fetch Source</text>
+<rect class="b" x="42" y="1028" width="182" height="36" rx="7" fill="#ffffff" stroke="#334155" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="133.0" y="1050.5" font-size="13" font-weight="650" fill="#1f2937" text-anchor="middle">Reason · Execute</text>
+<text x="44" y="1138" font-size="12.5" font-weight="750" fill="#7c3aed" text-anchor="start">Shared Harness</text>
+<rect class="b" x="42" y="1146" width="88" height="44" rx="7" fill="#ffffff" stroke="#334155" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="86.0" y="1172.4" font-size="12.5" font-weight="650" fill="#1f2937" text-anchor="middle">Context</text>
+<rect class="b" x="136" y="1146" width="88" height="44" rx="7" fill="#ffffff" stroke="#334155" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="180.0" y="1172.4" font-size="12.5" font-weight="650" fill="#1f2937" text-anchor="middle">MCP Client</text>
+<rect class="b" x="42" y="1200" width="88" height="44" rx="7" fill="#ffffff" stroke="#334155" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="86.0" y="1226.4" font-size="12.5" font-weight="650" fill="#1f2937" text-anchor="middle">Policy</text>
+<rect class="b" x="136" y="1200" width="88" height="44" rx="7" fill="#ffffff" stroke="#334155" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="180.0" y="1226.4" font-size="12.5" font-weight="650" fill="#1f2937" text-anchor="middle">Approval</text>
+<rect class="b" x="42" y="1254" width="88" height="44" rx="7" fill="#ffffff" stroke="#334155" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="86.0" y="1280.4" font-size="12.5" font-weight="650" fill="#1f2937" text-anchor="middle">Checkpoint</text>
+<rect class="b" x="136" y="1254" width="88" height="44" rx="7" fill="#ffffff" stroke="#334155" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="180.0" y="1280.4" font-size="12.5" font-weight="650" fill="#1f2937" text-anchor="middle">Verification</text>
+<text paint-order="stroke" stroke="#fff" stroke-width="4" stroke-linejoin="round" x="77" y="454" font-size="11.5" font-weight="600" fill="#475569" text-anchor="start">create task</text>
+<text paint-order="stroke" stroke="#fff" stroke-width="4" stroke-linejoin="round" x="173" y="454" font-size="11.5" font-weight="600" fill="#0d9488" text-anchor="start">callback</text>
+<path d="M56 1390 V1424 A46.0 6 0 0 0 148 1424 V1390" fill="#ffffff" stroke="#047857" stroke-width="1.5" stroke-dasharray="5 4"/><ellipse cx="102.0" cy="1390" rx="46.0" ry="6" fill="#ffffff" stroke="#047857" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="102.0" y="1416.0" font-size="11.5" font-weight="600" fill="#1f2937" text-anchor="middle">Runtime Store</text>
+<rect class="b" x="170" y="1386" width="76" height="42" rx="7" fill="#ffffff" stroke="#64748b" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="208.0" y="1411.4" font-size="12.5" font-weight="650" fill="#1f2937" text-anchor="middle">OR-Tools</text>
+<rect class="b" x="70" y="1490" width="176" height="42" rx="7" fill="#cfe3f2" stroke="#3b6f99" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="158.0" y="1515.9" font-size="14" font-weight="650" fill="#1f2937" text-anchor="middle">LLM</text>
+<text paint-order="stroke" stroke="#fff" stroke-width="4" stroke-linejoin="round" x="40" y="1628" font-size="11.5" font-weight="600" fill="#ea580c" text-anchor="start">agent events</text>
+<text x="302" y="502" font-size="14" font-weight="750" fill="#7c3aed" text-anchor="start">MCP Server</text>
+<rect class="b" x="304" y="512" width="151" height="33" rx="7" fill="#ffffff" stroke="#7c3aed" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="379.5" y="533.0" font-size="13" font-weight="650" fill="#1f2937" text-anchor="middle">User Tools</text>
+<rect class="b" x="461" y="512" width="151" height="33" rx="7" fill="#ffffff" stroke="#7c3aed" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="536.5" y="533.0" font-size="13" font-weight="650" fill="#1f2937" text-anchor="middle">Place Tools</text>
+<rect class="b" x="618" y="512" width="151" height="33" rx="7" fill="#ffffff" stroke="#7c3aed" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="693.5" y="533.0" font-size="13" font-weight="650" fill="#1f2937" text-anchor="middle">Trip Tools</text>
+<rect class="b" x="775" y="512" width="151" height="33" rx="7" fill="#ffffff" stroke="#7c3aed" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="850.5" y="533.0" font-size="13" font-weight="650" fill="#1f2937" text-anchor="middle">Booking Tools</text>
+<rect class="b" x="304" y="553" width="151" height="33" rx="7" fill="#ffffff" stroke="#7c3aed" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="379.5" y="574.0" font-size="13" font-weight="650" fill="#1f2937" text-anchor="middle">Finance Tools</text>
+<rect class="b" x="461" y="553" width="151" height="33" rx="7" fill="#ffffff" stroke="#7c3aed" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="536.5" y="574.0" font-size="13" font-weight="650" fill="#1f2937" text-anchor="middle">Community Tools</text>
+<rect class="b" x="618" y="553" width="151" height="33" rx="7" fill="#ffffff" stroke="#7c3aed" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="693.5" y="574.0" font-size="13" font-weight="650" fill="#1f2937" text-anchor="middle">Recommend Tools</text>
+<rect class="b" x="775" y="553" width="151" height="33" rx="7" fill="#ffffff" stroke="#7c3aed" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="850.5" y="574.0" font-size="13" font-weight="650" fill="#1f2937" text-anchor="middle">Knowledge Tools</text>
+<text paint-order="stroke" stroke="#fff" stroke-width="4" stroke-linejoin="round" x="621" y="454" font-size="11.5" font-weight="600" fill="#475569" text-anchor="start">domain APIs</text>
+<text x="302" y="662" font-size="14" font-weight="750" fill="#7c3aed" text-anchor="start">Knowledge</text>
+<text x="314" y="692" font-size="14" font-weight="750" fill="#7c3aed" text-anchor="start">knowledge-service</text>
+<rect class="b" x="316" y="702" width="572" height="34" rx="7" fill="#ffffff" stroke="#7c3aed" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="602.0" y="723.9" font-size="14" font-weight="650" fill="#1f2937" text-anchor="middle">Retrieval API</text>
+<text paint-order="stroke" stroke="#fff" stroke-width="4" stroke-linejoin="round" x="842" y="628" font-size="11.5" font-weight="600" fill="#475569" text-anchor="end">deep path</text>
+<rect class="b" x="316" y="802" width="84" height="46" rx="7" fill="#ffffff" stroke="#334155" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="358.0" y="821.8" font-size="13" font-weight="650" fill="#1f2937" text-anchor="middle">Query</text>
+<text x="358.0" y="837.4" font-size="13" font-weight="650" fill="#1f2937" text-anchor="middle">Planner</text>
+<text x="436" y="794" font-size="12.5" font-weight="750" fill="#7c3aed" text-anchor="start">Graph-Vector Hybrid Search</text>
+<rect class="b" x="434" y="802" width="86" height="46" rx="7" fill="#ffffff" stroke="#334155" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="477.0" y="821.8" font-size="13" font-weight="650" fill="#1f2937" text-anchor="middle">Graph</text>
+<text x="477.0" y="837.4" font-size="13" font-weight="650" fill="#1f2937" text-anchor="middle">Retrieval</text>
+<rect class="b" x="542" y="802" width="86" height="46" rx="7" fill="#ffffff" stroke="#334155" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="585.0" y="821.8" font-size="13" font-weight="650" fill="#1f2937" text-anchor="middle">Semantic</text>
+<text x="585.0" y="837.4" font-size="13" font-weight="650" fill="#1f2937" text-anchor="middle">Retrieval</text>
+<text x="876" y="869" font-size="12.5" font-weight="750" fill="#7c3aed" text-anchor="end">Ranking Engine</text>
+<rect class="b" x="676" y="802" width="86" height="46" rx="7" fill="#ffffff" stroke="#334155" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="719.0" y="829.5" font-size="13" font-weight="650" fill="#1f2937" text-anchor="middle">Ranking</text>
+<rect class="b" x="790" y="802" width="86" height="46" rx="7" fill="#cfe3f2" stroke="#3b6f99" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="833.0" y="829.5" font-size="13" font-weight="650" fill="#1f2937" text-anchor="middle">Reranking</text>
+<text paint-order="stroke" stroke="#fff" stroke-width="4" stroke-linejoin="round" x="712" y="760" font-size="11.5" font-weight="600" fill="#475569" text-anchor="end">fast path</text>
+<text paint-order="stroke" stroke="#fff" stroke-width="4" stroke-linejoin="round" x="826" y="760" font-size="11.5" font-weight="600" fill="#475569" text-anchor="end">deep path</text>
+<text x="596" y="983" font-size="12.5" font-weight="750" fill="#0d9488" text-anchor="start">Retrieval Optimization</text>
+<rect class="b" x="592" y="912" width="82" height="44" rx="7" fill="#ffffff" stroke="#334155" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="633.0" y="930.8" font-size="13" font-weight="650" fill="#1f2937" text-anchor="middle">Weight</text>
+<text x="633.0" y="946.4" font-size="13" font-weight="650" fill="#1f2937" text-anchor="middle">Tuning</text>
+<rect class="b" x="697" y="912" width="82" height="44" rx="7" fill="#ffffff" stroke="#334155" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="738.0" y="930.8" font-size="13" font-weight="650" fill="#1f2937" text-anchor="middle">Feedback</text>
+<text x="738.0" y="946.4" font-size="13" font-weight="650" fill="#1f2937" text-anchor="middle">Collector</text>
+<rect class="b" x="802" y="912" width="82" height="44" rx="7" fill="#ffffff" stroke="#334155" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="843.0" y="930.8" font-size="13" font-weight="650" fill="#1f2937" text-anchor="middle">Gap</text>
+<text x="843.0" y="946.4" font-size="13" font-weight="650" fill="#1f2937" text-anchor="middle">Detector</text>
+<text paint-order="stroke" stroke="#fff" stroke-width="4" stroke-linejoin="round" x="469" y="952" font-size="11.5" font-weight="600" fill="#475569" text-anchor="end">read</text>
+<text x="314" y="1056" font-size="14" font-weight="750" fill="#047857" text-anchor="start">Knowledge Store</text>
+<text x="326" y="1086" font-size="12.5" font-weight="750" fill="#047857" text-anchor="start">Knowledge Graph</text>
+<text x="614" y="1086" font-size="11.5" font-weight="600" fill="#047857" text-anchor="end">Neo4j</text>
+<text x="694" y="1086" font-size="12.5" font-weight="750" fill="#047857" text-anchor="start">Vector Store</text>
+<text x="884" y="1086" font-size="11.5" font-weight="600" fill="#047857" text-anchor="end">pgvector</text>
+<path d="M470 1178 L364 1122" stroke="#64748b" stroke-width="1.5"/><rect x="392.3" y="1143.0" width="49.4" height="14" fill="#fff"/>
+<text x="417.0" y="1153.5" font-size="9.5" font-weight="650" fill="#475569" text-anchor="middle">IN_AREA</text>
+<path d="M470 1178 L470 1110" stroke="#64748b" stroke-width="1.5"/><rect x="454.6" y="1137.0" width="30.8" height="14" fill="#fff"/>
+<text x="470.0" y="1147.5" font-size="9.5" font-weight="650" fill="#475569" text-anchor="middle">IS_A</text>
+<path d="M470 1178 L576 1122" stroke="#64748b" stroke-width="1.5"/><rect x="492.1" y="1143.0" width="61.8" height="14" fill="#fff"/>
+<text x="523.0" y="1153.5" font-size="9.5" font-weight="650" fill="#475569" text-anchor="middle">KNOWN_FOR</text>
+<path d="M470 1178 L364 1234" stroke="#64748b" stroke-width="1.5"/><rect x="401.6" y="1199.0" width="30.8" height="14" fill="#fff"/>
+<text x="417.0" y="1209.5" font-size="9.5" font-weight="650" fill="#475569" text-anchor="middle">NEAR</text>
+<path d="M470 1248 L470 1178" stroke="#64748b" stroke-width="1.5"/><rect x="442.2" y="1206.0" width="55.6" height="14" fill="#fff"/>
+<text x="470.0" y="1216.5" font-size="9.5" font-weight="650" fill="#475569" text-anchor="middle">MENTIONS</text>
+<path d="M576 1234 L576 1122" stroke="#64748b" stroke-width="1.5"/><rect x="548.2" y="1171.0" width="55.6" height="14" fill="#fff"/>
+<text x="576.0" y="1181.5" font-size="9.5" font-weight="650" fill="#475569" text-anchor="middle">SUPPORTS</text>
+<rect x="325" y="1108" width="78" height="28" rx="14" fill="#dbeafe" stroke="#3f6fa8" stroke-width="1.5"/>
+<text x="364" y="1126.5" font-size="12.5" font-weight="650" fill="#1f2937" text-anchor="middle">Area</text>
+<rect x="431" y="1096" width="78" height="28" rx="14" fill="#dbeafe" stroke="#3f6fa8" stroke-width="1.5"/>
+<text x="470" y="1114.5" font-size="12.5" font-weight="650" fill="#1f2937" text-anchor="middle">Category</text>
+<rect x="537" y="1108" width="78" height="28" rx="14" fill="#fde9c0" stroke="#b7791f" stroke-width="1.5"/>
+<text x="576" y="1126.5" font-size="12.5" font-weight="650" fill="#1f2937" text-anchor="middle">Trait</text>
+<rect x="431" y="1164" width="78" height="28" rx="14" fill="#3f6fa8" stroke="#3f6fa8" stroke-width="1.5"/>
+<text x="470" y="1182.5" font-size="12.5" font-weight="650" fill="#ffffff" text-anchor="middle">Place</text>
+<rect x="325" y="1220" width="78" height="28" rx="14" fill="#dbeafe" stroke="#3f6fa8" stroke-width="1.5"/>
+<text x="364" y="1238.5" font-size="12.5" font-weight="650" fill="#1f2937" text-anchor="middle">Nearby</text>
+<rect x="431" y="1234" width="78" height="28" rx="14" fill="#fde9c0" stroke="#b7791f" stroke-width="1.5"/>
+<text x="470" y="1252.5" font-size="12.5" font-weight="650" fill="#1f2937" text-anchor="middle">Post</text>
+<rect x="537" y="1220" width="78" height="28" rx="14" fill="#fde9c0" stroke="#b7791f" stroke-width="1.5"/>
+<text x="576" y="1238.5" font-size="12.5" font-weight="650" fill="#1f2937" text-anchor="middle">Review</text>
+<rect class="b" x="696" y="1102" width="186" height="42" rx="7" fill="#ffffff" stroke="#334155" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="789.0" y="1127.5" font-size="13" font-weight="650" fill="#1f2937" text-anchor="middle">Place Descriptions</text>
+<rect class="b" x="696" y="1158" width="186" height="42" rx="7" fill="#ffffff" stroke="#334155" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="789.0" y="1183.5" font-size="13" font-weight="650" fill="#1f2937" text-anchor="middle">Review Comments</text>
+<rect class="b" x="696" y="1214" width="186" height="42" rx="7" fill="#ffffff" stroke="#334155" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="789.0" y="1239.5" font-size="13" font-weight="650" fill="#1f2937" text-anchor="middle">Post Text</text>
+<text paint-order="stroke" stroke="#fff" stroke-width="4" stroke-linejoin="round" x="654" y="1156" font-size="11.5" font-weight="600" fill="#475569" text-anchor="middle">entity</text>
+<text paint-order="stroke" stroke="#fff" stroke-width="4" stroke-linejoin="round" x="654" y="1169" font-size="11.5" font-weight="600" fill="#475569" text-anchor="middle">ID</text>
+<text x="314" y="1344" font-size="14" font-weight="750" fill="#c2410c" text-anchor="start">knowledge-worker</text>
+<text x="326" y="1374" font-size="12.5" font-weight="750" fill="#c2410c" text-anchor="start">Data Ingestion</text>
+<rect class="b" x="326" y="1380" width="98" height="44" rx="7" fill="#ffffff" stroke="#334155" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="375.0" y="1398.8" font-size="13" font-weight="650" fill="#1f2937" text-anchor="middle">Consent &amp;</text>
+<text x="375.0" y="1414.3" font-size="13" font-weight="650" fill="#1f2937" text-anchor="middle">Privacy Gate</text>
+<rect class="b" x="326" y="1441" width="98" height="44" rx="7" fill="#ffffff" stroke="#334155" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="375.0" y="1459.8" font-size="13" font-weight="650" fill="#1f2937" text-anchor="middle">Source</text>
+<text x="375.0" y="1475.3" font-size="13" font-weight="650" fill="#1f2937" text-anchor="middle">Fetcher</text>
+<rect class="b" x="326" y="1502" width="98" height="44" rx="7" fill="#ffffff" stroke="#334155" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="375.0" y="1520.8" font-size="13" font-weight="650" fill="#1f2937" text-anchor="middle">Event</text>
+<text x="375.0" y="1536.3" font-size="13" font-weight="650" fill="#1f2937" text-anchor="middle">Consumer</text>
+<text x="464" y="1374" font-size="12.5" font-weight="750" fill="#c2410c" text-anchor="start">Knowledge Processing</text>
+<rect class="b" x="460" y="1382" width="80" height="46" rx="7" fill="#cfe3f2" stroke="#3b6f99" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="500.0" y="1401.8" font-size="13" font-weight="650" fill="#1f2937" text-anchor="middle">Entity</text>
+<text x="500.0" y="1417.3" font-size="13" font-weight="650" fill="#1f2937" text-anchor="middle">Extraction</text>
+<rect class="b" x="560" y="1382" width="78" height="46" rx="7" fill="#ffffff" stroke="#334155" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="599.0" y="1401.8" font-size="13" font-weight="650" fill="#1f2937" text-anchor="middle">Entity</text>
+<text x="599.0" y="1417.3" font-size="13" font-weight="650" fill="#1f2937" text-anchor="middle">Linking</text>
+<rect class="b" x="658" y="1382" width="86" height="46" rx="7" fill="#cfe3f2" stroke="#3b6f99" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="701.0" y="1409.5" font-size="13" font-weight="650" fill="#1f2937" text-anchor="middle">Embedding</text>
+<text x="782" y="1374" font-size="12.5" font-weight="750" fill="#c2410c" text-anchor="start">Maintenance</text>
+<rect class="b" x="782" y="1382" width="102" height="46" rx="7" fill="#ffffff" stroke="#334155" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="833.0" y="1401.8" font-size="13" font-weight="650" fill="#1f2937" text-anchor="middle">Fact</text>
+<text x="833.0" y="1417.3" font-size="13" font-weight="650" fill="#1f2937" text-anchor="middle">Lifecycle</text>
+<text x="464" y="1557" font-size="12.5" font-weight="750" fill="#0d9488" text-anchor="start">Knowledge Evolution</text>
+<rect class="b" x="640" y="1484" width="90" height="46" rx="7" fill="#ffffff" stroke="#334155" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="685.0" y="1503.8" font-size="13" font-weight="650" fill="#1f2937" text-anchor="middle">Evaluation</text>
+<text x="685.0" y="1519.3" font-size="13" font-weight="650" fill="#1f2937" text-anchor="middle">Gate</text>
+<rect class="b" x="792" y="1484" width="92" height="46" rx="7" fill="#cfe3f2" stroke="#3b6f99" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="838.0" y="1503.8" font-size="13" font-weight="650" fill="#1f2937" text-anchor="middle">Ontology</text>
+<text x="838.0" y="1519.3" font-size="13" font-weight="650" fill="#1f2937" text-anchor="middle">Evolution</text>
+<text paint-order="stroke" stroke="#fff" stroke-width="4" stroke-linejoin="round" x="638" y="1312" font-size="11.5" font-weight="600" fill="#b45309" text-anchor="start">write</text>
+<text paint-order="stroke" stroke="#fff" stroke-width="4" stroke-linejoin="round" x="571" y="1501" font-size="11.5" font-weight="600" fill="#0d9488" text-anchor="middle">re-extraction</text>
+<rect x="914" y="1102" width="20" height="120" rx="10" fill="#f0fdfa" stroke="#0d9488" stroke-width="1.4"/>
+<text transform="translate(920 1162) rotate(90)" font-size="12" font-weight="750" fill="#0d9488" text-anchor="middle">Evolution Loop</text>
+<text paint-order="stroke" stroke="#fff" stroke-width="4" stroke-linejoin="round" x="276" y="454" font-size="11.5" font-weight="600" fill="#b45309" text-anchor="start">fetch by ID</text>
+<text x="992" y="502" font-size="14" font-weight="750" fill="#7c3aed" text-anchor="start">recommend-service</text>
+<rect class="b" x="992" y="514" width="190" height="44" rx="7" fill="#f5f3ff" stroke="#7c3aed" stroke-width="1.5"/>
+<text x="1087.0" y="540.9" font-size="14" font-weight="650" fill="#1f2937" text-anchor="middle">Search API</text>
+<rect class="b" x="992" y="690" width="190" height="44" rx="7" fill="#f5f3ff" stroke="#7c3aed" stroke-width="1.5"/>
+<text x="1087.0" y="716.9" font-size="14" font-weight="650" fill="#1f2937" text-anchor="middle">Suggestion API</text>
+<rect class="b" x="992" y="796" width="190" height="44" rx="7" fill="#f5f3ff" stroke="#7c3aed" stroke-width="1.5"/>
+<text x="1087.0" y="822.9" font-size="14" font-weight="650" fill="#1f2937" text-anchor="middle">Personal Ranking</text>
+<text x="1004" y="918" font-size="12.5" font-weight="750" fill="#047857" text-anchor="start">Search Index</text>
+<text x="1170" y="918" font-size="11.5" font-weight="600" fill="#047857" text-anchor="end">Elasticsearch</text>
+<rect class="b" x="1000" y="926" width="84" height="28" rx="7" fill="#ffffff" stroke="#334155" stroke-width="1.5"/>
+<text x="1042.0" y="944.2" font-size="12" font-weight="650" fill="#1f2937" text-anchor="middle">Messages</text>
+<rect class="b" x="1090" y="926" width="84" height="28" rx="7" fill="#ffffff" stroke="#334155" stroke-width="1.5"/>
+<text x="1132.0" y="944.2" font-size="12" font-weight="650" fill="#1f2937" text-anchor="middle">Posts</text>
+<rect class="b" x="1000" y="960" width="84" height="28" rx="7" fill="#ffffff" stroke="#334155" stroke-width="1.5"/>
+<text x="1042.0" y="978.2" font-size="12" font-weight="650" fill="#1f2937" text-anchor="middle">Hashtags</text>
+<rect class="b" x="1090" y="960" width="84" height="28" rx="7" fill="#ffffff" stroke="#334155" stroke-width="1.5"/>
+<text x="1132.0" y="978.2" font-size="12" font-weight="650" fill="#1f2937" text-anchor="middle">People</text>
+<rect class="b" x="1000" y="994" width="84" height="28" rx="7" fill="#ffffff" stroke="#334155" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="1042.0" y="1012.2" font-size="12" font-weight="650" fill="#1f2937" text-anchor="middle">Places</text>
+<rect class="b" x="1090" y="994" width="84" height="28" rx="7" fill="#ffffff" stroke="#334155" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="1132.0" y="1012.2" font-size="12" font-weight="650" fill="#1f2937" text-anchor="middle">Hotels</text>
+<rect class="b" x="1000" y="1028" width="84" height="28" rx="7" fill="#ffffff" stroke="#334155" stroke-width="1.5" stroke-dasharray="5 4"/>
+<text x="1042.0" y="1046.2" font-size="12" font-weight="650" fill="#1f2937" text-anchor="middle">Itineraries</text>
+<text paint-order="stroke" stroke="#fff" stroke-width="4" stroke-linejoin="round" x="960" y="704" font-size="11.5" font-weight="600" fill="#475569" text-anchor="middle">fast path</text>
+<text paint-order="stroke" stroke="#fff" stroke-width="4" stroke-linejoin="round" x="1028" y="454" font-size="11.5" font-weight="600" fill="#475569" text-anchor="start">search</text>
+<text paint-order="stroke" stroke="#fff" stroke-width="4" stroke-linejoin="round" x="1108" y="454" font-size="11.5" font-weight="600" fill="#475569" text-anchor="start">fetch copies</text>
+<text x="992" y="1142" font-size="14" font-weight="750" fill="#475569" text-anchor="start">Media</text>
+<rect class="b" x="992" y="1152" width="190" height="42" rx="7" fill="#f1f5f9" stroke="#475569" stroke-width="1.5"/>
+<text x="1087.0" y="1177.9" font-size="14" font-weight="650" fill="#1f2937" text-anchor="middle">CDN</text>
+<path d="M992 1246 V1284 A95.0 6 0 0 0 1182 1284 V1246" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/><ellipse cx="1087.0" cy="1246" rx="95.0" ry="6" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/>
+<text x="1087.0" y="1274.0" font-size="14" font-weight="600" fill="#1f2937" text-anchor="middle">RustFS</text>
+<text x="1004" y="1358" font-size="12.5" font-weight="750" fill="#c2410c" text-anchor="start">media-worker</text>
+<rect class="b" x="1002" y="1364" width="82" height="32" rx="7" fill="#ffffff" stroke="#334155" stroke-width="1.5"/>
+<text x="1043.0" y="1384.5" font-size="13" font-weight="650" fill="#1f2937" text-anchor="middle">Resize</text>
+<rect class="b" x="1090" y="1364" width="84" height="32" rx="7" fill="#ffffff" stroke="#334155" stroke-width="1.5"/>
+<text x="1132.0" y="1384.5" font-size="13" font-weight="650" fill="#1f2937" text-anchor="middle">Thumbnail</text>
+<rect class="b" x="1002" y="1404" width="172" height="32" rx="7" fill="#ffffff" stroke="#334155" stroke-width="1.5"/>
+<text x="1088.0" y="1424.5" font-size="13" font-weight="650" fill="#1f2937" text-anchor="middle">Video · FFmpeg</text>
+<path d="M1094 1506 V1540 A44.0 6 0 0 0 1182 1540 V1506" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/><ellipse cx="1138.0" cy="1506" rx="44.0" ry="6" fill="#ecfdf5" stroke="#047857" stroke-width="1.5"/>
+<text x="1138.0" y="1532.0" font-size="12" font-weight="600" fill="#1f2937" text-anchor="middle">PostgreSQL</text>
+<rect class="b" x="20" y="1650" width="1186" height="46" rx="7" fill="#fff7ed" stroke="#c2410c" stroke-width="1.5"/>
+<text x="613.0" y="1678.6" font-size="16" font-weight="650" fill="#1f2937" text-anchor="middle">RabbitMQ</text>
+<text paint-order="stroke" stroke="#fff" stroke-width="4" stroke-linejoin="round" x="383" y="1628" font-size="11.5" font-weight="600" fill="#ea580c" text-anchor="start">changed IDs</text>
+<text paint-order="stroke" stroke="#fff" stroke-width="4" stroke-linejoin="round" x="1038" y="1628" font-size="11.5" font-weight="600" fill="#ea580c" text-anchor="start">media jobs · results</text>
+<text paint-order="stroke" stroke="#fff" stroke-width="4" stroke-linejoin="round" transform="translate(1226 1120) rotate(90)" font-size="11.5" font-weight="600" fill="#475569" text-anchor="middle">upload · view</text>
+<text paint-order="stroke" stroke="#fff" stroke-width="4" stroke-linejoin="round" transform="translate(1248 1400) rotate(90)" font-size="11.5" font-weight="600" fill="#ea580c" text-anchor="middle">publishing saga · index</text>
+<text paint-order="stroke" stroke="#fff" stroke-width="4" stroke-linejoin="round" transform="translate(1270 620) rotate(90)" font-size="11.5" font-weight="600" fill="#ea580c" text-anchor="middle">domain events · outbox</text>
+<rect x="20" y="1723" width="26" height="15" rx="4" fill="#f1f5f9" stroke="#475569" stroke-width="1.5"/>
+<text x="54" y="1735" font-size="12.5" font-weight="500" fill="#475569" text-anchor="start">Available</text>
+<rect x="134" y="1723" width="26" height="15" rx="4" fill="#fff" stroke="#475569" stroke-width="1.5" stroke-dasharray="4 3"/>
+<text x="168" y="1735" font-size="12.5" font-weight="500" fill="#475569" text-anchor="start">In progress / planned</text>
+<rect x="324" y="1723" width="26" height="15" rx="4" fill="#cfe3f2" stroke="#3b6f99" stroke-width="1.5"/>
+<text x="358" y="1735" font-size="12.5" font-weight="500" fill="#475569" text-anchor="start">LLM</text>
+<rect x="404" y="1723" width="26" height="15" rx="4" fill="#dbeafe" stroke="#3f6fa8" stroke-width="1.5"/>
+<text x="438" y="1735" font-size="12.5" font-weight="500" fill="#475569" text-anchor="start">Fact</text>
+<rect x="484" y="1723" width="26" height="15" rx="4" fill="#fde9c0" stroke="#b7791f" stroke-width="1.5"/>
+<text x="518" y="1735" font-size="12.5" font-weight="500" fill="#475569" text-anchor="start">Community opinion</text>
+<path class="l" d="M680 1731 H714" fill="none" stroke="#475569" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#api)"/>
+<text x="724" y="1735" font-size="12.5" font-weight="500" fill="#475569" text-anchor="start">Request</text>
+<path class="l" d="M794 1731 H828" fill="none" stroke="#ea580c" stroke-width="1.7" stroke-linejoin="round" stroke-dasharray="6 5" marker-end="url(#evt)"/>
+<text x="838" y="1735" font-size="12.5" font-weight="500" fill="#475569" text-anchor="start">Event</text>
+<path class="l" d="M896 1731 H930" fill="none" stroke="#b45309" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#wr)"/>
+<text x="940" y="1735" font-size="12.5" font-weight="500" fill="#475569" text-anchor="start">Ingestion</text>
+<path class="l" d="M1020 1731 H1054" fill="none" stroke="#0d9488" stroke-width="1.7" stroke-linejoin="round" stroke-dasharray="3 4" marker-end="url(#fb)"/>
+<text x="1064" y="1735" font-size="12.5" font-weight="500" fill="#475569" text-anchor="start">Feedback / evolution</text></svg>
